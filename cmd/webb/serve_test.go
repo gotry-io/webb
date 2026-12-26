@@ -57,7 +57,7 @@ func serving(t *testing.T, token string, options ...string) (at string, log *rec
 }
 
 func TestServe(t *testing.T) {
-	at, log, stop := serving(t, "secret", "--allow-host", "allowed.example")
+	at, log, stop := serving(t, "a secret of 16 c", "--allow-host", "allowed.example")
 	ask := func(token string) (int, string) {
 		r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, at+"/v1/scrape", strings.NewReader(`{"url":"`+at+`"}`))
 		if err != nil {
@@ -76,7 +76,7 @@ func TestServe(t *testing.T) {
 		t.Errorf("a wrong token: %d %s", status, body)
 	}
 	// Its own address is one of this machine.
-	if status, body := ask("secret"); status != http.StatusBadRequest || !strings.Contains(body, "address_not_allowed") {
+	if status, body := ask("a secret of 16 c"); status != http.StatusBadRequest || !strings.Contains(body, "address_not_allowed") {
 		t.Errorf("%d %s", status, body)
 	}
 	if status := stop(); status != done || !strings.Contains(log.String(), "webb stops") || strings.Contains(log.String(), "secret") {

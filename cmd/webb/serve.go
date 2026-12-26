@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -26,6 +27,8 @@ const (
 	goodbye = 10 * time.Second
 	// maxPages are read at a time by all crawls and monitors together, and by an assistant.
 	maxPages = 50
+	// minToken is how many characters a token has at least, so that it cannot be guessed.
+	minToken = 16
 )
 
 // serve runs the server until ctx ends.
@@ -47,6 +50,9 @@ func serve(ctx context.Context, c *call) error {
 	}
 	if token == "" && !api.Loopback(*listen) {
 		return usageError{"to listen on " + *listen + ", where others can reach it, set a token in WEBB_TOKEN"}
+	}
+	if token != "" && len(token) < minToken {
+		return usageError{fmt.Sprintf("WEBB_TOKEN needs at least %d characters; \"openssl rand -hex 32\" makes one", minToken)}
 	}
 	if *pages < 1 {
 		return usageError{"--browser-pages takes a number from 1"}

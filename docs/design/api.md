@@ -6,7 +6,7 @@ One API for everything webb does, designed for it ([ADR 0004](../adr/0004-one-ap
 
 `webb serve` listens on `127.0.0.1:9322`, which spells "webb" on a phone's keypad.
 
-- With a token (`WEBB_TOKEN`), every request but `GET /health` needs `Authorization: Bearer <token>`.
+- With a token (`WEBB_TOKEN`, of at least 16 characters), every request but `GET /health` needs `Authorization: Bearer <token>`.
 - Without one, the server listens on loopback only and answers only requests whose `Host` is a loopback name, so that no web page can reach it through a name of its own.
 - A request a browser sends for another site's page is refused, with a token or without.
 
