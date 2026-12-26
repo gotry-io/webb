@@ -134,7 +134,7 @@ func ledToLogin(asked, at *url.URL) bool {
 // is the site's to choose, and is not repeated.
 func strange(asked *url.URL, page *Page) {
 	if at, err := address.Parse(page.FinalURL); err == nil && page.Session == "" && ledToLogin(asked, at) {
-		page.warn(asked.Hostname() + " led to its login, so this may not be the page that was asked for; webb session login makes a session to read that one with")
+		page.warn(asked.Hostname() + " led to its login, so this is probably not the page that was asked for; to read that one, make a session with \"webb session login\" and give it in the option session")
 	}
 }
 

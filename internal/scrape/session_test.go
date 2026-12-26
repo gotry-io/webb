@@ -117,7 +117,7 @@ func TestAPageThatLedToALogin(t *testing.T) {
 			t.Errorf("%s: %+v, %v", path, page, err)
 			continue
 		}
-		if want := "127.0.0.1 led to its login, so this may not be the page that was asked for; webb session login makes a session to read that one with"; (page.Warning == want) != warned || !warned && page.Warning != "" {
+		if want := "127.0.0.1 led to its login, so this is probably not the page that was asked for; to read that one, make a session with \"webb session login\" and give it in the option session"; (page.Warning == want) != warned || !warned && page.Warning != "" {
 			t.Errorf("%s: warning %q", path, page.Warning)
 		}
 	}
