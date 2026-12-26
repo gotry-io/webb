@@ -56,9 +56,9 @@ type page struct {
 
 	mu       sync.Mutex
 	frame    cdp.FrameID
-	shown    document
-	before   document                        // the one that another is to take the place of
-	loading  network.RequestID               // of the document that is on its way
+	known    map[cdp.LoaderID]*document      // that the page showed, or meant to
+	shown    *document                       // what the browser shows
+	coming   *document                       // what is to take its place, nil when nothing is
 	acted    time.Time                       // when the last action was done, zero when none was
 	underWay map[network.RequestID]time.Time // and when each last brought something
 	quietAt  time.Time
@@ -67,7 +67,7 @@ type page struct {
 // A document is what the main frame shows, or is about to.
 type document struct {
 	host     string
-	response *network.Response // nil until it came
+	response *network.Response // nil until it came, or when there is none to come
 	complete time.Time         // zero until then
 	failed   string            // why the browser shows a page of its own in its place
 }
@@ -82,7 +82,7 @@ func (p *page) show(agent string) (*scrape.Rendering, error) {
 		return nil, err
 	}
 	if to.ErrorText != "" {
-		return nil, p.broken(to.ErrorText)
+		return nil, p.broken(p.current(), to.ErrorText)
 	}
 	if err := p.settle(quiet); err != nil {
 		return nil, err
@@ -96,28 +96,35 @@ func (p *page) show(agent string) (*scrape.Rendering, error) {
 	return p.capture()
 }
 
-// broken is why the browser shows a page of its own in place of the one that was asked for.
-// It does so for an answer without a body too, whose status then says why.
-func (p *page) broken(text string) error {
+// current is the document that a failure or a refusal is about: the one on its way, or else
+// the one that is shown.
+func (p *page) current() document {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if r := p.shown.response; r != nil {
-		if err := p.client.Check(answer(r)); err != nil {
+	if p.coming != nil {
+		return *p.coming
+	}
+	return *p.shown
+}
+
+// broken is why the browser shows a page of its own in place of a document. It does so for
+// an answer without a body too, whose status then says why.
+func (p *page) broken(d document, text string) error {
+	if d.response != nil {
+		if err := p.client.Check(answer(d.response)); err != nil {
 			return err
 		}
 	}
-	return failure.New(failure.Network, "%s could not be opened in the browser: %s", p.shown.host, text)
+	return failure.New(failure.Network, "%s could not be opened in the browser: %s", d.host, text)
 }
 
 // failed is why the page is not there any more, nil while it is.
 func (p *page) failed() error {
-	p.mu.Lock()
-	text := p.shown.failed
-	p.mu.Unlock()
-	if text == "" {
+	d := p.current()
+	if d.failed == "" {
 		return nil
 	}
-	return p.broken(text)
+	return p.broken(d, d.failed)
 }
 
 // evaluate asks the page something. When it is known to have failed, that is the answer:
@@ -143,16 +150,9 @@ func answer(r *network.Response) *fetch.Response {
 	return out
 }
 
-// host is the host the page is on, which may not be the one it was asked for.
-func (p *page) host() string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.shown.host
-}
-
 // prepare sets the page's window, name and requests before it loads.
 func (p *page) prepare(agent string) error {
-	p.underWay = map[network.RequestID]time.Time{}
+	p.underWay, p.known, p.shown = map[network.RequestID]time.Time{}, map[cdp.LoaderID]*document{}, &document{}
 	if err := chromedp.Listen(p.ctx, p.listen); err != nil {
 		return err
 	}
@@ -217,24 +217,32 @@ func (p *page) listen(ev any) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	switch e := ev.(type) {
+	case *devpage.EventFrameNavigated:
+		if e.Frame.ParentID == "" {
+			p.shows(e.Frame, e.Type)
+		}
 	case *devpage.EventDomContentEventFired:
 		p.shown.complete = p.clock.Now()
+	case *devpage.EventFrameStoppedLoading:
+		// Leaving a page before it is complete ends its loading, even when what it was left
+		// for never takes its place.
+		if e.FrameID == p.frame && p.coming == nil && p.shown.complete.IsZero() {
+			p.shown.complete = p.clock.Now()
+		}
 	case *network.EventRequestWillBeSent:
 		if e.Type == network.ResourceTypeDocument && (p.frame == "" || p.frame == e.FrameID) {
-			if p.loading != e.RequestID { // or it is the same one, redirected
-				p.before, p.loading = p.shown, e.RequestID
-			}
-			p.frame, p.shown = e.FrameID, document{}
+			p.frame, p.coming = e.FrameID, &document{} // or the same one, redirected
 			if to, err := url.Parse(e.Request.URL); err == nil {
-				p.shown.host = to.Hostname()
+				p.coming.host = to.Hostname()
 			}
+			p.known[e.LoaderID] = p.coming
 		}
 		if e.Type != network.ResourceTypePing && e.Type != network.ResourceTypeEventSource && e.Type != network.ResourceTypeWebSocket {
 			p.underWay[e.RequestID] = p.clock.Now()
 		}
 	case *network.EventResponseReceived:
-		if e.Type == network.ResourceTypeDocument && e.FrameID == p.frame {
-			p.shown.response = e.Response
+		if d := p.known[e.LoaderID]; d != nil && e.Type == network.ResourceTypeDocument && e.FrameID == p.frame {
+			d.response = e.Response
 		}
 	case *network.EventDataReceived:
 		if _, ok := p.underWay[e.RequestID]; ok {
@@ -243,14 +251,32 @@ func (p *page) listen(ev any) {
 	case *network.EventLoadingFinished:
 		p.done(e.RequestID)
 	case *network.EventLoadingFailed:
-		switch {
-		case e.RequestID != p.loading || p.before.response == nil:
-		case e.Canceled:
-			p.shown = p.before // what is downloaded, or holds nothing, takes no page's place
-		default:
-			p.shown.failed, p.shown.complete = e.ErrorText, p.clock.Now()
+		switch d := p.known[cdp.LoaderID(e.RequestID)]; { // a document's request has its name
+		case d == nil:
+		case !e.Canceled:
+			d.failed = e.ErrorText
+		case d == p.coming:
+			p.coming = nil // what is downloaded, or holds nothing, takes no page's place
 		}
 		p.done(e.RequestID)
+	}
+}
+
+// shows takes note of the document the main frame shows now.
+func (p *page) shows(f *cdp.Frame, how devpage.NavigationType) {
+	d := p.known[f.LoaderID]
+	if d == nil { // about:blank and the like are not requested
+		d = &document{}
+		p.known[f.LoaderID] = d
+	}
+	if d == p.coming {
+		p.coming = nil
+	}
+	if p.frame, p.shown = f.ID, d; how == devpage.NavigationTypeBackForwardCacheRestore {
+		d.complete = p.clock.Now() // it is as it was left
+	}
+	if f.UnreachableURL != "" && d.failed == "" {
+		d.failed = "it shows a page of its own"
 	}
 }
 
@@ -296,7 +322,7 @@ func (p *page) settle(still time.Duration) error {
 			return err
 		}
 		p.mu.Lock()
-		now, complete := p.clock.Now(), !p.shown.complete.IsZero()
+		now, complete := p.clock.Now(), p.coming == nil && !p.shown.complete.IsZero()
 		maps.DeleteFunc(p.underWay, func(_ network.RequestID, last time.Time) bool { return now.Sub(last) >= stuck })
 		since := now.Sub(p.shown.complete)
 		if !p.acted.IsZero() {
@@ -350,6 +376,7 @@ func (p *page) appears(selector string) error {
 type sight struct {
 	HTML, URL, Type string
 	Empty           bool // it has no element
+	response        *network.Response
 }
 
 // look finds the document, for which it waits a little while there is none: another one
@@ -365,14 +392,28 @@ func (p *page) look() (sight, error) {
 		return {HTML: html.length > %d ? "" : "<!DOCTYPE html>" + html, URL: document.location.href, Type: document.contentType};
 	})()`, typed, content.MaxHTML)
 	for began := p.clock.Now(); ; {
+		before := p.showing()
 		now, err := evaluate[sight](p, script)
-		if err != nil || !now.Empty || p.clock.Now().Sub(began) >= doubt {
+		if err != nil {
 			return now, err
+		}
+		same := before == p.showing() // or the answer may be another document's
+		if same && (!now.Empty || p.clock.Now().Sub(began) >= doubt) {
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			now.response = before.response
+			return now, nil
 		}
 		if err := p.clock.Sleep(p.ctx, poll); err != nil {
 			return now, err
 		}
 	}
+}
+
+func (p *page) showing() *document {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.shown
 }
 
 // capture reads the page as it is now.
@@ -381,9 +422,10 @@ func (p *page) capture() (*scrape.Rendering, error) {
 	if err != nil {
 		return nil, err
 	}
-	p.mu.Lock()
-	document := p.shown.response
-	p.mu.Unlock()
+	if at, err := url.Parse(now.URL); err != nil || at.Scheme != "http" && at.Scheme != "https" {
+		return nil, failure.New(failure.Browser, "the page left for %s, which is not a page of the web", failure.Said(now.URL))
+	}
+	document := now.response
 	if document == nil {
 		return nil, failure.New(failure.Network, "%s gave the browser no answer", p.URL.Hostname())
 	}

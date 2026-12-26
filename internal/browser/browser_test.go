@@ -87,6 +87,9 @@ func newSite(t *testing.T) *site {
 		case "/text":
 			w.Header().Set("Content-Type", "text/plain")
 			fmt.Fprint(w, "text")
+		case "/cut":
+			w.Header().Set("Content-Length", "1000")
+			fmt.Fprint(w, "<p>The first")
 		case "/hangs":
 			fmt.Fprint(w, `<p>Text</p><script async src="/never.js"></script>`)
 		case "/never.js":
@@ -191,6 +194,9 @@ func TestShow(t *testing.T) {
 		}
 		if _, err := b.Show(t.Context(), view(t, "http://127.0.0.1:1/", scrape.Defaults())); !failure.Is(err, failure.Network) {
 			t.Errorf("a host that is down: %v", err)
+		}
+		if _, err := b.Show(t.Context(), view(t, s.URL+"/cut", scrape.Defaults())); !failure.Is(err, failure.Network) {
+			t.Errorf("a page that is cut short: %v", err)
 		}
 	})
 }

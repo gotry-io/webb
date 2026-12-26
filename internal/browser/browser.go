@@ -234,7 +234,7 @@ func (b *Browser) Show(ctx context.Context, v scrape.View) (*scrape.Rendering, e
 	if err == nil {
 		return out, nil
 	}
-	if refused := gate.Refused(p.host()); refused != nil {
+	if refused := gate.Refused(p.current().host); refused != nil {
 		return nil, refused
 	}
 	switch {

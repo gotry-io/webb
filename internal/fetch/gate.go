@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -51,6 +52,7 @@ func (c *Client) Gate(ctx context.Context, here, browser netip.Addr) (*Gate, err
 	g.plain = &httputil.ReverseProxy{
 		Rewrite:   func(r *httputil.ProxyRequest) { r.Out.Host = r.In.Host },
 		Transport: &http.Transport{DisableCompression: true, IdleConnTimeout: 30 * time.Second, DialContext: c.connect},
+		ErrorLog:  log.New(io.Discard, "", 0), // the browser tells what comes to nothing
 		// A host that cannot be reached answers nothing: an answer of the gate's own
 		// would pass for the host's.
 		ErrorHandler: func(_ http.ResponseWriter, r *http.Request, err error) {
