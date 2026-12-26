@@ -92,14 +92,15 @@ A command that writes to the server at once, as Miniflux takes a list of feeds a
 | `include_filters`, CSS or XPath | `include` | See [selectors](#selectors) |
 | `include_filters`, JSONPath or jq | `fields` with a `path` | |
 | `subtractive_selectors` | `exclude` | One without a counterpart: said |
-| `ignore_text`, a text | `exclude` of the elements that say it and hold no others | A part of the line that changedetection.io ignores, never more |
-| `ignore_text`, a regular expression | said | |
+| `ignore_text`, `global_ignore_text` | [`exclude_lines`](#lines) | |
+| `extract_lines_containing` | [`include_lines`](#lines) | |
+| `extract_text` | [`include_lines`](#lines), and said | webb compares the whole line, and so tells more |
+| `filter_text_added`, `filter_text_removed`, `filter_text_replaced` | [`page adds`, `page removes`](#lines) | A changed line is both for webb: said where it was not wanted |
 | `trigger_text`, `text_should_not_be_present`, `conditions` | `notify_when`, where it says the same | See [conditions](#conditions) |
-| `extract_text`, `extract_lines_containing` | said | |
-| `filter_text_added`, `filter_text_removed`, `filter_text_replaced`, `check_unique_lines` | said | webb tells of all three. Lines in another order are [no change](monitoring.md#what-does-not-count) to it |
+| `check_unique_lines` | said | Lines in another order are [no change](monitoring.md#what-does-not-count) to webb |
 | `sort_text_alphabetically`, `remove_duplicate_lines` | said | |
 | `trim_text_whitespace`, `ignore_whitespace` | nothing | webb compares so |
-| `strip_ignored_lines`, `render_anchor_tag_content` | nothing | What is excluded is not shown, and links are compared with their addresses, which is said at the top |
+| `strip_ignored_lines`, `render_anchor_tag_content` | nothing | A line that is left out is never shown, and links are compared with their addresses, which is said at the top |
 | `track_ldjson_price_data` | [`product`](products.md) | What a page says of its product for search engines. Its texts and those of the filters are waited for in other words, so `trigger_text` and the like are left out beside it |
 | `llm_intent` | [`notify_about`](language-models.md#a-monitor) | The watch's own, and else that of its first group which has one. Beside `notify_when`, webb tells of what meets either, and changedetection.io of what meets both: said. The server needs a [language model](#a-language-model) |
 | `llm_change_summary` | `notify_summary` | webb writes a sentence or two in a form of its own, above the difference: said |
@@ -151,14 +152,23 @@ Of JSONPath and jq, names and positions become a [`path`](extraction.md#json): `
 
 Filters on a feed are left out: webb compares a feed as its entries read, not as XML. The comment names [`entries`](extraction.md#lists-that-need-no-rule), which tells of new ones only.
 
+## Lines
+
+A line is about the same for both: a paragraph, an item, a row of a table. So these options come over as [lines of the page](reading.md#lines) and as [what was added](monitoring.md#what-was-added).
+
+- **A text** is a text, and a regular expression stands between slashes in either program. changedetection.io looks for both in any case, so the expression gets an `i`: `/\d+ people/` becomes `/\d+ people/i`. In `extract_lines_containing` it knows no expressions, and what looks like one is looked for as it stands.
+- **An expression that Go's do not have,** with lookahead, or one that is to look beyond a line, is left out and said. The line is compared then.
+- **`extract_text`** takes a part out of each line. webb takes the lines that have it, whole, and the comment says how a [field](extraction.md#a-part-of-a-value) takes only the part, for which it needs the element. Beside `extract_text`, changedetection.io ignores what the part says and not the line, so `ignore_text` is left out: a line could be missed for what stands beside the part.
+- **Of the three kinds of changes,** those with "removed" switched off are `page adds`, and with "added" switched off `page removes`. Other choices have no counterpart, and the monitor tells of every change. changedetection.io looks for its trigger texts in the lines of these kinds only, and so does `page adds 'Engineer'`. What is not to be there, and other conditions, are left out beside it and said: webb then tells more.
+
 ## Conditions
 
 changedetection.io asks at each change whether a text is there, and tells of the change if so. webb tells [when it comes to be so](monitoring.md#when-one-is-met), and of the other changes only in the history.
 
 - **`trigger_text` becomes `notify_when`**: `page has 'In stock'`. For what it is mostly used for, waiting until something is there, webb says it once and at the right moment. For a text that is always on the page, webb would say nothing. Only the page can tell the two apart, and `webb monitor apply --dry-run` asks it: it says `so already` of such a condition. The comment says to take the condition out then.
 - **`text_should_not_be_present` alone does not.** Mostly it keeps something out that is seldom there, such as "Access denied". `page lacks 'Access denied'` is so from the beginning, and webb would be silent. So the monitor tells of every change, and the comment has the condition ready for who waits for a text to go, such as "Sold out".
-- **Together** they are one condition: `page has 'In stock' and page lacks 'Refurbished'`. `conditions` join in by the same rules: "contains" and a regular expression become `matches`, and a number becomes `below` or `above` of a field when one CSS filter says where it is.
-- **All or none.** A condition that has no exact counterpart is not written in a looser form, which might be so from the beginning. Lengths, counts of words, comparisons with all of a text, regular expressions that Go's do not have, and those that must not match are such. Neither is one written whose filter, or `extract_text`, was left out: the text may be elsewhere on the page. The monitor tells of every change then, and the comment says of which condition.
+- **Together** they are one condition: `page has 'In stock' and page lacks 'Refurbished'`. `conditions` join in by the same rules: "contains", which minds capital letters there, and a regular expression become `has` with a pattern, their opposites `lacks`, and a number becomes `below` or `above` of a field when one CSS filter says where it is.
+- **All or none.** A condition that has no exact counterpart is not written in a looser form, which might be so from the beginning. Lengths, counts of words, comparisons with all of a text, and regular expressions that Go's do not have are such. Neither is one written whose filter was left out, or beside `extract_text`: the text may be elsewhere on the page. The monitor tells of every change then, and the comment says of which condition.
 
 ## Prices and stock
 
@@ -168,7 +178,7 @@ changedetection.io asks at each change whether a text is there, and tells of the
 page:
   product: true
 notify_when:
-- availability matches 'in stock|pre-sale'
+- availability has '/in stock|pre-sale/'
 - price falls
 - price rises
 ```

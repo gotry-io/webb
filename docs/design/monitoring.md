@@ -75,7 +75,7 @@ What a service answers with is mostly JSON on one line, and a change of that lin
 - **Another way to write the same JSON is no change:** other white space, `\u00e9` for `é`, or another order of an object's names, which JSON gives no meaning and many programs write as it comes. The order of a list has a meaning, and stays.
 - **Numbers stay as they are written.** `1.10` does not become `1.1`, and an identifier of 20 digits keeps them all.
 - **What cannot be written like that is compared as it was served:** what is not JSON after all, and what would be larger than 10 MB with its indents, since a few KB can be nested thousands of levels deep.
-- The response stays in the [history](#history) as it was served, and `webb scrape` gives JSON as it was served too, since a program or a model reads it on one line as well.
+- The response stays in the [history](#history) as it was served, and `webb scrape` gives JSON as it was served too, since a program or a model reads it on one line as well, unless its [lines](reading.md#lines) are chosen.
 
 To watch one value of it, take it with a [path](extraction.md#json): what changes beside it is not told then.
 
@@ -94,7 +94,7 @@ SHA-256: 5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef
 - **It says so.** `webb monitor add` and each check carry the warning that this is all that is compared, since someone who watches a picture of a price list may expect more.
 - **The whole file is read at each check,** within the [32 MB](reading.md#requests) that a response may have, so an interval of hours suits it better than one of minutes. A larger file is `too_large`. A server's `ETag` or `Last-Modified` would cost less and say less: many change with each server that answers or each time the site is published, and others are not sent at all.
 - **A file that is made anew for each request,** such as an archive with the time in it, differs in both reads. It is no change then, and is listed as [`unstable`](#what-does-not-count).
-- **What webb should be able to read and cannot,** such as a damaged PDF, is an `error` as ever. So is a file for which there are rules, or `include`: it holds nothing to select.
+- **What webb should be able to read and cannot,** such as a damaged PDF, is an `error` as ever. So is a file for which there are rules, `include` or `include_lines`: it holds nothing to select.
 - **Of a site,** files are not compared. A crawl [leaves out](crawling.md#which-addresses-belong) the links whose address says that they lead to one, and any other is an `error`: nobody asked for these, and each would be kept in full.
 
 A picture on a page is compared as part of what the [page looks like](screenshots.md#comparing).
@@ -146,9 +146,25 @@ A message about nothing teaches its reader to ignore the next one, and a change 
 - **Order counts where it says something.** `$20` below another plan is a change, whether the price moved or the names of the plans did. So is a short line that no longer follows the same words, an item of a numbered list in another place, and a line of code.
 - **Clocks are read by the moment they name.** "Last incident: 2 minutes ago" after "94 days ago" is a new incident. Times to come are read in the same way, such as "ends in 2 days". The time in the one line that says when the page was updated does not count, nor the years beside a ©. webb knows such words in English, German, French, Spanish, Portuguese, Italian, Dutch, Chinese, Japanese and Korean, and tells the others as a change.
 - **Not listed** are white space, characters that are not seen, the numbers of a list's items, and tracking parameters in links.
-- **A counter only grows.** `1,903 stars` after `1,900 stars` is a change like any other until it has shown that it goes on like that. A number that falls is told at once each time, since fewer seats left may be the last ones. So is one of money or of percent, one with decimals such as a version, one in the address of a link, and whatever else changes in the line. What a [condition](#conditions) is about is told each time, too. To leave a counter out for good, name it in `exclude`, or name what matters as [fields](extraction.md#fields).
+- **A counter only grows.** `1,903 stars` after `1,900 stars` is a change like any other until it has shown that it goes on like that. A number that falls is told at once each time, since fewer seats left may be the last ones. So is one of money or of percent, one with decimals such as a version, one in the address of a link, and whatever else changes in the line. What a [condition](#conditions) is about is told each time, too. To leave a counter out for good, name it in `exclude` or [`exclude_lines`](#what-its-user-leaves-out), or name what matters as [fields](extraction.md#fields).
 
 Of values, what comes and goes and what names the same moment is left out in the same way, and an entry that only one of the two reads has, or lacks, waits for the next check. Of [pictures](screenshots.md#what-does-not-count) too, by their places, which are listed as `areas`.
+
+### What its user leaves out
+
+What webb sets aside has a reason that holds for every page, is listed, and is told after all when it lasts. That nobody cares how many people are looking at a hotel is no such reason: only who watches the page can know it. They say so with the [options of the page](reading.md#lines), `exclude` for elements and `exclude_lines` for lines with a text or a pattern:
+
+```json
+{"urls": ["https://example.com/hotel"], "page": {"exclude_lines": ["Last login:", "/\\d+ people are looking/"]}, "schedule": "every 1h"}
+```
+
+- **It is no part of what is compared:** never told, not in the difference around what is told, and not among what is `set_aside`. A page on which only such lines changed is `same`. What a condition is about, such as `page has 'sold out'`, is not found in them either.
+- **`include_lines` is for the opposite:** only what is said of your region, your team or your model counts, and a page that says nothing of it yet is no error.
+- **What was left out can be seen** before it matters. A [trial](api.md#monitoring) says of each text and each pattern how many lines have it, with the first of them, so that one which takes too much is noticed, and one that finds nothing too. It is not said at each check, where "no line today" is as good as "three".
+- **Another option looks like no change.** When such options change, what the monitor holds is made again from the response it kept, as with [all that is made of a page](#on-a-server). Lines that come back into view are held as they were at the last change, and only what differs from them now is told.
+- **Both reads are filtered** before they are compared, so what is left is [confirmed](../adr/0008-a-change-is-confirmed.md) as ever.
+
+To see less of something without losing it, there are [conditions](#conditions): a change that meets none is recorded, and sent nowhere.
 
 ### The difference
 
@@ -206,14 +222,16 @@ A monitor tells of every change. With `notify_when` it tells only of those that 
 | `price below 500`, `price above 499.90` | The value is a number below this one, or above it |
 | `price falls`, `price rises` | The number is lower than it was, or higher |
 | `price falls by 5%`, `price rises by 10` | It is so by this much or more, a share or an amount |
-| `stock has 'In stock'`, `stock lacks 'Sold out'` | The value holds this text, in any case, or does not |
-| `version matches '^v2\.'` | The value matches this [regular expression](https://github.com/google/re2/wiki/Syntax) |
+| `stock has 'In stock'`, `version has '/^v2\./'` | The value has this [text or pattern](extraction.md#texts-and-patterns) |
+| `stock lacks 'Sold out'` | It does not |
+| `page adds 'Engineer'`, `page removes 'Engineer'` | A line with this text or pattern is [added to the page](#what-was-added), or taken from it |
+| `page adds`, `page removes` | So is any line |
 | `status changes` | The value is another one than before |
 | `entry appears`, `entry leaves`, `entry changes` | An entry of a [list](#entries-of-a-list) is new, is not listed any more, or one of its values is another one |
 
 - **One of the conditions is enough.** What must be so together is one condition: `price below 500 and stock has 'In stock'`.
 - **It begins with the name** of a [field](extraction.md#fields), of a value of the page's [product](products.md#in-a-monitor), or of a field of the [entries](extraction.md#entries). `page` is the text of the whole page, for a monitor that compares its Markdown, and `entry` one of a list as a whole. A name with a space in it stands in quotation marks.
-- **A text is looked for** in the value, or in each line of the page, as a reader sees it: without the marks of the Markdown and the addresses of its links. It stands in quotation marks of either kind, and one that belongs to the text is written twice.
+- **A text or a pattern is looked for** in the value, or in each line of the page, as a reader sees it: without the marks of the Markdown and the addresses of its links. It stands in quotation marks of either kind, and one that belongs to the text is written twice.
 - A condition that cannot be meant, such as one about a field the monitor does not have, is refused when the monitor is written, and the message names it. There are at most 20, each of up to 1,000 characters.
 - What it makes of a page can be [tried](api.md#monitoring) before the monitor is written: whether it is so now, and which number it takes.
 
@@ -225,6 +243,33 @@ A monitor tells of every change. With `notify_when` it tells only of those that 
 - **An entry or a page that is new** meets what is so of it, and nothing of it falls, rises or changes. When some of the [entries](#entries-of-a-list) meet a condition, these are told, and the others stand behind them with `held_back`.
 - **What is so from the beginning** is not told, as nobody is told of a monitor's first check. The first change of each page says how its conditions stand. A condition that is added later begins with what the monitor holds then.
 - A page that is gone, that cannot be read, or that can be read again is told of whatever the conditions say. While it cannot be read, nothing is judged, and the next comparison goes on from before.
+
+### What was added
+
+`page has 'Engineer'` asks what the page says, and is told once: when the first such line comes. On a list of jobs one stands there always, and the question is whether another one came. `page adds` and `page removes` ask what changed:
+
+| | `page has 'Engineer'` | `page adds 'Engineer'` |
+|---|---|---|
+| "Engineer in Berlin" comes to a page without one | told | told |
+| "Engineer in Munich" comes beside it | not told | told |
+| "Engineer in Berlin" becomes "Engineer in Bonn" | not told | told |
+| "Cook in Munich" comes beside it | not told | not told |
+
+- **They are about the lines of the [difference](#the-difference):** those with `+` for `adds`, and those with `-` for `removes`, as the message shows them. What [does not count](#what-does-not-count) is neither, such as a line that only moved.
+- **A line that changed is both,** one that went and one that came. Whether "Engineer, 80 %" was a new offer or the old one put differently, nobody can tell from the page, and too much is better than silence.
+- **They are told each time,** as `falls` and `changes` are, and nothing is added while a page stays as it is. A page that is [new](#a-check) adds all that it says.
+- **Without a text,** `page adds` is any news: for a page that only grows, such as a log of changes, or a list that drops its oldest line for each new one.
+- **For the page only.** What becomes of a value is `changes`, `falls` or `rises`, and of an entry `entry appears` and `entry leaves`. Where a page is a list, [entries](#entries-of-a-list) say it better: they know a changed offer from a new one.
+
+Compared in December 2026, from their documentation and, of changedetection.io 0.71.5, by trying it:
+
+| | |
+|---|---|
+| changedetection.io | three switches for a watch, added, replaced and removed lines, which limit both what is told and where its trigger texts are looked for. Which of them a line is goes by how much it is like the one before, and its help advises to take "added" and "replaced" together, for a new line is easily taken for a replaced one |
+| Distill | "Added text" and "Deleted text" as subjects of a condition beside "Text", and "Net added text", without what only moved |
+| Visualping | words that are added, removed, or both |
+
+webb has no "replaced", for which that advice is the reason, and what moved is never added. That a message shows only what was added is no option either: what went shows what the new line stands in place of.
 
 ### What is held back
 
@@ -355,7 +400,7 @@ What a page said is stored with each change, as the response the site served and
 - Ten monitors are checked at a time, and one never twice at once. Their pages are read under the same bound as those of [crawls](crawling.md#on-a-server). [Large](reading.md#limits) ones are read one at a time. They are compared one at a time too, and so are [pictures](screenshots.md#what-it-takes), since that takes as much memory.
 - Second reads, and those of pages that were not found, are part of the check's crawl: they keep its spacing, its headers and what it knows of `robots.txt`.
 - What a check finds is stored page by page, a page's state together with what changed. A check that the server's end interrupted is made again at the next start, and finds only what was not stored.
-- When the options change that say what is made of a response (`formats`, `content`, `include`, `exclude`, `fields`, `entries` and the like), and when webb is updated, what a page said is made again from the response that was kept. So neither looks like a change of the page, and one that happened meanwhile is told.
+- When the options change that say what is made of a response (`formats`, `content`, `include`, `exclude`, `exclude_lines`, `fields`, `entries` and the like), and when webb is updated, what a page said is made again from the response that was kept. So neither looks like a change of the page, and one that happened meanwhile is told.
 - When those change that say how a site is asked (`headers`, `browser`, `actions` and the like), or a browser is there that was not, the site may answer something else. There is nothing to compare that with, so the next read is held without a change being told. So it is with a screenshot when `full_page`, `include` or `exclude` changes, which no response can show again.
 - When those change that say which pages belong to a site, the pages that no longer do are forgotten.
 - When the machine's clock was ahead and is set right, what it had put off is due within the hour.

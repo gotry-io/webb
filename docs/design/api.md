@@ -125,12 +125,13 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
 | `url` | | The page's address. `https` is understood when it names no scheme |
 | `formats` | `["markdown"]`, or none beside `product`, `fields`, `entries`, `ask` and `summary` | What to give of the page: `markdown`, `html`, `raw`, `links`, `screenshot` ([formats](reading.md#formats)) |
 | `product` | `false` | Take the name, price, currency and availability of [the page's product](products.md), as shops say them for machines |
-| `fields` | | Values to take from the page, each a name with [its rule](extraction.md#fields): `{"price": ".price", "buy": "a.buy@href"}` |
+| `fields` | | Values to take from the page, each a name with [its rule](extraction.md#fields): `{"price": ".price", "buy": "a.buy@href", "version": "h1 /v([\\d.]+)/"}` |
 | `entries` | | A list to take from the page: [what an entry is, and its fields](extraction.md#entries). `{}` takes what a feed, a sitemap or an `llms.txt` lists |
 | `ask` | | A question about the page for [your language model](language-models.md#a-page-once): in words, or an object with a `prompt`, a JSON `schema` of the answer, or both |
 | `summary` | `false` | Have your language model summarize the page |
 | `content` | `"main"` | The page's [main content](reading.md#main-content), or `"all"` of it |
 | `include`, `exclude` | | CSS selectors of the elements to take, and of those to leave out, also of a [screenshot](screenshots.md#taking-one) |
+| `include_lines`, `exclude_lines` | | The only [lines](reading.md#lines) of the Markdown to take, and those to leave out: a text, or a [pattern](extraction.md#texts-and-patterns) between slashes, as in `["Last updated", "/\\d+ people/"]` |
 | `browser` | `"auto"` | Whether to read [in Chromium](reading.md#two-ways-to-read): as the page needs it, `"always"` or `"never"` |
 | `actions` | | In Chromium, what to do before the page is read: [click, fill, select, press, scroll and wait](actions.md), one after the other |
 | `wait_for` | | In Chromium, wait for an element that matches this selector |
@@ -293,16 +294,19 @@ The names of headers are shown with `…` for their values, and so is what [acti
 
 The answer to a `PUT` also says its `outcome`: `created`, `changed`, or `unchanged` when the monitor says the same already, in whatever order.
 
-`POST /v1/monitors/{name}/try` takes what `PUT` takes, checks it as strictly and writes nothing. It answers with the name, the definition as it would be shown, and the `outcome` that writing it would have. With `?read=true` it also reads the first of the `urls`, or the start page of a site, and answers under `reading` what the monitor would find there: the `content` it takes from the page and would compare, what its conditions make of that, with the numbers they take from it, and the [`warning`](#reading-a-page), or the `error` that kept the page from being read:
+`POST /v1/monitors/{name}/try` takes what `PUT` takes, checks it as strictly and writes nothing. It answers with the name, the definition as it would be shown, and the `outcome` that writing it would have. With `?read=true` it also reads the first of the `urls`, or the start page of a site, and answers under `reading` what the monitor would find there: the `content` it takes from the page and would compare, under `lines` what each text and pattern of `include_lines` and `exclude_lines` finds, what its conditions make of the content, with the numbers they take from it, and the [`warning`](#reading-a-page), or the `error` that kept the page from being read:
 
 ```json
 "reading": {
   "url": "https://example.com/laptop",
   "title": "Example Laptop",
-  "content": {"at": "2026-12-01T08:00:00Z", "fields": {"price": "$1,299.00"}},
+  "content": {"at": "2026-12-01T08:00:00Z", "markdown": "# Example Laptop\n\nIn stock", "fields": {"price": "$1,299.00"}},
+  "lines": [{"option": "exclude_lines", "text": "/\\d+ people/", "found": 2, "first": ["12 people are looking at this", "3 people bought it today"]}],
   "conditions": [{"condition": "price falls by 5%", "met": false, "values": [{"name": "price", "new": "$1,299.00", "number": 1299}]}]
 }
 ```
+
+`found` is how many lines of the page have it, and `first` are up to three of them, shortened to 200 characters. One that finds none has only the `found` of 0.
 
 `POST /v1/monitors/{name}/check` has it checked now, with the pages that wait after failures; `pause` ends a check under way and `resume` takes the schedule up again. All three answer with the monitor, and `DELETE` with nothing (204): its history is gone too.
 

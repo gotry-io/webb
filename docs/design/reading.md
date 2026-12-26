@@ -167,7 +167,7 @@ Compared, from their documentation: Firecrawl puts the content of frames into th
 | `links` | The addresses the content links to, each once, in order |
 | `screenshot` | A PNG of the window, of the whole page with `full_page`, or of the elements in `include` ([screenshots.md](screenshots.md#taking-one)) |
 
-[How Markdown is written](#markdown) is said below. A response that is Markdown or plain text is its own Markdown. JSON and XML become a fenced block, as they are served. So does any other text, such as YAML or a script: that it is one is seen in its bytes, whatever type the server names. A monitor [writes JSON in lines](monitoring.md#json). PDF and Office documents, CSV files and feeds become pages ([documents.md](documents.md)). Any other file is `unsupported_type`, and a monitor [compares it](monitoring.md#files) by its checksum.
+[How Markdown is written](#markdown) is said below. A response that is Markdown or plain text is its own Markdown. JSON and XML become a fenced block, as they are served, but that JSON is written in lines where [lines are chosen](#lines). So does any other text, such as YAML or a script: that it is one is seen in its bytes, whatever type the server names. A monitor [writes JSON in lines](monitoring.md#json). PDF and Office documents, CSV files and feeds become pages ([documents.md](documents.md)). Any other file is `unsupported_type`, and a monitor [compares it](monitoring.md#files) by its checksum.
 
 With them comes [what the page says about itself](api.md#reading-a-page): its title, description, language, author, the site's name, an image. When it was `published` and `modified` is given as the page writes it, in Open Graph, in JSON-LD or under one of the names libraries and news sites use.
 
@@ -200,6 +200,39 @@ What a script puts into a text area, such as the example code of a manual, is no
 - **What an action [typed](actions.md) is not taken,** since it may be a secret. What the page makes of it is.
 - **Nothing is taken from an `input`.** What it holds is a password, a hidden value, a word somebody searched for or the state of a control, such as today's date, and hardly ever something to read. A [rule](extraction.md#fields) can take what the page's HTML says of one: `input[name=amount]@value`.
 - **The browser fills in nothing by itself.** A page is shown in an empty profile that holds no names, addresses or passwords.
+
+### Lines
+
+`include` and `exclude` choose elements. Often it is the text that tells what matters, and no selector does: "Last login: yesterday" in a paragraph like any other, or the one line in a long status page that names your region. Two options choose lines of the Markdown by a [text or a pattern](extraction.md#texts-and-patterns):
+
+```json
+{
+  "url": "https://example.com/status",
+  "include_lines": ["Frankfurt", "/eu-(west|central)-\\d/"],
+  "exclude_lines": ["Last updated", "/\\d+ people are looking/"]
+}
+```
+
+- **`exclude_lines`** leaves out each line that has one of them. **`include_lines`** leaves out each that has none. With both, a line counts when it has one of the first and none of the second.
+- **A line is one of the Markdown** as a reader sees it, without its marks and the addresses of its links: a paragraph, an item, a heading, a row of a table, a line of code. So "Last updated" also finds `**Last updated:** [today](/log)`, and `/^Pro/` the row `| Pro | $20 |`. What a line has around it stays or goes with it: the fence of a block of code, the rule below the head of a table.
+- **The lines are gone,** and nothing stands in their place. Headings are lines like the others, so `include_lines` keeps only those that it names.
+- **They are for the Markdown,** and for what is made of it: a [model's answer](language-models.md), what a [monitor compares](monitoring.md#what-its-user-leaves-out). They come after the choice of the [main content](#main-content) and of elements. HTML, links, a screenshot and [values](extraction.md) are as they would be without, and where no Markdown is asked for the options are refused.
+- **JSON** is [written in lines](monitoring.md#json) when lines are chosen, since a service answers on one.
+- **Nothing left:** when `exclude_lines` takes every line, the page is `empty`, since that is a pattern which takes too much. When no line has what `include_lines` names, the Markdown is empty and a `warning` says why. That is an answer: nothing on the page speaks of Frankfurt. In a monitor the first line that comes is then a change, and so is the last one that goes.
+
+There are at most 100 of both together. A line that is known by the element it stands in is better left out by `exclude`, which holds when its words change: `exclude: [".visitors"]`.
+
+Compared in December 2026, from their documentation and, of changedetection.io 0.71.5, by trying it:
+
+| | Leaves lines out | Keeps only some |
+|---|---|---|
+| changedetection.io | "Ignore lines containing", texts and patterns; the lines stay to be seen, but for an option that takes them out | "Extract lines containing", texts only; "Extract text", patterns, of which only what matches stays. What finds nothing leaves an empty text, and nobody is told why |
+| urlwatch | `grep -v` by `grep` with `invert`, or `re.sub` | `grep`, `grepi`, `re.findall` |
+| Distill, Visualping, Firecrawl | by selectors or by pointing at an element | the same |
+
+- **Left out, and not only passed over by the comparison.** The other way is what users of changedetection.io complain of: what they ignored stands in the message all the same (its issues #1337 and #2997). Gone once, it is gone from the message, the history, a condition and what a model is given alike, and `webb scrape` shows what a monitor will compare. The response itself is [kept as it was served](monitoring.md#history).
+- **Two options, and not one turned around.** RE2 has no way to say "a line without", and two patterns of which one is enough cannot be turned into one of which both are needed.
+- **Whole lines.** To cut a part out of a line and compare the rest would show a person a text that the page does not say. Where a part of a line matters, it is a [value](extraction.md#a-part-of-a-value).
 
 ### Characters
 
