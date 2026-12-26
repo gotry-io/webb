@@ -7,6 +7,7 @@ webb scrape https://example.com/pricing            # a page as Markdown
 webb crawl https://docs.example.com --output docs  # a site as a folder of Markdown files
 webb map https://example.com                       # every address of a site
 webb serve                                         # the same over HTTP
+webb mcp                                           # the same for an AI assistant
 ```
 
 - **Reads the whole page.** A page with scripts is read twice, with a plain request and in your Chrome or Chromium, and you get the fuller answer. Many pages look finished without their scripts and are not.
@@ -88,6 +89,14 @@ curl http://127.0.0.1:9322/v1/crawls/<id>/pages
 ```
 
 A crawl goes on after the server is restarted. The server reads the public internet only, unless you allow more (`--allow-host`, `--allow-private`). [Everything the API has](docs/design/api.md).
+
+### Give it to an AI assistant
+
+```bash
+claude mcp add webb -- webb mcp
+```
+
+adds webb to Claude Code; [other assistants](docs/mcp.md) take one line or a few. The assistant can then read pages, find them on a site and read whole sites. It is told when a page could not be read, and it reaches the public internet only, unless you allow more.
 
 ### When a page cannot be read
 

@@ -9,3 +9,4 @@ User-visible changes by version. Versions follow [Semantic Versioning](https://s
 - `webb crawl` reads a site from its sitemaps and links, following `robots.txt`, and prints or saves each page.
 - `webb map` lists a site's addresses.
 - `webb serve` offers the same over an HTTP API: pages, maps, and crawls of a site or of a list of addresses, which go on after a restart.
+- `webb mcp` gives AI assistants webb as a tool over the Model Context Protocol: `scrape`, `map` and `crawl`, with long answers in parts.

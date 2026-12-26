@@ -37,7 +37,8 @@ Done when a monitor of 100 pages runs for a week without a false alarm on pages 
 
 ## M3 Easy to start
 
-- [ ] MCP server with every operation
+- [x] [MCP server](design/mcp.md) that reads pages, maps and crawls
+- [ ] Its tools for monitors
 - [ ] A description of the API in OpenAPI, checked against the server
 - [ ] Install script, Homebrew, container image, signed release archives
 - [ ] Website with a guide, the API reference and recipes
