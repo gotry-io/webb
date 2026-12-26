@@ -22,6 +22,8 @@ var marks = []struct{ service, text string }{
 	{"Alibaba Cloud", "/_____tmd_____/punish"},
 	{"Tencent EdgeOne", "window.EOJsChallengeSDK){try{var s=new window.EOJsChallengeSDK("},
 	{"Vercel", "<title>Vercel Security Checkpoint</title>"},
+	{"Google reCAPTCHA", "productName: 'RecaptchaChallengePageUi'"},
+	{"Tencent Cloud", `loadXMLDoc("/WafCaptcha"`},
 }
 
 // Check is the failure a response stands for, nil for a page.

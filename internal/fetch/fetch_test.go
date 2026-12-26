@@ -98,6 +98,10 @@ func TestChallengesAreNotPages(t *testing.T) {
 	if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL)}); !failure.Is(err, failure.Challenge) || !strings.Contains(err.Error(), "Cloudflare") {
 		t.Errorf("a challenge page with status 200: %v", err)
 	}
+	page = `<script>window['ppConfig'] = {productName: 'RecaptchaChallengePageUi'}</script>Checking your browser`
+	if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL)}); !failure.Is(err, failure.Challenge) || !strings.Contains(err.Error(), "reCAPTCHA") {
+		t.Errorf("a challenge page of Google's: %v", err)
+	}
 	page = "<html><p>Just a moment... was all the page said.</html>"
 	if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL)}); err != nil {
 		t.Errorf("an article about challenges: %v", err)
