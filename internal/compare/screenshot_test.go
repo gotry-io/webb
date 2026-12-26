@@ -132,7 +132,7 @@ func (v *viewing) look(after time.Duration, readings ...window) Result {
 	var told []string
 	if r.Difference != nil {
 		for _, a := range r.Difference.Areas {
-			told = append(told, fmt.Sprint(a.After.rect()))
+			told = append(told, fmt.Sprint(a.After.Rect()))
 		}
 	}
 	var changed []string

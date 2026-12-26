@@ -242,7 +242,7 @@ func (c *check) took(r site.Result) error {
 	}
 	c.seen[p.Key] = true
 	before := p.Doubt
-	if p.Doubt = nil; !c.second[p.Key] {
+	if p.Doubt, p.Doubted = nil, ""; !c.second[p.Key] {
 		before = nil
 	}
 	if r.Err != nil {
@@ -262,6 +262,9 @@ func (c *check) took(r site.Result) error {
 		}
 	}
 	now := said(r.Page)
+	if now.Screenshot, err = c.def.looks(r.Page, p.Picture); err != nil {
+		return c.failed(p, err)
+	}
 	if p.Held == nil || p.Asked != c.asked {
 		if r.Page.Missing != nil {
 			return c.failed(p, r.Page.Missing)
@@ -279,6 +282,9 @@ func (c *check) took(r site.Result) error {
 		return c.holds(p, r.Page, result)
 	}
 	if p.Doubt, err = written(now); err != nil {
+		return err
+	}
+	if p.Doubted, err = hang(p, now.Screenshot); err != nil {
 		return err
 	}
 	c.second[p.Key] = true
@@ -348,6 +354,10 @@ func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) err
 	if err != nil {
 		return err
 	}
+	shows, err := hang(p, r.Held.Screenshot)
+	if err != nil {
+		return err
+	}
 	var before *compare.Content
 	if p.Held != nil && (c.def.when != nil || r.Difference != nil) {
 		was, err := saidOf(p.Held)
@@ -369,13 +379,14 @@ func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) err
 		p.Whole = page.Whole
 	}
 	if p.Held == nil || r.Difference != nil {
-		change := &store.Change{URL: p.URL, At: page.ReadAt, Kind: store.PageNew, First: p.First, Title: page.Title, Original: page.Original, Type: page.ContentType, Final: page.FinalURL}
+		change := &store.Change{URL: p.URL, At: page.ReadAt, Kind: store.PageNew, First: p.First, Title: page.Title, Original: page.Original, Type: page.ContentType, Final: page.FinalURL, Shows: shows}
 		p.Status = store.New
 		if change.After, err = written(r.Held.Content); err != nil {
 			return err
 		}
 		if p.Held != nil {
 			p.Status, p.Changed, change.Kind, change.First = store.Changed, page.ReadAt, store.PageChanged, false
+			change.Was = p.Picture
 			if change.Before, err = written(before); err != nil {
 				return err
 			}
@@ -409,7 +420,7 @@ func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) err
 			return err
 		}
 	}
-	p.Title, p.Asked, p.Made, p.Held, p.Read, p.Warning = page.Title, c.asked, c.made, held, page.ReadAt, page.Warning
+	p.Title, p.Asked, p.Made, p.Held, p.Picture, p.Read, p.Warning = page.Title, c.asked, c.made, held, shows, page.ReadAt, page.Warning
 	p.Failures, p.Failure, p.Due = 0, nil, time.Time{}
 	c.counts[p.Status]++
 	c.await(p.Due)
@@ -498,9 +509,9 @@ func (c *check) failed(p *store.Watched, err error) error {
 		if err != nil {
 			return err
 		}
-		changes = append(changes, &store.Change{URL: p.URL, At: now, Kind: store.PageRemoved, Title: p.Title, Failure: why, Before: before})
+		changes = append(changes, &store.Change{URL: p.URL, At: now, Kind: store.PageRemoved, Title: p.Title, Failure: why, Before: before, Was: p.Picture})
 		if !c.list() {
-			p.Held, p.Judged, p.First = nil, nil, false // a page that comes back to a site is a new one
+			p.Held, p.Picture, p.Judged, p.First = nil, "", nil, false // a page that comes back to a site is a new one
 		}
 	case counts && p.Failures == patience && (p.Held != nil || c.list()):
 		changes = append(changes, &store.Change{URL: p.URL, At: now, Kind: store.PageFailed, Title: p.Title, Failure: why})

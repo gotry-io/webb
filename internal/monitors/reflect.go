@@ -31,7 +31,9 @@ func (c *check) reflect(change *store.Change, r *compare.Result) (err error) {
 	if asked.New {
 		asked.Text = wholly(&r.Held.Content)
 	} else {
-		asked.Text, asked.Cut = r.Difference.Marked(), !r.Difference.Whole()
+		texts := *r.Difference
+		texts.Areas = nil
+		asked.Text, asked.Cut = texts.Marked(), !r.Difference.Whole()
 	}
 	v, err := c.verdict(asked, about)
 	if err != nil {
@@ -49,6 +51,8 @@ func (c *check) reflect(change *store.Change, r *compare.Result) (err error) {
 func (c *check) verdict(change model.Change, about string) (*model.Verdict, error) {
 	left := maxThought - c.thought
 	switch {
+	case change.Text == "":
+		return model.Unread("it is not shown what a page looks like, and nothing else has changed"), nil
 	case c.crawler.Model == nil:
 		return model.Unread("this server has no language model any more"), nil
 	case left <= 0:

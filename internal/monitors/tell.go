@@ -21,6 +21,9 @@ const (
 	maxMessage = 4 << 20
 	// maxText is how much of a difference a person is shown, in characters.
 	maxText = 4000
+	// maxPictured is how many attempts to send a message are made with its picture. What is
+	// in the way may be how much it is.
+	maxPictured = 3
 )
 
 // A Sender sends messages, as a notify.Sender does.
@@ -109,6 +112,11 @@ func (r *Runner) attempt(ctx context.Context, d *store.Destination) (last int64,
 			}
 		}
 		message.Changes = append(message.Changes, out)
+		if message.Picture == nil && to.Shows() && d.Attempts < maxPictured {
+			if message.Picture, err = r.drawn(ctx, c); err != nil { // the change is told all the same
+				r.log.Error("drawing a change failed", "monitor", c.Monitor, "change", c.ID, "error", err)
+			}
+		}
 	}
 	return last, r.sender.Send(ctx, to, message)
 }

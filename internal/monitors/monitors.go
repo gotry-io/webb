@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/gotry-io/webb/internal/address"
@@ -43,6 +44,10 @@ type Runner struct {
 	checks *queue
 	news   *queue
 	found  bell // rings with each change
+
+	// looking is held while pictures are compared or drawn, one after the other, since that
+	// takes a processor and tens of megabytes.
+	looking sync.Mutex
 }
 
 // Start returns a Runner that checks the monitors of a store. named are the destinations
@@ -205,13 +210,17 @@ func (r *Runner) Read(ctx context.Context, text []byte) (*Reading, error) {
 	if err == nil && page.Missing != nil {
 		err = page.Missing
 	}
+	var now compare.Content
+	if err == nil {
+		now = said(page)
+		now.Screenshot, err = d.looks(page, "")
+	}
 	if out.Error = failure.Of(err); err != nil {
 		if out.Error == nil {
 			return nil, err
 		}
 		return out, nil
 	}
-	now := said(page)
 	out.Title, out.Warning, out.Content = page.Title, page.Warning, &now
 	out.Conditions = d.when.Judge(ctx, condition.Reading{Now: now, New: now.Entries, Named: d.Start == nil}).Findings
 	return out, nil

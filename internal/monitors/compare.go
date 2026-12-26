@@ -38,12 +38,25 @@ func (c *check) compared(p *store.Watched, before jsontext.Value, now compare.Co
 		return compare.Result{}, err
 	}
 	held.Awaited = c.def.when.Awaited()
+	var first compare.Content
+	if before != nil {
+		if err := json.Unmarshal(before, &first); err != nil {
+			return compare.Result{}, err
+		}
+	}
+	if now.Screenshot != nil {
+		pictures := []*compare.Screenshot{held.Screenshot, now.Screenshot}
+		if before != nil {
+			pictures = append(pictures, first.Screenshot)
+		}
+		c.looking.Lock()
+		defer c.looking.Unlock()
+		if err := c.open(c.ctx, pictures...); err != nil {
+			return compare.Result{}, err
+		}
+	}
 	if before == nil {
 		return compare.Check(held, now), nil
-	}
-	var first compare.Content
-	if err := json.Unmarshal(before, &first); err != nil {
-		return compare.Result{}, err
 	}
 	return compare.Confirm(held, first, now), nil
 }

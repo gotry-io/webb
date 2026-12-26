@@ -43,7 +43,8 @@ type Place struct {
 
 func placed(r image.Rectangle) Place { return Place{r.Min.X, r.Min.Y, r.Dx(), r.Dy()} }
 
-func (p Place) rect() image.Rectangle { return image.Rect(p.X, p.Y, p.X+p.Width, p.Y+p.Height) }
+// Rect is the place as pictures have it.
+func (p Place) Rect() image.Rectangle { return image.Rect(p.X, p.Y, p.X+p.Width, p.Y+p.Height) }
 
 // Spoken is a line of text that a picture shows.
 type Spoken struct {
@@ -139,7 +140,7 @@ func (c *comparison) pictures() {
 	told = append(told, left...)
 	slices.SortStableFunc(told, func(a, b picture.Area) int { return cmp.Or(a.After.Min.Y-b.After.Min.Y, a.After.Min.X-b.After.Min.X) })
 	for i := range c.Places {
-		c.Places[i].Place = placed(l.differ.To(c.Places[i].rect()))
+		c.Places[i].Place = placed(l.differ.To(c.Places[i].Rect()))
 	}
 	c.difference.look(told)
 }
@@ -207,7 +208,7 @@ type likeness struct {
 // within is the place of both lines, the longer of which needs more room, with what sticks
 // out of the letters.
 func (p likeness) within() picture.Area {
-	was, is := p.was.rect().Inset(-4), p.is.rect().Inset(-4)
+	was, is := p.was.Rect().Inset(-4), p.is.Rect().Inset(-4)
 	was.Min.X, was.Max.X = min(was.Min.X, is.Min.X), max(was.Max.X, is.Max.X)
 	is.Min.X, is.Max.X = was.Min.X, was.Max.X
 	return picture.Area{Before: was, After: is}
@@ -230,9 +231,9 @@ func likenesses(was, is []Spoken, of *picture.Comparison, passed time.Duration) 
 	held, now := read(was), read(is)
 	j := &judge{passed: passed}
 	for i, w := range was {
-		to := of.To(w.rect())
+		to := of.To(w.Rect())
 		for k, n := range is {
-			if held[i].text == now[k].text || !to.Overlaps(n.rect()) {
+			if held[i].text == now[k].text || !to.Overlaps(n.Rect()) {
 				continue
 			}
 			if held[i].key == now[k].key && sameMoments(held[i], now[k], passed) {
@@ -350,7 +351,7 @@ func (l *look) next() (*Screenshot, []picture.Area) {
 		places = append(places, a.After)
 	}
 	next.Lines = slices.DeleteFunc(slices.Clone(next.Lines), func(s Spoken) bool {
-		return slices.ContainsFunc(places, func(p image.Rectangle) bool { return p.Overlaps(s.rect()) })
+		return slices.ContainsFunc(places, func(p image.Rectangle) bool { return p.Overlaps(s.Rect()) })
 	})
 	for _, g := range l.counts {
 		if g.rests {
@@ -402,7 +403,7 @@ const maxPlaces = 200
 func (m *mind) unsettled() (out []image.Rectangle) {
 	for _, p := range m.Places {
 		if p.Known && m.fresh(p.At) {
-			out = append(out, p.rect())
+			out = append(out, p.Rect())
 		}
 	}
 	return out
@@ -414,18 +415,18 @@ func (m *mind) disputed(at image.Rectangle, own bool) {
 	known := own
 	for _, p := range m.Places {
 		// In a second check, that is no change that a site's servers take over one by one.
-		known = known || m.fresh(p.At) && picture.Near(p.rect(), at) && (p.Known || p.At != m.now)
+		known = known || m.fresh(p.At) && picture.Near(p.Rect(), at) && (p.Known || p.At != m.now)
 	}
 	within := func(a, b image.Rectangle) bool {
 		return a.Min.X >= b.Min.X && a.Max.X <= b.Max.X && a.Min.Y >= b.Min.Y && a.Max.Y <= b.Max.Y
 	}
 	for i, p := range m.Places {
-		if within(at, p.rect()) {
+		if within(at, p.Rect()) {
 			m.Places[i].At, m.Places[i].Known = m.now, known
 			return
 		}
 	}
-	m.Places = slices.DeleteFunc(m.Places, func(p Unsettled) bool { return within(p.rect(), at) })
+	m.Places = slices.DeleteFunc(m.Places, func(p Unsettled) bool { return within(p.Rect(), at) })
 	m.Places = append(m.Places, Unsettled{placed(at), m.now, known})
 }
 
@@ -433,7 +434,7 @@ func (m *mind) disputed(at image.Rectangle, own bool) {
 func (m *mind) again(what *picture.Comparison) {
 	spots := what.Spots()
 	for i, p := range m.Places {
-		if p.Known && slices.ContainsFunc(spots, func(s picture.Area) bool { return picture.Near(s.Before, p.rect()) }) {
+		if p.Known && slices.ContainsFunc(spots, func(s picture.Area) bool { return picture.Near(s.Before, p.Rect()) }) {
 			m.Places[i].At = m.now
 		}
 	}

@@ -265,7 +265,7 @@ A monitor also says, once, that a page cannot be read any more, with the reason,
 
 ## History
 
-What a page said is stored with each change, as the response the site served and as the content compared, for as long as the monitor's `keep_days` says. Two are kept for longer:
+What a page said is stored with each change, as the response the site served and as the content compared, with [its pictures](screenshots.md#what-is-kept) where these are compared, for as long as the monitor's `keep_days` says. Two are kept for longer:
 
 - the last one of each page, since what it says there is what the monitor compares with;
 - one that a [destination](notifications.md#what-is-still-to-be-told) is still to be told of, for a week.
@@ -276,7 +276,7 @@ What a page said is stored with each change, as the response the site served and
 - Second reads, and those of pages that were not found, are part of the check's crawl: they keep its spacing, its headers and what it knows of `robots.txt`.
 - What a check finds is stored page by page, a page's state together with what changed. A check that the server's end interrupted is made again at the next start, and finds only what was not stored.
 - When the options change that say what is made of a response (`formats`, `content`, `include`, `exclude`, `fields`, `entries` and the like), and when webb is updated, what a page said is made again from the response that was kept. So neither looks like a change of the page, and one that happened meanwhile is told.
-- When those change that say how a site is asked (`headers`, `browser`, `actions` and the like), or a browser is there that was not, the site may answer something else. There is nothing to compare that with, so the next read is held without a change being told.
+- When those change that say how a site is asked (`headers`, `browser`, `actions` and the like), or a browser is there that was not, the site may answer something else. There is nothing to compare that with, so the next read is held without a change being told. So it is with a screenshot when `full_page`, `include` or `exclude` changes, which no response can show again.
 - When those change that say which pages belong to a site, the pages that no longer do are forgotten.
 - When the machine's clock was ahead and is set right, what it had put off is due within the hour.
 - For each destination the server keeps [the last change it was told of](notifications.md#what-is-still-to-be-told).

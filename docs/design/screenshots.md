@@ -42,7 +42,7 @@ What a script moves by itself, such as a carousel, stands where it stands. Compa
 
 ## Comparing
 
-A monitor compares pictures when its `formats` name `screenshot`, alone or beside `markdown`, `fields` and `entries`. All that [monitoring.md](monitoring.md) says holds: what the page looked like when it was last told of is what it is compared with, a page that looks different is read a second time, and what both reads show is the change. Whatever is not told is listed. A picture of one single color is `empty`, and never a change.
+A monitor compares pictures when its `formats` name `screenshot`, alone or beside `markdown`, `fields` and `entries`. All that [monitoring.md](monitoring.md) says holds: what the page looked like when it was last told of is what it is compared with, a page that looks different is read a second time, and what both reads show is the change. Whatever is not told is listed.
 
 ### What moved is not different
 
@@ -79,6 +79,15 @@ What is set aside is listed under `set_aside` with the page, with the `reason` t
 
 After a change, the monitor holds what the page looks like now, but for what was set aside: there it shows what it showed before. So a change that only one of two reads had is found by the next check. Where that cannot be put together, since the place has another height now, it is told with the rest. It is a rule that nothing is held that nobody was told of.
 
+This picture is also the one `after` the change, and the one `before` the next.
+
+### What is no page to compare
+
+- A picture of one single color is `empty`: a page that did not draw. With `include` it is compared like any other, since an element may well have one color, such as a light that says how something stands.
+- One of more than 50 MB is `too_large`.
+- Without Chromium there is no picture, and the page is an `error`.
+- **A new version of Chromium** may draw pages differently here and there. That is told, since nobody could tell it from a change of the page.
+
 ## The difference
 
 ```json
@@ -92,10 +101,9 @@ After a change, the monitor holds what the page looks like now, but for what was
 
 - `areas` are the places that look different, from the top of the page down: where they are in the picture `before` and in the one `after`, in pixels. What came in has no height before, and what is gone none after. Here a banner of 64 pixels came in at the top, and something below it changed, which nothing else did.
 - A difference holds at most 100 of them, and `cut` counts the others.
+- [`GET /v1/changes/{id}/screenshots/difference`](api.md#changes) shows them, `…/before` and `…/after` the whole pictures. The JSON holds none, so that it stays small enough to be sent.
 - Beside them stand `parts`, `fields` and `entries` when the monitor compares these too.
-- [Conditions](monitoring.md#conditions) are about texts and values. A monitor that has some and compares pictures alone is refused; with fields beside the picture, a change of the picture alone meets none and is held back.
-
-The pictures themselves are not in the JSON, which stays small enough to be sent. `GET /v1/changes/{id}/screenshots/before`, `…/after` and `…/difference` give [them](api.md#changes) as files.
+- [Conditions](monitoring.md#conditions) are about texts and values, and so is what a [language model](language-models.md#a-monitor) is given. A monitor that asks for either and compares pictures alone is refused. With fields or Markdown beside the picture, a change of the picture alone meets no condition, so it is held back, and is one that a model cannot judge, so it is sent.
 
 As text, for people, areas are listed by where they are and how large:
 
@@ -118,7 +126,7 @@ Which destinations take it is in [notifications.md](notifications.md#pictures). 
 
 ## What is kept
 
-The PNG as it was taken, once for all that point to it: what the monitor holds, and the changes. With the last change that needs it, it is gone. A picture of a window is some 100 KB, and one of a long page with photographs up to 7 MB. A page that looks the same costs nothing more to keep.
+The PNG as it was taken, or put together from two, once for all that name it: what monitors hold, and their changes. With the last of these it is gone. A picture of a window is some 100 KB, and one of a long page with photographs up to 7 MB. A page that looks the same costs nothing more to keep.
 
 ## What it takes
 

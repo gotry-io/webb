@@ -514,6 +514,21 @@ func TestAScreenshot(t *testing.T) {
 	if err != nil || got.Screenshot != "data:image/png;base64,cG5n" || got.Markdown != "" || got.Warning != "the screenshot is cut" {
 		t.Errorf("%+v, %v", got, err)
 	}
+	asked := func(change func(*Options)) string {
+		o := Defaults()
+		change(&o)
+		text, err := wire.Write(o.Asking())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(text)
+	}
+	if asked(func(o *Options) { o.Formats, o.Exclude = []string{Markdown}, []string{".ad"} }) != asked(func(*Options) {}) {
+		t.Error("what is made of a response is asked of the site")
+	}
+	if asked(func(o *Options) { o.Formats, o.Exclude = []string{Markdown, Screenshot}, []string{".ad"} }) == asked(func(o *Options) { o.Formats = []string{Screenshot} }) {
+		t.Error("two pictures that show something else are asked for in one way")
+	}
 	for option, selector := range map[string]string{"include": "p:contains('Text')", "exclude": "p["} {
 		o := Defaults()
 		o.Formats = []string{Screenshot}

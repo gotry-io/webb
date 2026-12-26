@@ -337,6 +337,7 @@ func TestWhatRulesTook(t *testing.T) {
 		"name: Lamp; price: nothing": {Fields: Values{"price": jsontext.Value("null"), "name": jsontext.Value(`"Lamp\n"`)}},
 		"size: [1,2]; 1 entry:;   title: a;   url: https://example.com/1": {Fields: Values{"size": jsontext.Value("[1,2]")}, Entries: []Entry{entry("a")}},
 		"2 entries, the first:;   title: b;   url: https://example.com/1": {Entries: []Entry{entry("b"), entry("a")}},
+		"price: 5; a screenshot of 1280 × 5630 pixels":                    {Fields: Values{"price": jsontext.Value("5")}, Screenshot: &Screenshot{Width: 1280, Height: 5630}},
 		"text: " + strings.Repeat("ä", 199) + "…":                         {Fields: Values{"text": jsontext.Value(`"` + strings.Repeat("ä", 300) + `"`)}},
 	} {
 		if got := strings.Join(c.Taken(), "; "); got != want {

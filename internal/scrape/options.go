@@ -99,12 +99,16 @@ func Defaults() Options {
 	return Options{Content: Main, Browser: Auto, Timeout: defaultTimeout}
 }
 
-// Asking are the options that say how a site is asked for a page, the others being as by
-// default. Two readings with the same ones differ in what was made of the response.
+// Asking are the options that say how a site is asked for a page, and what a picture of it
+// shows, the others being as by default. Two readings with the same ones differ in what was
+// made of the response.
 func (o Options) Asking() Options {
 	a := Defaults()
 	a.Browser, a.Actions, a.WaitFor, a.Wait, a.Mobile, a.Viewport = o.Browser, o.Actions, o.WaitFor, o.Wait, o.Mobile, o.Viewport
 	a.Headers, a.Session, a.Languages, a.Insecure = o.Headers, o.Session, o.Languages, o.Insecure
+	if o.wants(Screenshot) {
+		a.Formats, a.FullPage, a.Include, a.Exclude = []string{Screenshot}, o.FullPage, o.Include, o.Exclude
+	}
 	return a
 }
 
