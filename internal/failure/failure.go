@@ -31,6 +31,7 @@ const (
 	Empty             Code = "empty"
 	Browser           Code = "browser"
 	Action            Code = "action"
+	Session           Code = "session"
 	Robots            Code = "robots"
 	Internal          Code = "internal"
 )

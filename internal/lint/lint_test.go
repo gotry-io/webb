@@ -45,6 +45,7 @@ var boundaries = []boundary{
 var httpUsers = map[string]string{
 	"internal/fetch":   "makes the requests",
 	"internal/scrape":  "names the headers of a request",
+	"internal/session": "names the headers of an answer",
 	"internal/notify":  "names the headers and statuses of a request",
 	"internal/client":  "names the headers and statuses of a request",
 	"internal/api":     "answers requests",

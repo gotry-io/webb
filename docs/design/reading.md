@@ -19,7 +19,7 @@ One page is read for an address and options, and gives formats, [values and entr
 | `refused`, `challenge`, `http_error` or `network` | Chromium tries once. If it fails too, the first failure is reported |
 | any other failure | that is the answer |
 
-An option that needs Chromium ([`actions`](actions.md), `wait_for`, `wait`, `mobile`, `viewport`, a screenshot) skips the plain request, and so does `always`. `never` does without Chromium, and so does `auto` where none is found; a page that is empty until its scripts ran then carries a warning.
+An option that needs Chromium ([`actions`](actions.md), `wait_for`, `wait`, `mobile`, `viewport`, a screenshot) skips the plain request, and so do `always` and a [session](sessions.md#what-a-session-is) that is kept in the browser's local storage. `never` does without Chromium, and so does `auto` where none is found; a page that is empty until its scripts ran then carries a warning.
 
 In a crawl, a site whose last five pages held the same both ways, the text within 2 % and each value and entry, is read plainly from then on, but for one page in ten. When that one differs, its pages are read both ways again. A [monitor](monitoring.md#what-is-compared) reads each page both ways every time.
 
@@ -37,7 +37,7 @@ When Chromium fails, and the plain answer holds what was asked for, that is give
 
 ## Requests
 
-- **Identity:** `User-Agent: Mozilla/5.0 (compatible; webb/<version>; +https://github.com/gotry-io/webb)`. In Chromium, `webb/<version>` follows the browser's own. `headers` in the options are sent to the scheme and host the page's address names, and not on to others after a redirect.
+- **Identity:** `User-Agent: Mozilla/5.0 (compatible; webb/<version>; +https://github.com/gotry-io/webb)`. In Chromium, `webb/<version>` follows the browser's own. `headers` in the options are sent to the scheme and host the page's address names, and not on to others after a redirect. A [session](sessions.md#where-it-is-sent) goes to the hosts it names, and no others.
 - **Spacing:** requests to one host start at least 250 ms apart. A crawl keeps its [`delay`, and the site's `Crawl-delay`](crawling.md#order-and-limits), between its pages. After `429` or `503` with `Retry-After`, the host is left alone until then, for at most 7 days, whether a plain request or Chromium was told so. A request that has the time waits for it; one that has not is `rate_limited` at once, with `retry_at`.
 - **Retries:** a connection that failed before an answer came is tried once more. An answer is never asked for again.
 - **Limits:** 10 redirects, 32 MB of body, 60 seconds for the whole page unless `timeout` says otherwise, and [what is made of the page](#limits). In a crawl or a monitor, waiting for Chromium while it shows other pages is not part of it: a page is not slow because webb is busy. Whoever asks for one page over the API waits for the answer, so there it is. A `robots.txt` or a sitemap has 60 seconds too.
@@ -48,7 +48,7 @@ When Chromium fails, and the plain answer holds what was asked for, that is give
 
 - webb uses the Chromium or Chrome it finds on the machine, or the one named by `--browser-path`. `--browser-url` connects to [one running elsewhere](../install.md#a-browser-elsewhere), such as a container.
 - An address is opened as it was given: Chrome's own changes of `http` to `https`, and its warning in place of a public site that does not speak it, are turned off.
-- It is started for the first page that needs it and stopped after a minute without one. Each page has a context of its own, without cookies from another.
+- It is started for the first page that needs it and stopped after a minute without one. Each page has a context of its own, without cookies from another. With a [session](sessions.md) it begins with that one's.
 - The page's requests go through a proxy inside webb, its only way out.
 - A page is ready when its document is complete and its requests have been quiet for 500 ms, for at most 10 seconds. A request that brought nothing for 4 seconds, such as one a page keeps open to be told news, is not waited for. Then the [`actions`](actions.md) are done, `wait_for` waits for a selector to match, and `wait` for a time to pass.
 - A page that leads on by itself, by a script or a refresh, is read where it ends. When it ends nowhere, that is its failure and not a page: `address_not_allowed` for an address webb may not reach, `network` for one that cannot be opened or a page that is cut short, `browser` for `about:blank` or a page that a script made up under an address of its own (`blob:`). One that leaves for a download or a mail is read as it was.
@@ -148,6 +148,7 @@ The parser and the Markdown converter know no limits of their own but for the de
 | `empty` | The page was read and holds no content, or nothing of what was asked for | perhaps |
 | `browser` | Chromium is missing, or failed to load the page | perhaps |
 | `action` | One of the `actions` could not be done; says which, and [what was in the way](actions.md#an-element-that-is-ready) | perhaps |
+| `session` | The page is not that of the [session](sessions.md#a-session-that-ran-out)'s user: the login has run out, or is not for a host the page needs | after another login |
 | `robots` | In a crawl: the site's `robots.txt` asks not to read it, or could not be read | only when it could not be read |
 | `internal` | webb itself failed on this page, which is a mistake to [report](../../CONTRIBUTING.md) | no |
 

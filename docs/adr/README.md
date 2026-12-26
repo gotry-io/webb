@@ -15,3 +15,4 @@ One record per decision with a lasting effect on the design: context, decision, 
 | [0007](0007-optional-language-models.md) | Language models are optional and the user's own | Accepted |
 | [0008](0008-a-change-is-confirmed.md) | A change is what two reads agree on | Accepted |
 | [0009](0009-read-both-ways.md) | A page with scripts is read both ways | Accepted |
+| [0010](0010-a-session-is-for-named-hosts.md) | A session is for the hosts its user named | Accepted |

@@ -84,6 +84,7 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/content` | Turning a response into Markdown, HTML, links and metadata |
 | `internal/document` | Turning PDF and Office documents, CSV files and feeds into HTML pages; the lists in feeds and sitemaps |
 | `internal/extract` | Values and lists of entries by rules |
+| `internal/session` | Logins as they are kept: their form, their files, which host gets what, and what a site changed in one |
 | `internal/scrape` | Reading one page: options, the choice between a request and Chromium, formats and values |
 | `internal/site` | Reading a site: `robots.txt`, sitemaps, links, order and limits |
 | `internal/compare` | Whether a page has changed, and the difference |
