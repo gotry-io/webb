@@ -14,6 +14,7 @@ import (
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/emulation"
 	devfetch "github.com/chromedp/cdproto/fetch"
+	"github.com/chromedp/cdproto/inspector"
 	"github.com/chromedp/cdproto/network"
 	devpage "github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/security"
@@ -50,6 +51,7 @@ var skipped = []network.ResourceType{network.ResourceTypeImage, network.Resource
 type page struct {
 	scrape.View
 	ctx    context.Context
+	end    context.CancelFunc // ends ctx
 	clock  clock.Clock
 	client *fetch.Client
 	doing  string // the action under way, empty when none is
@@ -207,6 +209,9 @@ func (p *page) listen(ev any) {
 	switch e := ev.(type) {
 	case *devfetch.EventRequestPaused:
 		go p.passed(e)
+		return
+	case *inspector.EventTargetCrashed:
+		p.end() // nothing answers any more
 		return
 	case *devpage.EventJavascriptDialogOpening:
 		// A page waits for its dialog, which nobody will answer. Only the question whether

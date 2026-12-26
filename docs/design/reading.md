@@ -52,6 +52,7 @@ When Chromium fails, and the plain answer holds what was asked for, that is give
 - A page is ready when its document is complete and its requests have been quiet for 500 ms, for at most 10 seconds. A request that brought nothing for 4 seconds, such as one a page keeps open to be told news, is not waited for. Then the [`actions`](actions.md) are done, `wait_for` waits for a selector to match, and `wait` for a time to pass.
 - A page that leads on by itself, by a script or a refresh, is read where it ends. When it ends nowhere, that is its failure and not a page: `address_not_allowed` for an address webb may not reach, `network` for one that cannot be opened or a page that is cut short, `browser` for `about:blank` or a page that a script made up under an address of its own (`blob:`). One that leaves for a download or a mail is read as it was.
 - A page that fails on the way is the failure it is at once, whatever was being done. One whose scripts take everything out of it has 3 seconds to put something in its place; then it is `empty`.
+- When the browser gives a page up, as it does when the machine is short of memory, the page fails with `browser` at once, and the next one is shown in a new tab or a new browser.
 - Images, fonts and media are loaded only for a screenshot.
 - Two pages are open at a time, or as many as `--browser-pages` says.
 

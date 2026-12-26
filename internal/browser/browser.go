@@ -229,7 +229,9 @@ func (b *Browser) Show(ctx context.Context, v scrape.View) (*scrape.Rendering, e
 	defer closeTab()
 	stop := context.AfterFunc(ctx, closeTab)
 	defer stop()
-	p := &page{View: v, ctx: tab, clock: b.o.Clock, client: b.o.Client}
+	alive, end := context.WithCancel(tab)
+	defer end()
+	p := &page{View: v, ctx: alive, end: end, clock: b.o.Clock, client: b.o.Client}
 	out, err := p.show(agent)
 	if err == nil {
 		return out, nil
@@ -238,6 +240,8 @@ func (b *Browser) Show(ctx context.Context, v scrape.View) (*scrape.Rendering, e
 		return nil, refused
 	}
 	switch {
+	case alive.Err() != nil && ctx.Err() == nil: // whatever became of what was being done
+		return nil, failure.New(failure.Browser, "the browser gave up on %s, as it does when the machine is short of memory", host)
 	case failure.Of(err) != nil:
 		return nil, err
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):

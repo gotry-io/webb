@@ -12,6 +12,11 @@ import (
 	"testing"
 	"time"
 
+	devbrowser "github.com/chromedp/cdproto/browser"
+	"github.com/chromedp/cdproto/cdp"
+	devpage "github.com/chromedp/cdproto/page"
+	"github.com/chromedp/chromedp"
+
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/scrape"
@@ -109,6 +114,56 @@ func TestAPageThatLeavesByItself(t *testing.T) {
 					t.Errorf("%v; want %s %q", err, test.code, test.text)
 				}
 			})
+		}
+	}
+}
+
+// A renderer that is killed, as one is that takes more memory than there is, tells nothing
+// any more, and neither does a browser. The page has failed then, and not in a minute.
+func TestAPageThatIsKilled(t *testing.T) {
+	t.Parallel()
+	s := newSite(t)
+	for name, kill := range map[string]func(tab context.Context) error{
+		"alone": func(tab context.Context) error {
+			_, err := chromedp.Call(tab, devpage.Crash, cdp.Empty{})
+			return err
+		},
+		"with its browser": func(tab context.Context) error {
+			_, err := chromedp.CallBrowser(tab, devbrowser.Crash, cdp.Empty{})
+			return err
+		},
+	} {
+		b := local(t, &address.Guard{Private: true})
+		o := scrape.Defaults()
+		o.WaitFor = "#never"
+		v := view(t, s.URL+"/tall", o)
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+		defer cancel()
+		ended := make(chan error, 1)
+		go func() { _, err := b.Show(ctx, v); ended <- err }()
+		for killed := false; !killed && ctx.Err() == nil; time.Sleep(100 * time.Millisecond) {
+			b.mu.Lock()
+			root := b.ctx
+			b.mu.Unlock()
+			if root == nil {
+				continue
+			}
+			tabs, _ := chromedp.Targets(root)
+			for _, at := range tabs {
+				if at.URL == v.URL.String() {
+					tab, _ := chromedp.NewContext(root, chromedp.WithTargetID(at.TargetID))
+					go kill(tab) // it is answered by nobody
+					killed = true
+				}
+			}
+		}
+		began := time.Now()
+		if err := <-ended; !failure.Is(err, failure.Browser) || time.Since(began) > 5*time.Second {
+			t.Errorf("%s: %v after %v, want browser at once", name, err, time.Since(began))
+		}
+		// The next page is shown.
+		if _, err := b.Show(t.Context(), view(t, s.URL+"/tall", scrape.Defaults())); err != nil {
+			t.Errorf("after one that was killed %s: %v", name, err)
 		}
 	}
 }
