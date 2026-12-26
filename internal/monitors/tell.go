@@ -10,6 +10,7 @@ import (
 	"github.com/gotry-io/webb/internal/compare"
 	"github.com/gotry-io/webb/internal/condition"
 	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/model"
 	"github.com/gotry-io/webb/internal/notify"
 	"github.com/gotry-io/webb/internal/store"
 )
@@ -101,7 +102,7 @@ func (r *Runner) attempt(ctx context.Context, d *store.Destination) (last int64,
 	}
 	message := notify.Message{Monitor: d.Monitor}
 	for _, c := range changes {
-		out := notify.Change{ID: c.ID, Cursor: r.store.Cursor(c.ID), URL: c.URL, Title: c.Title, Kind: string(c.Kind), At: c.At.In(def.zone), Conditions: []byte(c.Conditions), Difference: []byte(c.Difference), Failure: c.Failure}
+		out := notify.Change{ID: c.ID, Cursor: r.store.Cursor(c.ID), URL: c.URL, Title: c.Title, Kind: string(c.Kind), At: c.At.In(def.zone), Conditions: []byte(c.Conditions), Model: []byte(c.Model), Difference: []byte(c.Difference), Failure: c.Failure}
 		if !to.Program() {
 			if err := inWords(&out); err != nil {
 				return last, err
@@ -127,7 +128,8 @@ func (r *Runner) destination(ctx context.Context, d *store.Destination) (*Defini
 }
 
 // inWords gives a change the texts that a person reads: the conditions it meets, or that
-// cannot be judged, and the difference without the values these have named.
+// cannot be judged, what a language model said of it, and the difference without the values
+// that the conditions have named.
 func inWords(c *notify.Change) error {
 	var findings []condition.Finding
 	if c.Conditions != nil {
@@ -144,6 +146,13 @@ func inWords(c *notify.Change) error {
 		for _, v := range f.Values {
 			said[v.Name] = said[v.Name] || f.Met
 		}
+	}
+	if c.Model != nil {
+		var v model.Verdict
+		if err := json.Unmarshal(c.Model, &v); err != nil {
+			return err
+		}
+		c.Why = append(c.Why, v.Lines()...)
 	}
 	if c.Difference == nil {
 		return nil

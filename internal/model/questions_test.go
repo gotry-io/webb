@@ -202,6 +202,22 @@ func TestAChange(t *testing.T) {
 	}
 }
 
+func TestAVerdictInWords(t *testing.T) {
+	yes, no := true, false
+	for want, v := range map[string]Verdict{
+		"Summary by a-model: It costs $25.; It matters, says a-model: A price rose.":                  {Summary: "It costs $25.", Matters: &yes, Reason: "A price rose."},
+		"It does not matter, says a-model: Only a quote.":                                             {Matters: &no, Reason: "Only a quote."},
+		"It does not matter, says a-model":                                                            {Matters: &no},
+		"Summary by a-model, of the beginning of the change: Much.; Not judged: it is too long":       {Summary: "Much.", Cut: true, Error: "it is too long"},
+		"Not read by a language model: the language model gave no answer: host.example took too long": {Error: "the language model gave no answer: host.example took too long"},
+	} {
+		v.Name = "a-model"
+		if got := strings.Join(v.Lines(), "; "); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+}
+
 // A model that is gone is no reason for silence, and a check that ends is no verdict.
 func TestAChangeThatCannotBeJudged(t *testing.T) {
 	s := serve(t, fails(401, "invalid x-api-key"))

@@ -36,7 +36,8 @@ type Change struct {
 	Kind       string         // new, changed, removed, failed, recovered or unclear
 	At         time.Time      // shown to a person in its own time zone
 	Conditions jsontext.Value // for a program: what became of the monitor's; nil when it has none
-	Why        []string       // the same for a person: those that are met or cannot be judged, a line each
+	Model      jsontext.Value // for a program: what a language model said of it, nil when none was asked
+	Why        []string       // both for a person, a line each: the conditions that are met or cannot be judged, and the model's words
 	Difference jsontext.Value // for a program; nil when there is none
 	Text       string         // the same for a person: lines that begin with +, - or a space
 	Failure    *failure.Error // why the page cannot be read, nil when it can

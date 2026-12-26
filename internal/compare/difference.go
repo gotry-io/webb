@@ -21,7 +21,8 @@ type Difference struct {
 	Removed int `json:"removed,omitzero"` // and that went
 	Cut     int `json:"cut,omitzero"`     // lines, fields and entries that changed and are left out here
 
-	size int // in bytes
+	size int  // in bytes
+	lost bool // a line or a value is shortened in what changed, and not only around it
 	// before are size and Cut without the entries, nil until these are listed.
 	before *[2]int
 }
@@ -162,7 +163,8 @@ func (d *Difference) show(held, now []line, changes []change) {
 			d.Parts = append(d.Parts, p)
 			open = true
 		}
-		l := s.shorten()
+		l, lost := s.shorten()
+		d.lost = d.lost || lost
 		p := &d.Parts[len(d.Parts)-1]
 		p.Lines = append(p.Lines, l)
 		d.size += len(l.Text) + bytesEach
@@ -204,15 +206,18 @@ func shownOf(held, now []line, c *change) (out []shown) {
 	return out
 }
 
-func (s shown) shorten() Line {
-	l := Line{Op: s.op}
+// shorten makes a line of the difference, and reports whether something that changed is not
+// in it.
+func (s shown) shorten() (l Line, lost bool) {
+	l.Op = s.op
 	switch {
 	case s.op == Kept:
 		l.Text, l.Cut = head(s.line.text, longAround)
 	case s.other == nil:
 		l.Text, l.Cut = head(s.line.text, longLine)
+		lost = l.Cut
 	default:
-		l.Words, l.Cut = shortened(changedWords(s.line.text, s.other.text))
+		l.Words, l.Cut, lost = shortened(changedWords(s.line.text, s.other.text))
 		for _, w := range l.Words {
 			l.Text += w.Text
 		}
@@ -220,7 +225,7 @@ func (s shown) shorten() Line {
 			l.Words = nil
 		}
 	}
-	return l
+	return l, lost
 }
 
 // changedWords takes a line apart into what the other has too and what it has not.
@@ -252,24 +257,25 @@ func changedWords(text, other string) []Words {
 	return out
 }
 
-// shortened leaves out of a long line most of what did not change.
-func shortened(said []Words) (out []Words, cut bool) {
+// shortened leaves out of a long line most of what did not change, and reports whether it
+// had to leave out some of what did.
+func shortened(said []Words) (out []Words, cut, lost bool) {
 	size := 0
 	for _, w := range said {
 		size += len(w.Text)
 	}
 	if size <= longLine/4 {
-		return said, false
+		return said, false, false
 	}
 	size = 0
 	for i, w := range said {
 		if size > longLine {
-			return append(out, Words{Text: "…"}), true
+			return append(out, Words{Text: "…"}), true, true
 		}
 		if w.Changed {
 			var short bool
 			w.Text, short = head(w.Text, longLine)
-			cut = cut || short
+			cut, lost = cut || short, lost || short
 		} else if len(w.Text) > longSame {
 			begin, end := "", ""
 			if i > 0 {
@@ -284,7 +290,7 @@ func shortened(said []Words) (out []Words, cut bool) {
 		size += len(w.Text)
 		out = append(out, w)
 	}
-	return out, cut
+	return out, cut, lost
 }
 
 // head is the beginning of a text, of so many bytes at most, and whether that is less
@@ -359,7 +365,9 @@ func (d *Difference) field(name string, was, is jsontext.Value) {
 	}
 	f := Field{Name: name, Old: was, New: is}
 	if len(was)+len(is) > longLine {
-		f.Old, f.New, f.Cut = shortValues(was, is)
+		var lost bool
+		f.Old, f.New, f.Cut, lost = shortValues(was, is)
+		d.lost = d.lost || lost
 	}
 	if d.fits(len(name) + len(f.Old) + len(f.New)) {
 		d.Fields = append(d.Fields, f)
@@ -376,24 +384,25 @@ func (d *Difference) fits(size int) bool {
 	return true
 }
 
-// shortValues shortens two long values around what differs in them.
-func shortValues(was, is jsontext.Value) (old, now jsontext.Value, cut bool) {
+// shortValues shortens two long values around what differs in them, and reports whether
+// some of that is lost.
+func shortValues(was, is jsontext.Value) (old, now jsontext.Value, cut, lost bool) {
 	var a, b string
 	if json.Unmarshal(was, &a) != nil || json.Unmarshal(is, &b) != nil {
 		a, b = string(was), string(is)
 	}
-	short := func(text, other string) (jsontext.Value, bool) {
-		pieces, cut := shortened(changedWords(text, other))
+	short := func(text, other string) jsontext.Value {
+		pieces, less, gone := shortened(changedWords(text, other))
+		cut, lost = cut || less, lost || gone
 		var out strings.Builder
 		for _, w := range pieces {
 			out.WriteString(w.Text)
 		}
 		value, _ := json.Marshal(out.String())
-		return value, cut
+		return value
 	}
-	old, cutOld := short(a, b)
-	now, cutNow := short(b, a)
-	return old, now, cutOld || cutNow
+	old, now = short(a, b), short(b, a)
+	return old, now, cut, lost
 }
 
 // list puts the new entries into the difference, in place of any it has.
@@ -416,8 +425,9 @@ func (d *Difference) entry(e Entry) {
 	size := len(e.Key)
 	for name, value := range e.Fields {
 		if len(value) > longLine {
-			text, _ := head(ValueText(value), longLine)
+			text, cut := head(ValueText(value), longLine)
 			value, _ = json.Marshal(text)
+			d.lost = d.lost || cut
 		}
 		short.Fields[name] = value
 		size += len(name) + len(value)
@@ -457,6 +467,9 @@ func ValueText(v jsontext.Value) string {
 func fieldLine(op Op, name, value string) Line {
 	return Line{Op: op, Text: name + ": " + ValueText(jsontext.Value(value))}
 }
+
+// Whole reports whether the difference holds all that changed.
+func (d *Difference) Whole() bool { return d.Cut == 0 && !d.lost }
 
 // Text shows the difference in at most so many characters, line by line as "diff" does:
 // "- " before what went, "+ " before what came. It says how much it leaves out.

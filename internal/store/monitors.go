@@ -83,9 +83,10 @@ type Change struct {
 	At         time.Time
 	Kind       Kind
 	First      bool // it is of the monitor's first check
-	HeldBack   bool // it meets none of the monitor's conditions, and is not told
+	HeldBack   bool // it is not told: it meets no condition, or does not matter to its user
 	Title      string
 	Conditions json.RawMessage // what became of each
+	Model      json.RawMessage // what a language model said of it
 	Difference json.RawMessage
 	Failure    *failure.Error
 
@@ -388,8 +389,8 @@ func (s *Store) add(tx *sql.Tx, monitor string, c *Change) error {
 	if err != nil {
 		return err
 	}
-	done, err := tx.Exec(`INSERT INTO changes (monitor, url, at, kind, first, held_back, title, conditions, difference, error, before, after, original, type, final) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		monitor, c.URL, c.At.UnixMilli(), c.Kind, c.First, c.HeldBack, c.Title, text(c.Conditions), text(c.Difference), why, s.pack(c.Before), s.pack(c.After), s.pack(c.Original), c.Type, c.Final)
+	done, err := tx.Exec(`INSERT INTO changes (monitor, url, at, kind, first, held_back, title, conditions, model, difference, error, before, after, original, type, final) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		monitor, c.URL, c.At.UnixMilli(), c.Kind, c.First, c.HeldBack, c.Title, text(c.Conditions), text(c.Model), text(c.Difference), why, s.pack(c.Before), s.pack(c.After), s.pack(c.Original), c.Type, c.Final)
 	if err != nil {
 		return err
 	}
@@ -481,17 +482,17 @@ func (s *Store) Checks(ctx context.Context, monitor string) ([]Check, error) {
 	return out, rows.Err()
 }
 
-const changeColumns = "id, monitor, url, at, kind, first, held_back, title, conditions, difference, error"
+const changeColumns = "id, monitor, url, at, kind, first, held_back, title, conditions, model, difference, error"
 
 func scanChange(row interface{ Scan(...any) error }, more ...any) (*Change, error) {
 	var c Change
 	var at int64
-	var conditions, difference, why sql.NullString
-	if err := row.Scan(append([]any{&c.ID, &c.Monitor, &c.URL, &at, &c.Kind, &c.First, &c.HeldBack, &c.Title, &conditions, &difference, &why}, more...)...); err != nil {
+	var conditions, model, difference, why sql.NullString
+	if err := row.Scan(append([]any{&c.ID, &c.Monitor, &c.URL, &at, &c.Kind, &c.First, &c.HeldBack, &c.Title, &conditions, &model, &difference, &why}, more...)...); err != nil {
 		return nil, err
 	}
 	c.At = timeOf(at)
-	c.Conditions, c.Difference = raw(conditions), raw(difference)
+	c.Conditions, c.Model, c.Difference = raw(conditions), raw(model), raw(difference)
 	var err error
 	c.Failure, err = kept(why)
 	return &c, err
@@ -525,7 +526,7 @@ func (s *Store) changes(ctx context.Context, most int, where string, args ...any
 		if err != nil {
 			return nil, err
 		}
-		if total += len(c.Difference) + len(c.Conditions) + len(c.URL) + len(c.Title) + 200; total > most && len(out) > 0 {
+		if total += len(c.Difference) + len(c.Conditions) + len(c.Model) + len(c.URL) + len(c.Title) + 200; total > most && len(out) > 0 {
 			break
 		}
 		out = append(out, c)

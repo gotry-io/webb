@@ -16,6 +16,7 @@ import (
 	"github.com/gotry-io/webb/internal/clock"
 	"github.com/gotry-io/webb/internal/crawls"
 	"github.com/gotry-io/webb/internal/fetch"
+	"github.com/gotry-io/webb/internal/model"
 	"github.com/gotry-io/webb/internal/monitors"
 	"github.com/gotry-io/webb/internal/notify"
 	"github.com/gotry-io/webb/internal/scrape"
@@ -27,8 +28,8 @@ import (
 const Token = "a-token-of-a-test"
 
 // Server starts a server that knows the destination "team" and may read pages of this
-// machine, and returns its address. It asks for a token if there is one. environ adds
-// other destinations.
+// machine, and returns its address. Its language model is a model.Fake. It asks for a token
+// if there is one. environ adds other destinations.
 func Server(t testing.TB, token string, environ ...string) string {
 	t.Helper()
 	named, err := notify.FromEnvironment(append(environ, "WEBB_NOTIFY_TEAM=ntfy://ntfy.example/topic"))
@@ -41,7 +42,7 @@ func Server(t testing.TB, token string, environ ...string) string {
 	}
 	log := slog.New(slog.DiscardHandler)
 	client := fetch.New(fetch.Options{Version: "1", Guard: &address.Guard{Hosts: []string{"127.0.0.1"}}, Spacing: time.Microsecond})
-	crawler := site.Crawler{Client: client, Reader: scrape.NewReader(client, nil)}
+	crawler := site.Crawler{Client: client, Reader: scrape.NewReader(client, nil), Model: &model.Fake{}}
 	runner := crawls.Start(kept, crawler, log)
 	watcher := monitors.Start(kept, crawler, named, notify.New(client), log)
 	s := httptest.NewServer((&api.Server{Crawler: crawler, Crawls: runner, Monitors: watcher, Store: kept, Token: token, Log: log}).Handler())

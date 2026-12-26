@@ -989,6 +989,34 @@
                       "before": {"at": "2026-12-01T09:00:00Z", "fields": {"price": "$1,259.00"}},
                       "after": {"at": "2026-12-01T10:00:00Z", "fields": {"price": "$1,249.00"}}
                     }
+                  },
+                  "judged": {
+                    "summary": "A change that a language model judged not to matter",
+                    "value": {
+                      "id": "1031",
+                      "cursor": "5f0c93ae-1031",
+                      "monitor": "pricing",
+                      "url": "https://example.com/pricing",
+                      "at": "2026-12-01T11:00:00Z",
+                      "kind": "changed",
+                      "held_back": true,
+                      "title": "Pricing",
+                      "model": {
+                        "name": "claude-opus-5-6",
+                        "summary": "A quote by Example Corp took the place of an older one.",
+                        "matters": false,
+                        "reason": "Only a customer quote was replaced.",
+                        "input_tokens": 912,
+                        "output_tokens": 48
+                      },
+                      "difference": {
+                        "parts": [{"lines": [{"op": "removed", "text": "It just works."}, {"op": "added", "text": "We saved weeks."}]}],
+                        "added": 1,
+                        "removed": 1
+                      },
+                      "before": {"at": "2026-12-01T10:30:00Z", "markdown": "It just works."},
+                      "after": {"at": "2026-12-01T11:00:00Z", "markdown": "We saved weeks."}
+                    }
                   }
                 }
               }
@@ -2019,6 +2047,17 @@
                 "maxItems": 20,
                 "description": "[Conditions](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#conditions), at most 20. A change has to meet one of them to be sent, and the others are recorded with `held_back`. One is written as in `price falls by 5%`, `price below 500 and stock has 'In stock'` or `page lacks 'Sold out'`, and begins with the name of a field, or with `page` for the text of the page"
               },
+              "notify_about": {
+                "type": "string",
+                "maxLength": 1000,
+                "description": "[In plain words](https://github.com/gotry-io/webb/blob/main/docs/design/language-models.md#a-monitor), up to 1,000 characters, which changes matter. Your language model judges each that meets no condition, and one that does not matter is recorded and not sent. Whatever cannot be judged is sent. Refused when the server has no model",
+                "examples": ["a price or what a plan includes changes; not new customer quotes"]
+              },
+              "notify_summary": {
+                "type": "boolean",
+                "default": false,
+                "description": "Have your language model summarize each change. The summary stands before the difference in a message, and does not replace it. Refused when the server has no model"
+              },
               "keep_days": {
                 "type": "integer",
                 "minimum": 1,
@@ -2194,19 +2233,35 @@
             "description": "`failed` when a page cannot be read any more, `recovered` when it can again, and `unclear` when a condition [cannot be judged](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#numbers) on it"
           },
           "first": {"type": "boolean", "description": "The page is `new` because it is of the monitor's first check. It is not sent anywhere"},
-          "held_back": {"type": "boolean", "description": "It meets none of the monitor's conditions. It is not sent anywhere"},
+          "held_back": {"type": "boolean", "description": "It meets none of the monitor's conditions, or does not matter by what a language model says. It is not sent anywhere"},
           "title": {"type": "string", "description": "The page's title"},
           "conditions": {
             "type": "array",
             "items": {"$ref": "#/components/schemas/ConditionResult"},
             "description": "What became of each of the monitor's conditions; for the kind `unclear`, those that cannot be judged"
           },
+          "model": {"$ref": "#/components/schemas/Judgment", "description": "What a language model said of the change, when the monitor asks one"},
           "difference": {"$ref": "#/components/schemas/Difference", "description": "What changed, for the kind `changed`"},
           "error": {"$ref": "#/components/schemas/Failure", "description": "Why the page cannot be read, or that it does not exist"},
           "before": {"$ref": "#/components/schemas/Content", "description": "What the page said before. It is only in the answer for one change"},
           "after": {"$ref": "#/components/schemas/Content", "description": "What the page says now. It is only in the answer for one change"}
         },
         "required": ["id", "cursor", "monitor", "url", "at", "kind"]
+      },
+      "Judgment": {
+        "type": "object",
+        "description": "What a [language model](https://github.com/gotry-io/webb/blob/main/docs/design/language-models.md#a-monitor) said of a change. It may be wrong; the change is recorded whatever it says",
+        "properties": {
+          "name": {"type": "string", "description": "The model's. It is left out when the server has none any more"},
+          "summary": {"type": "string", "description": "The change in a sentence or two"},
+          "matters": {"type": "boolean", "description": "Whether it matters, by `notify_about`. It is left out when the change was not judged, and the change is sent then"},
+          "reason": {"type": "string", "description": "Why it matters, or why it does not"},
+          "error": {"type": "string", "description": "Why the change was not judged, or not summarized"},
+          "cut": {"type": "boolean", "description": "The summary is of the beginning of the change only"},
+          "input_tokens": {"type": "integer", "description": "How many tokens the model read"},
+          "output_tokens": {"type": "integer", "description": "How many it wrote, with those of its thoughts"}
+        },
+        "required": ["input_tokens", "output_tokens"]
       },
       "ConditionResult": {
         "type": "object",

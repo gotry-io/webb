@@ -12,6 +12,7 @@ import (
 	"github.com/gotry-io/webb/internal/clock"
 	"github.com/gotry-io/webb/internal/condition"
 	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/model"
 	"github.com/gotry-io/webb/internal/notify"
 	"github.com/gotry-io/webb/internal/site"
 	"github.com/gotry-io/webb/internal/store"
@@ -122,6 +123,9 @@ func (r *Runner) prepare(ctx context.Context, name string, text []byte) (*writin
 	}
 	if err := unhidden(text); err != nil {
 		return nil, err
+	}
+	if d.reflects() && r.crawler.Model == nil {
+		return nil, model.None()
 	}
 	err = d.allowed(func(at string) error {
 		u, err := address.Parse(at)
@@ -289,6 +293,9 @@ func (r *Runner) check(ctx context.Context, m *store.Monitor) {
 	log = log.With("took", r.clock.Now().Sub(c.started))
 	for status, n := range c.counts {
 		log = log.With(string(status), n)
+	}
+	if c.used.Tokens() > 0 {
+		log = log.With("input tokens", c.used.Input, "output tokens", c.used.Output)
 	}
 	if err != nil {
 		log = log.With("code", failure.Of(err).Code)

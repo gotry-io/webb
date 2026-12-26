@@ -6,7 +6,7 @@
 | [M2 Keep reading](#m2-keep-reading) | in progress |
 | [M3 Easy to start](#m3-easy-to-start), first release | in progress |
 | [M4 Pages that need more](#m4-pages-that-need-more) | in progress |
-| [M5 Language models](#m5-language-models) | planned |
+| [M5 Language models](#m5-language-models) | in progress |
 
 ## M1 Read
 
@@ -57,4 +57,6 @@ Done when a new user has a page's Markdown a minute after finding the project, a
 
 ## M5 Language models
 
-- [ ] Fields by schema or prompt, summaries, change summaries and judgments, with the user's own key ([ADR 0007](adr/0007-optional-language-models.md))
+- [x] [Answers about a page](design/language-models.md#a-page-once) by schema or prompt, and summaries, with the user's own key
+- [x] [Changes](design/language-models.md#a-monitor) summarized, and judged by what the user wrote
+- [ ] A trial with a key at Anthropic and at OpenAI, and with Ollama and llama.cpp

@@ -127,9 +127,10 @@ CREATE TABLE changes (
 	at         INTEGER NOT NULL,
 	kind       TEXT NOT NULL,    -- new, changed, removed, failed, recovered or unclear
 	first      INTEGER NOT NULL, -- 1 for a page of the monitor's first check
-	held_back  INTEGER NOT NULL, -- 1 when it meets none of the monitor's conditions
+	held_back  INTEGER NOT NULL, -- 1 when it is not to be told, by the monitor's conditions or its user's language model
 	title      TEXT NOT NULL,
 	conditions TEXT,             -- what became of each, as JSON
+	model      TEXT,             -- what a language model said of it, as JSON
 	difference TEXT,             -- as JSON
 	error      TEXT,             -- as JSON
 	before     BLOB,             -- the contents, as JSON, and the response as it was served, compressed
@@ -162,8 +163,8 @@ CREATE TABLE checks (
 	error   TEXT              -- why its site could not be read, as JSON
 ) STRICT;
 CREATE INDEX checks_by_monitor ON checks (monitor, id);
-`, `
--- What a language model has read and written on a day.
+
+-- What the user's language model has read and written on a day.
 CREATE TABLE tokens (
 	day  TEXT PRIMARY KEY, -- in UTC, as in 2026-12-01
 	used INTEGER NOT NULL

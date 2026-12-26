@@ -13,6 +13,7 @@ import (
 	"github.com/gotry-io/webb/internal/condition"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/fetch"
+	"github.com/gotry-io/webb/internal/model"
 	"github.com/gotry-io/webb/internal/scrape"
 	"github.com/gotry-io/webb/internal/site"
 	"github.com/gotry-io/webb/internal/store"
@@ -48,6 +49,9 @@ type check struct {
 	again  []site.Target   // pages that differ, to be read again
 	second map[string]bool // the keys of those that are being read again
 	direct map[string]bool // the keys of those that are read though they were not found
+
+	thought time.Duration // that a language model has taken
+	used    model.Use
 }
 
 func (c *check) list() bool { return c.def.Start == nil }
@@ -362,6 +366,11 @@ func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) err
 				return err
 			}
 		}
+		if !change.First {
+			if err := c.reflect(change, &r); err != nil {
+				return err
+			}
+		}
 		changes = append(changes, change)
 	}
 	if judged.Unclear != nil {
@@ -406,7 +415,7 @@ func (c *check) judge(p *store.Watched, before *compare.Content, r *compare.Resu
 	if err := c.ctx.Err(); err != nil {
 		return judged, err
 	}
-	if judged.Wanted != nil {
+	if judged.Wanted != nil && (judged.Told || c.def.NotifyAbout == "") { // or a language model judges them all
 		r.Want(judged.Wanted)
 	}
 	if p.Judged = nil; len(judged.Memory) > 0 {

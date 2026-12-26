@@ -156,6 +156,11 @@ func (c *call) show(k *client.Change) {
 	for _, f := range k.Conditions {
 		fmt.Fprintf(c.out, "  %s\n", judged(f, "met", "not met"))
 	}
+	if k.Model != nil {
+		for _, line := range k.Model.Lines() {
+			fmt.Fprintf(c.out, "  %s\n", oneLine(line))
+		}
+	}
 	if k.Difference == nil {
 		return
 	}

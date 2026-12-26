@@ -148,6 +148,22 @@ monitors:
 	is("the changes of none", "", "webb: unknown_monitor: there is no such monitor\n", failed, "changes", "plans")
 }
 
+func TestChangesThatAreJudged(t *testing.T) {
+	p, webb := watching(t, "one")
+	if _, errs, status := webb("monitor", "add", "plans", p.URL, "--schedule", "every 720h", "--notify-about", "$", "--notify-summary"); status != done {
+		t.Fatal(errs)
+	}
+	webb("monitor", "check", "plans")
+	p.Write("two")
+	out, _, _ := webb("monitor", "check", "plans")
+	if want := "changed, held back  Plans\n  " + p.URL + "\n  Summary by a-model: Plans changed.\n  It does not matter, says a-model: It was to be about $.\n"; !strings.Contains(out, want) {
+		t.Errorf("%s\ndoes not hold\n%s", out, want)
+	}
+	if out, _, _ := webb("monitor", "show", "plans"); !strings.Contains(out, "notify_about: $\n    notify_summary: true\n") {
+		t.Errorf("as in a file: %s", out)
+	}
+}
+
 func TestAMonitorThatCannotRead(t *testing.T) {
 	p, webb := watching(t, "text")
 	webb("monitor", "add", "terms", p.URL+"/missing", p.URL+"/", "--schedule", "daily at 9:00")

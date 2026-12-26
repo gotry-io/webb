@@ -4,12 +4,13 @@ import (
 	"context"
 	"encoding/json/v2"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
 
 // Fake is a model that says what a test has it say. Of a page it repeats the question, and
-// of a change that it matters.
+// a change matters to it that holds the words of what it is to be about.
 type Fake struct {
 	Busy    error // why it cannot be asked
 	Fails   error // why it says nothing of a page
@@ -54,21 +55,19 @@ func (f *Fake) Page(_ context.Context, title, text string, ask *Ask, summarize b
 	return said, nil
 }
 
-// Change says what Verdict does.
+// Change says what Verdict does, unless ctx has ended by then.
 func (f *Fake) Change(ctx context.Context, c Change, about string, summarize bool, _ time.Duration) (*Verdict, error) {
 	f.tell(c.Text)
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
 	v := &Verdict{Name: FakeName, Use: Use{Input: 50, Output: 5}}
 	if f.Verdict != nil {
-		return f.Verdict(c, about, summarize), nil
+		v = f.Verdict(c, about, summarize)
+	} else {
+		if about != "" {
+			v.Matters, v.Reason = new(strings.Contains(c.Text, about)), "It was to be about "+about+"."
+		}
+		if summarize {
+			v.Summary = c.Title + " changed."
+		}
 	}
-	if about != "" {
-		v.Matters, v.Reason = new(true), "It is about "+about
-	}
-	if summarize {
-		v.Summary = c.Title + " changed"
-	}
-	return v, nil
+	return v, ctx.Err()
 }

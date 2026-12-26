@@ -47,7 +47,7 @@ var pauses = [maxTries - 1]time.Duration{time.Second, 4 * time.Second}
 
 // None is what whoever asks for a model is told when none is named.
 func None() error {
-	return failure.New(failure.InvalidRequest, "ask and summary need a language model, and this webb has none: name one in its environment with WEBB_MODEL and WEBB_MODEL_URL, the address of its API, and give its key in WEBB_MODEL_KEY")
+	return failure.New(failure.InvalidRequest, "ask, summary, notify_about and notify_summary need a language model, and this webb has none: name one in its environment with WEBB_MODEL and WEBB_MODEL_URL, the address of its API, and give its key in WEBB_MODEL_KEY")
 }
 
 // A Use is how many tokens a model read and wrote.

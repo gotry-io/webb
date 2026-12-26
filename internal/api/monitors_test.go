@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/gotry-io/webb/internal/site"
 )
 
 const secret = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
@@ -203,19 +205,54 @@ func TestAChangeThatIsHeldBack(t *testing.T) {
 	if told["held_back"] != nil || list(told, "conditions")[0].(object)["met"] != true {
 		t.Errorf("%v", told)
 	}
+	p.sent(t, told)
+}
+
+// sent waits for the first webhook, which is to be of a change.
+func (p *page) sent(t *testing.T, change object) {
+	t.Helper()
 	for range 1000 {
 		p.mu.Lock()
 		hooks := p.hooks
 		p.mu.Unlock()
 		if len(hooks) > 0 {
-			if len(hooks) != 1 || !reflect.DeepEqual(hooks[0]["data"], any(told)) {
-				t.Errorf("sent %v, want only %v", hooks, told)
+			if len(hooks) != 1 || !reflect.DeepEqual(hooks[0]["data"], any(change)) {
+				t.Errorf("sent %v, want only %v", hooks, change)
 			}
 			return
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	t.Error("the change that meets the condition was not sent")
+	t.Error("the change that is to be told was not sent")
+}
+
+func TestAChangeThatALanguageModelJudges(t *testing.T) {
+	s, p := server(t, ""), newPage(t, "one")
+	at := s.URL + "/v1/monitors/plans"
+	status, body := ask(t, "PUT", at, fmt.Sprintf(`{"urls": ["%s/"], "schedule": "every 720h", "notify": ["%s/hook#%s"], "notify_about": "$", "notify_summary": true}`, p.URL, p.URL, secret))
+	if status != http.StatusCreated || body["notify_about"] != "$" || body["notify_summary"] != true {
+		t.Fatalf("%d %v", status, body)
+	}
+	body = until(t, s.URL+"/v1/changes", func(b object) bool { return len(list(b, "changes")) == 1 })
+	for _, test := range []struct{ text, model string }{
+		{"two", "map[input_tokens:50 matters:false name:a-model output_tokens:5 reason:It was to be about $. summary:Plans changed.]"},
+		{"$20", "map[input_tokens:50 matters:true name:a-model output_tokens:5 reason:It was to be about $. summary:Plans changed.]"},
+	} {
+		until(t, at, func(m object) bool { return m["state"] == "active" })
+		p.write(test.text)
+		ask(t, "POST", at+"/check", "")
+		body = until(t, s.URL+"/v1/changes?cursor="+body["next_cursor"].(string), func(b object) bool { return len(list(b, "changes")) == 1 })
+		change := list(body, "changes")[0].(object)
+		if held := test.text == "two"; fmt.Sprint(change["model"]) != test.model || (change["held_back"] == true) != held || change["difference"] == nil {
+			t.Errorf("%s: %v", test.text, change)
+		}
+	}
+	p.sent(t, list(body, "changes")[0].(object))
+
+	without := server(t, "", func(c *site.Crawler) { c.Model = nil })
+	if status, body := ask(t, "PUT", without.URL+"/v1/monitors/plans", `{"urls": ["https://example.com/"], "schedule": "every 1h", "notify_about": "prices"}`); status != http.StatusBadRequest || !strings.Contains(why(body)["message"].(string), "WEBB_MODEL") {
+		t.Errorf("without a model: %d %v", status, body)
+	}
 }
 
 func TestWhatWritingAMonitorDoes(t *testing.T) {

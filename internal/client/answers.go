@@ -9,6 +9,7 @@ import (
 	"github.com/gotry-io/webb/internal/compare"
 	"github.com/gotry-io/webb/internal/condition"
 	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/model"
 )
 
 // What the server's answers hold (docs/design/api.md, Monitoring). Raw is each as the
@@ -138,8 +139,9 @@ type Change struct {
 	Kind       string              `json:"kind"`
 	First      bool                `json:"first"` // it is of the monitor's first check
 	Title      string              `json:"title"`
-	HeldBack   bool                `json:"held_back"` // it met none of the monitor's conditions
+	HeldBack   bool                `json:"held_back"` // it was not told
 	Conditions []condition.Finding `json:"conditions"`
+	Model      *model.Verdict      `json:"model"` // what the server's language model said of it
 	Difference *compare.Difference `json:"difference"`
 	Error      *failure.Error      `json:"error"`
 

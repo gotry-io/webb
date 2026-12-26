@@ -110,6 +110,7 @@ On the command line, `--ask` takes the question, or the object when it begins wi
 
 - **`notify_summary`** has each change summarized in a sentence or two, which stand before the difference in the message.
 - **`notify_about`** says in plain words, up to 1,000 characters, which changes matter. A model judges each one. What does not matter is recorded and [held back](monitoring.md#what-is-held-back), as a change is that meets no condition.
+- **What is in no message is not summarized** for its own sake: a change that only conditions hold back is not sent to the model.
 
 ```text
 pricing: Plans and prices changed
@@ -160,7 +161,7 @@ Whatever is in doubt is told:
 - **After the change is confirmed,** and before it is stored: a page that differs is read [twice](../adr/0008-a-change-is-confirmed.md) first, so chance costs nothing, and whoever reads along sees each change with its judgment. A page's first reading is not judged, nor is a check without changes. So a monitor of 1,000 pages costs what changes on them, not what they hold.
 - **It is given the difference,** as a person gets it, with the headings and lines around it, the page's title, and the user's sentence; of a page that is new, its content.
 - **Each change is judged once and by itself.** What adds up over many changes is a condition's work: `price falls by 5%`.
-- A model that is slow holds up its monitor's check and no other one.
+- **A model that is slow** holds up its monitor's check, for 10 minutes at most, and no other one. When the server is stopped meanwhile, the check is made again.
 
 ### Why a model's values are not compared
 
@@ -179,14 +180,14 @@ To have a model help with the rules is something else, and good: an assistant th
 | | Bound | What happens at it |
 |---|---|---|
 | Of a page | `--model-input`: 100,000 bytes, about 25,000 to 35,000 tokens | The model is given the beginning, up to the end of a line, and is told so. `"cut": true` stands beside the answer |
-| Of a change | the same | It is told, not judged. A summary is of its beginning, with `cut` |
+| Of a change | the same, and what [a difference holds](monitoring.md#the-difference) | It is told, not judged. A summary is of its beginning, with `cut` |
 | Of an answer | 16,000 tokens for a page and 8,000 for a change, with what the model thinks | The answer has failed |
 | Time | a page's `timeout`, once more for the model; 2 minutes for a change, and 10 minutes for all of one check | The page has failed; the change is told, not judged |
 | Attempts | 3, within that time | The last failure counts |
 | At a time | 4 requests of one webb | The others wait |
 | Of a day | `webb serve --model-daily-tokens`: 1,000,000, read and written together | Pages fail and say when to ask again; changes are told, not judged. A line in the log says so |
 
-- **The tokens used are in every answer,** each change and the log line of each check, as the provider counts them. Where it does not say, or a request ended without an answer, webb takes a third of the bytes that were sent.
+- **The tokens used are in every answer,** each change and the log line of each check, as the provider counts them. Where it does not say, webb counts a token for every three bytes sent and received, and for a request that got no answer in time, those that were sent.
 - **A day** begins at midnight in UTC. A server keeps what was used in its [data](../architecture.md#storage), so a restart does not begin anew. Requests under way are finished, so it can be passed by those four.
 - **What a day can cost at most** follows from it and from what the provider asks for a million tokens. That differs a hundredfold among the models of one provider, and tokens that are written cost several times those that are read.
 - **A local model may hold less** than it is given. Ollama has [4,096 tokens](https://docs.ollama.com/context-length) of context on many machines unless `OLLAMA_CONTEXT_LENGTH` says otherwise, and may cut what is longer without a word. Either raise it there, or lower `--model-input` to about three bytes for each token it has room for.
@@ -220,7 +221,7 @@ webb does not look for such texts to filter them out. A filter that misses some 
 - **Tried again** are 408, 429, 5xx and a connection that broke, after 1 and 4 seconds or as long as `Retry-After` says, if the time allows. A wrong key or an unknown model is not.
 - **Settings of a provider's own,** such as temperature or effort, are left as they are: they differ from model to model, and some refuse them.
 
-It is spoken in webb's own code, about 300 lines over the standard library. The providers' libraries for Go would be two, for one request each.
+The two APIs are spoken in webb's own code, over the standard library. The providers' libraries for Go would be two, for one request each.
 
 The answers are checked by [`santhosh-tekuri/jsonschema`](https://github.com/santhosh-tekuri/jsonschema) (Apache-2.0), which webb's tests [use already](openapi.md#the-validator). References to other documents are refused: checking an answer fetches nothing.
 

@@ -47,6 +47,32 @@ func (v *Verdict) Unimportant() bool { return v != nil && v.Matters != nil && !*
 // Unread is the verdict of a model that was not asked.
 func Unread(why string) *Verdict { return &Verdict{Error: why} }
 
+// Lines are the verdict for a person to read, each line with the model's name.
+func (v *Verdict) Lines() (out []string) {
+	if v.Summary != "" {
+		of := ""
+		if v.Cut {
+			of = ", of the beginning of the change"
+		}
+		out = append(out, "Summary by "+v.Name+of+": "+v.Summary)
+	}
+	reason := ""
+	if v.Reason != "" {
+		reason = ": " + v.Reason
+	}
+	switch {
+	case v.Unimportant():
+		out = append(out, "It does not matter, says "+v.Name+reason)
+	case v.Matters != nil:
+		out = append(out, "It matters, says "+v.Name+reason)
+	case v.Error != "" && v.Summary != "":
+		out = append(out, "Not judged: "+v.Error)
+	case v.Error != "":
+		out = append(out, "Not read by a language model: "+v.Error)
+	}
+	return out
+}
+
 const aboutChanges = `You are told what changed on a web page that a program watches for its user. The change was found and checked by the program, which keeps it whatever you say.
 
 - Your answer is one JSON object and nothing else.
@@ -115,7 +141,8 @@ func (m *Model) Change(ctx context.Context, c Change, about string, summarize bo
 		if v.Cut = false; f != nil {
 			v.Error = f.Message
 		} else {
-			v.Error = err.Error()
+			m.Log.Error("counting what the language model used failed", "error", err)
+			v.Error = "webb failed; its log says why"
 		}
 		return v, nil
 	}

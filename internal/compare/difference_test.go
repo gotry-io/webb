@@ -234,6 +234,9 @@ func TestLongDifferences(t *testing.T) {
 	if l := d.Parts[0].Lines[1]; !l.Cut || len(l.Text) > 300 || !strings.Contains(l.Text, "It costs $25. All of this") {
 		t.Errorf("a long line is told as %q", l.Text)
 	}
+	if !d.Whole() {
+		t.Error("what changed in a long line is there, and is said not to be")
+	}
 	if text := d.Text(60); utf8.RuneCountInString(text) > 60 || !strings.HasPrefix(text, "- …") {
 		t.Errorf("in 60 characters: %q", text)
 	}
@@ -243,6 +246,29 @@ func TestLongDifferences(t *testing.T) {
 	d = w.check(time.Hour, Content{Fields: Values{"terms": value(long + "Until June. " + long)}}).Difference
 	if d == nil || !d.Fields[0].Cut || len(d.Fields[0].New) > 300 || !strings.Contains(string(d.Fields[0].New), "Until June.") {
 		t.Errorf("a long value is told as %+v", d)
+	}
+	if !d.Whole() {
+		t.Error("what changed in a long value is there, and is said not to be")
+	}
+
+	// What changed may itself be too long to be told.
+	for name, now := range map[string]Content{
+		"a line":               page(long + long),
+		"a line that was long": page(long + strings.Repeat("Some of it is new. ", 200)),
+		"a value":              {Fields: Values{"terms": value(strings.Repeat("Some of it is new. ", 200))}},
+		"a value of an entry":  {Entries: []Entry{{Key: "a", Fields: Values{"terms": value(long)}}}},
+		"many lines":           page(strings.Repeat("One.\n\nTwo.\n\n", 200)),
+	} {
+		w := watching(t, Content{Markdown: page("Short.").Markdown, Fields: Values{"terms": value(long)}, Entries: []Entry{}})
+		if now.Fields == nil {
+			now.Fields = Values{"terms": value(long)}
+		}
+		if now.Markdown == "" {
+			now.Markdown = page("Short.").Markdown
+		}
+		if d := w.check(time.Hour, now).Difference; d == nil || d.Whole() {
+			t.Errorf("%s: some of what changed is left out, and %+v does not say so", name, d)
+		}
 	}
 
 	// Many entries are told as far as there is room.

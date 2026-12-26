@@ -81,6 +81,8 @@ var monitorTools = []tool{
 			`"entries":{"type":"object","description":"Watch a list for new entries: {} takes those of a feed or a sitemap, and {\"selector\": \".post\", \"fields\": {\"title\": \"h2\", \"url\": \"a@href\"}} those of a page"},` +
 			`"formats":{"type":"array","items":{"type":"string","enum":["markdown"]},"description":"Give markdown to watch the page's text beside its fields or entries"}}}`},
 		[2]string{"notify_when", texts + `"Send only changes that meet one of these conditions: price falls by 5%, price below 500, stock has 'In stock', page has 'text'. They are about fields, or the page's text"}`},
+		[2]string{"notify_about", `{"type":"string","maxLength":1000,"description":"Have the server's language model judge which changes matter, and send only these: a sentence in the user's words, such as a price or what a plan includes changes. What a condition can say belongs in notify_when. A server without a model refuses this"}`},
+		[2]string{"notify_summary", `{"type":"boolean","default":false,"description":"Have the server's language model summarize each change in its message"}`},
 		[2]string{"notify", texts + `"Where to send changes: names of destinations the server has, never addresses"}`},
 		[2]string{"keep_days", `{"type":"integer","minimum":1,"maximum":3650,"default":30,"description":"Keep the history so many days"}`},
 		[2]string{"limit", `{"type":"integer","minimum":1,"default":100,"description":"With url: watch at most so many pages"}`},
@@ -317,7 +319,10 @@ func (r *reading) changes(all []client.Change) {
 
 func (r *reading) change(k *client.Change) {
 	own := []string{fmt.Sprintf("%s, %s: %s %s", when(k.At), k.Monitor, k.Kind, written(k.URL))}
-	if k.HeldBack {
+	switch {
+	case k.Model.Unimportant():
+		own[0] += ", held back: a language model judged that it does not matter to the user, and it was not sent"
+	case k.HeldBack:
 		own[0] += ", held back: it meets no condition, and was not sent"
 	}
 	var theirs []string
@@ -345,6 +350,11 @@ func (r *reading) change(k *client.Change) {
 		own = append(own, line)
 		if f.Values != nil || f.Unclear != "" {
 			theirs = append(theirs, oneLine(f.String()))
+		}
+	}
+	if k.Model != nil {
+		for _, line := range k.Model.Lines() {
+			theirs = append(theirs, oneLine(line))
 		}
 	}
 	if k.Difference != nil {
@@ -375,14 +385,16 @@ type watch struct {
 		Entries jsontext.Value            `json:"entries"`
 		Formats []string                  `json:"formats"`
 	} `json:"page"`
-	NotifyWhen   []string `json:"notify_when"`
-	Notify       []string `json:"notify"`
-	KeepDays     int      `json:"keep_days"`
-	Limit        int      `json:"limit"`
-	Scope        string   `json:"scope"`
-	IncludePaths []string `json:"include_paths"`
-	ExcludePaths []string `json:"exclude_paths"`
-	MaxDepth     int      `json:"max_depth"`
+	NotifyWhen    []string `json:"notify_when"`
+	NotifyAbout   string   `json:"notify_about"`
+	NotifySummary bool     `json:"notify_summary"`
+	Notify        []string `json:"notify"`
+	KeepDays      int      `json:"keep_days"`
+	Limit         int      `json:"limit"`
+	Scope         string   `json:"scope"`
+	IncludePaths  []string `json:"include_paths"`
+	ExcludePaths  []string `json:"exclude_paths"`
+	MaxDepth      int      `json:"max_depth"`
 }
 
 // names reports whether all destinations are given by the names the server has.

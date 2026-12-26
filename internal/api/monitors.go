@@ -322,6 +322,7 @@ type change struct {
 	HeldBack   bool           `json:"held_back,omitzero"`
 	Title      string         `json:"title,omitzero"`
 	Conditions jsontext.Value `json:"conditions,omitzero"`
+	Model      jsontext.Value `json:"model,omitzero"`
 	Difference jsontext.Value `json:"difference,omitzero"`
 	Error      *failure.Error `json:"error,omitzero"`
 
@@ -331,7 +332,7 @@ type change struct {
 }
 
 func (s *Server) changeOf(c *store.Change) change {
-	return change{strconv.FormatInt(c.ID, 10), s.Store.Cursor(c.ID), c.Monitor, c.URL, c.At, c.Kind, c.First, c.HeldBack, c.Title, jsontext.Value(c.Conditions), jsontext.Value(c.Difference), c.Failure, jsontext.Value(c.Before), jsontext.Value(c.After)}
+	return change{strconv.FormatInt(c.ID, 10), s.Store.Cursor(c.ID), c.Monitor, c.URL, c.At, c.Kind, c.First, c.HeldBack, c.Title, jsontext.Value(c.Conditions), jsontext.Value(c.Model), jsontext.Value(c.Difference), c.Failure, jsontext.Value(c.Before), jsontext.Value(c.After)}
 }
 
 type changeList struct {

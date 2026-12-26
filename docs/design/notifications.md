@@ -64,6 +64,8 @@ Summary by claude-opus-5-6: The Pro plan costs $25 a month instead of $20.
 It matters, says claude-opus-5-6: a price has changed.
 ```
 
+When it could not judge a change, a line says why: `Not read by a language model: …`.
+
 | | Form | At most |
 |---|---|---|
 | Slack | rich text blocks | 4,000 characters |

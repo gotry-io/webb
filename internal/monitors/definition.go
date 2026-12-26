@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"encoding/json/jsontext"
 	"slices"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/condition"
@@ -22,6 +24,7 @@ import (
 const (
 	defaultKeepDays = 30
 	maxKeepDays     = 3650
+	maxAbout        = 1000 // characters
 )
 
 func invalid(format string, args ...any) error {
@@ -32,11 +35,13 @@ func invalid(format string, args ...any) error {
 // and when they are checked. Its JSON is the API's (docs/design/api.md, Monitoring).
 type Definition struct {
 	site.Request
-	Schedule   string   `json:"schedule"`
-	Timezone   string   `json:"timezone"`
-	Notify     []string `json:"notify"`
-	NotifyWhen []string `json:"notify_when"`
-	KeepDays   int      `json:"keep_days"`
+	Schedule      string   `json:"schedule"`
+	Timezone      string   `json:"timezone"`
+	Notify        []string `json:"notify"`
+	NotifyWhen    []string `json:"notify_when"`
+	NotifyAbout   string   `json:"notify_about"`
+	NotifySummary bool     `json:"notify_summary"`
+	KeepDays      int      `json:"keep_days"`
 
 	times *schedule.Schedule
 	zone  *time.Location
@@ -65,7 +70,12 @@ func read(text []byte) (*Definition, error) {
 		}
 	}
 	if d.Page.Asks() {
-		return nil, invalid("page.ask and page.summary: a monitor compares what a page says, and a language model says it in other words each time; take values with fields")
+		return nil, invalid("page.ask and page.summary: a monitor compares what a page says, and a language model says it in other words each time; take values with fields, and have the changes judged and summarized with notify_about and notify_summary")
+	}
+	if n := utf8.RuneCountInString(d.NotifyAbout); n > maxAbout {
+		return nil, invalid("notify_about: say in at most %d characters which changes matter", maxAbout)
+	} else if n > 0 && strings.TrimSpace(d.NotifyAbout) == "" {
+		return nil, invalid("notify_about: say in words which changes matter")
 	}
 	if d.KeepDays < 1 || d.KeepDays > maxKeepDays {
 		return nil, invalid("keep_days: %d is not between 1 and %d", d.KeepDays, maxKeepDays)
@@ -83,6 +93,9 @@ func read(text []byte) (*Definition, error) {
 	d.asks, err = digest(d.Request)
 	return d, err
 }
+
+// reflects reports whether a language model reads the changes.
+func (d *Definition) reflects() bool { return d.NotifyAbout != "" || d.NotifySummary }
 
 // names are what a condition can be about. A program wrote what is in an attribute or in
 // JSON.

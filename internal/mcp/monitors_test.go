@@ -145,6 +145,25 @@ Not read:
 	is("deleting it again", "Not done.\nunknown_monitor: there is no such monitor\nlist_monitors gives those there are.", nil, true, "delete_monitor", object{"name": "laptop"})
 }
 
+func TestAnAssistantHasChangesJudged(t *testing.T) {
+	at, p := apitest.Server(t, apitest.Token), apitest.NewSite(t, "one")
+	c := watcher(t, at, apitest.Token)
+	if text, wrong := c.call("write_monitor", object{"name": "m", "urls": []string{p.URL + "/"}, "schedule": "every 720h", "notify_about": "$", "notify_summary": true}); wrong {
+		t.Fatal(text)
+	}
+	for _, test := range []struct{ page, own, quoted string }{
+		{"two", "changed http://site/, held back: a language model judged that it does not matter to the user, and it was not sent\n<change>",
+			"title: Plans\nSummary by a-model: Plans changed.\nIt does not matter, says a-model: It was to be about $.\n\n"},
+		{"$20", "changed http://site/\n<change>", "title: Plans\nSummary by a-model: Plans changed.\nIt matters, says a-model: It was to be about $.\n\n"},
+	} {
+		p.Write(test.page)
+		text, _ := c.call("control_monitor", object{"name": "m", "action": "check"})
+		if got := quoted(t, text); !strings.Contains(strings.ReplaceAll(own(text), p.URL, "http://site"), test.own) || len(got) != 1 || !strings.HasPrefix(got[0], test.quoted) {
+			t.Errorf("%s: %s", test.page, text)
+		}
+	}
+}
+
 func TestWhatAnAssistantMayNotWrite(t *testing.T) {
 	at, p := apitest.Server(t, ""), apitest.NewSite(t, "text")
 	c := watcher(t, at, "")

@@ -27,6 +27,7 @@ import (
 	"github.com/gotry-io/webb/internal/condition"
 	"github.com/gotry-io/webb/internal/crawls"
 	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/model"
 	"github.com/gotry-io/webb/internal/monitors"
 	"github.com/gotry-io/webb/internal/notify"
 	"github.com/gotry-io/webb/internal/scrape"
@@ -116,6 +117,7 @@ var kept = map[string]reflect.Type{
 	"trial.Definition":    reflect.TypeFor[monitors.Definition](),
 	"watched.SetAside":    reflect.TypeFor[[]compare.Aside](),
 	"change.Conditions":   reflect.TypeFor[[]condition.Finding](),
+	"change.Model":        reflect.TypeFor[model.Verdict](),
 	"change.Difference":   reflect.TypeFor[compare.Difference](),
 	"change.Before":       reflect.TypeFor[compare.Content](),
 	"change.After":        reflect.TypeFor[compare.Content](),
