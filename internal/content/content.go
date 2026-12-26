@@ -193,7 +193,8 @@ func ofHTML(ctx context.Context, body []byte, contentType, address string, s Sel
 	c := &Content{Metadata: metadataOf(doc, base), Scripts: scripted(doc)}
 	c.Shell = c.Scripts && letters(cascadia.Query(doc, cascadia.MustCompile("body"))) < fewLetters
 	c.Anchors = anchors(b, doc)
-	roots, whole := s.of(ctx, doc)
+	page := pageOf(address)
+	roots, whole := s.of(ctx, doc, page, c.Metadata.Title)
 	c.Whole = whole
 	for _, root := range roots {
 		tidy(b, root)
@@ -239,41 +240,39 @@ var (
 const mostly = 4
 
 // of are the elements the content is in, in the page's order, with what is not part of
-// it taken out, and whether they are all but the page's frame. They are not to be used once
-// ctx is done.
-func (s Selection) of(ctx context.Context, doc *html.Node) (roots []*html.Node, whole bool) {
-	remove := func(m *Selector, unless func(*html.Node) bool) {
-		for _, n := range outermost(ctx, doc, m) {
-			if unless == nil || !unless(n) {
-				n.Parent.RemoveChild(n)
-			}
-		}
-	}
+// it taken out, and whether they are all but the page's frame. page is the page's address,
+// and title its title. They are not to be used once ctx is done.
+func (s Selection) of(ctx context.Context, doc *html.Node, page, title string) (roots []*html.Node, whole bool) {
 	for _, m := range s.Exclude {
-		remove(m, nil)
+		remove(outermost(ctx, doc, m))
 	}
-	var hidden []*html.Node
+	var out []*html.Node
 	for n := range doc.Descendants() {
 		if n.Type == html.CommentNode || unseen[n.DataAtom] {
-			hidden = append(hidden, n)
+			out = append(out, n)
 		}
 	}
-	for _, n := range hidden {
-		n.Parent.RemoveChild(n)
-	}
+	remove(out)
 	switch {
 	case len(s.Include) > 0:
 		return outermost(ctx, doc, s.Include...), false
 	case !s.Main:
 		return []*html.Node{doc}, false
 	}
-	remove(navigation, nil)
-	own := func(n *html.Node) bool { return within(n, atom.Article, atom.Section) }
+	leaveOut(ctx, doc, page)
+	titles := matching(doc, func(n *html.Node) bool { return n.DataAtom == atom.H1 })
+	around := slices.DeleteFunc(outermost(ctx, doc, frame), func(n *html.Node) bool { return within(n, atom.Article, atom.Section) })
 	content := letters(doc)
-	for _, n := range outermost(ctx, doc, frame) {
-		if !own(n) {
-			content -= letters(n)
+	for _, n := range around {
+		content -= letters(n)
+	}
+	// titled are they with the page's title in front, when they are without one.
+	titled := func(found []*html.Node) []*html.Node {
+		if n := titleOf(titles, found, title); n != nil {
+			remove([]*html.Node{n})
+			return append([]*html.Node{n}, found...)
 		}
+		return found
 	}
 	// chosen are the elements that match and hold something, none when most of the
 	// content is elsewhere.
@@ -292,12 +291,17 @@ func (s Selection) of(ctx context.Context, doc *html.Node) (roots []*html.Node, 
 		return found
 	}
 	if found := chosen(mains); len(found) > 0 {
-		return found, false
+		return titled(found), false
 	}
 	if found := chosen(articles); len(found) == 1 {
-		return found, false
+		return titled(found), false
 	}
-	remove(frame, own)
+	remove(around)
+	remove(skipping(doc, page))
+	if found := titled([]*html.Node{doc}); len(found) > 1 {
+		body := cascadia.Query(doc, cascadia.MustCompile("body"))
+		body.InsertBefore(found[0], body.FirstChild)
+	}
 	return []*html.Node{doc}, true
 }
 

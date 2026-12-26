@@ -67,9 +67,44 @@ Unless `content` is `all`, the Markdown, the HTML and the links are those of the
 2. else its one `article`;
 3. else the body without `header`, `footer`, `aside` and the elements with the roles banner, contentinfo, complementary and search, unless they belong to an article or a section.
 
-The first two count when they hold text, and at least a quarter of what the third would give: some pages mark a corner of themselves as `main`. Navigation is left out in each case. `include` takes the elements its [selectors](extraction.md#selectors) match instead, as they are, and `exclude` leaves elements out of either.
+The first two count when they hold text, and at least a quarter of what the third would give: some pages mark a corner of themselves as `main`. `include` takes the elements its [selectors](extraction.md#selectors) match instead, as they are, and `exclude` leaves elements out of either.
 
-The rule reads what the page itself declares. It does not score text, so the same page gives the same answer, and a surprising one can be explained.
+The rules read what the page itself declares, in its elements, their roles and the addresses of its links. They score no text, look for no words of a language and know no site, so the same page gives the same answer, and a surprising one can be explained.
+
+### The title
+
+Many pages have their title above their `main`. When what was chosen holds no `h1`, the `h1` elsewhere on the page with which the page's `<title>` begins is put in front of it. A site's name does not: it stands at the end of a `<title>`.
+
+### What stands within it
+
+A page's `main` holds more than its content. Left out of it, in each case above, is:
+
+| | Because |
+|---|---|
+| Navigation: `nav` and its role, with the heading that names it in `aria-labelledby` | it leads to other pages |
+| What opens over the page: `dialog`, the roles `dialog`, `alertdialog` and `menu`, `popover`, and a tooltip that is the name of a control or is hidden from assistive technology | nobody sees it before something is pressed or pointed at |
+| What has the attribute `hidden` | nobody sees it, such as a message for a form that was sent |
+| The list of the page's other languages: the element around links that name a language each in `hreflang`, which holds nothing else but links, labels and buttons | it is the same page once more |
+| A link that opens the page's source for editing, by its address (`action=edit`, or `/edit/` before the name of a file), when it stands in a heading or in a block of its own | it is for the page's authors. One within a sentence stays |
+| On a page without a `main`, what stands before everything else and leads further down on it | it skips a menu that is not there |
+
+Losing content is worse than keeping some of the frame. So each rule has its limits:
+
+- **What opens in its place is content:** a tab, an answer below its question. A `hidden` element stays when it is a `tabpanel` or `until-found`, when `aria-controls` or a link of the page names it, or when it follows an element with `aria-expanded`. One hidden by a style stays too, since that alone does not tell an answer from a message.
+- **None takes most of a page.** When what a rule would leave out is more than half of the text, the rule is not for this page: one that its scripts are to show is hidden whole, and an index of translations is a list of languages.
+- **What only words tell is kept,** such as "Was this page helpful?", the buttons to share a page, or a list of related ones. So is an `aside`: it is a note as often as an advertisement. `exclude` is for those.
+
+Compared in December 2026, from their documentation:
+
+| | How it finds the content |
+|---|---|
+| Mozilla Readability, and Jina Reader with it | scores the elements by their text, commas, links and class names; fails or falls back when nothing scores enough |
+| trafilatura | its own rules, then two other algorithms when they find little; one can favor precision or recall |
+| Defuddle | removes what matches lists of selectors and of parts of class names, what is hidden, and what scores low |
+| Firecrawl | leaves out headers, navigation, footers and the like; more on request, by a language model |
+| Turndown, Pandoc | do not: they convert what they are given |
+
+Scores and lists of names find more of the frame on the pages they were made with. They also drop a short paragraph or a table now and then, and whoever watches a page would be told of a change when a score moves over its bound.
 
 ## Formats
 
