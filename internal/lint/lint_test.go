@@ -32,6 +32,8 @@ var boundaries = []boundary{
 	{"net", []string{"Dialer"}, []string{"internal/address", "internal/fetch", "internal/browser"}, "connections are opened by internal/fetch, and the one to a browser by internal/browser"},
 	{"crypto/tls", []string{"Dial", "DialWithDialer", "Dialer"}, []string{"internal/fetch"}, "connections are opened by internal/fetch"},
 	{"net/http", []string{"Client", "DefaultClient", "Get", "Head", "Post", "PostForm", "Transport", "DefaultTransport"}, []string{"internal/fetch"}, "requests are made by internal/fetch"},
+	{"net/smtp", nil, []string{"internal/notify"}, "only notifications are mail"},
+	{"net/smtp", []string{"Dial", "SendMail"}, nil, "connections are opened by internal/fetch"},
 	{"os", []string{"Getenv", "LookupEnv", "Environ"}, []string{"cmd/webb"}, "the environment is read in one place"},
 	{"database/sql", nil, []string{"internal/store"}, "only the store touches the database"},
 	{module + "internal/api", nil, []string{"cmd/webb"}, "the command puts the parts together"},
@@ -42,6 +44,7 @@ var boundaries = []boundary{
 var httpUsers = map[string]string{
 	"internal/fetch":  "makes the requests",
 	"internal/scrape": "names the headers of a request",
+	"internal/notify": "names the headers and statuses of a request",
 	"internal/api":    "answers requests",
 	"cmd/webb":        "runs the server",
 }
