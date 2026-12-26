@@ -16,13 +16,15 @@ func newRoom(size int) (*room, error) {
 	return &room{space: space}, nil
 }
 
-// Reallocate is the room's beginning, as much of it as PDFium asks for.
+// Reallocate is the whole room, however little of it PDFium asks for, so that it asks once:
+// the runtime lets go of the room when an instance is told to end, and PDFium, on its way
+// there, may be asking for more.
 func (r *room) Reallocate(size uint64) []byte {
 	if size > uint64(len(r.space)) {
 		r.short = true
 		return nil
 	}
-	return r.space[:size]
+	return r.space
 }
 
 // Free leaves the room as it is: the runtime calls it when an instance is told to end,

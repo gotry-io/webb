@@ -64,7 +64,7 @@ A PDF of 17 KB can have PDFium ask for gigabytes. What people read needs far les
 
 - **A document has 256 MB**, nearly three times what the largest of these took. One that needs more is `too_large`, also where PDFium would go on without a text it had no room for.
 - **Two are read at a time.** The others wait for their turn, as long as their page has time. Two that take all they can, and what webb makes of their letters, stay below 1 GB together. That leaves Chromium its part of the 2 GB in [compose.yaml](../../packaging/compose.yaml).
-- **The memory is reserved from the system at its full size**, which fills it only as far as it is used. It never moves, and is given back as soon as the document is read. The runtime's own memory is copied to a larger place each time it grows, and the old places wait for Go's garbage collector: a document that takes 512 MB then needs 2 GB.
+- **The memory is reserved from the system at its full size**, which fills it only as far as it is used. PDFium has all of it from the beginning, since the runtime lets go of it at the moment a document's time is up, when PDFium could be asking for more. It never moves, and is given back as soon as the document is read. The runtime's own memory is copied to a larger place each time it grows, and the old places wait for Go's garbage collector: a document that takes 512 MB then needs 2 GB.
 
 ## Why PDFium
 

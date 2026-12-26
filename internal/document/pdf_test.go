@@ -150,6 +150,21 @@ func TestAPDFEndsWithItsTime(t *testing.T) {
 	}
 }
 
+// PDFium asks for its memory once, and not while its instance is told to end.
+func TestARoomIsGivenWhole(t *testing.T) {
+	r, err := newRoom(1 << 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.release()
+	if got := len(r.Reallocate(1 << 16)); got != 1<<20 || r.short {
+		t.Errorf("%d bytes, short: %v", got, r.short)
+	}
+	if got := r.Reallocate(1<<20 + 1); got != nil || !r.short {
+		t.Errorf("more than there is: %d bytes, short: %v", len(got), r.short)
+	}
+}
+
 func TestClosingWhileAPDFIsRead(t *testing.T) {
 	var r Reader
 	if _, err := r.Read(t.Context(), pdfOf("", "", say("R", 11, 72, 700, "small")), PDF, 0); err != nil {
