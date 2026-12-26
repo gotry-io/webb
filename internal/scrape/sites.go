@@ -42,8 +42,13 @@ func (s *Sites) whole(host string) bool {
 	return true
 }
 
-// compared takes the letters of a page read both ways.
-func (s *Sites) compared(host string, plain, shown int) {
+// alike reports whether two readings hold about as many letters.
+func alike(plain, shown int) bool {
+	return max(plain, shown)-min(plain, shown) < max(plain, shown)/near+1
+}
+
+// compared takes whether a page read both ways was the same.
+func (s *Sites) compared(host string, same bool) {
 	if s == nil {
 		return
 	}
@@ -54,7 +59,7 @@ func (s *Sites) compared(host string, plain, shown int) {
 		h = &habit{}
 		s.hosts[host] = h
 	}
-	if max(plain, shown)-min(plain, shown) < max(plain, shown)/near+1 {
+	if same {
 		h.same++
 	} else {
 		h.same = 0

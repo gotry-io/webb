@@ -1,6 +1,6 @@
 # Reading a page
 
-One page is read for an address and options, and gives formats or a [failure](#failures). Commands, API requests, crawls and monitors all read this way.
+One page is read for an address and options, and gives formats, [values and entries](extraction.md), or a [failure](#failures). Commands, API requests, crawls and monitors all read this way.
 
 ## Two ways to read
 
@@ -14,16 +14,26 @@ One page is read for an address and options, and gives formats or a [failure](#f
 
 | The answer | Then |
 |---|---|
-| a page that holds scripts | it is read in Chromium too, and the fuller one is given ([ADR 0009](../adr/0009-read-both-ways.md)) |
+| a page that holds scripts | it is read in Chromium too, and the [fuller one](#the-fuller-answer) is given ([ADR 0009](../adr/0009-read-both-ways.md)) |
 | a page without scripts, or anything that is not a page | that is the answer |
 | `refused`, `challenge`, `http_error` or `network` | Chromium tries once. If it fails too, the first failure is reported |
 | any other failure | that is the answer |
 
-The fuller one is Chromium's, unless it failed or the plain answer holds over a quarter more text. When Chromium fails and the plain answer holds content, that is given with a warning. Chromium has 30 seconds for such a page.
-
 An option that needs Chromium (`wait_for`, `wait`, `mobile`, `viewport`, a screenshot) skips the plain request, and so does `always`. `never` does without Chromium, and so does `auto` where none is found; a page that is empty until its scripts ran then carries a warning.
 
-In a crawl, a site whose last five pages held the same text both ways, within 2 %, is read plainly from then on, but for one page in ten. When that one differs, its pages are read both ways again.
+In a crawl, a site whose last five pages held the same both ways, the text within 2 % and each value and entry, is read plainly from then on, but for one page in ten. When that one differs, its pages are read both ways again.
+
+### The fuller answer
+
+Chromium's is given, unless the plain one holds more of what was asked for. The first of these that tells them apart decides:
+
+1. how many of the `fields` hold something;
+2. how many `entries` there are, when one has over a quarter more;
+3. the text of the content, when the plain answer has over a quarter more.
+
+So a value that both hold is given as Chromium shows it: until the scripts ran, a price can be a placeholder.
+
+When Chromium fails, and the plain answer holds what was asked for, that is given with a warning. When the plain one does not, because the page is empty, no field matched, a required one is missing or a list has no entries, the answer is Chromium's, or its failure. Chromium has 30 seconds for a page of which there is a plain answer.
 
 ## Requests
 
@@ -51,7 +61,7 @@ Unless `content` is `all`, the Markdown, the HTML and the links are those of the
 2. else its one `article`;
 3. else the body without `header`, `footer`, `aside` and the elements with the roles banner, contentinfo, complementary and search, unless they belong to an article or a section.
 
-The first two count when they hold text, and at least a quarter of what the third would give: some pages mark a corner of themselves as `main`. Navigation is left out in each case. `include` takes the elements its selectors match instead, as they are, and `exclude` leaves elements out of either.
+The first two count when they hold text, and at least a quarter of what the third would give: some pages mark a corner of themselves as `main`. Navigation is left out in each case. `include` takes the elements its [selectors](extraction.md#selectors) match instead, as they are, and `exclude` leaves elements out of either.
 
 The rule reads what the page itself declares. It does not score text, so the same page gives the same answer, and a surprising one can be explained.
 
@@ -83,8 +93,8 @@ With them comes [what the page says about itself](api.md#reading-a-page): its ti
 | `not_found` | 404 or 410 | no |
 | `http_error` | Any other status outside 2xx | yes |
 | `too_large` | The body is over the limit | no |
-| `unsupported_type` | A type webb cannot turn into the formats asked for | no |
-| `empty` | The page was read and holds no content, or no element matched | perhaps |
+| `unsupported_type` | A type webb cannot turn into what was asked for | no |
+| `empty` | The page was read and holds no content, or nothing of what was asked for | perhaps |
 | `browser` | Chromium is missing, or failed to load the page | perhaps |
 | `robots` | In a crawl: the site's `robots.txt` asks not to read it | no |
 | `internal` | webb itself failed on this page, which is a mistake to [report](../../CONTRIBUTING.md) | no |

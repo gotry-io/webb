@@ -1,10 +1,14 @@
 package scrape
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -237,11 +241,165 @@ func TestWhatACrawlLearns(t *testing.T) {
 	}
 }
 
+// A page whose text is about the same both ways can still hold another value.
+func TestWhatACrawlLearnsOfValues(t *testing.T) {
+	text := "<p>" + strings.Repeat("What a plan costs. ", 40) + "</p>"
+	at := served(t, "text/html", text+`<b>$0</b><script src="/app.js"></script>`)
+	for options, want := range map[string]int{
+		`{"fields": {"text": "p"}}`:  5,
+		`{"fields": {"price": "b"}}`: 8,
+		`{"fields": {"price": {"selector": "b", "required": true}, "text": "p"}, "formats": ["markdown"]}`: 8,
+		`{"entries": {"selector": "b", "fields": {"price": {}}}}`:                                          8,
+	} {
+		b := &stub{page: text + "<b>$20</b>"}
+		r := reader(b)
+		learned := NewSites()
+		for range 8 {
+			if _, err := readWith(t, r, at, func(o *Options) {
+				rules(t, options)(o)
+				o.Sites = learned
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r.Close()
+		if b.shown != want {
+			t.Errorf("%s: %d of 8 pages were shown, want %d", options, b.shown, want)
+		}
+	}
+}
+
+// rules sets the options of a request, of which the page has these fields or entries.
+func rules(t *testing.T, text string) func(*Options) {
+	return func(o *Options) {
+		if err := wire.Read([]byte(text), o); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func served(t *testing.T, contentType, body string) string {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", contentType)
+		fmt.Fprint(w, body)
+	}))
+	t.Cleanup(s.Close)
+	return s.URL
+}
+
+func TestFieldsAndEntries(t *testing.T) {
+	page := `<title>Plans</title><aside class="price">$20</aside><main><h1>Pro</h1><ul><li><a href="/a">A</a><li><a href="/b">B</a></ul></main>`
+	var packed bytes.Buffer
+	z := gzip.NewWriter(&packed)
+	fmt.Fprint(z, `<urlset><url><loc>https://example.com/a</loc></url></urlset>`)
+	z.Close()
+	for name, c := range map[string]struct{ contentType, body, options, want, keys string }{
+		"alone": {"text/html", page, `{"fields": {"price": ".price", "gone": ".gone"}, "entries": {"selector": "li a", "key": "url", "fields": {"url": "@href"}}}`,
+			`"fields":{"gone":null,"price":"$20"},"entries":[{"url":"@/a"},{"url":"@/b"}]}`, "@/a @/b"},
+		"beside a format":             {"text/html", page, `{"formats": ["markdown"], "include": ["h1"], "fields": {"price": ".price"}}`, `"markdown":"# Pro","fields":{"price":"$20"}}`, ""},
+		"of JSON":                     {"application/json", `{"v": 1.10}`, `{"fields": {"v": {"path": "v"}}}`, `"fields":{"v":1.10}}`, ""},
+		"of a feed":                   {"text/xml", `<rss><channel><item><guid>1</guid><title>One</title></item></channel></rss>`, `{"entries": {}, "fields": {"first": "h2"}}`, `"fields":{"first":"One"},"entries":[{"id":"1","title":"One"}]}`, "1"},
+		"of a sitemap that is packed": {"application/gzip", packed.String(), `{"entries": {}}`, `"entries":[{"url":"https://example.com/a"}]}`, "https://example.com/a"},
+		"none, which may be":          {"text/html", page, `{"entries": {"selector": "ol", "fields": {"a": {}}, "allow_empty": true}}`, `"entries":[]}`, ""},
+		"with a key they share":       {"text/html", page, `{"entries": {"selector": "li", "key": "a", "fields": {"a": {"selector": "a", "attribute": "href"}, "b": ".price"}}, "formats": ["links"]}`, `"entries":[{"a":"@/a","b":null},{"a":"@/b","b":null}]}`, "@/a @/b"},
+		"that share a key":            {"text/html", page, `{"entries": {"selector": "li, li a", "fields": {"a": {}}}}`, `"entries":[{"a":"A"},{"a":"A"},{"a":"B"},{"a":"B"}],"warning":"2 of the 4 entries have the key of another"}`, "A A B B"},
+	} {
+		at := served(t, c.contentType, c.body)
+		got, err := read(t, nil, at, rules(t, c.options))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		var text bytes.Buffer
+		e := json.NewEncoder(&text)
+		e.SetEscapeHTML(false)
+		if err := e.Encode(got.Document); err != nil {
+			t.Fatal(err)
+		}
+		full := func(s string) string { return strings.ReplaceAll(s, "@", at) }
+		if !strings.HasSuffix(strings.TrimSpace(text.String()), full(c.want)) || strings.Join(got.Keys, " ") != full(c.keys) {
+			t.Errorf("%s: got %s with keys %q, want one that ends in %s", name, text.String(), got.Keys, full(c.want))
+		}
+	}
+	for options, says := range map[string]string{
+		`{"fields": {"a": ".gone"}}`: "none of the fields matched anything",
+		`{"entries": {"selector": "ol", "fields": {"a": {}}}, "formats": ["markdown"]}`: "the list has no entries",
+	} {
+		if _, err := read(t, nil, served(t, "text/html", page), rules(t, options)); !failure.Is(err, failure.Empty) || !strings.Contains(err.Error(), says) || failure.Of(err).Status != 200 {
+			t.Errorf("%s: got %v, want empty with the page's status that says %q", options, err, says)
+		}
+	}
+}
+
+// Of a page's two readings, the one that holds more of what was asked for is given.
+func TestWhichReadingGivesTheValues(t *testing.T) {
+	const script = `<script src="/app.js"></script>`
+	long := "<p>" + strings.Repeat("What a plan costs. ", 40) + "</p>"
+	no := failure.New(failure.Browser, "no")
+	list := func(n int) (items string) {
+		for i := range n {
+			items += fmt.Sprintf("<li>%d</li>", i)
+		}
+		return items
+	}
+	const fields, entries = `{"fields": {"a": "b", "c": "i"}}`, `{"entries": {"selector": "li", "fields": {"a": {}}}}`
+	for name, c := range map[string]struct {
+		options, plain string
+		browser        *stub
+		shown          int
+		want, warning  string
+		code           failure.Code
+	}{
+		"as many in both, of which a reader sees Chromium's": {fields, long + "<b>old</b>" + script, &stub{page: long + "<b>new</b>"}, 1, `"new"`, "", ""},
+		"one that only Chromium shows":                       {fields, long + "<b>1</b>" + script, &stub{page: "<b>1</b><i>2</i>"}, 1, `"1" "2"`, "", ""},
+		"one that Chromium does not show":                    {fields, "<b>1</b><i>2</i>" + script, &stub{page: long + "<b>1</b>"}, 1, `"1" "2"`, "", ""},
+		"none without the scripts":                           {fields, long + script, &stub{page: "<b>1</b>"}, 1, `"1"`, "", ""},
+		"none in Chromium":                                   {fields, "<b>1</b>" + script, &stub{page: long}, 1, `"1"`, "may be missing", ""},
+		"none in both":                                       {fields, long + script, &stub{page: long}, 1, "", "", failure.Empty},
+		"without one that is required":                       {`{"fields": {"a": "b", "c": {"selector": "i", "required": true}}}`, long + "<b>1</b>" + script, &stub{page: "<b>1</b><i>2</i>"}, 1, `"1" "2"`, "", ""},
+		"values on a page Chromium cannot show":              {fields, "<b>1</b>" + script, &stub{err: no}, 1, `"1"`, "may be missing", ""},
+		"none on a page Chromium cannot show":                {fields, long + script, &stub{err: no}, 1, "", "", failure.Browser},
+		"a page without scripts":                             {fields, "<p>1</p>", &stub{page: "<b>1</b>"}, 0, "", "", failure.Empty},
+		"a page that is not of the kind":                     {`{"fields": {"a": {"path": "a"}}}`, long + script, &stub{page: long}, 0, "", "", failure.UnsupportedType},
+		"a list that is longer in Chromium":                  {entries, long + list(4) + script, &stub{page: list(8)}, 1, "8", "", ""},
+		"a list that is longer without":                      {entries, list(8) + script, &stub{page: long + list(4)}, 1, "8", "", ""},
+		"a list that is about as long":                       {entries, long + list(9) + script, &stub{page: long + list(8)}, 1, "8", "", ""},
+		"no list without the scripts":                        {entries, long + script, &stub{page: list(2)}, 1, "2", "", ""},
+	} {
+		got, err := read(t, c.browser, served(t, "text/html", c.plain), rules(t, c.options))
+		if c.browser.shown != c.shown {
+			t.Errorf("%s: the browser was used %d times, want %d", name, c.browser.shown, c.shown)
+		}
+		if c.code != "" {
+			if !failure.Is(err, c.code) {
+				t.Errorf("%s: got %v, %v, want %s", name, got, err, c.code)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		text := strconv.Itoa(len(got.Entries))
+		if got.Fields != nil {
+			text = strings.TrimSuffix(string(got.Fields["a"])+" "+string(got.Fields["c"]), " null")
+		}
+		if text != c.want || (got.Warning == "") != (c.warning == "") || !strings.Contains(got.Warning, c.warning) {
+			t.Errorf("%s: got %s with warning %q, want %s with %q", name, text, got.Warning, c.want, c.warning)
+		}
+	}
+}
+
 func TestWithoutABrowser(t *testing.T) {
 	s := origin(t)
 	page, err := read(t, nil, s.URL+"/half", nil)
 	if err != nil || page.Markdown != "Loading" || !strings.Contains(page.Warning, "browser") {
 		t.Errorf("a page that seems to need one: %+v, %v; want it with a warning", page, err)
+	}
+	for path, options := range map[string]string{"/shell": `{}`, "/part": `{"fields": {"price": ".price"}}`} {
+		if _, err := read(t, nil, s.URL+path, rules(t, options)); !failure.Is(err, failure.Empty) || !strings.Contains(err.Error(), "no Chrome or Chromium was found") {
+			t.Errorf("a page that holds nothing without one: %v, want empty that says why", err)
+		}
 	}
 	if _, err := read(t, nil, s.URL+"/page", func(o *Options) { o.Formats = []string{Screenshot} }); !failure.Is(err, failure.Browser) {
 		t.Errorf("a screenshot: %v", err)
@@ -285,8 +443,19 @@ func TestOptions(t *testing.T) {
 	if o, err := options(`{}`); err != nil || o.Formats[0] != Markdown || o.Content != Main || o.Timeout != time.Minute || o.Browser != Auto {
 		t.Errorf("the defaults: %+v, %v", o, err)
 	}
+	if o, err := options(`{"entries": {}}`); err != nil || o.Formats != nil {
+		t.Errorf("rules alone: %+v, %v", o, err)
+	} else if text, err := wire.Write(o); err != nil || strings.Contains(string(text), "formats") {
+		t.Errorf("rules alone are written as %s, %v, and read again as something else", text, err)
+	}
 	for text, names := range map[string]string{
 		`{"format": ["markdown"]}`:             `"format"`,
+		`{"fields": {"a": "div["}}`:            "fields.a",
+		`{"fields": {"a": {"b": 1}}}`:          `"fields.a.b"`,
+		`{"formats": [], "entries": {}}`:       "formats",
+		`{"include": ["p"], "entries": {}}`:    "include",
+		`{"content": "all", "entries": {}}`:    "content",
+		`{"wait_for": "p:contains('a')"}`:      "wait_for",
 		`{"formats": ["pdf"]}`:                 `"pdf"`,
 		`{"formats": []}`:                      "formats",
 		`{"content": "page"}`:                  "content",

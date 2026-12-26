@@ -1,17 +1,19 @@
 // Package scrape reads one page (docs/design/reading.md): it chooses between a request
-// and Chromium, and makes the formats asked for of what came.
+// and Chromium, and makes the formats and values asked for of what came.
 package scrape
 
 import (
 	"context"
 	"encoding/base64"
 	"net/url"
+	"reflect"
 	"strconv"
 	"time"
 
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/document"
+	"github.com/gotry-io/webb/internal/extract"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/fetch"
 )
@@ -30,14 +32,19 @@ type Document struct {
 	Raw        string   `json:"raw,omitempty"`
 	Links      []string `json:"links,omitzero"`       // empty and not nil when a page has none
 	Screenshot string   `json:"screenshot,omitempty"` // a data URL
-	Warning    string   `json:"warning,omitempty"`
+
+	Fields  extract.Values   `json:"fields,omitzero"`
+	Entries []extract.Values `json:"entries,omitzero"` // empty and not nil when there are none
+
+	Warning string `json:"warning,omitempty"`
 }
 
 // A Page is a document, and what a crawl and a monitor need of it.
 type Page struct {
 	Document
 	Anchors  []content.Anchor
-	Original []byte // the response as it was served, or as Chromium rendered it
+	Keys     []string // what tells each of the entries from the others, in their order
+	Original []byte   // the response as it was served, or as Chromium rendered it
 }
 
 // A View is a page asked of Chromium.
@@ -125,7 +132,10 @@ func (r *Reader) read(ctx context.Context, u *url.URL, o Options) (page *Page, e
 		return page, err
 	case !may:
 		if page != nil && plain.Shell {
-			page.Warning = "the page seems to need a browser to show its content, and " + noBrowser
+			page.warn("the page seems to need a browser to show its content, and " + noBrowser)
+		}
+		if f := failure.Of(err); f != nil && f.Code == failure.Empty {
+			f.Message += "; its scripts may add what is missing, and " + noBrowser
 		}
 		return page, err
 	}
@@ -136,9 +146,10 @@ func (r *Reader) read(ctx context.Context, u *url.URL, o Options) (page *Page, e
 }
 
 // fuller reads in Chromium a page that was read plainly and holds scripts, and returns
-// the reading that holds more. page is nil when the plain one holds nothing.
+// the reading that holds more. page is nil when the plain one does not hold what was
+// asked for.
 func (r *Reader) fuller(ctx context.Context, u *url.URL, page *Page, plain held, o Options) (*Page, error) {
-	useful := page != nil && !plain.Shell
+	useful := page != nil && (!plain.Shell || o.Formats == nil)
 	within := time.Duration(0)
 	if useful {
 		within = patience
@@ -146,13 +157,14 @@ func (r *Reader) fuller(ctx context.Context, u *url.URL, page *Page, plain held,
 	shown, seen, err := r.look(ctx, u, o, within)
 	if err != nil {
 		if f := failure.Of(err); useful && f != nil {
-			page.Warning = "what the page's scripts add may be missing: " + f.Message
+			page.warn("what the page's scripts add may be missing: " + f.Message)
 			return page, nil
 		}
 		return nil, err
 	}
-	o.Sites.compared(u.Hostname(), plain.Letters, seen.Letters)
-	if useful && plain.Letters > seen.Letters+seen.Letters/4 {
+	o.Sites.compared(u.Hostname(), page != nil && alike(plain.Letters, seen.Letters) &&
+		reflect.DeepEqual(page.Fields, shown.Fields) && reflect.DeepEqual(page.Entries, shown.Entries))
+	if useful && plain.over(seen) {
 		return page, nil
 	}
 	return shown, nil
@@ -177,9 +189,31 @@ type held struct {
 	Scripts bool // scripts that may change the page
 	Shell   bool // scripts and next to no text
 	Letters int  // of the content's text
+	Fields  int  // that hold something
+	Entries int
 }
 
-// document makes the formats of a response.
+// over reports whether a plain reading holds more than what Chromium showed. The values
+// asked for decide, and the text when they are as many.
+func (h held) over(shown held) bool {
+	if h.Fields != shown.Fields {
+		return h.Fields > shown.Fields
+	}
+	if few, many := min(h.Entries, shown.Entries), max(h.Entries, shown.Entries); many > few+few/4 {
+		return h.Entries == many
+	}
+	return h.Letters > shown.Letters+shown.Letters/4
+}
+
+// warn adds what a reader of the page should know.
+func (p *Page) warn(text string) {
+	if p.Warning != "" {
+		p.Warning += "; "
+	}
+	p.Warning += text
+}
+
+// document makes the formats of a response, and takes the values from it.
 func (r *Reader) document(ctx context.Context, resp *fetch.Response, image []byte, o Options) (*Page, held, error) {
 	body, contentType, pages, warning := resp.Body, resp.Type, 0, ""
 	kind := document.KindOf(body, contentType)
@@ -197,7 +231,11 @@ func (r *Reader) document(ctx context.Context, resp *fetch.Response, image []byt
 		}
 	}
 	c, err := content.Of(ctx, body, contentType, resp.URL, o.selection, o.InlineImages)
-	if err != nil {
+	switch {
+	case err == nil:
+	case o.Formats == nil && ctx.Err() == nil:
+		c = &content.Content{} // the rules may know what to do with what is no page
+	default:
 		return nil, held{}, err
 	}
 	h := held{Scripts: c.Scripts && kind == "", Shell: c.Shell, Letters: c.Letters}
@@ -232,6 +270,23 @@ func (r *Reader) document(ctx context.Context, resp *fetch.Response, image []byt
 	}
 	if o.wants(Screenshot) {
 		page.Screenshot = "data:image/png;base64," + base64.StdEncoding.EncodeToString(image)
+	}
+	if o.extraction != nil {
+		got, err := o.extraction.Of(ctx, extract.Response{Body: resp.Body, Type: resp.Type}, extract.Response{Body: body, Type: contentType}, resp.URL)
+		if f := failure.Of(err); f != nil {
+			f.Status = resp.Status
+			if f.Code != failure.Empty {
+				h.Scripts = false // the page is not of the kind the rules are for, and its scripts do not change that
+			}
+		}
+		if err != nil {
+			return nil, h, err
+		}
+		page.Fields, page.Entries, page.Keys = got.Fields, got.Entries, got.Keys
+		h.Fields, h.Entries = got.Fields.Held(), len(got.Entries)
+		if got.Warning != "" {
+			page.warn(got.Warning)
+		}
 	}
 	return page, h, nil
 }

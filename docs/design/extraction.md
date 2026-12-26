@@ -2,7 +2,9 @@
 
 A page's Markdown is for reading. A program often needs one price, or the list of posts, and a monitor needs to compare exactly that. Two [options of a page](api.md#reading-a-page), `fields` and `entries`, give them by rules, without a language model ([ADR 0007](../adr/0007-optional-language-models.md)), so the same page always gives the same answer. What they give stands in the answer under the same name, beside the formats, or alone when `formats` is left out.
 
-Rules look at the whole page, as it was sent or as Chromium rendered it: a rule names its element itself, and a price may well stand in the page's head. [Documents and feeds](documents.md) are looked at as the pages they become.
+Rules look at the whole page, as it was sent or as Chromium rendered it: a rule names its element itself, and a price may well stand in the page's head. `content`, `include` and `exclude` choose for the formats only, and are refused where no format is asked for. [Documents and feeds](documents.md) are looked at as the pages they become.
+
+A page that holds scripts is read both ways, and the values decide [which reading is given](reading.md#the-fuller-answer).
 
 ## Fields
 
@@ -39,6 +41,8 @@ An attribute is what the page's HTML says. What a script or a visitor has typed 
 ### Selectors
 
 `fields`, `entries`, `include` and `exclude` take the selectors of CSS, and beside them `:contains("text")`, which matches an element by its text, in any case. `:has(selector)` matches an element by what is in it, and as in CSS holds no other `:has()`.
+
+`wait_for` is looked for by the browser, which does not know `:contains`, so it is refused there.
 
 Matching has a bound, whatever a page's author made of the page. Trying every way through an element's ancestors takes seconds for one selector of four steps on a page nested 500 deep, and minutes for five. webb goes through what surrounds an element once, however many steps there are, and the page's `timeout` ends what is still long. The library for selectors says only what a single element must be.
 

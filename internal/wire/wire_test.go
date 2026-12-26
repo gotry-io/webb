@@ -77,6 +77,22 @@ func TestWhatIsWrittenIsRead(t *testing.T) {
 	}
 }
 
+func TestTheSameIsWrittenTheSame(t *testing.T) {
+	in := page{Headers: map[string]string{}}
+	for i := range 20 {
+		in.Headers[strings.Repeat("a", i+1)] = "1"
+	}
+	first, err := Write(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 20 {
+		if text, _ := Write(in); string(text) != string(first) {
+			t.Fatalf("%s, and then %s", first, text)
+		}
+	}
+}
+
 // colour is a type with forms of its own.
 type colour struct{}
 

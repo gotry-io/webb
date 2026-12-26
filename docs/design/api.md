@@ -58,10 +58,35 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
 }
 ```
 
+With rules, it gives the values a program needs instead of a text to read ([extraction.md](extraction.md)):
+
+```bash
+curl http://127.0.0.1:9322/v1/scrape -d '{
+  "url": "https://example.com/blog",
+  "fields": {"newest": "time@datetime"},
+  "entries": {"selector": ".post", "key": "url", "fields": {"title": "h2", "url": "a@href"}}
+}'
+```
+
+```json
+{
+  "url": "https://example.com/blog",
+  "status": 200,
+  "title": "Blog",
+  "fields": {"newest": "2026-12-01"},
+  "entries": [
+    {"title": "What is new", "url": "https://example.com/blog/new"},
+    {"title": "Hello", "url": "https://example.com/blog/hello"}
+  ]
+}
+```
+
 | Option | Default | Meaning |
 |---|---|---|
 | `url` | | The page's address. `https` is understood when it names no scheme |
-| `formats` | `["markdown"]` | What to give of the page: `markdown`, `html`, `raw`, `links`, `screenshot` ([formats](reading.md#formats)) |
+| `formats` | `["markdown"]`, or none beside `fields` and `entries` | What to give of the page: `markdown`, `html`, `raw`, `links`, `screenshot` ([formats](reading.md#formats)) |
+| `fields` | | Values to take from the page, each a name with [its rule](extraction.md#fields): `{"price": ".price", "buy": "a.buy@href"}` |
+| `entries` | | A list to take from the page: [what an entry is, and its fields](extraction.md#entries). `{}` takes what a feed, a sitemap or an `llms.txt` lists |
 | `content` | `"main"` | The page's [main content](reading.md#main-content), or `"all"` of it |
 | `include`, `exclude` | | CSS selectors of the elements to take, and of those to leave out |
 | `browser` | `"auto"` | Whether to read [in Chromium](reading.md#two-ways-to-read): as the page needs it, `"always"` or `"never"` |
@@ -86,6 +111,8 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
 | `published`, `modified` | When the page says it was, in the page's own writing |
 | `pdf_pages` | How many pages of a PDF were read |
 | `markdown`, `html`, `raw`, `links`, `screenshot` | The formats asked for. A screenshot is a PNG as a `data:` address |
+| `fields` | The values asked for, by name. One that the page does not have is `null` |
+| `entries` | The list asked for, in the page's order, each entry with its fields |
 | `warning` | What a reader should know, such as that a part may be missing |
 
 ## Listing a site's addresses

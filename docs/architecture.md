@@ -19,7 +19,7 @@ webb is one executable. It reads a page or a site when asked, and, as a server, 
                       (every request) (when needed) (Markdown, links, ...)
 ```
 
-- **Reading a page** takes an address and options, and gives formats or a named failure. It holds no state. [design/reading.md](design/reading.md)
+- **Reading a page** takes an address and options, and gives formats and values or a named failure. It holds no state. [design/reading.md](design/reading.md)
 - **Reading a site** finds addresses in the sitemap and in links, and reads each page. [design/crawling.md](design/crawling.md)
 - **Monitoring** repeats either on a schedule, compares with what it holds, confirms and notifies. [design/monitoring.md](design/monitoring.md)
 - **The command line** runs reading in its own process, and talks to a server for monitors. [design/cli.md](design/cli.md)
@@ -82,7 +82,7 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/content` | Turning a response into Markdown, HTML, links and metadata |
 | `internal/document` | Turning PDF and Office documents, CSV files and feeds into HTML pages; the lists in feeds and sitemaps |
 | `internal/extract` | Values and lists of entries by rules |
-| `internal/scrape` | Reading one page: options, the choice between a request and Chromium, formats |
+| `internal/scrape` | Reading one page: options, the choice between a request and Chromium, formats and values |
 | `internal/site` | Reading a site: `robots.txt`, sitemaps, links, order and limits |
 | `internal/schedule` | When a check is due: phrases and cron expressions in a time zone |
 | `internal/notify` | Telling programs and people: destinations, messages, signatures, mail, pauses between attempts |

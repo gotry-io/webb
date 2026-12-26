@@ -9,6 +9,7 @@ import (
 	"golang.org/x/net/http/httpguts"
 
 	"github.com/gotry-io/webb/internal/content"
+	"github.com/gotry-io/webb/internal/extract"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/wire"
 )
@@ -58,7 +59,7 @@ type Viewport struct {
 // Options say how a page is read and what is wanted of it. Their JSON is the API's
 // (docs/design/api.md, Reading a page), and is also how a server stores them.
 type Options struct {
-	Formats      []string          `json:"formats"`
+	Formats      []string          `json:"formats,omitzero"` // nil when left out
 	Content      string            `json:"content"`
 	Include      []string          `json:"include"`
 	Exclude      []string          `json:"exclude"`
@@ -74,15 +75,17 @@ type Options struct {
 	Languages    []string          `json:"languages"`
 	Insecure     bool              `json:"insecure"`
 	Timeout      time.Duration     `json:"timeout"`
+	extract.Rules
 
 	Sites *Sites `json:"-"` // what a crawl has learned
 
-	selection content.Selection
+	selection  content.Selection
+	extraction *extract.Extraction // nil when there are no rules
 }
 
 // Defaults are the options of a request that names none.
 func Defaults() Options {
-	return Options{Formats: []string{Markdown}, Content: Main, Browser: Auto, Timeout: defaultTimeout}
+	return Options{Content: Main, Browser: Auto, Timeout: defaultTimeout}
 }
 
 // Compile checks the options whole and readies them for use.
@@ -90,7 +93,16 @@ func (o *Options) Compile() error {
 	invalid := func(format string, args ...any) error {
 		return failure.New(failure.InvalidRequest, format, args...)
 	}
-	if len(o.Formats) == 0 {
+	var err error
+	if o.extraction, err = extract.Compile(o.Rules); err != nil {
+		return err
+	}
+	switch {
+	case o.Formats == nil && o.extraction == nil:
+		o.Formats = []string{Markdown}
+	case o.Formats == nil && (o.Content != Main || len(o.Include)+len(o.Exclude) > 0 || o.InlineImages):
+		return invalid("content, include, exclude and inline_images: these are for formats, and none is named; fields and entries look at the whole page")
+	case o.Formats != nil && len(o.Formats) == 0:
 		return invalid("formats: name at least one of %s", strings.Join(formats, ", "))
 	}
 	for _, f := range o.Formats {
@@ -130,13 +142,16 @@ func (o *Options) Compile() error {
 			return invalid("headers: %q is not a header webb can send", name)
 		}
 	}
-	var err error
 	if o.selection, err = content.Select(o.Content == Main, o.Include, o.Exclude); err != nil {
 		return err
 	}
 	if o.WaitFor != "" {
-		if _, err := content.Select(false, []string{o.WaitFor}, nil); err != nil {
-			return invalid("wait_for: %q is not a selector", o.WaitFor)
+		s, err := content.ParseSelector(o.WaitFor)
+		if err != nil {
+			return invalid("wait_for: %q is not a selector: %w", o.WaitFor, err)
+		}
+		if s.Own {
+			return invalid("wait_for: %q holds what only webb's own selectors have, and the browser looks for this one", o.WaitFor)
 		}
 	}
 	return nil

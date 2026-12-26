@@ -85,8 +85,8 @@ func takes(t reflect.Type) string {
 	return "an object"
 }
 
-// Write writes what Read reads.
-func Write(v any) ([]byte, error) { return json.Marshal(v, durations) }
+// Write writes what Read reads. The same value gives the same text.
+func Write(v any) ([]byte, error) { return json.Marshal(v, durations, json.Deterministic(true)) }
 
 // Duration writes a duration without the units that are zero.
 func Duration(d time.Duration) string {

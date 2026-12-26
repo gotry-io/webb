@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"regexp"
@@ -32,22 +33,31 @@ func (r *record) String() string {
 
 var listens = regexp.MustCompile(`address=(http://\S+)`)
 
-func TestServe(t *testing.T) {
-	ctx, stop := context.WithCancel(t.Context())
-	defer stop()
+// serving runs a server until stop, which returns its exit status.
+func serving(t *testing.T, token string, options ...string) (at string, log *record, stop func() int) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
 	log, ended := &record{}, make(chan int, 1)
-	env := map[string]string{"WEBB_TOKEN": "secret", "XDG_DATA_HOME": t.TempDir()}
+	env := map[string]string{"WEBB_TOKEN": token, "XDG_DATA_HOME": t.TempDir()}
 	go func() {
-		ended <- run(ctx, []string{"serve", "--listen", "127.0.0.1:0", "--allow-host", "allowed.example"}, io.Discard, log, func(name string) string { return env[name] })
+		ended <- run(ctx, append([]string{"serve", "--listen", "127.0.0.1:0"}, options...), io.Discard, log, func(name string) string { return env[name] })
 	}()
-	var at string
 	for range 1000 {
 		if found := listens.FindStringSubmatch(log.String()); found != nil {
-			at = found[1]
-			break
+			return found[1], log, func() int {
+				cancel()
+				return <-ended
+			}
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
+	t.Fatalf("the server does not listen: %s", log)
+	return "", nil, nil
+}
+
+func TestServe(t *testing.T) {
+	at, log, stop := serving(t, "secret", "--allow-host", "allowed.example")
 	ask := func(token string) (int, string) {
 		r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, at+"/v1/scrape", strings.NewReader(`{"url":"`+at+`"}`))
 		if err != nil {
@@ -69,8 +79,44 @@ func TestServe(t *testing.T) {
 	if status, body := ask("secret"); status != http.StatusBadRequest || !strings.Contains(body, "address_not_allowed") {
 		t.Errorf("%d %s", status, body)
 	}
-	stop()
-	if status := <-ended; status != done || !strings.Contains(log.String(), "webb stops") || strings.Contains(log.String(), "secret") {
+	if status := stop(); status != done || !strings.Contains(log.String(), "webb stops") || strings.Contains(log.String(), "secret") {
 		t.Errorf("%d, %s", status, log)
 	}
+}
+
+// A page's values are the same text in the answer to a request and among a crawl's pages.
+func TestServeValues(t *testing.T) {
+	at, _, stop := serving(t, "", "--allow-private")
+	ask := func(method, path, body string) string {
+		r, err := http.NewRequestWithContext(t.Context(), method, at+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		text, _ := io.ReadAll(resp.Body)
+		return string(text)
+	}
+	const rules = `"fields": {"title": "h1", "none": "h2", "at": "main a@href"}, "entries": {"selector": "a", "key": "to", "fields": {"to": "@href", "a": {}}}`
+	site := origin(t)
+	want := strings.ReplaceAll(`"fields":{"at":"@/docs/a","none":null,"title":"Home"},"entries":[{"a":"A","to":"@/docs/a"},{"a":"Docs","to":"@/docs/"},{"a":"M","to":"@/missing"},{"a":"L","to":"@/list?page=2"}]}`, "@", site)
+	if got := ask("POST", "/v1/scrape", `{"url": "`+site+`", `+rules+`}`); !strings.Contains(got, want) || strings.Contains(got, "markdown") {
+		t.Errorf("a page: %s, want %s and no Markdown", got, want)
+	}
+	var crawl struct{ ID, State string }
+	started := ask("POST", "/v1/crawls", `{"url": "`+site+`", "limit": 1, "page": {`+rules+`}}`)
+	for i := 0; crawl.State != "completed"; i++ {
+		if err := json.Unmarshal([]byte(started), &crawl); err != nil || i == 1000 {
+			t.Fatalf("%s, %v", started, err)
+		}
+		time.Sleep(5 * time.Millisecond)
+		started = ask("GET", "/v1/crawls/"+crawl.ID, "")
+	}
+	if got := ask("GET", "/v1/crawls/"+crawl.ID+"/pages", ""); !strings.Contains(got, want) || strings.Contains(got, "markdown") {
+		t.Errorf("a crawl's page: %s, want %s and no Markdown", got, want)
+	}
+	stop()
 }

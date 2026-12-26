@@ -190,7 +190,7 @@ func scrapePage(ctx context.Context, c *call) ([]block, error) {
 		Exclude []string `json:"exclude"`
 		WaitFor string   `json:"wait_for"`
 		Part    int      `json:"part"`
-	}{Formats: o.Formats, Content: o.Content, Part: 1}
+	}{Formats: []string{scrape.Markdown}, Content: o.Content, Part: 1}
 	if err := c.read(&q); err != nil {
 		return nil, err
 	}
