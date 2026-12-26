@@ -248,6 +248,29 @@ func (s *Store) Postpone(ctx context.Context, name string, due time.Time) error 
 	return s.one(ctx, "UPDATE monitors SET due = ? WHERE name = ?", millis(due), name)
 }
 
+// Rewind has due now what was put off by a clock that was ahead: the monitors whose last
+// check has not come yet, with their pages, and the destinations that wait for longer than
+// any does.
+func (s *Store) Rewind(ctx context.Context) error {
+	now := s.clock.Now()
+	return s.change(ctx, func(tx *sql.Tx) error {
+		const ahead = "due > ?1 AND (SELECT ended FROM checks WHERE monitor = name ORDER BY id DESC LIMIT 1) > ?1"
+		for _, query := range []string{
+			"UPDATE pages SET due = 0 WHERE due > ?1 AND monitor IN (SELECT name FROM monitors WHERE " + ahead + ")",
+			"UPDATE monitors SET due = ?1 WHERE " + ahead,
+		} {
+			if _, err := tx.Exec(query, now.UnixMilli()); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec("UPDATE destinations SET due = ? WHERE due > ?", now.UnixMilli(), now.Add(longestPause).UnixMilli())
+		return err
+	})
+}
+
+// longestPause is more than any destination waits for its next attempt.
+const longestPause = 25 * time.Hour
+
 // Hurry has a monitor due now, and all of its pages.
 func (s *Store) Hurry(ctx context.Context, name string) error {
 	return s.change(ctx, func(tx *sql.Tx) error {

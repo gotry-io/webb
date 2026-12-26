@@ -47,7 +47,23 @@ func Start(s *store.Store, c site.Crawler, named notify.Named, to Sender, log *s
 	r := newRunner(s, c, named, to, log)
 	r.checks.busy.Go(r.checks.run)
 	r.news.busy.Go(r.news.run)
+	r.checks.busy.Go(r.rewind)
 	return r
+}
+
+// rewind sees every hour that nothing waits for a time that a wrong clock has named: one
+// that was ahead and was set right.
+func (r *Runner) rewind() {
+	for ctx := r.checks.ctx; ; {
+		if err := r.store.Rewind(ctx); err != nil && ctx.Err() == nil {
+			r.log.Error("looking for what a wrong clock put off failed", "error", err)
+		}
+		r.checks.look()
+		r.news.look()
+		if r.clock.Sleep(ctx, time.Hour) != nil {
+			return
+		}
+	}
 }
 
 func newRunner(s *store.Store, c site.Crawler, named notify.Named, to Sender, log *slog.Logger) *Runner {

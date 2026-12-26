@@ -264,4 +264,5 @@ What a page said is stored with each change, as the response the site served and
 - When the options change that say what is made of a response (`formats`, `content`, `include`, `exclude`, `fields`, `entries` and the like), and when webb is updated, what a page said is made again from the response that was kept. So neither looks like a change of the page, and one that happened meanwhile is told.
 - When those change that say how a site is asked (`headers`, `browser`, `actions` and the like), or a browser is there that was not, the site may answer something else. There is nothing to compare that with, so the next read is held without a change being told.
 - When those change that say which pages belong to a site, the pages that no longer do are forgotten.
+- When the machine's clock was ahead and is set right, what it had put off is due within the hour.
 - For each destination the server keeps [the last change it was told of](notifications.md#what-is-still-to-be-told).

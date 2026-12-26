@@ -550,6 +550,39 @@ func TestChangesExpire(t *testing.T) {
 	b.want("and no longer", left(), "changed /a")
 }
 
+// A machine can start with a clock that is ahead, and set it right later.
+func TestAClockThatWasAhead(t *testing.T) {
+	const ahead = 20 * 24 * time.Hour
+	b := newBench(t, map[string]string{"/a": "one", "/b": "500"})
+	b.put("m", `{"urls": ["@/a", "@/b"], "schedule": "every 1h", "notify": ["`+chat+`"]}`)
+	b.put("other", `{"urls": ["@/a"], "schedule": "every 720h"}`)
+	b.comes("other")
+	b.comes("m")
+	b.now.Advance(ahead)
+	b.show(map[string]string{"/a": "two"})
+	b.down = &notify.Error{Reason: "it is down"}
+	for range patience + 1 {
+		b.comes("m") // after which /b waits for longer
+	}
+	b.tells()
+	b.now.Advance(-ahead)
+	other := b.monitor("other").Due
+
+	b.down = nil
+	if err := b.store.Rewind(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if m := b.monitor("m"); m.Due.After(b.now.Now()) {
+		t.Errorf("the monitor is due %s, and it is %s", m.Due, b.now.Now())
+	}
+	if m := b.monitor("other"); !m.Due.Equal(other) {
+		t.Errorf("one that was checked at the right time is due %s, not %s", m.Due, other)
+	}
+	b.want("the destination", b.tells(), "chat.example: changed /a, failed /b")
+	b.show(map[string]string{"/a": "three", "/b": "one"})
+	b.want("all of its pages", b.comes("m"), "changed /a, new /b*, recovered /b")
+}
+
 // What a page said is made again when webb or the options make something else of the same
 // response, and is compared then.
 func TestWhatIsHeldIsMadeAgain(t *testing.T) {

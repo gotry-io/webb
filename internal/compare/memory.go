@@ -47,7 +47,11 @@ func (m Memory) at(now time.Time) *mind {
 	return &mind{Memory{Seen: seen, Waiting: map[uint64]int64{}, Keys: m.Keys}, now.Unix(), m.Waiting}
 }
 
-func (m *mind) fresh(at int64) bool { return m.now-at < int64(remembered/time.Second) }
+// fresh says whether a time is one to remember. One to come was taken from a clock that
+// was ahead.
+func (m *mind) fresh(at int64) bool {
+	return at <= m.now && m.now-at < int64(remembered/time.Second)
+}
 
 // knows says whether something comes and goes, as it does again now.
 func (m *mind) knows(id uint64) bool {
