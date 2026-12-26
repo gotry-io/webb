@@ -2,6 +2,7 @@ package schedule
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -278,11 +279,56 @@ func TestFailuresAndHours(t *testing.T) {
 	}
 }
 
+func TestWhatWasProbablyMeant(t *testing.T) {
+	for text, want := range map[string]string{
+		"30m":                          "every 30m",
+		"90 minutes":                   "every 1h30m",
+		"every 30":                     "every 30m",
+		"every 5 minutes":              "every 5m",
+		"every hour":                   "every 1h",
+		"hourly":                       "every 1h",
+		"every 2 days":                 "every 48h",
+		"every 7d":                     "every 168h",
+		"daily":                        "daily at 9:00",
+		"every day":                    "daily at 9:00",
+		"Every day at 17:30":           "daily at 17:30",
+		"9:00":                         "daily at 9:00",
+		"at 9 am":                      "daily at 9:00",
+		"daily at 9":                   "daily at 9:00",
+		"daily at 12am":                "daily at 0:00",
+		"daily at 12:15 pm":            "daily at 12:15",
+		"each weekday at 5pm":          "weekdays at 17:00",
+		"weekly":                       "mondays at 9:00",
+		"monday at 9:00":               "mondays at 9:00",
+		"every monday":                 "mondays at 9:00",
+		"every tue and thu at 8:30":    "tuesdays and thursdays at 8:30",
+		"on Monday, Tuesday at 8:30":   "mondays and tuesdays at 8:30",
+		"mondays and fridays":          "mondays and fridays at 9:00",
+		"weekends":                     "saturdays and sundays at 9:00",
+		"every week on friday at noon": "",
+		"every 30m at 9:00":            "",
+		"daily at 9:00 and 17:00":      "",
+		"daily and mondays at 9:00":    "",
+		"every other day":              "",
+		"every 60 days":                "",
+		"every 0 minutes":              "",
+		"at 25":                        "",
+	} {
+		_, err := Parse(text, "")
+		if !failure.Is(err, failure.InvalidRequest) {
+			t.Errorf("%q: %v; want invalid_request", text, err)
+			continue
+		}
+		if _, meant, _ := strings.Cut(err.Error(), " is not a schedule; write "); meant != "" != (want != "") || want != "" && meant != strconv.Quote(want) {
+			t.Errorf("%q: %v; want %q", text, err, want)
+		}
+	}
+}
+
 func TestMistakesSayWhatWouldBeRight(t *testing.T) {
 	for _, c := range []struct{ text, zone, want string }{
 		{"", "", `"every 30m"`},
-		{"hourly", "", `"every 30m", "daily at 9:00", "weekdays at 9:00", "mondays at 9:00"`},
-		{"every day", "", `"every 30m"`},
+		{"often", "", `"every 30m", "daily at 9:00", "weekdays at 9:00", "mondays at 9:00"`},
 		{"every 30", "", `"every 30m"`},
 		{"every 15m from 8:00", "", `"every 15m from 8:00 to 18:00 on weekdays"`},
 		{"every 15m between 8:00 and 18:00", "", `"every 15m from 8:00 to 18:00 on weekdays"`},
@@ -298,16 +344,14 @@ func TestMistakesSayWhatWouldBeRight(t *testing.T) {
 		{"every 15m on daily", "", `"daily"`},
 		{"every 15m on holidays", "", `"holidays"`},
 		{"every 48h on weekdays", "", `"mondays at 9:00"`},
-		{"mondays and fridays", "", `"mondays at 9:00"`},
 		{"daily and mondays at 9:00", "", `"daily" names no day here`},
-		{"every 7d", "", `"every 48h"`},
+		{"every now", "", `"now" is not an interval: write minutes and hours with their unit, as in "every 30m"`},
 		{"every 30s", "", `"every 1m"`},
 		{"every -1h", "", `"every 1m"`},
 		{"every 1000h", "", `"every 720h"`},
-		{"daily", "", `"daily at 9:00"`},
-		{"daily at 9am", "", `write it as in "9:00"`},
+		{"daily at 9.00", "", `write it as in "9:00"`},
 		{"mondays at 24:00", "", "0:00 to 23:59"},
-		{"monday at 9:00", "", `"monday" names no day here: write "mondays"`},
+		{"mondays and feasts at 9:00", "", `"feasts" names no day here: write "mondays"`},
 		{"0 9 * *", "", "five fields"},
 		{"0 0 9 * * *", "", "five fields"},
 		{"60 * * * *", "", `minute "60": takes numbers from 0 to 59`},

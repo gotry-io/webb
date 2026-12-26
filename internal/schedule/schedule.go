@@ -65,9 +65,19 @@ func Parse(text, zone string) (*Schedule, error) {
 	if s.zone, err = time.LoadLocation(zone); err != nil || zone == "Local" {
 		return nil, wrong(`webb knows no time zone %q: it is named as in "Europe/Berlin" or "UTC"`, zone)
 	}
+	if err = s.read(words); err == nil {
+		return s, nil
+	}
+	if text := meant(words); text != "" && (&Schedule{}).read(strings.Fields(text)) == nil {
+		return nil, wrong("%q is not a schedule; write %q", s.text, text)
+	}
+	return nil, err
+}
+
+func (s *Schedule) read(words []string) (err error) {
 	switch {
 	case len(words) == 0:
-		return nil, wrong("there is no schedule: %s", forms)
+		return wrong("there is no schedule: %s", forms)
 	case strings.ContainsAny(words[0][:1], "*0123456789"):
 		s.clock, err = cron(words)
 	case words[0] == "every" && len(words) > 1:
@@ -77,12 +87,9 @@ func Parse(text, zone string) (*Schedule, error) {
 	case len(words) > 2 && words[len(words)-2] == "at":
 		s.clock, err = atTime(words[:len(words)-2], words[len(words)-1])
 	default:
-		return nil, wrong("%q is not a schedule: %s", text, forms)
+		return wrong("%q is not a schedule: %s", strings.Join(words, " "), forms)
 	}
-	if err != nil {
-		return nil, err
-	}
-	return s, nil
+	return err
 }
 
 // atTime is a time of day on some days.
