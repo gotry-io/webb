@@ -184,7 +184,8 @@ func countsUp(n *html.Node) bool {
 	return len(numbers) > 1
 }
 
-// handled takes out of the element around a block of code what is there to handle it.
+// handled takes out of the element around a block of code what is there to handle it. A
+// button that leads to an address, opens something or chooses among several stays.
 func handled(pre, holder *html.Node, language string) {
 	around := map[*html.Node]bool{}
 	for n := pre; n != holder; n = n.Parent {
@@ -197,7 +198,7 @@ func handled(pre, holder *html.Node, language string) {
 		case n == pre, slices.Contains(headings, n.DataAtom):
 			return
 		case n.Type == html.TextNode && language != "" && strings.EqualFold(strings.TrimSpace(n.Data), language),
-			isControl(n) && !around[n] && !has(n, "aria-expanded") && attribute(n, "role") != "tab":
+			isControl(n) && !around[n] && !has(n, "href") && !has(n, "aria-expanded") && attribute(n, "role") != "tab":
 			out = append(out, n)
 			return
 		}

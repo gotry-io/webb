@@ -86,13 +86,13 @@ A page's `main` holds more than its content. Left out of it, in each case above,
 | What has the attribute `hidden` | nobody sees it, such as a message for a form that was sent |
 | The list of the page's other languages: the element around links that name a language each in `hreflang`, which holds nothing else but links, labels and buttons | it is the same page once more |
 | A link that opens the page's own source for editing, by its address (`action=edit` with the page's name, or `/edit/` before the name of a file), when it stands in a heading or in a block of its own | it is for the page's authors. One within a sentence stays, and so does one to a page that a wiki is still to have |
-| On a page without a `main`, what stands before everything else and leads further down on it | it skips a menu that is not there |
+| On a page without a `main`, the links before everything else that lead further down on it | they skip a menu that is not there |
 
 Losing content is worse than keeping some of the frame. So each rule has its limits:
 
-- **What opens in its place is content:** a tab, an answer below its question. A `hidden` element stays when it is a `tabpanel` or `until-found`, when `aria-controls` or a link of the page names it, or when it follows an element with `aria-expanded`. One hidden by a style stays too, since that alone does not tell an answer from a message.
-- **None takes most of a page.** When what a rule would leave out is more than half of the text, the rule is not for this page: one that its scripts are to show is hidden whole, and an index of translations is a list of languages.
-- **What only words tell is kept,** such as "Was this page helpful?", the buttons to share a page, or a list of related ones. So is an `aside`: it is a note as often as an advertisement. `exclude` is for those.
+- **What opens in its place is content:** a tab, an answer below its question. A `hidden` element stays when it is a `tabpanel` or `until-found`, when a control (`aria-controls`, `data-target`) or a link of the page names it, or when it follows an element with `aria-expanded`. One hidden by a style stays too, since that alone does not tell an answer from a message.
+- **None but that for navigation takes most of a page.** When what a rule would leave out is more than half of the text, the rule is not for this page: one that its scripts are to show is hidden whole, and an index of translations is a list of languages.
+- **What only words tell is kept,** such as "Was this page helpful?", the buttons to share a page, or a list of related ones. So is an `aside` within the content: it is a note as often as an advertisement. `exclude` is for those.
 
 Compared in December 2026, from their documentation:
 
@@ -133,7 +133,7 @@ The Markdown says what a reader of the page sees, as a person would write it dow
 | A formula in MathML | TeX, as `$…$`, or `$$…$$` on lines of its own: what the page gives with it (`annotation`, `alttext`), else made from the MathML. The picture of it for the eye (`aria-hidden`) is left out |
 | A link around several blocks, such as a card with a picture, a title and a price | The link on its heading, else on the first of its lines that has words; the others stand below it |
 | Links and buttons that touch, and words that are only heard (`sr-only`, `visually-hidden`) | A space between them: the page has the distance in its style. Not between words in a script without spaces, such as Chinese |
-| An image that says it adds nothing (`alt=""`) and is smaller than 64 pixels or in a line with words; one without a word about it that is hidden from assistive technology; one a pixel wide or high | Nothing. It is in the `html`. A larger one that stands alone or in a `figure` stays, since many pages leave out what they should say of it |
+| An image that says it adds nothing (`alt=""`) and is smaller than 64 pixels, or gives no size and stands in a line with words; one without a word about it that is hidden from assistive technology; one a pixel wide or high | Nothing. It is in the `html`. A larger one, and one that stands alone or in a `figure`, stays, since many pages leave out what they should say of it |
 | Something said twice, once to be seen (`aria-hidden`) and once to be heard beside it; a `title` that repeats the text of its link or image | It once |
 | Numbers that are raised or lowered | The characters for them, as in x², 10⁻³ and H₂O. As plain digits, 10⁶ would be 106 |
 | A table | A table, without the columns and the rows that hold nothing in any cell. One that says it is for presentation, holds a table or a displayed formula, or has one column then, lays out the page: its cells become blocks |

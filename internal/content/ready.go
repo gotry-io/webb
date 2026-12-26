@@ -21,7 +21,7 @@ const smallest = 64
 // dropIcons takes out the images that say nothing beside what is said, and leaves a space
 // between the words they stood between.
 func dropIcons(doc *html.Node) {
-	var out, line []*html.Node // line are the images on a line that count when they are alone on it
+	var out, line []*html.Node // line are the images on a line that count only when they are alone on it
 	words := false
 	ends := func() {
 		if words {
@@ -29,11 +29,13 @@ func dropIcons(doc *html.Node) {
 		}
 		line, words = nil, false
 	}
+	// size is how wide or how high an image says it is, unsized when it does not.
+	const unsized = 1 << 30
 	size := func(n *html.Node, key string) int {
 		if is, err := strconv.Atoi(strings.TrimSuffix(attribute(n, key), "px")); err == nil {
 			return is
 		}
-		return smallest
+		return unsized
 	}
 	var walk func(*html.Node)
 	walk = func(n *html.Node) {
@@ -50,7 +52,7 @@ func dropIcons(doc *html.Node) {
 			case !unsaid || !has(n, "alt") || within(n, atom.Figure):
 			case small < smallest:
 				out = append(out, n)
-			default:
+			case small == unsized:
 				line = append(line, n)
 			}
 			return

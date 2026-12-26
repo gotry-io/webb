@@ -22,8 +22,9 @@ func TestBlocksOfCode(t *testing.T) {
 		"buttons and a label around it": {
 			`<p>First:</p><div><div><span>go</span><button>Copy</button></div><pre data-lang="go"><div class="buttons"><button>Run</button></div>` + code + `</pre></div>`,
 			"First:\n\n```go" + want},
-		"the name of a file stays": {
-			`<div><div>main.go <div role="button">Copy</div></div><pre>` + code + `</pre></div>`, "main.go\n\n```" + want},
+		"the name of a file, and what leads somewhere, stay": {
+			`<div><div>main.go <div role="button">Copy</div></div><pre>` + code + `</pre><a role="button" href="/x">Try it</a></div>`,
+			"main.go\n\n```" + want + "\n\n[Try it](https://example.com/x)"},
 		"tabs, and buttons that open something, stay": {
 			`<div><div><button role="tab">macOS</button></div><h3><button aria-expanded="true">How?</button></h3><pre>` + code + `</pre></div>`,
 			"macOS\n\n### How?\n\n```" + want},

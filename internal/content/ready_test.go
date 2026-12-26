@@ -6,12 +6,12 @@ func TestWhatATextHasOtherwise(t *testing.T) {
 	const at = "https://example.com/"
 	for name, test := range map[string]struct{ page, want string }{
 		"icons beside words": {
-			`<p>Free<img src="/new.png" alt="">for all</p><p><a href="/a">Docs<img src="/out.svg" alt="" width="200"></a></p>`, "Free for all\n\n[Docs](" + at + "a)"},
+			`<p>Free<img src="/new.png" alt="">for all</p><p><a href="/a">Docs<img src="/out.svg" alt=""></a></p>`, "Free for all\n\n[Docs](" + at + "a)"},
 		"icons that say what they are": {
 			`<p><img src="/a.png" alt="" width="24" height="24"></p><p><img src="/b.png" aria-hidden="true"></p><p><img src="/dot.gif" width="1" height="30"></p><p>Text</p>`, "Text"},
 		"pictures without words": {
-			`<p><img src="/a.png" alt=""></p><figure><img src="/b.png" alt="" width="50">A photo</figure><p>See <img src="/c.png"> and <img src="/d.png" alt="D" width="16"></p><p><img src="/e.png" alt=""><br>Below</p>`,
-			"![](" + at + "a.png)\n\n![](" + at + "b.png)A photo\n\nSee ![](" + at + "c.png) and ![D](" + at + "d.png)\n\n![](" + at + "e.png)  \nBelow"},
+			`<p><img src="/a.png" alt=""></p><figure><img src="/b.png" alt="" width="50">A photo</figure><p>See <img src="/c.png"> and <img src="/d.png" alt="D" width="16"></p><p><img src="/e.png" alt=""><br>Below</p><h2><img src="/f.png" alt="" width="450"> Chapter 2</h2>`,
+			"![](" + at + "a.png)\n\n![](" + at + "b.png)A photo\n\nSee ![](" + at + "c.png) and ![D](" + at + "d.png)\n\n![](" + at + "e.png)  \nBelow\n\n## ![](" + at + "f.png) Chapter 2"},
 
 		"a price for the eye and one for the ear": {
 			`<div>Now <span class="sr-only">$12.99</span><span aria-hidden="true">$<div>12.</div><div>99</div></span></div>`, "Now $12.99"},
