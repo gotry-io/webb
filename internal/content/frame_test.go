@@ -46,11 +46,14 @@ func TestWhatStandsWithinTheMainContent(t *testing.T) {
 			`<main><h1>T</h1><ul><li><a href="/de" hreflang="de">Deutsch</a></li><li><a href="/fr" hreflang="fr">Français</a></li></ul></main>`,
 			"# T\n\n- [Deutsch](https://example.com/de)\n- [Français](https://example.com/fr)"},
 		"links for the page's authors": {
-			`<main><h2>Use<span> [<a href="/w?title=T&amp;action=edit&amp;section=1">edit</a> | <a href="/w?title=T&amp;veaction=edit">edit source</a>]</span></h2>` + text + `<p><a href="https://code.example/r/edit/main/docs/page.md">Change this page</a></p></main>`,
+			`<main><h2>Use<span> [<a href="/w?title=page&amp;action=edit&amp;section=1">edit</a> | <a href="/w?title=page&amp;veaction=edit">edit source</a>]</span></h2>` + text + `<p><a href="https://code.example/r/edit/main/docs/page.md">Change this page</a></p></main>`,
 			"## Use\n\n" + said},
 		"a link to edit a page in a sentence stays": {
-			`<main>` + text + `<p>You can <a href="/w?action=edit">improve it</a>.</p></main>`,
-			said + "\n\nYou can [improve it](https://example.com/w?action=edit)."},
+			`<main>` + text + `<p>You can <a href="?action=edit">improve it</a>.</p></main>`,
+			said + "\n\nYou can [improve it](https://example.com/docs/page?action=edit)."},
+		"a link to a page that is still to be written stays": {
+			`<main>` + text + `<ul><li><a href="/w?title=Scraping&amp;action=edit&amp;redlink=1">Scraping</a></li></ul></main>`,
+			said + "\n\n- [Scraping](https://example.com/w?title=Scraping&action=edit&redlink=1)"},
 		"what leads further down, before a page without a main": {
 			`<body><a href="#content">Skip to the content</a><div id="content">` + text + `<a href="#note">Note</a></div>`,
 			said + "\n\n[Note](https://example.com/docs/page#note)"},

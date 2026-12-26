@@ -3,6 +3,7 @@ package content
 import (
 	"context"
 	"net/url"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -16,15 +17,20 @@ import (
 // stands within it). Each rule goes through the page a fixed number of times.
 
 // leaveOut takes it out. page is the page's address without a place on it, as the links to
-// itself have it.
-func leaveOut(ctx context.Context, doc *html.Node, page string) {
+// itself have it, and canonical the one the page gives for itself.
+func leaveOut(ctx context.Context, doc *html.Node, page, canonical string) {
 	navigation := outermost(ctx, doc, navigation)
 	remove(append(navigation, namesOf(doc, navigation)...))
-	for _, rule := range []func(*html.Node, string) []*html.Node{overlays, hidden, translations, editing} {
+	for _, rule := range []func() []*html.Node{
+		func() []*html.Node { return overlays(doc) },
+		func() []*html.Node { return hidden(doc, page) },
+		func() []*html.Node { return translations(doc) },
+		func() []*html.Node { return editing(doc, nameIn(page), nameIn(canonical)) },
+	} {
 		if ctx.Err() != nil {
 			return
 		}
-		found := rule(doc, page)
+		found := rule()
 		if len(found) == 0 {
 			continue
 		}
@@ -92,7 +98,7 @@ func isControl(n *html.Node) bool {
 }
 
 // overlays are what opens over the page.
-func overlays(doc *html.Node, _ string) []*html.Node {
+func overlays(doc *html.Node) []*html.Node {
 	names := map[string]bool{} // what names a control
 	for n := range doc.Descendants() {
 		if n.DataAtom == atom.A || isControl(n) {
@@ -220,7 +226,7 @@ func clusters(doc *html.Node, kind, loose func(*html.Node) bool, may func(cluste
 func says(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 
 // translations are the lists of links to the page in other languages.
-func translations(doc *html.Node, _ string) []*html.Node {
+func translations(doc *html.Node) []*html.Node {
 	other := func(n *html.Node) bool { return attribute(n, "hreflang") != "" }
 	loose := func(n *html.Node) bool {
 		return n.DataAtom == atom.Label || n.DataAtom == atom.Summary || isControl(n)
@@ -244,17 +250,31 @@ var (
 )
 
 // editing are the links that open the page's source for its authors, with what stands
-// around them and says nothing.
-func editing(doc *html.Node, _ string) []*html.Node {
+// around them and says nothing. names are those the page has: a wiki also links to pages
+// that are still to be written, and by the same kind of address.
+func editing(doc *html.Node, names ...string) []*html.Node {
 	edits := func(n *html.Node) bool {
-		to, err := url.Parse(attribute(n, "href"))
-		return err == nil && (editsQuery.MatchString(to.RawQuery) || editsPath.MatchString(to.Path))
+		address := attribute(n, "href")
+		to, err := url.Parse(address)
+		return err == nil && (editsQuery.MatchString(to.RawQuery) && slices.Contains(names, nameIn(address)) || editsPath.MatchString(to.Path))
 	}
 	none := func(*html.Node) bool { return false }
 	found := clusters(doc, edits, none, func(c cluster) bool { return !c.words && c.others == 0 })
 	return slices.DeleteFunc(found, func(n *html.Node) bool {
 		return !within(n, headings...) && !blocks[n.DataAtom] && !(ends(n, before) && ends(n, after))
 	})
+}
+
+// nameIn is the name a wiki's address gives a page: its title, or the end of its path.
+func nameIn(address string) string {
+	to, err := url.Parse(address)
+	if err != nil {
+		return ""
+	}
+	if title := to.Query().Get("title"); title != "" {
+		return strings.ReplaceAll(title, " ", "_")
+	}
+	return path.Base(to.Path)
 }
 
 func before(n *html.Node) *html.Node { return n.PrevSibling }
@@ -296,26 +316,27 @@ func skipping(doc *html.Node, page string) []*html.Node {
 	return found
 }
 
+// longestTitle is how many bytes a title has that is looked for on a page.
+const longestTitle = 1000
+
 // titleOf is the heading with the page's title, when none of its content is one: the
 // first of some with which the title begins.
 func titleOf(candidates, content []*html.Node, title string) *html.Node {
-	var told []string
+	if len(title) > longestTitle {
+		return nil
+	}
+	told := map[string]bool{}
 	for _, root := range content {
-		if root.DataAtom == atom.H1 {
-			return nil
-		}
-		for n := range root.Descendants() {
+		for _, n := range matching(root, isHeading) {
 			if n.DataAtom == atom.H1 && shows(n) {
 				return nil
 			}
-			if isHeading(n) {
-				told = append(told, TextOf(n))
-			}
+			told[textOf(n, longestTitle)] = true
 		}
 	}
 	for _, n := range candidates {
-		text := TextOf(n)
-		if text == "" || len(text) > len(title) || !strings.EqualFold(title[:len(text)], text) || slices.Contains(told, text) {
+		text := textOf(n, longestTitle)
+		if text == "" || len(text) > len(title) || !strings.EqualFold(title[:len(text)], text) || told[text] {
 			continue
 		}
 		if strings.IndexFunc(title[len(text):], says) != 0 {

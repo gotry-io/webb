@@ -85,7 +85,7 @@ A page's `main` holds more than its content. Left out of it, in each case above,
 | What opens over the page: `dialog`, the roles `dialog`, `alertdialog` and `menu`, `popover`, and a tooltip that is the name of a control or is hidden from assistive technology | nobody sees it before something is pressed or pointed at |
 | What has the attribute `hidden` | nobody sees it, such as a message for a form that was sent |
 | The list of the page's other languages: the element around links that name a language each in `hreflang`, which holds nothing else but links, labels and buttons | it is the same page once more |
-| A link that opens the page's source for editing, by its address (`action=edit`, or `/edit/` before the name of a file), when it stands in a heading or in a block of its own | it is for the page's authors. One within a sentence stays |
+| A link that opens the page's own source for editing, by its address (`action=edit` with the page's name, or `/edit/` before the name of a file), when it stands in a heading or in a block of its own | it is for the page's authors. One within a sentence stays, and so does one to a page that a wiki is still to have |
 | On a page without a `main`, what stands before everything else and leads further down on it | it skips a menu that is not there |
 
 Losing content is worse than keeping some of the frame. So each rule has its limits:

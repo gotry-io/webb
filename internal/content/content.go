@@ -6,6 +6,7 @@ package content
 import (
 	"bytes"
 	"context"
+	"math"
 	"mime"
 	"net/url"
 	"regexp"
@@ -194,7 +195,7 @@ func ofHTML(ctx context.Context, body []byte, contentType, address string, s Sel
 	c.Shell = c.Scripts && letters(cascadia.Query(doc, cascadia.MustCompile("body"))) < fewLetters
 	c.Anchors = anchors(b, doc)
 	page := pageOf(address)
-	roots, whole := s.of(ctx, doc, page, c.Metadata.Title)
+	roots, whole := s.of(ctx, doc, page, c.Metadata)
 	c.Whole = whole
 	for _, root := range roots {
 		tidy(b, root, page)
@@ -241,8 +242,8 @@ const mostly = 4
 
 // of are the elements the content is in, in the page's order, with what is not part of
 // it taken out, and whether they are all but the page's frame. page is the page's address,
-// and title its title. They are not to be used once ctx is done.
-func (s Selection) of(ctx context.Context, doc *html.Node, page, title string) (roots []*html.Node, whole bool) {
+// and about what it says about itself. They are not to be used once ctx is done.
+func (s Selection) of(ctx context.Context, doc *html.Node, page string, about Metadata) (roots []*html.Node, whole bool) {
 	for _, m := range s.Exclude {
 		remove(outermost(ctx, doc, m))
 	}
@@ -260,7 +261,7 @@ func (s Selection) of(ctx context.Context, doc *html.Node, page, title string) (
 	case !s.Main:
 		return []*html.Node{doc}, false
 	}
-	leaveOut(ctx, doc, page)
+	leaveOut(ctx, doc, page, about.CanonicalURL)
 	titles := matching(doc, func(n *html.Node) bool { return n.DataAtom == atom.H1 })
 	around := slices.DeleteFunc(outermost(ctx, doc, frame), func(n *html.Node) bool { return within(n, atom.Article, atom.Section) })
 	content := letters(doc)
@@ -269,7 +270,7 @@ func (s Selection) of(ctx context.Context, doc *html.Node, page, title string) (
 	}
 	// titled are they with the page's title in front, when they are without one.
 	titled := func(found []*html.Node) []*html.Node {
-		if n := titleOf(titles, found, title); n != nil {
+		if n := titleOf(titles, found, about.Title); n != nil {
 			return append([]*html.Node{n}, found...)
 		}
 		return found
@@ -376,13 +377,17 @@ func setAttribute(n *html.Node, key, value string) {
 
 // TextOf is an element's text on one line, without that of the elements in it a reader
 // sees nothing of.
-func TextOf(n *html.Node) string {
+func TextOf(n *html.Node) string { return textOf(n, math.MaxInt) }
+
+// textOf is the beginning of that text when it is longer than most bytes: all that takes
+// the text of an element after its parents' asks for no more than it needs.
+func textOf(n *html.Node, most int) string {
 	var out strings.Builder
 	gap := false // white space stands before what comes next
 	var walk func(*html.Node)
 	walk = func(n *html.Node) {
 		if n.Type == html.TextNode {
-			for text := n.Data; text != ""; {
+			for text := n.Data; text != "" && out.Len() <= most; {
 				word := strings.TrimLeftFunc(text, unicode.IsSpace)
 				gap = gap || len(word) < len(text)
 				end := strings.IndexFunc(word, unicode.IsSpace)
@@ -399,7 +404,7 @@ func TextOf(n *html.Node) string {
 				text = word[end:]
 			}
 		}
-		for c := range n.ChildNodes() {
+		for c := n.FirstChild; c != nil && out.Len() <= most; c = c.NextSibling {
 			if !unseen[c.DataAtom] {
 				walk(c)
 			}
