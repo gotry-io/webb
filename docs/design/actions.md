@@ -81,7 +81,7 @@ They are done in Chromium only. The plain request is left out, and when Chromium
 
 - **A monitor** does them on every check, and again for a [second reading](monitoring.md#a-check). They should change nothing on the site that is not to be changed a thousand times.
 - **A list** of pages (`urls`) has them done on each of them.
-- **A crawl of a site** has them done on each of its pages, which are seldom all alike: `optional` is for that. The links it follows are those of the page after its actions. `fill` is refused there. A crawl goes where links lead, and what is typed can be a password. To log in for a crawl is what a session is for.
+- **A crawl of a site** has them done on each of its pages, which are seldom all alike: `optional` is for that. The links it follows are those of the page after its actions. `fill` is refused there. A crawl goes where links lead, and what is typed can be a password. To log in for a crawl is what a [session](sessions.md) is for.
 - **Assistants** are not offered them ([mcp.md](mcp.md#tools)).
 
 What an action does is on behalf of its user, under webb's own name. Nothing in it solves a challenge or hides that a program is at work ([ADR 0005](../adr/0005-honest-client.md)).

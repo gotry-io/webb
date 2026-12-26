@@ -79,6 +79,7 @@ func serve(ctx context.Context, c *call) error {
 		return err
 	}
 	defer t.close()
+	t.reader.Sessions = s
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", *listen)
 	if err != nil {
 		return err

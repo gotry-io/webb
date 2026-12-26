@@ -46,6 +46,9 @@ func scrapePages(ctx context.Context, c *call) error {
 		return err
 	}
 	defer t.close()
+	if err := t.reader.Allows(ctx, o, args...); err != nil {
+		return err
+	}
 	parts := asked(o)
 	if *asJSON {
 		parts = nil
@@ -178,6 +181,9 @@ func crawlSite(ctx context.Context, c *call) error {
 		return err
 	}
 	defer t.close()
+	if err := t.reader.Allows(ctx, o.Page, args...); err != nil {
+		return err
+	}
 	p := &printer{call: c, parts: asked(o.Page), directory: *output, names: map[string]bool{}}
 	err = site.Crawler{Client: t.client, Reader: t.reader}.Crawl(ctx, start, o, nil, p)
 	p.sum(err == nil)

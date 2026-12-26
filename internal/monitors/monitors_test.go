@@ -21,6 +21,7 @@ import (
 	"github.com/gotry-io/webb/internal/fetch"
 	"github.com/gotry-io/webb/internal/notify"
 	"github.com/gotry-io/webb/internal/scrape"
+	"github.com/gotry-io/webb/internal/session"
 	"github.com/gotry-io/webb/internal/site"
 	"github.com/gotry-io/webb/internal/store"
 )
@@ -671,6 +672,61 @@ func TestWhatIsHeldIsMadeAgain(t *testing.T) {
 	b.want("the site was asked in another way", b.comes("m"), "")
 	b.show(map[string]string{"/a": "for all members"})
 	b.want("it is compared from then on", b.comes("m"), "changed /a")
+}
+
+func TestAPageBehindALogin(t *testing.T) {
+	b := newBench(t, nil)
+	members := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		if held, err := r.Cookie("sid"); r.URL.Path != "/login" && (err != nil || held.Value != "in") {
+			http.Redirect(w, r, "/login", http.StatusFound)
+			return
+		}
+		fmt.Fprintf(w, "<title>%s</title><main>What is at %[1]s</main>", r.URL.Path)
+	}))
+	t.Cleanup(members.Close)
+	b.site = members.URL
+	reader := scrape.NewReader(b.crawler.Client, nil)
+	reader.Sessions = b.store
+	b.crawler.Reader = reader
+	login := func(sid string) {
+		s, err := session.Read(fmt.Appendf(nil, `{"hosts": [%q], "cookies": [{"name": "sid", "value": %q, "domain": "127.0.0.1", "path": "/", "expires": -1}]}`, b.site, sid), b.now.Now())
+		if err == nil {
+			_, err = b.store.PutSession(t.Context(), "work", s)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	const definition = `{"urls": ["@/a"], "schedule": "every 1h", "page": {"session": "work"}}`
+	_, err := b.Put(t.Context(), "m", []byte(strings.ReplaceAll(definition, "@", b.site)))
+	if !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), `no session "work"`) {
+		t.Errorf("before there is one: %v", err)
+	}
+	login("in")
+	_, err = b.Put(t.Context(), "m", []byte(`{"urls": ["https://example.com/a"], "schedule": "every 1h", "page": {"session": "work"}}`))
+	if !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), "not for https://example.com") {
+		t.Errorf("for another host: %v", err)
+	}
+	b.put("m", definition)
+	b.want("the first check", b.comes("m"), "new /a*")
+
+	login("out")
+	b.want("the session has run out", b.comes("m"), "")
+	b.want("the page is unknown", b.stands("m"), "/a error")
+	pages, _, err := b.store.Watched(t.Context(), "m", 0, 10)
+	if err != nil || len(pages) != 1 || pages[0].Failure == nil || pages[0].Failure.Code != failure.Session {
+		t.Errorf("%+v, %v; want why", pages, err)
+	}
+	login("in")
+	b.want("the same page after another login", b.comes("m"), "")
+	b.want("it is known again", b.stands("m"), "/a same")
+
+	if err := b.store.DeleteSession(t.Context(), "work"); err != nil {
+		t.Fatal(err)
+	}
+	b.comes("m")
+	b.want("there is no session", b.stands("m"), "/a error")
 }
 
 func TestWhatIsNoDefinition(t *testing.T) {

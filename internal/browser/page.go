@@ -60,8 +60,10 @@ type page struct {
 	client *fetch.Client
 	doing  string // the action under way, empty when none is
 	asked  bool   // the browser was told the address
+	gate   *fetch.Gate
 
 	mu       sync.Mutex
+	unnamed  []string // hosts that were asked for data without the session, which does not name them
 	frame    cdp.FrameID
 	known    map[cdp.LoaderID]*document      // that the page showed, or meant to
 	shown    *document                       // what the browser shows
@@ -206,6 +208,9 @@ func (p *page) prepare(agent string) error {
 	if len(p.Options.Headers) > 0 {
 		patterns = append(patterns, &devfetch.RequestPattern{URLPattern: p.origin() + "/*"})
 	}
+	if p.Session != nil {
+		patterns = []*devfetch.RequestPattern{{URLPattern: "*"}}
+	}
 	if len(patterns) == 0 {
 		return nil
 	}
@@ -311,7 +316,7 @@ func (p *page) passed(e *devfetch.EventRequestPaused) {
 			}
 		}
 	}
-	on := devfetch.ContinueRequestParams{RequestID: e.RequestID}
+	on := devfetch.ContinueRequestParams{RequestID: e.RequestID, URL: p.without(e)}
 	if to, err := url.Parse(e.Request.URL); err == nil && to.Scheme+"://"+to.Host == p.origin() {
 		headers := map[string]string{}
 		for name, value := range e.Request.Headers {

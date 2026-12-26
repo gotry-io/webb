@@ -133,6 +133,13 @@ func (r *Runner) prepare(ctx context.Context, name string, text []byte) (*writin
 	if err != nil {
 		return nil, err
 	}
+	var pages []string
+	for _, t := range d.pages() {
+		pages = append(pages, t.URL)
+	}
+	if err := r.crawler.Reader.Allows(ctx, d.Page, pages...); err != nil {
+		return nil, err
+	}
 	w := &writing{Definition: d, outcome: Created}
 	to, err := r.named.Read(d.Notify)
 	if err != nil {

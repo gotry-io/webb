@@ -18,6 +18,7 @@ import (
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/fetch"
 	"github.com/gotry-io/webb/internal/scrape"
+	"github.com/gotry-io/webb/internal/session"
 	"github.com/gotry-io/webb/internal/site"
 	"github.com/gotry-io/webb/internal/store"
 )
@@ -332,5 +333,49 @@ func TestACrawlSaysWhatItsLimitLeftOut(t *testing.T) {
 	close(g.open)
 	if c := until(t, s, crawl(t, r, func(q *site.Request) { q.URL, q.Limit = at, 5 }).ID, ended); c.State != store.Completed || c.Read != 5 || c.Left != 16 {
 		t.Errorf("%+v, want 5 pages read and 16 left", c)
+	}
+}
+
+func TestACrawlWithASessionIsOfItsHosts(t *testing.T) {
+	s, at := newStore(t), newSite(t, 1)
+	c := fetch.New(fetch.Options{Version: "1", Guard: &address.Guard{Private: true}, Spacing: time.Microsecond})
+	reader := scrape.NewReader(c, nil)
+	reader.Sessions = s
+	r := Start(s, site.Crawler{Client: c, Reader: reader}, slog.New(slog.DiscardHandler))
+	t.Cleanup(r.Close)
+	login, err := session.Read(fmt.Appendf(nil, `{"hosts": [%q], "cookies": [{"name": "sid", "value": "1", "domain": "127.0.0.1", "path": "/", "expires": -1}]}`, at), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.PutSession(t.Context(), "work", login); err != nil {
+		t.Fatal(err)
+	}
+	for name, test := range map[string]struct {
+		set  func(*site.Request)
+		want string
+	}{
+		"no such session":      {func(q *site.Request) { q.URL, q.Page.Session = at, "home" }, `no session "home"`},
+		"a start elsewhere":    {func(q *site.Request) { q.URL, q.Page.Session = "https://example.com", "work" }, "not for https://example.com"},
+		"one of a list is not": {func(q *site.Request) { q.URLs, q.Page.Session = []string{at, "https://example.com/a"}, "work" }, "not for https://example.com"},
+	} {
+		q := site.NewRequest()
+		test.set(&q)
+		if err := q.Compile(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.Add(t.Context(), &q); !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("%s: %v, want one that says %q", name, err, test.want)
+		}
+	}
+	job := crawl(t, r, func(q *site.Request) { q.URL, q.Page.Session = at, "work" })
+	until(t, s, job.ID, ended)
+	pages, _, _, err := s.Pages(t.Context(), job.ID, 0, 1<<20)
+	if err != nil || len(pages) != 2 {
+		t.Fatalf("%d pages, %v", len(pages), err)
+	}
+	for _, p := range pages {
+		if !strings.Contains(string(p.Document), `"session":"work"`) {
+			t.Errorf("a page does not say whose it is: %s", p.Document)
+		}
 	}
 }

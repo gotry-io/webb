@@ -28,6 +28,7 @@ A monitor reads pages on a schedule and tells what changed. What it reads is ask
 
 - **From the beginning:** the pages of a monitor's first check are `new`, and nobody is told of them. Neither is anybody of a page that is added to a list.
 - **A page that loads in parts** is asked for with `wait_for`, which names an element it must hold. Without that element it is an `error` and never a change.
+- **A page behind a login** is read with a [session](sessions.md). When that has run out, the page is an `error` with the code `session`, where a [sign](sessions.md#a-session-that-ran-out) shows it. `wait_for` or a required field that only a logged-in reader is shown makes sure of it on every site.
 - **After failures:** a page that could not be read three times in a row is told of, once, and again when it can be read. From then on its checks [move apart](#schedules). So it is with a site whose start page cannot be read, the pages below it standing as they are.
 - **An outage of webb's own** is no failure of the pages. When a site does not answer, and no other one did in the last minute, webb connects to the last three others that answered. If none lets it in, the pages are an `error` that says so, and the failure does not count. This holds for up to a day after the last answer, and not for a server that has read only one site, which cannot tell.
 - A check that is still running when the next is due takes its place.

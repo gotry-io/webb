@@ -32,7 +32,7 @@ webb is one executable. It reads a page or a site when asked, and, as a server, 
 3. **One way to read.** A command, an API request, a crawl and a monitor read a page through the same code with the same options.
 4. **webb does not hide.** It names itself and evades nothing ([ADR 0005](adr/0005-honest-client.md)).
 5. **Everything has a bound.** Bodies, pages, redirects, queues, time and stored history each have a limit. Reaching one is reported, never silent.
-6. **Secrets stay secret.** Tokens, passwords and the headers a user sends never appear in logs, errors, results or notifications.
+6. **Secrets stay secret.** Tokens, passwords, sessions and the headers a user sends never appear in logs, errors, results or notifications.
 
 ## Storage
 
@@ -42,12 +42,14 @@ A server keeps everything in one SQLite database, `webb.db` in its data director
 - Crawls continue after a restart where they stopped.
 - A crawl is kept for 24 hours after it ended. A monitor's history is kept for as long as the monitor says, and the originals a change refers to stay with it.
 - The space of what is deleted is given back to the disk.
-- The commands `scrape`, `crawl` and `map` store nothing.
+- [Sessions](design/sessions.md#it-is-a-credential) are logins and are not encrypted, so a copy of the directory is one of them too.
+- The commands `scrape`, `crawl` and `map` store nothing, but for the file of a session they were given, in which they keep what the site renewed.
 
 ## Security
 
 - **Input is untrusted:** addresses, options, pages, sitemaps and documents. Each is parsed within limits, and [what is made of it](design/reading.md#limits) has one too. Characters that would do something to a terminal are [dropped](design/reading.md#characters) where a text is made. A page's content is data and is never executed outside Chromium, and Chromium starts with a fresh profile, sandboxed.
 - **The API** listens on loopback, or elsewhere with a token. Tokens are compared in constant time.
+- **A session** is sent to the hosts its user named and to no other, whatever its cookies allow ([ADR 0010](adr/0010-a-session-is-for-named-hosts.md)).
 - **Webhooks** are signed with their destination's secret. They and every other notification go only where a request may go.
 - **What webb sends out:** requests to the sites it is asked to read, and notifications to the destinations its user names. There is no telemetry and no update check.
 

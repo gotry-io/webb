@@ -11,6 +11,7 @@ import (
 	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/extract"
 	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/session"
 	"github.com/gotry-io/webb/internal/wire"
 )
 
@@ -73,13 +74,16 @@ type Options struct {
 	InlineImages bool              `json:"inline_images"`
 	PDFPages     int               `json:"pdf_pages"` // all when 0
 	Headers      map[string]string `json:"headers"`
+	Session      string            `json:"session,omitzero"` // the login the page is read with
 	Languages    []string          `json:"languages"`
 	Insecure     bool              `json:"insecure"`
 	Timeout      time.Duration     `json:"timeout"`
 	extract.Rules
 
 	Sites *Sites `json:"-"` // what a crawl has learned
+	Found bool   `json:"-"` // a crawl came upon the page, and its user did not name it
 
+	visit      *session.Visit // the session as the page uses it, nil when it uses none
 	selection  content.Selection
 	extraction *extract.Extraction // nil when there are no rules
 }
@@ -94,7 +98,7 @@ func Defaults() Options {
 func (o Options) Asking() Options {
 	a := Defaults()
 	a.Browser, a.Actions, a.WaitFor, a.Wait, a.Mobile, a.Viewport = o.Browser, o.Actions, o.WaitFor, o.Wait, o.Mobile, o.Viewport
-	a.Headers, a.Languages, a.Insecure = o.Headers, o.Languages, o.Insecure
+	a.Headers, a.Session, a.Languages, a.Insecure = o.Headers, o.Session, o.Languages, o.Insecure
 	return a
 }
 
@@ -151,6 +155,12 @@ func (o *Options) Compile() error {
 		if !httpguts.ValidHeaderFieldName(name) || !httpguts.ValidHeaderFieldValue(value) {
 			return invalid("headers: %q is not a header webb can send", name)
 		}
+		if o.Session != "" && strings.EqualFold(name, "Cookie") {
+			return invalid("session: the headers have a Cookie too, and a page is read with one of the two")
+		}
+	}
+	if o.Session != "" && o.Insecure {
+		return invalid("session: this does not work with insecure, which would send the login to whoever answers")
 	}
 	if o.selection, err = content.Select(o.Content == Main, o.Include, o.Exclude); err != nil {
 		return err

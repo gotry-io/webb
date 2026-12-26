@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -251,6 +252,58 @@ func TestHeadersStayWithTheSiteTheUserNamed(t *testing.T) {
 			t.Errorf("%s: read %t, with %v; want the user's headers sent: %t", at, read, headers, sent)
 		}
 	}
+}
+
+func TestACrawlWithASession(t *testing.T) {
+	f := newFake(t, map[string]string{
+		"/robots.txt": "404",
+		"/":           links("/reports", "/logout", "/account/sign-out", "/users?do=signout", "/blog/logging-out-safely"),
+		"/reports":    links("/reports/1"), "/reports/1": links(),
+		"/logout": links(), "/account/sign-out": links(), "/users?do=signout": links(), "/blog/logging-out-safely": links(),
+	})
+	c, _ := crawler()
+	reader := &finder{Reader: c.Reader, found: map[string]bool{}}
+	c.Reader = reader
+	o := Defaults()
+	o.Page.Session = "work"
+	if err := o.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	m := &memory{}
+	if err := c.Crawl(t.Context(), parse(t, f.URL+"/"), o, nil, m); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{"/": false, "/reports": true, "/reports/1": true, "/blog/logging-out-safely": true}
+	if !maps.Equal(reader.found, want) {
+		t.Errorf("read %v, want %v, each with whether the crawl found it", reader.found, want)
+	}
+	reader.found = map[string]bool{}
+	if err := c.List(t.Context(), []Target{{URL: f.URL + "/logout"}, {URL: f.URL + "/reports"}}, o.Reading, m); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]bool{"/logout": false, "/reports": false}; !maps.Equal(reader.found, want) {
+		t.Errorf("of a list, read %v, want %v", reader.found, want)
+	}
+}
+
+// A finder takes note of which pages it is told were found, and reads them without the
+// session.
+type finder struct {
+	Reader
+	mu    sync.Mutex
+	found map[string]bool
+}
+
+func (f *finder) Read(ctx context.Context, at string, o scrape.Options) (*scrape.Page, error) {
+	u, err := url.Parse(at)
+	if err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	f.found[u.RequestURI()] = o.Found
+	f.mu.Unlock()
+	o.Session = ""
+	return f.Reader.Read(ctx, at, o)
 }
 
 func TestCrawlFailures(t *testing.T) {

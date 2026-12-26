@@ -45,6 +45,7 @@ const (
 	unknownCrawl   failure.Code = "unknown_crawl"
 	unknownMonitor failure.Code = "unknown_monitor"
 	unknownChange  failure.Code = "unknown_change"
+	unknownSession failure.Code = "unknown_session"
 	ended          failure.Code = "ended"
 	paused         failure.Code = "paused"
 	busy           failure.Code = "busy"
@@ -96,6 +97,10 @@ func (s *Server) routes() []route {
 		{"GET /v1/changes", s.changes, []string{"monitor", "cursor", "last", "wait"}},
 		{"GET /v1/changes/{id}", s.change, nil},
 		{"GET /v1/changes/{id}/original", s.original, nil},
+		{"GET /v1/sessions", s.listSessions, nil},
+		{"PUT /v1/sessions/{name}", s.putSession, nil},
+		{"GET /v1/sessions/{name}", s.session, nil},
+		{"DELETE /v1/sessions/{name}", s.deleteSession, nil},
 		{"GET /v1/openapi.json", s.description, nil},
 	}
 }

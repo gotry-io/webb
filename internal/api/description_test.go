@@ -518,6 +518,10 @@ func TestTheExamplesWork(t *testing.T) {
 	do("GET /v1/changes/{id}", id)
 	do("GET /v1/changes/{id}/original", id)
 	do("DELETE /v1/monitors/{name}", name)
+	do("PUT /v1/sessions/{name}", "work")
+	do("GET /v1/sessions", "")
+	do("GET /v1/sessions/{name}", "work")
+	do("DELETE /v1/sessions/{name}", "work")
 
 	// These come last: the delay of a crawl is kept for its site.
 	do("POST /v1/crawls", "")

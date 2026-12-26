@@ -231,6 +231,8 @@ func TestCommandsThatAreNotUnderstood(t *testing.T) {
 		{[]string{"scrape", "example.com", "--actions", "scroll=down"}, "actions.0.scroll: this option takes a whole number"},
 		{[]string{"scrape", "example.com", "--actions", "fill=#q"}, "actions.0.with"},
 		{[]string{"crawl", "example.com", "--actions", `{"fill": "#q", "with": "a"}`}, "actions.0.fill"},
+		{[]string{"scrape", "example.com", "--session", "none.json"}, "there is no file none.json"},
+		{[]string{"scrape", "example.com", "--session", "none.json", "--insecure"}, "insecure"},
 		{[]string{"map", "example.com", "--limit", "0"}, "limit"},
 		{[]string{"scrape", "example.com", "--proxy", "ftp://proxy"}, "--proxy"},
 		{[]string{"serve", "--listen", "0.0.0.0:9322"}, "set a token in WEBB_TOKEN"},

@@ -30,6 +30,7 @@ import (
 	"github.com/gotry-io/webb/internal/monitors"
 	"github.com/gotry-io/webb/internal/notify"
 	"github.com/gotry-io/webb/internal/scrape"
+	"github.com/gotry-io/webb/internal/session"
 	"github.com/gotry-io/webb/internal/site"
 	"github.com/gotry-io/webb/internal/store"
 	"github.com/gotry-io/webb/internal/wire"
@@ -74,6 +75,7 @@ var forms = map[string]form{
 	"MapRequest":     {mapRequest(), true},
 	"CrawlRequest":   {site.NewRequest(), true},
 	"MonitorRequest": {monitors.Defaults(), true},
+	"SessionRequest": {session.State{}, true},
 	"Page":           {scrape.Document{}, false},
 	"Listing":        {site.Listing{}, false},
 	"Crawl":          {standing{}, false},
@@ -84,6 +86,8 @@ var forms = map[string]form{
 	"MonitorPage":    {watched{}, false},
 	"Check":          {checked{}, false},
 	"Change":         {change{}, false},
+	"Session":        {holding{}, false},
+	"SessionList":    {sessionList{}, false},
 	"Failure":        {failure.Error{}, false},
 	"CrawlList":      {crawlList{}, false},
 	"CrawlPages":     {crawlPages{}, false},
@@ -429,6 +433,10 @@ func TestTheLimitsAreDescribed(t *testing.T) {
 			}
 			return nil
 		}},
+		"SessionRequest": {object{"hosts": []string{"a.example"}, "cookies": []object{{"name": "a", "domain": ".example"}, {"name": "a", "domain": "a"}, {"name": "a", "domain": "app.example.com"}}}, func(text []byte) error {
+			_, err := session.Read(text, time.Now())
+			return err
+		}},
 	} {
 		whole := d.whole(&schema{Ref: "#/components/schemas/" + name})
 		sent := func(to func(text []byte) error) func(request object) error {
@@ -667,7 +675,7 @@ func TestTheErrorsAreDescribed(t *testing.T) {
 	// What a failure is answered with is decided by the server's own code.
 	s := &Server{Log: slog.New(slog.DiscardHandler)}
 	answered := map[int][]string{http.StatusUnauthorized: {string(unauthorized)}, http.StatusForbidden: {string(forbidden)}}
-	fails := []error{crawls.ErrEnded, crawls.ErrTooMany, monitors.ErrPaused, errBusy, noCrawl(store.ErrNotFound), noMonitor(store.ErrNotFound), missing{unknownChange, ""}, errors.New("a mistake")}
+	fails := []error{crawls.ErrEnded, crawls.ErrTooMany, monitors.ErrPaused, errBusy, noCrawl(store.ErrNotFound), noMonitor(store.ErrNotFound), noSession(store.ErrNotFound), missing{unknownChange, ""}, errors.New("a mistake")}
 	for _, code := range constants(t, "../failure", "InvalidRequest") {
 		if code := failure.Code(code); code != failure.Robots { // It is a page's of a crawl only.
 			fails = append(fails, failure.New(code, ""))
@@ -862,6 +870,7 @@ func TestTheNumbersInWordsAreTrue(t *testing.T) {
 		{strings.ReplaceAll(d.operations["GET /v1/monitors/{name}/pages"].Description, ",", ""), fmt.Sprintf("%d at a time", maxWatched)},
 		{d.operations["GET /v1/changes"].Description, fmt.Sprintf("up to %d MB", maxAnswer>>20)},
 		{d.operations["GET /v1/changes"].Parameters[2].Description, fmt.Sprintf("up to `%q`", wire.Duration(maxWait))},
+		{strings.ReplaceAll(d.operations["GET /v1/sessions"].Description, ",", ""), fmt.Sprintf("at most %d", store.MaxSessions)},
 		{d.Parts.Schemas["Crawl"].Properties["expires_at"].Description, fmt.Sprintf("%d hours after", int(crawls.Kept.Hours()))},
 	} {
 		if !strings.Contains(test.in, test.says) {

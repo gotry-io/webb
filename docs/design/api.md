@@ -29,6 +29,8 @@ One API for everything webb does, designed for it ([ADR 0004](../adr/0004-one-ap
 | See its checks | `GET /v1/monitors/{name}/checks` |
 | Take the changes, of all monitors or one | `GET /v1/changes` |
 | Take one change whole | `GET /v1/changes/{id}`, `/v1/changes/{id}/original` |
+| Give the server a login, see or delete it | `PUT`, `GET` and `DELETE /v1/sessions/{name}` |
+| List the logins it holds | `GET /v1/sessions` |
 | This API in [OpenAPI](openapi.md) | `GET /v1/openapi.json` |
 | Health | `GET /health`, which says `{"status": "ok"}` while the server runs |
 
@@ -101,6 +103,7 @@ curl http://127.0.0.1:9322/v1/scrape -d '{
 | `inline_images` | `false` | Keep in the Markdown the images whose data the page itself holds |
 | `pdf_pages` | `0`: all | Read only so many pages of a PDF, from the first |
 | `headers` | | Headers to send with the page's request |
+| `session` | | Read the page as the user of this [session](sessions.md) |
 | `languages` | | The languages to ask for, the best first, as in `["de-DE", "en"]` |
 | `insecure` | `false` | Take the site's certificate as it is |
 | `timeout` | `"1m"` | Give up after this time: `"1s"` to `"5m"` |
@@ -110,6 +113,7 @@ curl http://127.0.0.1:9322/v1/scrape -d '{
 | `url`, `final_url` | The address asked for, and the one the page was read from after redirects |
 | `status`, `content_type` | Of the page's answer |
 | `read_at` | When it was read |
+| `session` | The [session](sessions.md#whose-page-it-is) it was read with, whose user's page it is |
 | `title`, `description`, `language`, `author`, `site_name`, `image`, `canonical_url` | What the page says about itself, if it does |
 | `published`, `modified` | When the page says it was, in the page's own writing |
 | `pdf_pages` | How many pages of a PDF were read |
@@ -289,6 +293,34 @@ The answer to a `PUT` also says its `outcome`: `created`, `changed`, or `unchang
 - `?wait=30s`, up to a minute, has the server answer when there is something new, or with an empty list when nothing came in that time.
 - `GET /v1/changes/{id}` adds the page's content `before` and `after`. `GET /v1/changes/{id}/original` is the response it was found in, as the site served it and with its type; it comes as a file to be saved, so that a browser does not run it as a page of the server's.
 
+## Sessions
+
+A [session](sessions.md) is a login that pages are read with. `webb session login` and `webb session import` write it to a file, and the server is given that under a name, which is made like a monitor's:
+
+```bash
+curl -X PUT http://127.0.0.1:9322/v1/sessions/work --data-binary @work.json
+curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://app.example.com/reports", "session": "work"}'
+```
+
+The file holds `hosts`, `cookies` and `origins` ([its form](sessions.md#what-a-session-is)). The answer, and that of `GET`, has nothing of the login itself:
+
+```json
+{
+  "name": "work",
+  "hosts": ["https://app.example.com"],
+  "cookies": 3, "local_storage": 0,
+  "created_at": "2026-12-01T08:00:00Z",
+  "renewed_at": "2026-12-02T08:00:00Z",
+  "expires_at": "2026-12-31T08:00:00Z"
+}
+```
+
+- `cookies` and `local_storage` count what it holds.
+- `renewed_at` is when a site [changed something in it](sessions.md#a-session-that-is-renewed) the last time.
+- `expires_at` is when the last of its cookies ends, if each has an end and there is no local storage. A site may end a login before.
+
+Writing a name again puts another login in its place, and monitors that name it go on with that one. `DELETE` answers with nothing (204). `GET /v1/sessions` gives all of them under `sessions`, by name: a server holds at most 1,000.
+
 ## Errors
 
 ```json
@@ -302,7 +334,7 @@ The answer to a `PUT` also says its `outcome`: `created`, `changed`, or `unchang
 | 400 | `invalid_request`, `address_not_allowed` | The request asks for something webb cannot do, or an address it may not reach |
 | 401 | `unauthorized` | The token is missing or wrong |
 | 403 | `forbidden` | The request came from another site's page, or by a name that is not the server's |
-| 404 | `unknown_route`, `unknown_crawl`, `unknown_monitor`, `unknown_change` | There is none; for a route, the message names those there are |
+| 404 | `unknown_route`, `unknown_crawl`, `unknown_monitor`, `unknown_change`, `unknown_session` | There is none; for a route, the message names those there are |
 | 409 | `ended`, `paused` | The crawl to cancel has ended; the monitor to check is paused |
 | 422 | [the failure's](reading.md#failures) | The page could not be read |
 | 429 | `busy` | The server has as much to do as it takes: 100 pages and maps being read, 1,000 unfinished crawls. `Retry-After` says when to ask again |

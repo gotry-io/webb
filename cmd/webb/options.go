@@ -13,6 +13,7 @@ import (
 	"github.com/gotry-io/webb/internal/extract"
 	"github.com/gotry-io/webb/internal/fetch"
 	"github.com/gotry-io/webb/internal/scrape"
+	"github.com/gotry-io/webb/internal/session"
 	"github.com/gotry-io/webb/internal/site"
 	"github.com/gotry-io/webb/internal/wire"
 )
@@ -88,6 +89,7 @@ func (c *call) reach() func(g *address.Guard, pages int) (*tools, error) {
 			shows = t.shown
 		}
 		t.reader = scrape.NewReader(t.client, shows)
+		t.reader.Sessions = &session.Files{Clock: t.client.Clock()}
 		return t, nil
 	}
 }
@@ -200,6 +202,7 @@ func (c *call) page() func() (scrape.Options, error) {
 	f.BoolVar(&o.InlineImages, "inline-images", false, "keep in the Markdown the images whose data the page itself holds")
 	f.IntVar(&o.PDFPages, "pdf-pages", 0, "read only this `number` of pages of a PDF")
 	f.Var(&headers, "headers", "send a `\"Name: value\"`; may be repeated")
+	f.StringVar(&o.Session, "session", "", "read as who is logged in by this `session`: its file, or the name the server has for it with monitor add")
 	f.Var(&languages, "languages", "ask for the page in this `language`, such as de-DE; several with commas")
 	f.BoolVar(&o.Insecure, "insecure", false, "take the site's certificate as it is")
 	f.DurationVar(&o.Timeout, "timeout", o.Timeout, "give up on a page after this `time`")

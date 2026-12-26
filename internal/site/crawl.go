@@ -12,6 +12,7 @@ import (
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/fetch"
 	"github.com/gotry-io/webb/internal/scrape"
+	"github.com/gotry-io/webb/internal/session"
 )
 
 // A Target is an address a crawl knows and how far from the start it was found.
@@ -71,6 +72,8 @@ type Reader interface {
 	Read(ctx context.Context, at string, o scrape.Options) (*scrape.Page, error)
 	// Remake makes a page of a response that was kept.
 	Remake(ctx context.Context, resp *fetch.Response, o scrape.Options) (*scrape.Page, error)
+	// Allows refuses options with a session that is not for the pages named.
+	Allows(ctx context.Context, o scrape.Options, pages ...string) error
 	// Browses reports whether it has a browser.
 	Browses() bool
 }
@@ -328,6 +331,7 @@ func (r *crawl) run(ctx context.Context) error {
 			}
 			underWay++
 			o := r.Page
+			o.Found = r.start != nil && t.URL != r.start.String()
 			if u, err := address.Parse(t.URL); err == nil && r.start != nil && (u.Scheme != r.start.Scheme || bare(u.Host) != bare(r.start.Host)) {
 				o.Headers = nil // they may be secret, and are for the site as the user named it
 			}
@@ -576,7 +580,7 @@ func (r *crawl) fresh(ctx context.Context, targets []Target) (fresh []Target, er
 			continue
 		}
 		u.Fragment = ""
-		if !r.belongs(u) {
+		if !r.belongs(u) || r.Page.Session != "" && session.LogsOut(u) {
 			continue
 		}
 		if key := Key(u, r.IgnoreQuery); r.seen[key] || len(r.seen) >= maxSitemapped+r.Limit {

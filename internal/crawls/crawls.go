@@ -79,6 +79,13 @@ func (r *Runner) expire() {
 // Add adds a crawl of what a request asks for, which was compiled. An address in its
 // list that is none becomes a page that could not be read.
 func (r *Runner) Add(ctx context.Context, q *site.Request) (*store.Crawl, error) {
+	named := q.URLs
+	if q.Start != nil {
+		named = []string{q.URL}
+	}
+	if err := r.crawler.Reader.Allows(ctx, q.Page, named...); err != nil {
+		return nil, err
+	}
 	c := &store.Crawl{}
 	if q.Start != nil {
 		if err := r.crawler.Client.Allowed(q.Start); err != nil {

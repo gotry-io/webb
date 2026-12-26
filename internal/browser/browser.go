@@ -23,6 +23,7 @@ import (
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/fetch"
 	"github.com/gotry-io/webb/internal/scrape"
+	"github.com/gotry-io/webb/internal/session"
 )
 
 var _ scrape.Browser = (*Browser)(nil)
@@ -254,7 +255,7 @@ func (b *Browser) show(ctx context.Context, v scrape.View) (out *scrape.Renderin
 	if err != nil {
 		return nil, true, failure.New(failure.Browser, "the browser cannot be reached: %w", err)
 	}
-	gate, err := b.o.Client.Gate(ctx, here, there)
+	gate, err := b.o.Client.Gate(ctx, here, there, bars(v.Session, v.URL))
 	if err != nil {
 		return nil, true, failure.New(failure.Browser, "%w", err)
 	}
@@ -265,20 +266,36 @@ func (b *Browser) show(ctx context.Context, v scrape.View) (out *scrape.Renderin
 		p.ProxyBypassList = "<-loopback>" // or the browser would go to this machine directly
 	}))
 	defer closeTab()
-	stop := context.AfterFunc(ctx, closeTab)
-	defer stop()
 	alive, end := context.WithCancel(tab)
 	defer end()
-	p := &page{View: v, ctx: alive, end: end, clock: b.o.Clock, client: b.o.Client}
-	out, err = p.show(agent)
-	if err == nil {
-		return out, true, nil
+	stop := context.AfterFunc(ctx, end)
+	defer stop()
+	p := &page{View: v, ctx: alive, end: end, clock: b.o.Clock, client: b.o.Client, gate: gate}
+	var given []session.Cookie
+	if v.Session != nil {
+		if err = attach(alive, tab); err == nil {
+			given, err = enter(alive, v.Session)
+		}
+	}
+	entered := err == nil
+	if entered {
+		out, err = p.show(agent)
 	}
 	// The caller did not end it, so the tab or the browser did, whatever became of what was
 	// being done.
-	gone := ctx.Err() == nil && (alive.Err() != nil || errors.Is(err, context.Canceled))
-	if gone || ctx.Err() != nil {
+	gone := err != nil && ctx.Err() == nil && (alive.Err() != nil || errors.Is(err, context.Canceled))
+	if err != nil && (gone || ctx.Err() != nil) {
 		b.check(root)
+	}
+	if v.Session != nil && entered {
+		leave(tab, v.Session, given)
+	}
+	if err == nil {
+		out.Unnamed, out.Denied = p.wanted(), gate.Denied()
+		return out, true, nil
+	}
+	if unnamed := p.wanted(); failure.Of(err) != nil && len(unnamed) > 0 {
+		failure.Of(err).Add("; " + scrape.Unnamed(unnamed))
 	}
 	if refused := gate.Refused(p.current().host); refused != nil {
 		return nil, true, refused

@@ -17,6 +17,7 @@ import (
 	"github.com/gotry-io/webb/internal/extract"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/fetch"
+	"github.com/gotry-io/webb/internal/session"
 )
 
 // A Document is a page as it was asked for. Its JSON is the API's.
@@ -37,6 +38,7 @@ type Document struct {
 	Fields  extract.Values   `json:"fields,omitzero"`
 	Entries []extract.Values `json:"entries,omitzero"` // empty and not nil when there are none
 
+	Session string `json:"session,omitempty"` // that it was read with
 	Warning string `json:"warning,omitempty"`
 }
 
@@ -57,13 +59,18 @@ type View struct {
 	URL       *url.URL
 	Options   *Options
 	Languages []string
-	Image     bool // a screenshot is wanted
+	Image     bool           // a screenshot is wanted
+	Session   *session.Visit // nil for none
 }
 
 // A Rendering is a page as Chromium shows it.
 type Rendering struct {
 	fetch.Response        // the page's document, its body as rendered
 	Image          []byte // a PNG
+
+	// Hosts of the same domain that the page wanted data from and the session does not
+	// name, so that it was a stranger there, and those that let no stranger in.
+	Unnamed, Denied []string
 }
 
 // A Browser shows pages in Chromium. A page that could not be shown is a failure.
@@ -75,6 +82,8 @@ type Browser interface {
 
 // A Reader reads pages.
 type Reader struct {
+	Sessions Sessions // nil when there are none
+
 	client    *fetch.Client
 	browser   Browser
 	documents document.Reader
@@ -139,16 +148,38 @@ func (r *Reader) read(all context.Context, u *url.URL, o Options) (page *Page, e
 	ctx, cancel := context.WithTimeout(all, o.Timeout)
 	defer cancel()
 	defer broken(&page, &err)
-	if o.Browser == Always || o.needsBrowser() {
+	if o.visit, err = r.visits(all, u, o); err != nil {
+		return nil, err
+	}
+	stores := false // what only a browser can hand over
+	if o.visit != nil {
+		defer func() { r.leaves(all, o.visit, page, err) }()
+		stores = o.Browser == Auto && o.visit.Stores(u)
+	}
+	if o.Browser == Always || o.needsBrowser() || stores && r.browser != nil {
 		if r.browser == nil {
 			return nil, failure.New(failure.Browser, "this needs a browser, and %s", noBrowser)
 		}
 		return r.show(all, u, o)
 	}
-	resp, err := r.client.Get(ctx, fetch.Request{URL: u, Header: o.header(), Languages: o.Languages, Insecure: o.Insecure})
+	ask := fetch.Request{URL: u, Header: o.header(), Languages: o.Languages, Insecure: o.Insecure}
+	if o.visit != nil {
+		ask.Session = o.visit
+	}
+	resp, err := r.client.Get(ctx, ask)
+	if o.visit != nil {
+		err = welcome(o.visit, u, resp, err)
+	}
 	may := o.Browser == Auto && r.browser != nil
 	if err != nil {
-		if may && failure.Is(err, failure.Refused, failure.Challenge, failure.HTTPError, failure.Network) {
+		if may && failure.Is(err, failure.Refused, failure.Challenge, failure.HTTPError, failure.Network, failure.Session) {
+			if o.visit != nil && unwelcome(err) {
+				anew, wrong := r.visits(all, u, o)
+				if wrong != nil {
+					return nil, wrong
+				}
+				o.visit = anew
+			}
 			o.Timeout -= r.client.Clock().Now().Sub(began)
 			if shown, again := r.show(all, u, o); again == nil {
 				return shown, nil
@@ -157,6 +188,9 @@ func (r *Reader) read(all context.Context, u *url.URL, o Options) (page *Page, e
 		return nil, err
 	}
 	page, plain, err := r.document(ctx, resp, nil, o)
+	if page != nil && stores {
+		page.warn("the session has local storage for this page too, which only a browser can use, and " + noBrowser)
+	}
 	switch {
 	case !plain.Scripts || o.Browser == Never:
 		return page, err
@@ -187,7 +221,8 @@ func (r *Reader) fuller(ctx context.Context, u *url.URL, page *Page, plain held,
 	}
 	shown, seen, err := r.look(ctx, u, o, within)
 	if err != nil {
-		if f := failure.Of(err); useful && f != nil {
+		// A page whose scripts lead to a login is not what the plain one makes it seem.
+		if f := failure.Of(err); useful && f != nil && f.Code != failure.Session {
 			page.Missing = f
 			page.warn("what the page's scripts add may be missing: " + f.Own())
 			return page, nil
@@ -219,11 +254,19 @@ func (r *Reader) look(ctx context.Context, u *url.URL, o Options, within time.Du
 	defer cancel()
 	brief, end := context.WithTimeout(ctx, within)
 	defer end()
-	shown, err := r.browser.Show(brief, View{URL: u, Options: &o, Languages: o.Languages, Image: o.wants(Screenshot)})
+	shown, err := r.browser.Show(brief, View{URL: u, Options: &o, Languages: o.Languages, Image: o.wants(Screenshot), Session: o.visit})
+	if o.visit != nil {
+		var resp *fetch.Response
+		if shown != nil {
+			resp = &shown.Response
+		}
+		err = welcome(o.visit, u, resp, err)
+	}
 	if err != nil {
 		return nil, held{}, err
 	}
-	return r.document(ctx, &shown.Response, shown.Image, o)
+	page, h, err := r.document(ctx, &shown.Response, shown.Image, o)
+	return incomplete(shown, page, h, err)
 }
 
 // held is what a response turned out to hold, whichever formats are asked for.
