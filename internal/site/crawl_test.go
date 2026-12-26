@@ -15,6 +15,7 @@ import (
 
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/clock"
+	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/fetch"
 	"github.com/gotry-io/webb/internal/scrape"
@@ -209,6 +210,45 @@ func TestCrawlStaysWhereItIsAsked(t *testing.T) {
 		same(t, name, read, test.want)
 		if name == "other sites, one step" && (f.heads["/docs/a"].Get("Authorization") != "mine" || other.heads["/away"].Get("Authorization") != "") {
 			t.Error("the user's header did not go to the site they named and only there")
+		}
+	}
+}
+
+// A noted reader gives a page with the same links for every address, and takes note of
+// the headers it is asked for with.
+type noted struct {
+	Reader
+	links []string
+	heads map[string]map[string]string
+}
+
+func (n *noted) Browses() bool { return false }
+
+func (n *noted) Read(_ context.Context, at string, o scrape.Options) (*scrape.Page, error) {
+	n.heads[at] = o.Headers
+	page := &scrape.Page{Document: scrape.Document{URL: at, FinalURL: at}}
+	for _, to := range n.links {
+		page.Anchors = append(page.Anchors, content.Anchor{URL: to})
+	}
+	return page, nil
+}
+
+func TestHeadersStayWithTheSiteTheUserNamed(t *testing.T) {
+	c, _ := crawler()
+	reader := &noted{links: []string{"https://example.com/a", "https://www.example.com/b", "http://example.com/c", "https://example.com:8443/d"}, heads: map[string]map[string]string{}}
+	c.Reader = reader
+	o := Defaults()
+	o.Concurrency, o.IgnoreRobots, o.Sitemap, o.ExternalLinks, o.Page.Headers = 1, true, Skip, true, map[string]string{"Authorization": "mine"}
+	if err := o.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Crawl(t.Context(), parse(t, "https://example.com/"), o, nil, &memory{}); err != nil {
+		t.Fatal(err)
+	}
+	for at, sent := range map[string]bool{"https://example.com/": true, "https://example.com/a": true, "https://www.example.com/b": true, "http://example.com/c": false, "https://example.com:8443/d": false} {
+		headers, read := reader.heads[at]
+		if !read || (headers["Authorization"] != "") != sent {
+			t.Errorf("%s: read %t, with %v; want the user's headers sent: %t", at, read, headers, sent)
 		}
 	}
 }

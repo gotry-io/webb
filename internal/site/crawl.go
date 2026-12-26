@@ -311,8 +311,8 @@ func (r *crawl) run(ctx context.Context) error {
 			}
 			underWay++
 			o := r.Page
-			if u, err := address.Parse(t.URL); err == nil && r.start != nil && bare(u.Host) != bare(r.start.Host) {
-				o.Headers = nil // they may be secret, and are for the site the user named
+			if u, err := address.Parse(t.URL); err == nil && r.start != nil && (u.Scheme != r.start.Scheme || bare(u.Host) != bare(r.start.Host)) {
+				o.Headers = nil // they may be secret, and are for the site as the user named it
 			}
 			reading.Go(func() {
 				result := Result{Target: t}

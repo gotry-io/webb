@@ -19,7 +19,7 @@ An address is taken when all of these hold:
 - it matches one of `include_paths`, if there are any, and none of `exclude_paths`. Both are regular expressions in the syntax of RE2, that match anywhere in the path, or in the whole address with `match_full_url`. The start page is read for its links even if it does not match, and is then not among the results;
 - `robots.txt` allows it (crawls only).
 
-`www.` and the bare domain count as one host, and so do `http` and `https`.
+`www.` and the bare domain count as one host, and so do `http` and `https`. Only the `headers` of the options tell the last two apart: they can hold a secret, and are sent to the start address's host by its own scheme alone, so that a link to `http://` gives nothing away.
 
 ## Each page once
 

@@ -16,7 +16,7 @@ A program that fetches any address it is given can be used to reach what its cal
 
 - The check is made on the address a connection is opened to, after the name is resolved, for every redirect and for every connection Chromium opens. Chromium's only way out is a proxy inside webb that makes this check.
 - **A made-up address is refused as a private one is.** A tunnel on the machine, such as Surge or Clash, can give every name an address of its own from 198.18.0.0/15 and look the name up itself later. webb then sees no difference between a public name and one that leads to this machine. `--allow-private` has it read them, if it may also reach this machine and its network, and `--allow-host` allows one host.
-- **Behind `--proxy` webb checks what it can see from here.** The proxy is the user's own and looks names up itself. webb refuses private addresses and names, and a name that leads to a private address on this machine; one that does not resolve here is left to the proxy. What the proxy reaches beyond that is for the proxy to refuse.
+- **Behind `--proxy` webb checks what it can see from here.** The proxy is the user's own and looks names up itself. webb refuses private addresses and names, and a name that this machine resolves to a private address; one that it does not resolve is left to the proxy. What the proxy reaches beyond that is for the proxy to refuse.
 - The API listens on loopback. To listen elsewhere it needs a token. Without a token it answers only requests whose `Host` is a loopback name, so a web page cannot reach it through a name of its own.
 
 ## Rationale

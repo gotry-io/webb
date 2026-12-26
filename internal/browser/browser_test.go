@@ -186,6 +186,44 @@ func TestShow(t *testing.T) {
 	})
 }
 
+func TestHeadersStayWithTheHostTheUserNamed(t *testing.T) {
+	t.Parallel()
+	b, s, other := local(t, &address.Guard{Private: true}), newSite(t), newSite(t)
+	s.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		s.seen[r.URL.Path] = r.Header
+		s.mu.Unlock()
+		switch r.URL.Path {
+		case "/moved", "/part":
+			http.Redirect(w, r, other.URL+r.URL.Path, http.StatusFound)
+		case "/own":
+			http.Redirect(w, r, "/page", http.StatusFound)
+		default:
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprintf(w, `<p>Text</p><script src="/part"></script><script src="%s/script"></script>`, other.URL)
+		}
+	})
+	o := scrape.Defaults()
+	o.Headers = map[string]string{"X-Mine": "secret", "Cookie": "a=1", "Authorization": "Bearer mine"}
+	for _, path := range []string{"/own", "/moved"} {
+		if _, err := b.Show(t.Context(), view(t, s.URL+path, o)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, value := range o.Headers {
+		for _, path := range []string{"/own", "/page", "/part", "/moved"} {
+			if got := s.header(path).Get(name); got != value {
+				t.Errorf("%s was sent to %s of the host named as %q", name, path, got)
+			}
+		}
+		for _, path := range []string{"/part", "/script", "/moved"} {
+			if h := other.header(path); h == nil || h.Get(name) != "" {
+				t.Errorf("%s was sent to %s of another host: %v", name, path, h)
+			}
+		}
+	}
+}
+
 // A part of a page that never comes does not keep the page from being read, or not for
 // longer than the page may take.
 func TestAPageThatNeverSettles(t *testing.T) {
