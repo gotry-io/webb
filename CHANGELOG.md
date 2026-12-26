@@ -19,6 +19,7 @@ User-visible changes by version. Versions follow [Semantic Versioning](https://s
 - `notify_when` has a monitor tell only of what its user waits for, such as `price falls by 5%`, `price below 500 and stock has 'In stock'` or `page lacks 'Sold out'`. The other changes are recorded and marked.
 - `webb monitor` writes, lists, shows, checks, pauses and deletes a server's monitors from the command line, and `webb changes` shows what they found, or follows it for a program with `--follow --json`.
 - Monitors can be kept in YAML files. `webb monitor apply` writes them once the server would take them all, `--dry-run` says what would change, and a mistake names its file and line.
+- `webb import changedetection` prints a backup of changedetection.io as a file of monitors. Whatever comes over differently, or not at all, is said at the monitor, and no password, token or header is printed.
 - `POST /v1/monitors/{name}/try` checks a monitor without writing it, and says what its conditions make of the page.
 - Changes are sent as signed webhooks, by email, and to Slack, Telegram, Discord and ntfy, or are read in order over the API.
 - `webb mcp` gives AI assistants webb as a tool over the Model Context Protocol: `scrape`, `map` and `crawl`, with long answers in parts, and with `--server` five tools for the monitors of a server.

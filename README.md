@@ -161,6 +161,12 @@ webb monitor apply monitors.yaml
 
 A file takes [everything the API does](docs/design/cli.md#monitors-in-a-file), and `webb monitor show pricing` prints a monitor as one.
 
+Your watches in changedetection.io become such a file. It says at each monitor what came over differently and what did not ([how](docs/design/import.md)):
+
+```bash
+webb import changedetection backup.zip > monitors.yaml
+```
+
 Programs get [signed webhooks](docs/design/notifications.md#webhooks), follow `webb changes --follow --json`, or use the API:
 
 ```bash

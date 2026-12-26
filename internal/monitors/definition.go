@@ -182,3 +182,13 @@ func compact(text []byte) (json.RawMessage, error) {
 	err := json.Compact(&b, text)
 	return b.Bytes(), err
 }
+
+// Check says what is wrong with a monitor whatever server it is for. Which destinations
+// there are and which hosts may be reached is for the server to say.
+func Check(name string, definition []byte) error {
+	if err := wire.Name("a monitor", name); err != nil {
+		return err
+	}
+	_, err := read(definition)
+	return err
+}

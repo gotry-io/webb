@@ -27,10 +27,11 @@ import (
 const Token = "a-token-of-a-test"
 
 // Server starts a server that knows the destination "team" and may read pages of this
-// machine, and returns its address. It asks for a token if there is one.
-func Server(t testing.TB, token string) string {
+// machine, and returns its address. It asks for a token if there is one. environ adds
+// other destinations.
+func Server(t testing.TB, token string, environ ...string) string {
 	t.Helper()
-	named, err := notify.FromEnvironment([]string{"WEBB_NOTIFY_TEAM=ntfy://ntfy.example/topic"})
+	named, err := notify.FromEnvironment(append(environ, "WEBB_NOTIFY_TEAM=ntfy://ntfy.example/topic"))
 	if err != nil {
 		t.Fatal(err)
 	}

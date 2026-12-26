@@ -13,6 +13,7 @@
 | [api.md](api.md) | The HTTP API: operations, options, answers, errors |
 | [openapi.md](openapi.md) | The API's description in OpenAPI: how it is kept true, what tools make of it |
 | [cli.md](cli.md) | The command line |
+| [import.md](import.md) | Coming from changedetection.io: what becomes of each option of a watch |
 | [mcp.md](mcp.md) | The MCP server: tools for AI assistants, long answers, what a page may do |
 | [release.md](release.md) | Releases: what one consists of, how it is built, signed and kept current; the container image |
 

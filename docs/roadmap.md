@@ -53,7 +53,7 @@ Done when a new user has a page's Markdown a minute after finding the project, a
 - [x] [Conditions](design/monitoring.md#conditions): notify only when a value rises, falls, or matches
 - [x] [Hours](design/monitoring.md#hours): times of day and days of the week in which a monitor runs
 - [ ] Differences between screenshots
-- [ ] Import from changedetection.io
+- [x] [Import from changedetection.io](design/import.md)
 
 ## M5 Language models
 

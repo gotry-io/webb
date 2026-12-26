@@ -21,12 +21,14 @@ webb monitor delete <name>...      Delete monitors with all they hold
 webb monitor apply <file>...       Write the monitors of files
 webb changes [<name>]              Show what changed, and follow it
 
+webb import changedetection <file> Print a backup of changedetection.io as monitors
+
 webb serve                         Run the server
 webb mcp                           Give an AI assistant webb as a tool
 webb version                       Print the version
 ```
 
-The first three read by themselves, and a [session](#a-login) is a file they take. Monitors live on a [server](#the-server), which the commands about them [talk to](#which-server).
+The first three read by themselves, and a [session](#a-login) is a file they take. `import` reads a file too. Monitors live on a [server](#the-server), which the commands about them [talk to](#which-server).
 
 `webb help <command>` lists a command's options. `webb --help` and `webb --version` are understood, too.
 
@@ -176,6 +178,10 @@ There are no shared defaults. A destination has [a name](notifications.md#secret
 
 YAML is read by [go.yaml.in/yaml](https://github.com/yaml/go-yaml) (MIT and Apache-2.0, no dependencies of its own, kept by the YAML organization). The standard library has no reader for it, and this one says the line of each value.
 
+### From another program
+
+`webb import changedetection backup.zip > monitors.yaml` prints the watches of a changedetection.io as such a file, with a comment at each monitor on what came over differently and what did not. It asks no server. What becomes of each option: [import.md](import.md). The second word names the program, so that another can stand beside it.
+
 ### Which server
 
 `--server` or `WEBB_SERVER` names it, `http://127.0.0.1:9322` unless said otherwise. Its token is read from `WEBB_TOKEN` only.
@@ -220,6 +226,7 @@ Options have the API's names, defaults and [meaning](api.md), in the form of the
 - `monitor add`: those of a page and of `crawl` but `--output`, and `--site`, `--schedule`, `--timezone`, `--notify`, `--notify-when`, `--keep-days`, `--replace`, `--dry-run`. `--notify` and `--notify-when` are repeated for several, since commas belong to what they take.
 - `monitor show`: `--pages`, `--checks`, `--json`; `monitor list`: `--json`.
 - `monitor apply`: `--dry-run`, `--delete-others`.
+- `import changedetection`: none.
 - `changes`: `--last`, `--cursor`, `--follow`, `--json`.
 - all of `monitor`, `changes`, and `session set`, `list` and `delete`: `--server`.
 - `serve`: `--listen`, `--data`, `--allow-private`, `--allow-host`, `--browser-pages`.

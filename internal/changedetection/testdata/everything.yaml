@@ -1,0 +1,101 @@
+# Made by "webb import changedetection" from 3 watches of changedetection.io.
+# NOT WATCHED: 1 watch, written as comments with the reason. To have one watched, change what it says and take away the # before its lines.
+# What did not come over is said at each monitor: look for "left out".
+# Look through the addresses before others see this file: webb knows a secret in one only by the name of its parameter.
+# Fill in the values that are …, for webb monitor apply refuses them. The file then holds secrets.
+#
+# Messages go to these names, whose addresses the server reads from its environment:
+# WEBB_NOTIFY_SLACK: https://hooks.slack.com/services/…, the address of a Slack webhook. It was slack://…, of the group Shops.
+# WEBB_NOTIFY_GOTIFY: webb has no such destination. Put another behind this name, or take it out of the monitors. It was gotify://…, of a watch.
+# WEBB_NOTIFY_DISCORD: https://discord.com/api/webhooks/…, the address of a Discord webhook. It was discord://…, of the main settings.
+# WEBB_NOTIFY_EMAIL: smtps://user:password@smtp.example.com/?to=…, the mail server and who receives the message. It was mailtos://…, of the main settings.
+#
+# For all of them:
+# - content: all compares the whole page, as changedetection.io does. Without it, webb compares the main content, without menus and footers.
+# - webb compares the addresses of links too.
+# - The first check tells nobody: it says what later ones are compared with. What changedetection.io has seen stays there.
+# - Requests say that they are webb's, and not a browser's. A site may answer that differently.
+# - Where a cookie or what is typed is a login, webb session login makes one that lasts longer. page.session names it, in place of the header Cookie and of the steps.
+# - The proxy is left out: webb serve --proxy names one for all pages.
+monitors:
+  # Example Laptop[2J · group: Shops
+  # ignore_text: elements that say “Last updated” and hold no others are taken out, and not the whole line. If its rest changes too, name the element around it under page.exclude
+  # text_should_not_be_present and trigger_text: webb tells when this comes to be so, and not at each change while it is so. If --dry-run says “so already”, take notify_when out to be told of every change
+  example-laptop-2j:
+    urls:
+    - https://www.example.com/laptop
+    page:
+      include:
+      - '#buy > div:nth-of-type(2)'
+      exclude:
+      - .banner
+      - :contains("Last updated"):not(:has(*), pre, code, textarea, body)
+      browser: always
+      actions:
+      - click: '#accept'
+        optional: true
+      headers:
+        Accept-Language: de
+    schedule: every 30m from 8:00 to 18:00 on mondays and tuesdays
+    timezone: Europe/Berlin
+    notify:
+    - slack
+    notify_when:
+    - page has 'In stock' and page lacks 'Refurbished'
+
+  # the watch 22222222-2222-4222-8222-222222222222
+  # NOT WATCHED. url: a parameter of it has the name of a secret, and its value is not shown. Fill it in where … stands, if the file is kept where it may
+  # NOT WATCHED. method: changedetection.io sends POST here, and webb asks with GET
+  # url: the user name and the password in it are taken out. The header Authorization takes them: Basic, a space, and name:password in base64
+  # headers: fill in Authorization. What was there may be secret and is not shown
+  # proxy is left out: webb has one for all pages, which --proxy names
+  # notification_body is left out: webb writes its messages itself, with the difference in them
+  # sort_text_alphabetically is left out: webb compares lines where they stand. A line that only moved is no change for it
+  #example.com-search:
+  #  urls:
+  #  - https://example.com/search?q=lamp&api_key=…#token=…
+  #  page:
+  #    content: all
+  #    headers:
+  #      Accept-Language: de
+  #      Authorization: …
+  #  schedule: every 3h
+  #  timezone: Europe/Berlin
+  #  notify:
+  #  - gotify
+
+  # Desk
+  # headers: fill in Cookie and X-Token. What was there may be secret and is not shown
+  # browser_steps, “Enter text in field”: fill in what is typed into “#code”. What was there may be secret and is not shown
+  # processor: price and stock are read where the page describes its product for search engines. If a check finds none there, the page may say them at the path offers.0.price, @graph.*.offers.price or offers.lowPrice, or in the elements [itemprop=price]@content or meta[property='product:price:amount']@content, and so for availability
+  shop.example.com-desk:
+    urls:
+    - https://shop.example.com/desk
+    page:
+      fields:
+        price:
+          selector: script[type='application/ld+json']
+          path: offers.price
+        stock:
+          selector: script[type='application/ld+json']
+          path: offers.availability
+          required: true
+      browser: always
+      actions:
+      - fill: '#code'
+        with: …
+      - press: Enter
+      wait: 5s
+      headers:
+        Accept-Language: de
+        Cookie: …
+        X-Token: …
+    schedule: every 3h
+    timezone: Europe/Berlin
+    notify:
+    - discord
+    - email
+    notify_when:
+    - stock matches '(?i)InStock|InStoreOnly|LimitedAvailability|OnlineOnly|PreSale'
+    - price falls by 5%
+    - price rises by 5%
