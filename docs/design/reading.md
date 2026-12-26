@@ -40,7 +40,7 @@ When Chromium fails, and the plain answer holds what was asked for, that is give
 - **Identity:** `User-Agent: Mozilla/5.0 (compatible; webb/<version>; +https://github.com/gotry-io/webb)`. In Chromium, `webb/<version>` follows the browser's own. `headers` in the options are sent with the page's request to the host it names, and are not sent on to another host after a redirect.
 - **Spacing:** requests to one host start at least 250 ms apart. A crawl keeps its [`delay`, and the site's `Crawl-delay`](crawling.md#order-and-limits), between its pages. After `429` or `503` with `Retry-After`, the host is left alone until then.
 - **Retries:** a connection that failed before an answer came is tried once more. An answer is never asked for again.
-- **Limits:** 10 redirects, 32 MB of body and 10 MB of HTML, 60 seconds for the whole page unless `timeout` says otherwise.
+- **Limits:** 10 redirects, 32 MB of body and 10 MB of HTML, 60 seconds for the whole page unless `timeout` says otherwise. In a crawl or a monitor, waiting for Chromium while it shows other pages is not part of it: a page is not slow because webb is busy. Whoever asks for one page over the API waits for the answer, so there it is.
 - **Addresses:** [ADR 0006](../adr/0006-addresses-it-may-reach.md).
 - **Language:** `languages` sets `Accept-Language`.
 

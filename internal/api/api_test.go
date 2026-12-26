@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/clock"
 	"github.com/gotry-io/webb/internal/crawls"
+	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/fetch"
 	"github.com/gotry-io/webb/internal/monitors"
 	"github.com/gotry-io/webb/internal/notify"
@@ -164,6 +166,25 @@ func TestScrape(t *testing.T) {
 		if e := why(body); status != want["status"] || e["code"] != want["code"] || e["status"] != want["page"] || e["message"] == "" || len(body) != 1 {
 			t.Errorf("%.80s: %d %v", request, status, body)
 		}
+	}
+}
+
+// A crowded browser never gets to the page.
+type crowded struct{ scrape.Browser }
+
+func (crowded) Turn(ctx context.Context) (func(), error) {
+	<-ctx.Done()
+	return nil, failure.New(failure.Timeout, "the browser is busy with other pages")
+}
+
+func TestABusyBrowserIsAnsweredInTime(t *testing.T) {
+	client := fetch.New(fetch.Options{Version: "1", Guard: &address.Guard{Hosts: []string{"127.0.0.1"}}})
+	crawler := site.Crawler{Client: client, Reader: scrape.NewReader(client, crowded{})}
+	s := httptest.NewServer((&Server{Crawler: crawler, Log: slog.New(slog.DiscardHandler)}).Handler())
+	defer s.Close()
+	status, body := ask(t, "POST", s.URL+"/v1/scrape", `{"url":"http://127.0.0.1/","browser":"always","timeout":"1s"}`)
+	if status != 422 || why(body)["code"] != "timeout" {
+		t.Errorf("%d %v", status, body)
 	}
 }
 

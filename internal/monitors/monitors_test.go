@@ -233,6 +233,8 @@ type screen struct {
 	shown  int
 }
 
+func (s *screen) Turn(context.Context) (func(), error) { return func() {}, nil }
+
 func (s *screen) Show(ctx context.Context, v scrape.View) (*scrape.Rendering, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -188,22 +188,24 @@ func (b *Browser) place(ctx context.Context) (here, browser netip.Addr, err erro
 	return at(conn.LocalAddr()), at(conn.RemoteAddr()), nil
 }
 
-// Show loads a page and returns it as its scripts made it.
-func (b *Browser) Show(ctx context.Context, v scrape.View) (*scrape.Rendering, error) {
+// Turn waits until one more page may be open.
+func (b *Browser) Turn(ctx context.Context) (done func(), err error) {
 	select {
 	case b.pages <- struct{}{}:
-		defer func() { <-b.pages }()
+		return func() { <-b.pages }, nil
 	case <-ctx.Done():
-		return nil, failure.New(failure.Timeout, "the browser is busy with other pages")
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return nil, failure.New(failure.Timeout, "the browser is busy with other pages")
+		}
+		return nil, ctx.Err()
 	}
+}
+
+// Show loads a page and returns it as its scripts made it. The caller has a turn.
+func (b *Browser) Show(ctx context.Context, v scrape.View) (*scrape.Rendering, error) {
 	host := v.URL.Hostname()
 	if err := b.o.Client.Wait(ctx, host); err != nil {
 		return nil, err
-	}
-	if v.Within > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, v.Within)
-		defer cancel()
 	}
 	root, agent, err := b.take()
 	if err != nil {

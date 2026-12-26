@@ -295,7 +295,10 @@ func (s *Server) scrape(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	defer done()
-	page, err := s.Crawler.Reader.Read(r.Context(), q.URL, q.Options)
+	// Whoever asks waits for the answer, and waiting for a turn is part of it.
+	ctx, cancel := context.WithTimeout(r.Context(), q.Timeout)
+	defer cancel()
+	page, err := s.Crawler.Reader.Read(ctx, q.URL, q.Options)
 	if err != nil {
 		return err
 	}

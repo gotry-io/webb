@@ -56,8 +56,7 @@ type View struct {
 	URL       *url.URL
 	Options   *Options
 	Languages []string
-	Image     bool          // a screenshot is wanted
-	Within    time.Duration // how long the page may take once it has a tab, 0 for as long as the request
+	Image     bool // a screenshot is wanted
 }
 
 // A Rendering is a page as Chromium shows it.
@@ -68,6 +67,8 @@ type Rendering struct {
 
 // A Browser shows pages in Chromium. A page that could not be shown is a failure.
 type Browser interface {
+	// Turn waits until one more page may be open. done is called when it is closed.
+	Turn(ctx context.Context) (done func(), err error)
 	Show(ctx context.Context, v View) (*Rendering, error)
 }
 
@@ -108,8 +109,12 @@ func (r *Reader) Read(ctx context.Context, at string, o Options) (*Page, error) 
 	return page, nil
 }
 
-func (r *Reader) read(ctx context.Context, u *url.URL, o Options) (page *Page, err error) {
-	ctx, cancel := context.WithTimeout(ctx, o.Timeout)
+// read counts what is spent on the page towards its time. Waiting for a turn of
+// Chromium's is not, which is webb's own doing: a page is not slow because others are
+// being read.
+func (r *Reader) read(all context.Context, u *url.URL, o Options) (page *Page, err error) {
+	began := r.client.Clock().Now()
+	ctx, cancel := context.WithTimeout(all, o.Timeout)
 	defer cancel()
 	// Pages are anything, and what one of them breaks ends with it.
 	defer func() {
@@ -121,13 +126,14 @@ func (r *Reader) read(ctx context.Context, u *url.URL, o Options) (page *Page, e
 		if r.browser == nil {
 			return nil, failure.New(failure.Browser, "this needs a browser, and %s", noBrowser)
 		}
-		return r.show(ctx, u, o)
+		return r.show(all, u, o)
 	}
 	resp, err := r.client.Get(ctx, fetch.Request{URL: u, Header: o.header(), Languages: o.Languages, Insecure: o.Insecure})
 	may := o.Browser == Auto && r.browser != nil
 	if err != nil {
 		if may && failure.Is(err, failure.Refused, failure.Challenge, failure.HTTPError, failure.Network) {
-			if shown, again := r.show(ctx, u, o); again == nil {
+			o.Timeout -= r.client.Clock().Now().Sub(began)
+			if shown, again := r.show(all, u, o); again == nil {
 				return shown, nil
 			}
 		}
@@ -149,7 +155,8 @@ func (r *Reader) read(ctx context.Context, u *url.URL, o Options) (page *Page, e
 	if page != nil && !plain.Shell && o.Sites.whole(u.Hostname()) {
 		return page, nil
 	}
-	return r.fuller(ctx, u, page, plain, o)
+	o.Timeout -= r.client.Clock().Now().Sub(began)
+	return r.fuller(all, u, page, plain, o)
 }
 
 // fuller reads in Chromium a page that was read plainly and holds scripts, and returns
@@ -157,9 +164,9 @@ func (r *Reader) read(ctx context.Context, u *url.URL, o Options) (page *Page, e
 // asked for.
 func (r *Reader) fuller(ctx context.Context, u *url.URL, page *Page, plain held, o Options) (*Page, error) {
 	useful := page != nil && (!plain.Shell || o.Formats == nil)
-	within := time.Duration(0)
+	within := o.Timeout
 	if useful {
-		within = patience
+		within = min(within, patience)
 	}
 	shown, seen, err := r.look(ctx, u, o, within)
 	if err != nil {
@@ -179,13 +186,23 @@ func (r *Reader) fuller(ctx context.Context, u *url.URL, page *Page, plain held,
 }
 
 func (r *Reader) show(ctx context.Context, u *url.URL, o Options) (*Page, error) {
-	page, _, err := r.look(ctx, u, o, 0)
+	page, _, err := r.look(ctx, u, o, o.Timeout)
 	return page, err
 }
 
-// look reads a page in Chromium, within a time unless that is 0.
+// look reads a page in Chromium, which has a time to show it once it is its turn. What
+// is made of it then has the rest of the page's time.
 func (r *Reader) look(ctx context.Context, u *url.URL, o Options, within time.Duration) (*Page, held, error) {
-	shown, err := r.browser.Show(ctx, View{URL: u, Options: &o, Languages: o.Languages, Image: o.wants(Screenshot), Within: within})
+	done, err := r.browser.Turn(ctx)
+	if err != nil {
+		return nil, held{}, err
+	}
+	defer done()
+	ctx, cancel := context.WithTimeout(ctx, o.Timeout)
+	defer cancel()
+	brief, end := context.WithTimeout(ctx, within)
+	defer end()
+	shown, err := r.browser.Show(brief, View{URL: u, Options: &o, Languages: o.Languages, Image: o.wants(Screenshot)})
 	if err != nil {
 		return nil, held{}, err
 	}

@@ -23,11 +23,29 @@ import (
 type stub struct {
 	page  string
 	err   error
+	busy  time.Duration // how long it shows other pages first
+	slow  time.Duration // how long it takes for one
 	shown int
+	open  int
 }
 
-func (s *stub) Show(_ context.Context, v View) (*Rendering, error) {
+func (s *stub) Turn(ctx context.Context) (func(), error) {
+	select {
+	case <-time.After(s.busy):
+		s.open++
+		return func() { s.open-- }, nil
+	case <-ctx.Done():
+		return nil, failure.New(failure.Timeout, "busy")
+	}
+}
+
+func (s *stub) Show(ctx context.Context, v View) (*Rendering, error) {
 	s.shown++
+	select {
+	case <-time.After(s.slow):
+	case <-ctx.Done():
+		return nil, failure.New(failure.Timeout, "slow")
+	}
 	if s.page == "panic" {
 		panic("a page nobody thought of")
 	}
@@ -407,9 +425,36 @@ func TestWithoutABrowser(t *testing.T) {
 }
 
 func TestAPageThatBreaksWebbEndsWithItself(t *testing.T) {
-	_, err := read(t, &stub{page: "panic"}, origin(t).URL+"/shell", nil)
+	b := &stub{page: "panic"}
+	_, err := read(t, b, origin(t).URL+"/shell", nil)
 	if !failure.Is(err, failure.Internal) || !strings.Contains(err.Error(), "a page nobody thought of") {
 		t.Errorf("%v", err)
+	}
+	if b.open != 0 {
+		t.Error("its turn did not end")
+	}
+}
+
+// A page's time is what is spent on it, and not on others before it. Whoever cannot wait
+// that long gives the reading a deadline.
+func TestWaitingForATurnIsNotThePagesTime(t *testing.T) {
+	t.Parallel()
+	u := origin(t).URL + "/shell"
+	second := func(o *Options) { o.Timeout = time.Second }
+	if got, err := read(t, &stub{page: "<p>Text</p>", busy: 1200 * time.Millisecond}, u, second); err != nil || got.Markdown != "Text" {
+		t.Errorf("behind other pages: %v, %v", got, err)
+	}
+	if _, err := read(t, &stub{page: "<p>Text</p>", slow: 1200 * time.Millisecond}, u, second); !failure.Is(err, failure.Timeout) || !strings.Contains(err.Error(), "slow") {
+		t.Errorf("a slow page: %v", err)
+	}
+	o := Defaults()
+	if err := o.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	if _, err := reader(&stub{page: "<p>Text</p>", busy: time.Minute}).Read(ctx, u, o); !failure.Is(err, failure.Timeout) {
+		t.Errorf("a reader in a hurry: %v", err)
 	}
 }
 

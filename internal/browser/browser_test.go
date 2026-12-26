@@ -192,11 +192,11 @@ func TestAPageThatNeverSettles(t *testing.T) {
 	b, s := local(t, &address.Guard{Private: true}), newSite(t)
 	t.Cleanup(s.CloseClientConnections)
 	v := view(t, s.URL+"/hangs", scrape.Defaults())
-	v.Within = time.Second
-	if _, err := b.Show(t.Context(), v); !failure.Is(err, failure.Timeout) {
+	brief, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if _, err := b.Show(brief, v); !failure.Is(err, failure.Timeout) {
 		t.Errorf("within a second: %v", err)
 	}
-	v.Within = 0
 	got, err := b.Show(t.Context(), v)
 	if err != nil || !strings.Contains(string(got.Body), "<p>Text</p>") {
 		t.Errorf("given time: %v", err)
