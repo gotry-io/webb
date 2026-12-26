@@ -520,8 +520,11 @@ func (c *call) showPages(ctx context.Context, s *client.Client, name string, asJ
 			for _, line := range aside.Lines {
 				fmt.Fprintf(c.out, "           %s %s\n", marks[line.Op], oneLine(line.Text))
 			}
+			for _, area := range aside.Areas {
+				fmt.Fprintf(c.out, "           ~ %s\n", area.Text())
+			}
 			if aside.Cut > 0 {
-				fmt.Fprintf(c.out, "           … and %s\n", count(aside.Cut, "more line"))
+				fmt.Fprintf(c.out, "           … and %d more\n", aside.Cut)
 			}
 		}
 	}
@@ -564,7 +567,7 @@ func checkMonitors(ctx context.Context, c *call) error {
 // checked says what a check came to: the changes it found, how many pages it read, and
 // what is to be known of them. It fails when one could not be read.
 func (c *call) checked(ctx context.Context, s *client.Client, name string, k *client.Check, changes []client.Change) error {
-	c.showAll(changes)
+	c.showAll(changes, nil)
 	fmt.Fprintf(c.out, "%s: %s\n", name, found(k))
 	pages, err := s.Pages(ctx, name)
 	if err != nil {

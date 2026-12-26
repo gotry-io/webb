@@ -82,7 +82,7 @@ Comparable tools, from their documentation in December 2026:
 They agree on the thing first and then what is done to it, and on nearly the same words. webb takes these, with the API's names where it has some: `check`, `pause`, `resume`.
 
 - **`add`** watches the pages named, or with `--site` the site at an address, as `webb crawl` reads it. It takes the [options](#options) of a crawl, and `--schedule`, which it needs, `--timezone`, `--notify`, `--notify-when`, `--notify-about`, `--notify-summary` and `--keep-days`. What is as by default is not written. A name that is taken is refused, with what would change, because writing a monitor replaces it whole; `--replace` says that this is meant.
-- **`add` says what its first check found,** in the words of `check`, so that a mistyped address or a page that asks for a login shows now and not in a day. It names the first page with its title, each value that [rules](extraction.md) took from it, and of a list how many entries it has, with the first: a selector that takes the wrong thing, or `nothing`, shows at once, too. With conditions it says how they stand on that page. It waits up to 30 seconds: few pages take longer, and for a large site a line says how to look later. The monitor is written either way, and ending the command does not end the check. After `--replace` the same holds if the monitor now reads anything else.
+- **`add` says what its first check found,** in the words of `check`, so that a mistyped address or a page that asks for a login shows now and not in a day. It names the first page with its title, each value that [rules](extraction.md) took from it, how large its screenshot is where that is compared, and of a list how many entries it has, with the first: a selector that takes the wrong thing, or `nothing`, shows at once, too. With conditions it says how they stand on that page. It waits up to 30 seconds: few pages take longer, and for a large site a line says how to look later. The monitor is written either way, and ending the command does not end the check. After `--replace` the same holds if the monitor now reads anything else.
 - **`add --dry-run`** writes nothing. It says what writing would do, and reads the first page to say the same of it: what the rules take from it and what the [conditions](monitoring.md#conditions) make of that, with the numbers they take. The exit status is 1 when the page cannot be read.
 - **`list`** has a line for each: its state, how many pages it holds, when it was checked and will be, and what is wrong.
 - **`show`** prints a monitor as it stands [in a file](#monitors-in-a-file), with how it is doing as comments, so that `webb monitor show pricing > monitors.yaml` begins a file. The values of headers, what actions type and what is secret in a destination are `…` in it. A comment then names the options to be filled in, and a file that still holds the mark is refused. `--pages` lists its pages, with why one could not be read, what a reader should know of it, and what [differed and was not told](monitoring.md#what-is-compared), and `--checks` its last checks.
@@ -121,6 +121,17 @@ What a [language model](language-models.md#a-monitor) said of a change stands th
   It does not matter, says claude-opus-5-6: only a quote was replaced.
   - “It just works.”
   + “We would not go back.”
+```
+
+One of a page that [looks different](screenshots.md#the-difference) says where. With `--screenshots <directory>`, a picture of it, [before above after](screenshots.md#what-a-person-is-shown), is written there, and the file's name stands below the change:
+
+```
+$ webb changes pricing-page --screenshots pictures
+2026-12-01 09:30  pricing-page  changed  Plans and prices
+  https://example.com/pricing
+  The page looks different in one place:
+  ~ 96 × 28, 374 pixels down, 420 across
+  pictures/pricing-page-1024.png
 ```
 
 - `--last 50` shows more of them.
@@ -251,7 +262,7 @@ Options have the API's names, defaults and [meaning](api.md), in the form of the
 - `monitor show`: `--pages`, `--checks`, `--json`; `monitor list`: `--json`.
 - `monitor apply`: `--dry-run`, `--delete-others`.
 - `import changedetection`: none.
-- `changes`: `--last`, `--cursor`, `--follow`, `--json`.
+- `changes`: `--last`, `--cursor`, `--follow`, `--screenshots`, `--json`.
 - `destination list`: `--json`.
 - all of `monitor`, `changes` and `destination`, and `session set`, `list` and `delete`: `--server`.
 - `serve`: `--listen`, `--data`, `--allow-private`, `--allow-host`, `--browser-pages`, `--model-daily-tokens`.

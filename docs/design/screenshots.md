@@ -110,7 +110,7 @@ As text, for people, areas are listed by where they are and how large:
 ```text
 The page looks different in 2 places:
 + 1280 × 64, at the top
-~ 96 × 28, 374 pixels down
+~ 96 × 28, 374 pixels down, 420 across
 ```
 
 ## What a person is shown

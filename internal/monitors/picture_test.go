@@ -71,7 +71,7 @@ func TestWhatAPageLooksLike(t *testing.T) {
 		t.Errorf("the difference is shown in %d by %d", w, h)
 	}
 	b.want("it is told", b.tells(), "chat.example: changed /a")
-	if told := b.last.Changes[0]; told.Text != "The page looks different in one place:\n~ 100 × 20, 60 pixels down" || b.last.Picture == nil || b.last.Picture.Type != "image/png" {
+	if told := b.last.Changes[0]; told.Text != "The page looks different in one place:\n~ 100 × 20, 60 pixels down, 20 across" || b.last.Picture == nil || b.last.Picture.Type != "image/png" {
 		t.Errorf("told %q with the picture %v", told.Text, b.last.Picture)
 	}
 

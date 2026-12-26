@@ -8,6 +8,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -168,6 +170,61 @@ func TestChangesThatAreJudged(t *testing.T) {
 	}
 	if out, _, _ := webb("monitor", "show", "plans"); !strings.Contains(out, "notify_about: $\n    notify_summary: true\n") {
 		t.Errorf("as in a file: %s", out)
+	}
+}
+
+func TestChangesOfWhatAPageLooksLike(t *testing.T) {
+	p, webb := watching(t, "one")
+	add := []string{"monitor", "add", "plans", p.URL, "--schedule", "every 720h", "--formats", "screenshot", "--full-page"}
+	for _, args := range [][]string{append(add, "--dry-run"), add} {
+		if out, errs, status := webb(args...); status != done || errs != "" || !strings.HasPrefix(out, "created    plans\n  "+p.URL+"  Plans\n  a screenshot of 200 × 80 pixels\n") {
+			t.Fatalf("%v: %d %s%s", args, status, out, errs)
+		}
+	}
+	webb("monitor", "check", "plans")
+	p.Write("two")
+	webb("monitor", "check", "plans")
+	p.Write("two <p>three")
+	webb("monitor", "check", "plans")
+	directory := filepath.Join(t.TempDir(), "pictures")
+	out, errs, status := webb("changes", "plans", "--screenshots", directory)
+	want := "<then>  plans  1 page of its first check\n" +
+		"<then>  plans  changed  Plans\n  " + p.URL + "\n  The page looks different in one place:\n  ~ 100 × 20, 20 pixels down, 20 across\n  " + directory + "/plans-2.png\n\n" +
+		"<then>  plans  changed  Plans\n  " + p.URL + "\n  The page looks different in one place:\n  + "
+	if out = moments(out); !strings.HasPrefix(out, want) || !strings.HasSuffix(out, "\n  "+directory+"/plans-3.png\n\n") || errs != "" || status != done {
+		t.Errorf("%d %s\n%s\nwant\n%s", status, errs, out, want)
+	}
+	for _, name := range []string{"plans-2.png", "plans-3.png"} {
+		if data, err := os.ReadFile(filepath.Join(directory, name)); err != nil || !bytes.HasPrefix(data, []byte("\x89PNG")) {
+			t.Errorf("%s: %.20q, %v", name, data, err)
+		}
+	}
+	if out, _, status := webb("changes", "plans", "--last", "1", "--json", "--screenshots", directory); status != done || strings.Count(out, "\n") != 1 || strings.Contains(out, directory) {
+		t.Errorf("%d %s", status, out)
+	}
+
+	// A picture the server does not have, and what it set aside.
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/pages"):
+			io.WriteString(w, `{"pages": [{"url": "https://example.com/", "status": "same", "set_aside": [{"reason": "unstable", "areas": [{"x": 0, "y": 40, "width": 300, "height": 200}], "cut": 2}]}]}`)
+		case r.URL.Path != "/v1/changes":
+			w.WriteHeader(http.StatusNotFound)
+			io.WriteString(w, `{"error": {"code": "not_found", "message": "no such picture"}}`)
+		case r.URL.Query().Has("cursor"):
+			io.WriteString(w, `{"changes": [], "next_cursor": "x-6"}`)
+		default:
+			io.WriteString(w, `{"changes": [{"id": "6", "monitor": "m", "kind": "changed", "difference": {"areas": [{"before": {"height": 20}, "after": {"height": 20}}]}}], "next_cursor": "x-6"}`)
+		}
+	}))
+	defer s.Close()
+	out, errs, status = webb("changes", "--server", s.URL, "--screenshots", directory)
+	if !strings.Contains(out, "looks different") || errs != "webb: the picture of change 6: not_found: no such picture\n" || status != failed {
+		t.Errorf("no picture: %d %s\n%s", status, errs, out)
+	}
+	out, _, _ = webb("monitor", "show", "--server", s.URL, "--pages", "m")
+	if want := "differs and is not told (unstable):\n           ~ 300 × 200, 40 pixels down\n           … and 2 more\n"; !strings.HasSuffix(out, want) {
+		t.Errorf("what is set aside: %s\nwant %s", out, want)
 	}
 }
 

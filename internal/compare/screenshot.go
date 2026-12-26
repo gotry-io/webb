@@ -46,6 +46,18 @@ func placed(r image.Rectangle) Place { return Place{r.Min.X, r.Min.Y, r.Dx(), r.
 // Rect is the place as pictures have it.
 func (p Place) Rect() image.Rectangle { return image.Rect(p.X, p.Y, p.X+p.Width, p.Y+p.Height) }
 
+// Text says where the place is and how large, for people.
+func (p Place) Text() string {
+	where := "at the top"
+	if p.Y > 0 {
+		where = strconv.Itoa(p.Y) + " pixels down"
+	}
+	if p.X > 0 {
+		where += ", " + strconv.Itoa(p.X) + " across"
+	}
+	return strconv.Itoa(p.Width) + " × " + strconv.Itoa(p.Height) + ", " + where
+}
+
 // Spoken is a line of text that a picture shows.
 type Spoken struct {
 	Text string `json:"text"`
@@ -383,11 +395,7 @@ func (a Area) text() string {
 	case a.After.Height == 0:
 		op, of = "- ", a.Before
 	}
-	where := "at the top"
-	if of.Y > 0 {
-		where = strconv.Itoa(of.Y) + " pixels down"
-	}
-	return op + strconv.Itoa(of.Width) + " × " + strconv.Itoa(of.Height) + ", " + where
+	return op + of.Text()
 }
 
 // Unsettled is a place in which the readings of a page disagreed.

@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 	"unicode"
@@ -34,6 +35,7 @@ func showChanges(ctx context.Context, c *call) error {
 	last := f.Int("last", 20, "begin with the newest, this `number` of them")
 	cursor := f.String("cursor", "", "begin after the change with this `cursor`")
 	follow := f.Bool("follow", false, "go on with those that come, until it is stopped")
+	screenshots := f.String("screenshots", "", "write what looks different, before and after, to this `directory`")
 	asJSON := f.Bool("json", false, "print the API's JSON, a change a line")
 	args, err := c.parse(0, 1)
 	if err != nil {
@@ -56,12 +58,30 @@ func showChanges(ctx context.Context, c *call) error {
 		return err
 	}
 	defer s.Close()
-	say := c.showAll
-	if *asJSON {
-		say = func(changes []client.Change) {
-			for _, k := range changes {
-				fmt.Fprintf(c.out, "%s\n", k.Raw)
+	if *screenshots != "" {
+		if err := os.MkdirAll(*screenshots, 0o755); err != nil {
+			return err
+		}
+	}
+	missing := false
+	say := func(changes []client.Change) {
+		files := map[string]string{}
+		for i := range changes {
+			if k := &changes[i]; *screenshots != "" && k.Difference != nil && len(k.Difference.Areas) > 0 {
+				name, err := picture(ctx, s, k, *screenshots)
+				if err != nil {
+					missing = true
+					fmt.Fprintf(c.err, "webb: the picture of change %s: %v\n", oneLine(k.ID), err)
+				}
+				files[k.ID] = name
 			}
+		}
+		if !*asJSON {
+			c.showAll(changes, files)
+			return
+		}
+		for _, k := range changes {
+			fmt.Fprintf(c.out, "%s\n", k.Raw)
 		}
 	}
 	for {
@@ -75,10 +95,28 @@ func showChanges(ctx context.Context, c *call) error {
 			break
 		}
 	}
-	if !*follow {
-		return nil
+	if *follow {
+		err = c.follow(ctx, clock.System{}, s, q, say)
 	}
-	return c.follow(ctx, clock.System{}, s, q, say)
+	if err == nil && missing {
+		return errReported
+	}
+	return err
+}
+
+// picture writes what a change made look different to a directory, and gives the name of
+// the file.
+func picture(ctx context.Context, s *client.Client, k *client.Change, directory string) (string, error) {
+	data, kind, err := s.Picture(ctx, k.ID)
+	if err != nil {
+		return "", err
+	}
+	// Both names are what a server says.
+	name := filepath.Join(directory, filepath.Base(k.Monitor+"-"+k.ID+"."+kind))
+	if err := os.WriteFile(name, data, 0o644); err != nil {
+		return "", err
+	}
+	return name, nil
 }
 
 // given reports whether an option was given.
@@ -124,8 +162,9 @@ func (c *call) follow(ctx context.Context, clock clock.Clock, s *client.Client, 
 	}
 }
 
-// showAll shows changes to a person, the pages of a monitor's first check as one.
-func (c *call) showAll(changes []client.Change) {
+// showAll shows changes to a person, the pages of a monitor's first check as one, and the
+// files with pictures of them by their numbers.
+func (c *call) showAll(changes []client.Change, files map[string]string) {
 	for i := 0; i < len(changes); {
 		k := &changes[i]
 		n := 1
@@ -139,11 +178,11 @@ func (c *call) showAll(changes []client.Change) {
 			fmt.Fprintf(c.out, "%s  %s  %s of its first check\n", at(changes[i-1].At), k.Monitor, count(n, "page"))
 			continue
 		}
-		c.show(k)
+		c.show(k, files[k.ID])
 	}
 }
 
-func (c *call) show(k *client.Change) {
+func (c *call) show(k *client.Change, file string) {
 	kind := k.Kind
 	if k.HeldBack {
 		kind += ", held back"
@@ -173,6 +212,9 @@ func (c *call) show(k *client.Change) {
 			line = "\x1b[31m" + line + "\x1b[0m"
 		}
 		fmt.Fprintln(c.out, strings.TrimRight("  "+line, " "))
+	}
+	if file != "" {
+		fmt.Fprintf(c.out, "  %s\n", file)
 	}
 	fmt.Fprintln(c.out)
 }

@@ -76,7 +76,7 @@ var monitorTools = []tool{
 			`"wait_for":{"type":"string","description":"Wait for an element that matches this CSS selector"},` +
 			`"fields":{"type":"object","description":"Values to watch, each a name and a CSS selector, as in {\"price\": \".price\"}; a@href takes an attribute","additionalProperties":{"type":"string"}},` +
 			`"entries":{"type":"object","description":"Watch a list for new entries: {} takes those of a feed or a sitemap, and {\"selector\": \".post\", \"fields\": {\"title\": \"h2\", \"url\": \"a@href\"}} those of a page"},` +
-			`"formats":{"type":"array","items":{"type":"string","enum":["markdown"]},"description":"Give markdown to watch the page's text beside its fields or entries"}}}`},
+			`"formats":{"type":"array","items":{"type":"string","enum":["markdown","screenshot"]},"description":"Give markdown to watch the page's text beside its fields or entries, or screenshot to watch what the page, or the elements in include, looks like"}}}`},
 		[2]string{"notify_when", texts + `"Send only changes that meet one of these conditions: price falls by 5%, price below 500, stock has 'In stock', page has 'text'. They are about fields, or the page's text"}`},
 		[2]string{"notify_about", `{"type":"string","maxLength":1000,"description":"Have the server's language model judge which changes matter, and send only these: a sentence in the user's words, such as a price or what a plan includes changes. What a condition can say belongs in notify_when. A server without a model refuses this"}`},
 		[2]string{"notify_summary", `{"type":"boolean","default":false,"description":"Have the server's language model summarize each change in its message"}`},

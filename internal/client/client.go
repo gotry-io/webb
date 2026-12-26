@@ -75,9 +75,25 @@ func (u *Unreachable) Error() string {
 	return fmt.Sprintf("no webb server answers at %s: %s", u.Server, u.Why)
 }
 
-// ask sends one request and reads its answer into a value, unless that is nil. A failure
-// the server answers is returned as it is.
+// ask sends one request and reads its answer into a value, unless that is nil.
 func (c *Client) ask(ctx context.Context, method, path string, query url.Values, body []byte, wait time.Duration, into any) error {
+	resp, err := c.send(ctx, method, path, query, body, wait)
+	if err != nil {
+		return err
+	}
+	if into != nil && json.Unmarshal(resp.Body, into) != nil {
+		return c.other(resp)
+	}
+	return nil
+}
+
+// other is an answer that is none of webb's.
+func (c *Client) other(resp *fetch.Response) error {
+	return &Unreachable{c.base.String(), fmt.Sprintf("what answers there is something else, with status %d", resp.Status)}
+}
+
+// send sends one request. A failure the server answers is returned as it is.
+func (c *Client) send(ctx context.Context, method, path string, query url.Values, body []byte, wait time.Duration) (*fetch.Response, error) {
 	u := c.base.JoinPath(path)
 	u.RawQuery = query.Encode()
 	header := http.Header{"Accept": {"application/json"}}
@@ -90,25 +106,22 @@ func (c *Client) ask(ctx context.Context, method, path string, query url.Values,
 	resp, err := c.fetch.Post(ctx, fetch.Post{Method: method, URL: u, Header: header, Body: body, Timeout: patience + wait, Most: maxAnswer})
 	switch {
 	case ctx.Err() != nil:
-		return ctx.Err()
+		return nil, ctx.Err()
 	case resp == nil && failure.Of(err) != nil:
-		return &Unreachable{c.base.String(), failure.Of(err).Message}
+		return nil, &Unreachable{c.base.String(), failure.Of(err).Message}
 	case resp == nil:
-		return err
+		return nil, err
 	}
 	if resp.Status >= 200 && resp.Status < 300 {
-		if into == nil || json.Unmarshal(resp.Body, into) == nil {
-			return nil
-		}
-	} else {
-		var refusal struct {
-			Error *failure.Error `json:"error"`
-		}
-		if json.Unmarshal(resp.Body, &refusal) == nil && refusal.Error != nil && refusal.Error.Code != "" {
-			return refusal.Error
-		}
+		return resp, nil
 	}
-	return &Unreachable{c.base.String(), fmt.Sprintf("what answers there is something else, with status %d", resp.Status)}
+	var refusal struct {
+		Error *failure.Error `json:"error"`
+	}
+	if json.Unmarshal(resp.Body, &refusal) == nil && refusal.Error != nil && refusal.Error.Code != "" {
+		return nil, refusal.Error
+	}
+	return nil, c.other(resp)
 }
 
 // list asks for a list, all of its parts, and gives what it holds under a key.
@@ -359,4 +372,18 @@ func (c *Client) Change(ctx context.Context, id string) (*Change, error) {
 		return nil, &Unreachable{c.base.String(), "its answer is no change"}
 	}
 	return k, nil
+}
+
+// Picture shows what a change made look different, before above after, and says whether it
+// is a "png" or a "jpeg".
+func (c *Client) Picture(ctx context.Context, change string) (data []byte, kind string, err error) {
+	resp, err := c.send(ctx, http.MethodGet, "v1/changes/"+url.PathEscape(change)+"/screenshots/difference", nil, nil, 0)
+	if err != nil {
+		return nil, "", err
+	}
+	kind, is := strings.CutPrefix(resp.Type, "image/")
+	if !is || kind != "png" && kind != "jpeg" {
+		return nil, "", c.other(resp)
+	}
+	return resp.Body, kind, nil
 }

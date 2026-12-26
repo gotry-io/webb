@@ -160,7 +160,7 @@ func areasFor(r Result, why Reason) string {
 	return ""
 }
 
-const priceChanged = "The page looks different in one place:\n~ 14 × 10, 60 pixels down"
+const priceChanged = "The page looks different in one place:\n~ 14 × 10, 60 pixels down, 308 across"
 
 func TestAPictureThatChanged(t *testing.T) {
 	w := viewed(t, open)
@@ -169,7 +169,7 @@ func TestAPictureThatChanged(t *testing.T) {
 	w.tells(w.look(time.Hour, dearer), priceChanged)
 	w.tells(w.look(time.Hour, dearer), "")
 	w.tells(w.look(time.Hour, dearer.with(func(s *window) { s.banner, s.price = 40, "$20" })),
-		"The page looks different in 2 places:\n+ 640 × 40, at the top\n~ 14 × 10, 100 pixels down")
+		"The page looks different in 2 places:\n+ 640 × 40, at the top\n~ 14 × 10, 100 pixels down, 308 across")
 	r := w.look(time.Hour, open)
 	w.tells(r, "The page looks different in one place:\n- 640 × 40, at the top")
 	text, err := json.Marshal(r.Difference)
@@ -200,7 +200,7 @@ func TestAPriceBesideACarousel(t *testing.T) {
 	}
 	// The shop has found the photo it stays with.
 	w.tells(w.look(12*time.Hour, dearer("6")), "")
-	w.tells(w.look(12*time.Hour, dearer("6")), "The page looks different in one place:\n~ 200 × 120, 40 pixels down")
+	w.tells(w.look(12*time.Hour, dearer("6")), "The page looks different in one place:\n~ 200 × 120, 40 pixels down, 20 across")
 	w.tells(w.look(time.Hour, dearer("6")), "")
 }
 
@@ -213,7 +213,7 @@ func TestABlockThatDidNotLoad(t *testing.T) {
 		t.Errorf("set aside: %q", got)
 	}
 	// Once is what a change looks like that a site's servers take over one by one.
-	w.tells(w.look(time.Hour, lacks), "The page looks different in one place:\n~ 62 × 10, 200 pixels down")
+	w.tells(w.look(time.Hour, lacks), "The page looks different in one place:\n~ 62 × 10, 200 pixels down, 300 across")
 }
 
 // What only one reading has is not held, also when something else is told. So the next check
@@ -223,9 +223,9 @@ func TestAChangeInOneOfTwoReadings(t *testing.T) {
 		change func(*window)
 		later  string
 	}{
-		"in its place":      {func(s *window) { s.line = "sold out" }, "The page looks different in one place:\n~ 62 × 10, 200 pixels down"},
+		"in its place":      {func(s *window) { s.line = "sold out" }, "The page looks different in one place:\n~ 62 × 10, 200 pixels down, 300 across"},
 		"which moves all":   {func(s *window) { s.banner = 40 }, "The page looks different in one place:\n+ 640 × 40, at the top"},
-		"where nothing was": {func(s *window) { s.notice = "Closed" }, "The page looks different in one place:\n~ 46 × 10, 340 pixels down"},
+		"where nothing was": {func(s *window) { s.notice = "Closed" }, "The page looks different in one place:\n~ 46 × 10, 340 pixels down, 20 across"},
 	} {
 		for order := range 2 {
 			w := viewed(t, open)
@@ -274,10 +274,10 @@ func TestClocksInPictures(t *testing.T) {
 	}
 	w.tells(w.look(8*time.Hour, says("updated 13 hours ago by Ann")), "")
 	// The same words, and another moment.
-	w.tells(w.look(time.Hour, says("updated 2 minutes ago by Ann")), "The page looks different in one place:\n~ 158 × 10, 200 pixels down")
+	w.tells(w.look(time.Hour, says("updated 2 minutes ago by Ann")), "The page looks different in one place:\n~ 158 × 10, 200 pixels down, 364 across")
 	// Another change beside it is told with a clock that goes on, or without.
 	w.tells(w.look(time.Hour, says("updated 1 hour ago by Ann").with(func(s *window) { s.price = "$35" })), priceChanged)
-	w.tells(w.look(time.Hour, says("updated 2 hours ago by Bob").with(func(s *window) { s.price = "$35" })), "The page looks different in one place:\n~ 142 × 10, 200 pixels down")
+	w.tells(w.look(time.Hour, says("updated 2 hours ago by Bob").with(func(s *window) { s.price = "$35" })), "The page looks different in one place:\n~ 142 × 10, 200 pixels down, 364 across")
 	// Between two readings.
 	w.tells(w.look(time.Hour, says("updated 3 hours ago by Bob").with(func(s *window) { s.price = "$20" }), says("updated 180 minutes ago by Bob").with(func(s *window) { s.price = "$20" })), priceChanged)
 }
@@ -296,7 +296,7 @@ func TestCountersInPictures(t *testing.T) {
 	if told != 4 { // three at once, and one a day later
 		t.Errorf("told %d times", told)
 	}
-	w.tells(w.look(time.Hour, stars(12)), "The page looks different in one place:\n~ 70 × 10, 200 pixels down")
+	w.tells(w.look(time.Hour, stars(12)), "The page looks different in one place:\n~ 70 × 10, 200 pixels down, 300 across")
 }
 
 func TestPicturesAndText(t *testing.T) {
