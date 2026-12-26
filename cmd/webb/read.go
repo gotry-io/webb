@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/failure"
@@ -35,9 +34,8 @@ func scrapePages(ctx context.Context, c *call) error {
 	if err != nil {
 		return err
 	}
-	to := make([]*url.URL, len(args))
-	for i, text := range args {
-		if to[i], err = address.Parse(text); err != nil {
+	for _, at := range args {
+		if _, err := address.Parse(at); err != nil {
 			return err
 		}
 	}
@@ -55,18 +53,18 @@ func scrapePages(ctx context.Context, c *call) error {
 	}
 	defer t.close()
 	wrong := false
-	for i, u := range to {
-		got, err := t.reader.Read(ctx, u, o)
+	for i, at := range args {
+		got, err := t.reader.Read(ctx, at, o)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		if err != nil {
-			c.tell(u.String(), err)
+			c.tell(at, err)
 			wrong = true
 			continue
 		}
 		if got.Warning != "" {
-			fmt.Fprintf(c.err, "webb: %s: %s\n", u, got.Warning)
+			fmt.Fprintf(c.err, "webb: %s: %s\n", at, got.Warning)
 		}
 		if *asJSON || len(o.Formats) > 1 {
 			err = writeJSON(c.out, got.Document)
@@ -100,8 +98,8 @@ func write(w io.Writer, d scrape.Document, format string) error {
 	switch format {
 	case scrape.HTML:
 		text = d.HTML
-	case scrape.RawHTML:
-		text = d.RawHTML
+	case scrape.Raw:
+		text = d.Raw
 	case scrape.Links:
 		text = strings.Join(d.Links, "\n")
 	case scrape.Screenshot:
@@ -120,16 +118,10 @@ func write(w io.Writer, d scrape.Document, format string) error {
 func crawlSite(ctx context.Context, c *call) error {
 	page, reach := c.page(), c.reach()
 	o := site.Defaults()
+	c.choice(&o.Choice)
 	f := c.flags
-	f.IntVar(&o.Limit, "limit", 100, "read at most this `number` of pages")
-	f.IntVar(&o.MaxDepth, "max-depth", -1, "follow links this `number` of steps from the start; -1 for any")
-	f.Var((*repeated)(&o.IncludePaths), "include-paths", "take only paths that match this `pattern`; may be repeated")
-	f.Var((*repeated)(&o.ExcludePaths), "exclude-paths", "leave out paths that match this `pattern`; may be repeated")
-	f.BoolVar(&o.EntireDomain, "entire-domain", false, "read the whole host, not only what is below the start")
-	f.BoolVar(&o.Subdomains, "subdomains", false, "read the domain's other hosts too")
-	f.BoolVar(&o.ExternalLinks, "external-links", false, "read the pages of other sites that this one links to")
-	f.StringVar(&o.Sitemap, "sitemap", site.Include, "`use` the sitemap (include), only it, or skip it")
-	f.BoolVar(&o.IgnoreQuery, "ignore-query", false, "take addresses that differ in their query for one page")
+	f.IntVar(&o.Limit, "limit", o.Limit, "read at most this `number` of pages")
+	f.IntVar(&o.MaxDepth, "max-depth", o.MaxDepth, "follow links this `number` of steps from the start; -1 for any")
 	f.BoolVar(&o.IgnoreRobots, "ignore-robots", false, "do not follow robots.txt, on a site you are responsible for")
 	f.DurationVar(&o.Delay, "delay", 0, "wait this `time` between pages")
 	f.IntVar(&o.Concurrency, "concurrency", o.Concurrency, "read this `number` of pages at a time")
@@ -170,17 +162,23 @@ type printer struct {
 	directory    string
 	names        map[string]bool
 	read, failed int
+	left         int // found and not read
 	last         error
 }
 
-func (p *printer) Found([]site.Target) error { return nil }
+func (p *printer) Found(pages []site.Target) error {
+	p.left += len(pages)
+	return nil
+}
 
 func (p *printer) Read(r site.Result) error {
-	switch {
-	case failure.Is(r.Err, failure.Robots):
+	if failure.Is(r.Err, failure.Robots) {
 		// What a site asks to be left alone is no failure of the crawl.
 		p.tell(r.URL, r.Err)
 		return nil
+	}
+	p.left--
+	switch {
 	case r.Err != nil:
 		p.failed, p.last = p.failed+1, r.Err
 		p.tell(r.URL, r.Err)
@@ -205,6 +203,9 @@ func (p *printer) sum() {
 	if p.directory != "" || p.failed > 0 {
 		fmt.Fprintf(p.err, "webb: %d pages read, %d could not be\n", p.read, p.failed)
 	}
+	if p.left > 0 && p.read+p.failed > 0 {
+		fmt.Fprintf(p.err, "webb: %d more pages were found; --limit reads more\n", p.left)
+	}
 }
 
 var unsafeName = regexp.MustCompile(`[^\p{L}\p{N}._=-]+`)
@@ -212,7 +213,7 @@ var unsafeName = regexp.MustCompile(`[^\p{L}\p{N}._=-]+`)
 // save writes a page to the file its address names: a directory for each part of the
 // path, below one for the host.
 func (p *printer) save(d scrape.Document) error {
-	u, err := url.Parse(d.Metadata.URL)
+	u, err := url.Parse(d.FinalURL)
 	if err != nil {
 		return err
 	}
@@ -235,7 +236,7 @@ func (p *printer) save(d scrape.Document) error {
 		}
 		parts[i] = part[:min(len(part), 120)]
 	}
-	extension := map[string]string{scrape.HTML: ".html", scrape.RawHTML: ".html", scrape.Links: ".txt", scrape.Screenshot: ".png"}[p.format]
+	extension := map[string]string{scrape.HTML: ".html", scrape.Raw: ".html", scrape.Links: ".txt", scrape.Screenshot: ".png"}[p.format]
 	if extension == "" {
 		extension = ".md"
 	}
@@ -265,19 +266,17 @@ func (p *printer) save(d scrape.Document) error {
 func mapSite(ctx context.Context, c *call) error {
 	reach := c.reach()
 	o := site.MapDefaults()
+	c.choice(&o.Choice)
 	f := c.flags
 	f.StringVar(&o.Search, "search", "", "list the addresses that hold these `words`, best match first")
 	f.IntVar(&o.Limit, "limit", o.Limit, "list at most this `number` of addresses")
-	f.StringVar(&o.Sitemap, "sitemap", o.Sitemap, "`use` the sitemap (include), only it, or skip it")
-	f.BoolVar(&o.Subdomains, "subdomains", o.Subdomains, "list the domain's other hosts too")
-	f.BoolVar(&o.IgnoreQuery, "ignore-query", o.IgnoreQuery, "take addresses that differ in their query for one page")
-	timeout := f.Duration("timeout", time.Minute, "give up after this `time`")
+	f.DurationVar(&o.Timeout, "timeout", o.Timeout, "give up after this `time`")
 	asJSON := f.Bool("json", false, "print the API's JSON")
 	args, err := c.parse(1, 1)
 	if err != nil {
 		return err
 	}
-	if err := o.Check(); err != nil {
+	if err := o.Compile(); err != nil {
 		return err
 	}
 	start, err := address.Parse(args[0])
@@ -289,16 +288,17 @@ func mapSite(ctx context.Context, c *call) error {
 		return err
 	}
 	defer t.close()
-	ctx, cancel := context.WithTimeout(ctx, *timeout)
-	defer cancel()
-	links, err := site.Crawler{Client: t.client, Reader: t.reader}.Map(ctx, start, o)
+	found, err := site.Crawler{Client: t.client, Reader: t.reader}.Map(ctx, start, o)
 	if err != nil {
 		return err
 	}
 	if *asJSON {
-		return writeJSON(c.out, links)
+		return writeJSON(c.out, found)
 	}
-	for _, l := range links {
+	if found.Left > 0 {
+		fmt.Fprintf(c.err, "webb: %d more addresses were found; --limit lists more\n", found.Left)
+	}
+	for _, l := range found.Links {
 		if _, err := fmt.Fprintln(c.out, l.URL); err != nil {
 			return err
 		}

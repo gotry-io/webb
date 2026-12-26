@@ -14,7 +14,7 @@ import (
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/api"
 	"github.com/gotry-io/webb/internal/clock"
-	"github.com/gotry-io/webb/internal/job"
+	"github.com/gotry-io/webb/internal/crawls"
 	"github.com/gotry-io/webb/internal/site"
 	"github.com/gotry-io/webb/internal/store"
 )
@@ -68,9 +68,9 @@ func serve(ctx context.Context, c *call) error {
 		return err
 	}
 	crawler := site.Crawler{Client: t.client, Reader: t.reader}
-	jobs := job.Start(s, crawler, log)
-	defer jobs.Close()
-	answers := &api.Server{Crawler: crawler, Jobs: jobs, Store: s, Token: token, Log: log}
+	runner := crawls.Start(s, crawler, log)
+	defer runner.Close()
+	answers := &api.Server{Crawler: crawler, Crawls: runner, Store: s, Token: token, Log: log}
 	server := &http.Server{
 		Handler:           answers.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,

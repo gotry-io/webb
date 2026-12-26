@@ -37,7 +37,7 @@ func Select(main bool, include, exclude []string) (Selection, error) {
 		name string
 		from []string
 		to   *[]cascadia.Matcher
-	}{{"includeTags", include, &s.Include}, {"excludeTags", exclude, &s.Exclude}} {
+	}{{"include", include, &s.Include}, {"exclude", exclude, &s.Exclude}} {
 		for _, text := range list.from {
 			m, err := cascadia.ParseGroup(text)
 			if err != nil {

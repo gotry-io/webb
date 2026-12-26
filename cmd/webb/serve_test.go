@@ -49,7 +49,7 @@ func TestServe(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	ask := func(token string) (int, string) {
-		r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, at+"/v2/scrape", strings.NewReader(`{"url":"`+at+`"}`))
+		r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, at+"/v1/scrape", strings.NewReader(`{"url":"`+at+`"}`))
 		if err != nil {
 			t.Fatal(err)
 		}

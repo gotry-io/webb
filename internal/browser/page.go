@@ -235,28 +235,32 @@ func (p *page) settle() error {
 	}
 }
 
-// wait does what waitFor asks: a time, or an element.
+// wait waits for the element and then for the time the options name.
 func (p *page) wait() error {
-	if p.Options.WaitFor > 0 {
-		return p.clock.Sleep(p.ctx, p.Options.WaitFor)
+	if p.Options.WaitFor != "" {
+		if err := p.appears(p.Options.WaitFor); err != nil {
+			return err
+		}
 	}
-	if p.Options.WaitSelector == "" {
-		return nil
-	}
-	selector, err := json.Marshal(p.Options.WaitSelector)
+	return p.clock.Sleep(p.ctx, p.Options.Wait)
+}
+
+// appears waits until an element matches a selector and the page is ready again.
+func (p *page) appears(selector string) error {
+	quoted, err := json.Marshal(selector)
 	if err != nil {
 		return err
 	}
 	for {
-		found, err := chromedp.Run(p.ctx, chromedp.Evaluate[bool](fmt.Sprintf("document.querySelector(%s) !== null", selector)))
+		found, err := chromedp.Run(p.ctx, chromedp.Evaluate[bool](fmt.Sprintf("document.querySelector(%s) !== null", quoted)))
 		if err != nil && p.ctx.Err() != nil {
-			return failure.New(failure.Timeout, "no element matched waitFor %q in time", p.Options.WaitSelector)
+			return failure.New(failure.Timeout, "no element matched wait_for %q in time", selector)
 		}
 		if found {
 			return p.settle()
 		}
 		if err := p.clock.Sleep(p.ctx, poll); err != nil {
-			return failure.New(failure.Timeout, "no element matched waitFor %q in time", p.Options.WaitSelector)
+			return failure.New(failure.Timeout, "no element matched wait_for %q in time", selector)
 		}
 	}
 }

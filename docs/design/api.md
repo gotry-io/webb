@@ -26,7 +26,7 @@ One API for everything webb does, designed for it ([ADR 0004](../adr/0004-one-ap
 ## Conventions
 
 - Names are in `snake_case`, and options have the names they have on the [command line](cli.md#options): `include_paths` is `--include-paths`.
-- An option that is left out has its default. One that webb does not know, or that has no effect beside the others, is refused by name.
+- An option that is left out has its default. One that webb does not know, or that cannot work with the others, is refused by name.
 - A duration is a string with its unit: `"500ms"`, `"30s"`, `"5m"`, `"1h30m"`. A time is in UTC, as RFC 3339 writes it.
 - A list that is too long for one answer comes in parts: `next_cursor` leads to the next one, given as `?cursor=`.
 - A request's body is at most 4 MB.

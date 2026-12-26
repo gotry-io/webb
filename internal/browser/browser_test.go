@@ -133,14 +133,14 @@ func TestShow(t *testing.T) {
 
 	t.Run("an element that comes late", func(t *testing.T) {
 		o := scrape.Defaults()
-		o.WaitSelector = "#late"
+		o.WaitFor = "#late"
 		got, err := b.Show(t.Context(), view(t, s.URL+"/app", o))
 		if err != nil || !strings.Contains(string(got.Body), "late") {
 			t.Errorf("%v", err)
 		}
 		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 		defer cancel()
-		o.WaitSelector = "#never"
+		o.WaitFor = "#never"
 		if _, err := b.Show(ctx, view(t, s.URL+"/app", o)); !failure.Is(err, failure.Timeout) || !strings.Contains(err.Error(), "#never") {
 			t.Errorf("an element that never comes: %v", err)
 		}

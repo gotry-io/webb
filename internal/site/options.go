@@ -9,6 +9,14 @@ import (
 
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/scrape"
+	"github.com/gotry-io/webb/internal/wire"
+)
+
+// How far a site goes from its start address.
+const (
+	ScopePath   = "path"   // the address and what is below it
+	ScopeHost   = "host"   // everything on its host
+	ScopeDomain = "domain" // and on the other hosts of its domain
 )
 
 // How the sitemap is used.
@@ -19,105 +27,138 @@ const (
 )
 
 const (
-	defaultLimit       = 10_000
+	defaultLimit       = 100
 	defaultConcurrency = 4
 	maxConcurrency     = 50
+	maxDelay           = time.Hour
 	maxPatterns        = 1000
 	maxPattern         = 2000 // characters
+
+	defaultListed  = 5000
+	defaultTimeout = time.Minute
+	minTimeout     = time.Second
+	maxTimeout     = 5 * time.Minute
 )
 
-// Options say which pages of a site are read, and how. Their JSON is the API's
-// (docs/design/api.md, Options of a crawl and a map).
-type Options struct {
-	Limit         int
-	MaxDepth      int // -1 for no limit
-	IncludePaths  []string
-	ExcludePaths  []string
-	RegexOnURL    bool
-	EntireDomain  bool
-	Subdomains    bool
-	ExternalLinks bool
-	Sitemap       string
-	IgnoreQuery   bool
-	IgnoreRobots  bool
-	Delay         time.Duration
-	Concurrency   int
-	Page          scrape.Options
+func invalid(format string, args ...any) error {
+	return failure.New(failure.InvalidRequest, format, args...)
+}
+
+// A Choice says which addresses belong to a site. Its JSON is the API's, as that of the
+// other options here (docs/design/api.md).
+type Choice struct {
+	Scope         string   `json:"scope"`
+	ExternalLinks bool     `json:"external_links"`
+	IncludePaths  []string `json:"include_paths"`
+	ExcludePaths  []string `json:"exclude_paths"`
+	MatchFullURL  bool     `json:"match_full_url"`
+	Sitemap       string   `json:"sitemap"`
+	IgnoreQuery   bool     `json:"ignore_query"`
 
 	include, exclude []*regexp.Regexp
 }
 
-// Defaults are the options of a crawl that names none.
-func Defaults() Options {
-	return Options{Limit: defaultLimit, MaxDepth: -1, Sitemap: Include, Concurrency: defaultConcurrency, Page: scrape.Defaults()}
+// Reading says how the pages of a crawl are read.
+type Reading struct {
+	Delay       time.Duration  `json:"delay"`
+	Concurrency int            `json:"concurrency"`
+	Page        scrape.Options `json:"page"`
 }
 
-// TakeOptions reads a crawl's options out of the fields and leaves the others.
-func TakeOptions(f scrape.Fields) (Options, error) {
-	o := Defaults()
-	var page map[string]any
-	raw := f["scrapeOptions"]
-	if err := f.Take("scrapeOptions", &page); err != nil {
-		return o, err
-	}
-	if page != nil {
-		fields, err := scrape.ParseFields(raw)
-		if err == nil {
-			o.Page, err = fields.TakeOptions()
-		}
-		if err == nil {
-			err = fields.Rest(nil)
-		}
-		if err != nil {
-			return o, err
-		}
-	}
-	delay, concurrency := 0.0, 0
-	for name, into := range map[string]any{
-		"limit": &o.Limit, "maxDiscoveryDepth": &o.MaxDepth, "includePaths": &o.IncludePaths, "excludePaths": &o.ExcludePaths,
-		"regexOnFullURL": &o.RegexOnURL, "crawlEntireDomain": &o.EntireDomain, "allowSubdomains": &o.Subdomains,
-		"allowExternalLinks": &o.ExternalLinks, "sitemap": &o.Sitemap, "ignoreQueryParameters": &o.IgnoreQuery,
-		"ignoreRobotsTxt": &o.IgnoreRobots, "delay": &delay, "maxConcurrency": &concurrency,
-	} {
-		if err := f.Take(name, into); err != nil {
-			return o, err
-		}
-	}
-	if delay < 0 || delay > 3600 {
-		return o, failure.New(failure.InvalidRequest, "delay: %v is not between 0 and 3600 seconds", delay)
-	}
-	o.Delay = time.Duration(delay * float64(time.Second))
-	if concurrency != 0 {
-		o.Concurrency = concurrency
-	}
-	return o, nil
+// Options say which pages of a site are read, and how.
+type Options struct {
+	Choice
+	IgnoreRobots bool `json:"ignore_robots"`
+	Limit        int  `json:"limit"`
+	MaxDepth     int  `json:"max_depth"` // -1 for any
+	Reading
+}
+
+// MapOptions say which addresses of a site are listed.
+type MapOptions struct {
+	Choice
+	Search  string        `json:"search"`
+	Limit   int           `json:"limit"`
+	Timeout time.Duration `json:"timeout"`
+}
+
+func choice() Choice { return Choice{Scope: ScopePath, Sitemap: Include} }
+
+// ListDefaults say how the pages of a list are read when nothing is said.
+func ListDefaults() Reading {
+	return Reading{Concurrency: defaultConcurrency, Page: scrape.Defaults()}
+}
+
+// Defaults are the options of a crawl that names none.
+func Defaults() Options {
+	return Options{Choice: choice(), Limit: defaultLimit, MaxDepth: -1, Reading: ListDefaults()}
+}
+
+// MapDefaults are the options of a map that names none.
+func MapDefaults() MapOptions {
+	return MapOptions{Choice: choice(), Limit: defaultListed, Timeout: defaultTimeout}
 }
 
 // Compile checks the options whole and readies them for use.
 func (o *Options) Compile() error {
-	invalid := func(format string, args ...any) error {
-		return failure.New(failure.InvalidRequest, format, args...)
+	if err := limited(o.Limit); err != nil {
+		return err
 	}
-	switch {
-	case o.Limit < 1 || o.Limit > maxSitemapped:
-		return invalid("limit: %d is not between 1 and %d", o.Limit, maxSitemapped)
-	case o.MaxDepth < -1:
-		return invalid("maxDiscoveryDepth: %d is less than 0", o.MaxDepth)
-	case o.Sitemap != Include && o.Sitemap != Only && o.Sitemap != Skip:
-		return invalid("sitemap: %q is not include, only or skip", o.Sitemap)
-	case o.Concurrency < 1 || o.Concurrency > maxConcurrency:
-		return invalid("maxConcurrency: %d is not between 1 and %d", o.Concurrency, maxConcurrency)
-	case len(o.IncludePaths)+len(o.ExcludePaths) > maxPatterns:
-		return invalid("includePaths and excludePaths: at most %d patterns", maxPatterns)
+	if o.MaxDepth < -1 {
+		return invalid("max_depth: %d is less than 0", o.MaxDepth)
+	}
+	if err := o.Choice.compile(); err != nil {
+		return err
+	}
+	return o.Reading.Compile()
+}
+
+// Compile checks the options whole and readies them for use.
+func (o *MapOptions) Compile() error {
+	if err := limited(o.Limit); err != nil {
+		return err
+	}
+	if o.Timeout < minTimeout || o.Timeout > maxTimeout {
+		return invalid("timeout: %s is not between %s and %s", wire.Duration(o.Timeout), wire.Duration(minTimeout), wire.Duration(maxTimeout))
+	}
+	return o.Choice.compile()
+}
+
+// Compile checks how pages are read and readies it for use.
+func (o *Reading) Compile() error {
+	if o.Delay < 0 || o.Delay > maxDelay {
+		return invalid("delay: %s is not between 0s and %s", wire.Duration(o.Delay), wire.Duration(maxDelay))
+	}
+	if o.Concurrency < 1 || o.Concurrency > maxConcurrency {
+		return invalid("concurrency: %d is not between 1 and %d", o.Concurrency, maxConcurrency)
 	}
 	if o.Delay > 0 {
 		o.Concurrency = 1
+	}
+	return o.Page.Compile()
+}
+
+func limited(limit int) error {
+	if limit < 1 || limit > maxSitemapped {
+		return invalid("limit: %d is not between 1 and %d", limit, maxSitemapped)
+	}
+	return nil
+}
+
+func (c *Choice) compile() error {
+	switch {
+	case c.Scope != ScopePath && c.Scope != ScopeHost && c.Scope != ScopeDomain:
+		return invalid("scope: %q is not path, host or domain", c.Scope)
+	case c.Sitemap != Include && c.Sitemap != Only && c.Sitemap != Skip:
+		return invalid("sitemap: %q is not include, only or skip", c.Sitemap)
+	case len(c.IncludePaths)+len(c.ExcludePaths) > maxPatterns:
+		return invalid("include_paths and exclude_paths: at most %d patterns", maxPatterns)
 	}
 	for _, list := range []struct {
 		name string
 		from []string
 		to   *[]*regexp.Regexp
-	}{{"includePaths", o.IncludePaths, &o.include}, {"excludePaths", o.ExcludePaths, &o.exclude}} {
+	}{{"include_paths", c.IncludePaths, &c.include}, {"exclude_paths", c.ExcludePaths, &c.exclude}} {
 		*list.to = nil
 		for _, text := range list.from {
 			re, err := regexp.Compile(text)
@@ -127,27 +168,27 @@ func (o *Options) Compile() error {
 			*list.to = append(*list.to, re)
 		}
 	}
-	return o.Page.Compile()
+	return nil
 }
 
 // chosen reports whether the path rules take an address.
-func (o *Options) chosen(u *url.URL) bool {
+func (c *Choice) chosen(u *url.URL) bool {
 	text := u.EscapedPath()
 	if text == "" {
 		text = "/"
 	}
-	if o.RegexOnURL {
+	if c.MatchFullURL {
 		text = u.String()
 	}
-	for _, re := range o.exclude {
+	for _, re := range c.exclude {
 		if re.MatchString(text) {
 			return false
 		}
 	}
-	for _, re := range o.include {
+	for _, re := range c.include {
 		if re.MatchString(text) {
 			return true
 		}
 	}
-	return len(o.include) == 0
+	return len(c.include) == 0
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/fetch"
 	"github.com/gotry-io/webb/internal/scrape"
+	"github.com/gotry-io/webb/internal/wire"
 )
 
 // A fake is a site whose pages the test writes: a path's page, a status when it begins
@@ -183,10 +184,11 @@ func TestCrawlStaysWhereItIsAsked(t *testing.T) {
 		want string
 	}{
 		"below the start":         {nil, "/docs /docs/a /docs/b /docs/c"},
-		"the entire domain":       {func(o *Options) { o.EntireDomain = true }, "/docs /docs/a /pricing /docsy /docs/b /docs/c"},
+		"the whole host":          {func(o *Options) { o.Scope = ScopeHost }, "/docs /docs/a /pricing /docsy /docs/b /docs/c"},
 		"up to a limit":           {func(o *Options) { o.Limit = 2 }, "/docs /docs/a"},
 		"up to a depth":           {func(o *Options) { o.MaxDepth = 1 }, "/docs /docs/a"},
 		"paths taken":             {func(o *Options) { o.IncludePaths = []string{"/[ab]$"} }, "/docs/a /docs/b"},
+		"addresses taken":         {func(o *Options) { o.IncludePaths, o.MatchFullURL = []string{"^http://[^/]+/docs/a$"}, true }, "/docs/a"},
 		"paths left out":          {func(o *Options) { o.ExcludePaths = []string{"b"} }, "/docs /docs/a"},
 		"other sites, one step":   {func(o *Options) { o.ExternalLinks = true; secret(o) }, "/docs /docs/a " + other.URL + "/away /docs/b /docs/c"},
 		"only what a sitemap has": {func(o *Options) { o.Sitemap = Only }, "/docs"},
@@ -375,20 +377,23 @@ func TestCrawlWaitsForASiteThatIsAskedTooOften(t *testing.T) {
 
 func TestList(t *testing.T) {
 	f := newFake(t, map[string]string{"/robots.txt": "User-agent: *\nDisallow: /", "/a": links("/c"), "/b": ">@/a"})
-	o := Defaults()
-	o.Concurrency = 1
+	o := ListDefaults()
+	o.Delay = 7 * time.Second
 	if err := o.Compile(); err != nil {
 		t.Fatal(err)
 	}
-	c, _ := crawler()
-	m := &memory{}
-	if err := c.List(t.Context(), []Target{{URL: f.URL + "/a"}, {URL: f.URL + "/missing"}, {URL: f.URL + "/b"}}, o, m); err != nil {
+	c, now := crawler()
+	before, m := now.Now(), &memory{}
+	if err := c.List(t.Context(), []Target{{URL: f.URL + "/a"}, {URL: f.URL + "/missing"}, {URL: "ftp://a.example"}, {URL: f.URL + "/b"}}, o, m); err != nil {
 		t.Fatal(err)
 	}
 	read, failed := m.read(f)
 	same(t, "the pages", read, "/a /b")
-	if len(failed) != 1 || failed["/missing"] != failure.NotFound || len(m.found) != 0 {
+	if len(failed) != 2 || failed["/missing"] != failure.NotFound || failed["ftp://a.example"] != failure.InvalidRequest || len(m.found) != 0 {
 		t.Errorf("failed %v, found %v", failed, m.found)
+	}
+	if took := now.Now().Sub(before); took < 14*time.Second {
+		t.Errorf("3 pages 7 seconds apart took %v", took)
 	}
 }
 
@@ -410,32 +415,66 @@ func TestMap(t *testing.T) {
 	f := newFake(t, map[string]string{
 		"/robots.txt":  "User-agent: *\nDisallow: /b",
 		"/sitemap.xml": `<urlset><url><loc>@/listed?x=1</loc></url><url><loc>@/a</loc></url></urlset>`,
-		"/":            "<title>Home</title>" + links("/a", "/b", "https://other.example/x"),
+		"/":            "<title>Home</title>" + links("/a", "/b", "/docs/c", "https://other.example/x"),
+		"/docs":        links("/a", "/docs/c"),
 	})
 	c, _ := crawler()
-	show := func(o MapOptions) string {
-		links, err := c.Map(t.Context(), parse(t, f.URL), o)
+	for name, test := range map[string]struct {
+		path string
+		set  func(*MapOptions)
+		want string
+		left int
+	}{
+		"a site":              {"/", nil, "/=Home /listed?x=1= /a=to /a /b=to /b /docs/c=to /docs/c", 0},
+		"below an address":    {"/docs", nil, "/docs= /docs/c=to /docs/c", 0},
+		"the whole host":      {"/docs", func(o *MapOptions) { o.Scope = ScopeHost }, "/docs= /listed?x=1= /a=to /a /docs/c=to /docs/c", 0},
+		"without the queries": {"/", func(o *MapOptions) { o.IgnoreQuery, o.IncludePaths = true, []string{"^/l"} }, "/listed=", 0},
+		"words":               {"/", func(o *MapOptions) { o.Search = "listed x" }, "/listed?x=1=", 0},
+		"without a sitemap":   {"/", func(o *MapOptions) { o.Sitemap, o.Limit = Skip, 2 }, "/=Home /a=to /a", 2},
+	} {
+		o := MapDefaults()
+		if test.set != nil {
+			test.set(&o)
+		}
+		if err := o.Compile(); err != nil {
+			t.Fatal(err)
+		}
+		found, err := c.Map(t.Context(), parse(t, f.URL+test.path), o)
 		if err != nil {
 			t.Fatal(err)
 		}
 		var out []string
-		for _, l := range links {
+		for _, l := range found.Links {
 			out = append(out, strings.TrimPrefix(l.URL, f.URL)+"="+l.Title)
 		}
-		return strings.Join(out, " ")
+		same(t, name, out, test.want)
+		if found.Left != test.left {
+			t.Errorf("%s: %d are left, want %d", name, found.Left, test.left)
+		}
 	}
-	if got, want := show(MapDefaults()), "=Home /listed= /a=to /a /b=to /b"; got != want {
-		t.Errorf("%s, want %s", got, want)
-	}
-	o := MapDefaults()
-	o.Search, o.IgnoreQuery = "listed x", false
-	if got, want := show(o), "/listed?x=1="; got != want {
-		t.Errorf("search: %s, want %s", got, want)
-	}
-	o = MapDefaults()
-	o.Sitemap, o.Limit = Skip, 2
-	if got, want := show(o), "=Home /a=to /a"; got != want {
-		t.Errorf("without a sitemap: %s, want %s", got, want)
+}
+
+func TestOptions(t *testing.T) {
+	for text, names := range map[string]string{
+		`{"scope": "site"}`:                      "scope",
+		`{"sitemap": "yes"}`:                     "sitemap",
+		`{"limit": 0}`:                           "limit",
+		`{"max_depth": -2}`:                      "max_depth",
+		`{"include_paths": ["("]}`:               "include_paths",
+		`{"exclude_paths": ["("]}`:               "exclude_paths",
+		`{"delay": "2h"}`:                        "delay: 2h is not between 0s and 1h",
+		`{"concurrency": 51}`:                    "concurrency",
+		`{"page": {"formats": ["pdf"]}}`:         "formats",
+		`{"page": {"formats": ["raw"], "a": 1}}`: `"page.a"`,
+	} {
+		o := Defaults()
+		err := wire.Read([]byte(text), &o)
+		if err == nil {
+			err = o.Compile()
+		}
+		if !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), names) {
+			t.Errorf("%s: %v, want invalid_request that names %s", text, err, names)
+		}
 	}
 }
 

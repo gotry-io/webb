@@ -13,30 +13,41 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gotry-io/webb/internal/address"
+	"github.com/gotry-io/webb/internal/crawls"
 	"github.com/gotry-io/webb/internal/failure"
-	"github.com/gotry-io/webb/internal/job"
 	"github.com/gotry-io/webb/internal/scrape"
 	"github.com/gotry-io/webb/internal/site"
 	"github.com/gotry-io/webb/internal/store"
+	"github.com/gotry-io/webb/internal/wire"
 )
 
 const (
-	maxBody    = 1 << 20
-	maxAnswer  = 10 << 20 // of a job's pages in one answer
-	maxAtOnce  = 100      // pages and maps being read for requests
-	defaultMap = time.Minute
-	maxMap     = 5 * time.Minute
+	maxBody   = 4 << 20
+	maxAnswer = 10 << 20 // of a crawl's pages in one answer
+	maxCrawls = 100      // in one answer
+	maxAtOnce = 100      // pages and maps being read for requests
+)
+
+// The codes of what is wrong with a request beside a page's failures.
+const (
+	unauthorized failure.Code = "unauthorized"
+	forbidden    failure.Code = "forbidden"
+	unknownRoute failure.Code = "unknown_route"
+	unknownCrawl failure.Code = "unknown_crawl"
+	ended        failure.Code = "ended"
+	busy         failure.Code = "busy"
 )
 
 // A Server answers the API.
 type Server struct {
 	Crawler site.Crawler
-	Jobs    *job.Runner
+	Crawls  *crawls.Runner
 	Store   *store.Store
 	Token   string // empty when the server is reached from this machine only
 	Log     *slog.Logger
@@ -52,17 +63,13 @@ type route struct {
 
 func (s *Server) routes() []route {
 	return []route{
-		{"POST /v2/scrape", s.scrape},
-		{"POST /v2/map", s.mapSite},
-		{"POST /v2/crawl", s.crawl},
-		{"GET /v2/crawl/active", s.active},
-		{"GET /v2/crawl/{id}", s.status(store.Crawl)},
-		{"DELETE /v2/crawl/{id}", s.cancel(store.Crawl)},
-		{"GET /v2/crawl/{id}/errors", s.unread(store.Crawl)},
-		{"POST /v2/batch/scrape", s.batch},
-		{"GET /v2/batch/scrape/{id}", s.status(store.Batch)},
-		{"DELETE /v2/batch/scrape/{id}", s.cancel(store.Batch)},
-		{"GET /v2/batch/scrape/{id}/errors", s.unread(store.Batch)},
+		{"POST /v1/scrape", s.scrape},
+		{"POST /v1/map", s.mapSite},
+		{"POST /v1/crawls", s.start},
+		{"GET /v1/crawls", s.list},
+		{"GET /v1/crawls/{id}", s.crawl},
+		{"GET /v1/crawls/{id}/pages", s.pages},
+		{"POST /v1/crawls/{id}/cancel", s.cancel},
 	}
 }
 
@@ -80,19 +87,19 @@ func (s *Server) Handler() http.Handler {
 		})
 	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		refuse(w, http.StatusNotFound, fmt.Sprintf("webb has no %s %s; it has %s", r.Method, r.URL.Path, strings.Join(has, ", ")))
+		refuse(w, http.StatusNotFound, unknownRoute, fmt.Sprintf("webb has no %s %s; it has %s", r.Method, r.URL.Path, strings.Join(has, ", ")))
 	})
 	foreign := http.NewCrossOriginProtection()
 	foreign.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		refuse(w, http.StatusForbidden, "requests from other sites' pages are not answered")
+		refuse(w, http.StatusForbidden, forbidden, "requests from other sites' pages are not answered")
 	}))
-	api := s.known(foreign.Handler(mux))
+	known := s.known(foreign.Handler(mux))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/health" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
-			answer(w, map[string]string{"status": "ok"})
+			send(w, http.StatusOK, map[string]string{"status": "ok"})
 			return
 		}
-		api.ServeHTTP(w, r)
+		known.ServeHTTP(w, r)
 	})
 }
 
@@ -104,7 +111,7 @@ func (s *Server) known(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.Token == "" {
 			if !Loopback(r.Host) {
-				refuse(w, http.StatusForbidden, "without a token, the server answers to localhost only")
+				refuse(w, http.StatusForbidden, forbidden, "without a token, the server answers to localhost only")
 				return
 			}
 			next.ServeHTTP(w, r)
@@ -114,7 +121,7 @@ func (s *Server) known(next http.Handler) http.Handler {
 		sum := sha256.Sum256([]byte(strings.TrimSpace(given)))
 		if !strings.EqualFold(scheme, "Bearer") || subtle.ConstantTimeCompare(sum[:], token[:]) != 1 {
 			w.Header().Set("WWW-Authenticate", "Bearer")
-			refuse(w, http.StatusUnauthorized, "the token is missing or wrong; send it as Authorization: Bearer <token>")
+			refuse(w, http.StatusUnauthorized, unauthorized, "the token is missing or wrong; send it as Authorization: Bearer <token>")
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -134,8 +141,6 @@ func Loopback(host string) bool {
 	return host == "localhost" || strings.HasSuffix(host, ".localhost")
 }
 
-func answer(w http.ResponseWriter, body any) { send(w, http.StatusOK, body) }
-
 func send(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -147,14 +152,11 @@ func send(w http.ResponseWriter, status int, body any) {
 
 // A refusal is the answer to a request that failed.
 type refusal struct {
-	Success    bool         `json:"success"`
-	Code       failure.Code `json:"code,omitempty"`
-	Error      string       `json:"error"`
-	StatusCode int          `json:"statusCode,omitempty"` // the page's
+	Error *failure.Error `json:"error"`
 }
 
-func refuse(w http.ResponseWriter, status int, message string) {
-	send(w, status, refusal{Error: message})
+func refuse(w http.ResponseWriter, status int, code failure.Code, message string) {
+	send(w, status, refusal{&failure.Error{Code: code, Message: message}})
 }
 
 // fail answers a request with what went wrong.
@@ -164,40 +166,38 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case r.Context().Err() != nil:
 		// Nobody waits for the answer.
 	case errors.Is(err, store.ErrNotFound):
-		refuse(w, http.StatusNotFound, "there is no such job; a job is kept for 24 hours after it ended")
-	case errors.Is(err, job.ErrEnded):
-		refuse(w, http.StatusConflict, err.Error())
-	case errors.Is(err, job.ErrTooMany), errors.Is(err, errBusy):
+		refuse(w, http.StatusNotFound, unknownCrawl, "there is no such crawl; one is kept for 24 hours after it ended")
+	case errors.Is(err, crawls.ErrEnded):
+		refuse(w, http.StatusConflict, ended, err.Error())
+	case errors.Is(err, crawls.ErrTooMany), errors.Is(err, errBusy):
 		w.Header().Set("Retry-After", "10")
-		refuse(w, http.StatusTooManyRequests, err.Error())
+		refuse(w, http.StatusTooManyRequests, busy, err.Error())
 	case f == nil:
 		s.Log.Error("answering a request failed", "route", r.Pattern, "error", err)
-		send(w, http.StatusInternalServerError, refusal{Code: failure.Internal, Error: "webb failed; its log says why"})
+		refuse(w, http.StatusInternalServerError, failure.Internal, "webb failed; its log says why")
 	default:
 		status := http.StatusUnprocessableEntity
 		switch f.Code {
 		case failure.InvalidRequest, failure.AddressNotAllowed:
 			status = http.StatusBadRequest
-		case failure.Timeout:
-			status = http.StatusRequestTimeout
 		case failure.Internal:
 			s.Log.Error("reading a page failed", "route", r.Pattern, "error", f.Message)
 			status = http.StatusInternalServerError
 		}
-		send(w, status, refusal{Code: f.Code, Error: f.Message, StatusCode: f.Status})
+		send(w, status, refusal{f})
 	}
 }
 
-// request reads a request's body.
-func request(w http.ResponseWriter, r *http.Request) (scrape.Fields, error) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+// body is a request's.
+func body(w http.ResponseWriter, r *http.Request) ([]byte, error) {
+	text, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 	if _, large := errors.AsType[*http.MaxBytesError](err); large {
 		return nil, failure.New(failure.InvalidRequest, "the request is larger than %d MB", maxBody>>20)
 	}
 	if err != nil {
 		return nil, failure.New(failure.InvalidRequest, "the request did not come whole")
 	}
-	return scrape.ParseFields(body)
+	return text, nil
 }
 
 var errBusy = errors.New("the server is reading as many pages as it can")
@@ -212,30 +212,30 @@ func (s *Server) atOnce() (func(), error) {
 	}
 }
 
-// common are the fields SDKs add to any request.
-var common = map[string]bool{"origin": true, "integration": true}
+// parse reads the address a request is about.
+func parse(at string) (*url.URL, error) {
+	if at == "" {
+		return nil, failure.New(failure.InvalidRequest, "url: the request names no address")
+	}
+	return address.Parse(at)
+}
 
 func (s *Server) scrape(w http.ResponseWriter, r *http.Request) error {
-	f, err := request(w, r)
+	text, err := body(w, r)
 	if err != nil {
 		return err
 	}
-	var at string
-	if err := f.Take("url", &at); err != nil {
+	q := struct {
+		URL string `json:"url"`
+		scrape.Options
+	}{Options: scrape.Defaults()}
+	if err := wire.Read(text, &q); err != nil {
 		return err
 	}
-	o, err := f.TakeOptions()
-	if err != nil {
+	if err := q.Options.Compile(); err != nil {
 		return err
 	}
-	if err := f.Rest(common); err != nil {
-		return err
-	}
-	if err := o.Compile(); err != nil {
-		return err
-	}
-	u, err := address.Parse(at)
-	if err != nil {
+	if _, err := parse(q.URL); err != nil {
 		return err
 	}
 	done, err := s.atOnce()
@@ -243,39 +243,30 @@ func (s *Server) scrape(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	defer done()
-	page, err := s.Crawler.Reader.Read(r.Context(), u, o)
+	page, err := s.Crawler.Reader.Read(r.Context(), q.URL, q.Options)
 	if err != nil {
 		return err
 	}
-	answer(w, map[string]any{"success": true, "data": page.Document})
+	send(w, http.StatusOK, page.Document)
 	return nil
 }
 
 func (s *Server) mapSite(w http.ResponseWriter, r *http.Request) error {
-	f, err := request(w, r)
+	text, err := body(w, r)
 	if err != nil {
 		return err
 	}
-	var at string
-	o, timeout := site.MapDefaults(), defaultMap.Milliseconds()
-	for name, into := range map[string]any{
-		"url": &at, "search": &o.Search, "limit": &o.Limit, "sitemap": &o.Sitemap, "includeSubdomains": &o.Subdomains,
-		"ignoreQueryParameters": &o.IgnoreQuery, "timeout": &timeout,
-	} {
-		if err := f.Take(name, into); err != nil {
-			return err
-		}
-	}
-	if err := f.Rest(map[string]bool{"origin": true, "integration": true, "ignoreCache": true}); err != nil {
+	q := struct {
+		URL string `json:"url"`
+		site.MapOptions
+	}{MapOptions: site.MapDefaults()}
+	if err := wire.Read(text, &q); err != nil {
 		return err
 	}
-	if timeout < 1000 || timeout > maxMap.Milliseconds() {
-		return failure.New(failure.InvalidRequest, "timeout: %d is not between 1000 and %d milliseconds", timeout, maxMap.Milliseconds())
-	}
-	if err := o.Check(); err != nil {
+	if err := q.MapOptions.Compile(); err != nil {
 		return err
 	}
-	u, err := address.Parse(at)
+	start, err := parse(q.URL)
 	if err != nil {
 		return err
 	}
@@ -284,184 +275,173 @@ func (s *Server) mapSite(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	defer done()
-	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(timeout)*time.Millisecond)
-	defer cancel()
-	links, err := s.Crawler.Map(ctx, u, o)
+	found, err := s.Crawler.Map(r.Context(), start, q.MapOptions)
 	if err != nil {
 		return err
 	}
-	answer(w, map[string]any{"success": true, "links": links})
+	send(w, http.StatusOK, found)
 	return nil
+}
+
+// A standing is where a crawl stands.
+type standing struct {
+	ID         string         `json:"id"`
+	URL        string         `json:"url,omitempty"`
+	State      store.State    `json:"state"`
+	Read       int            `json:"read"`
+	Failed     int            `json:"failed"`
+	Disallowed int            `json:"disallowed"`
+	Left       int            `json:"left"`
+	CreatedAt  time.Time      `json:"created_at"`
+	EndedAt    time.Time      `json:"ended_at,omitzero"`
+	ExpiresAt  time.Time      `json:"expires_at,omitzero"`
+	Error      *failure.Error `json:"error,omitempty"`
+}
+
+func standingOf(c *store.Crawl) standing {
+	out := standing{ID: c.ID, URL: c.URL, State: c.State, Read: c.Read, Failed: c.Failed, Disallowed: c.Disallowed, Left: c.Left, CreatedAt: c.Created, Error: c.Failure}
+	if !c.Ended.IsZero() {
+		out.EndedAt, out.ExpiresAt = c.Ended, c.Ended.Add(crawls.Kept)
+	}
+	return out
+}
+
+func (s *Server) start(w http.ResponseWriter, r *http.Request) error {
+	text, err := body(w, r)
+	if err != nil {
+		return err
+	}
+	c, err := s.asked(r.Context(), text)
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Location", "/v1/crawls/"+c.ID)
+	send(w, http.StatusCreated, standingOf(c))
+	return nil
+}
+
+// asked adds the crawl a request asks for: of a site, or of the pages it lists.
+func (s *Server) asked(ctx context.Context, text []byte) (*store.Crawl, error) {
+	var kind struct {
+		URLs json.RawMessage `json:"urls"`
+	}
+	if json.Unmarshal(text, &kind); kind.URLs != nil {
+		q := struct {
+			URLs []string `json:"urls"`
+			site.Reading
+		}{Reading: site.ListDefaults()}
+		if err := wire.Read(text, &q); err != nil {
+			return nil, failure.New(failure.InvalidRequest, "for a crawl of listed urls, %s", failure.Of(err).Message)
+		}
+		if err := q.Reading.Compile(); err != nil {
+			return nil, err
+		}
+		return s.Crawls.List(ctx, q.URLs, q.Reading)
+	}
+	q := struct {
+		URL string `json:"url"`
+		site.Options
+	}{Options: site.Defaults()}
+	if err := wire.Read(text, &q); err != nil {
+		return nil, err
+	}
+	if err := q.Options.Compile(); err != nil {
+		return nil, err
+	}
+	start, err := parse(q.URL)
+	if err != nil {
+		return nil, err
+	}
+	return s.Crawls.Site(ctx, start, q.Options)
 }
 
 func (s *Server) crawl(w http.ResponseWriter, r *http.Request) error {
-	f, err := request(w, r)
+	c, err := s.Store.Crawl(r.Context(), r.PathValue("id"))
 	if err != nil {
 		return err
 	}
-	j, err := s.Jobs.Crawl(r.Context(), f)
-	if err != nil {
-		return err
-	}
-	answer(w, map[string]any{"success": true, "id": j.ID, "url": self(r) + "/v2/crawl/" + j.ID})
+	send(w, http.StatusOK, standingOf(c))
 	return nil
 }
 
-func (s *Server) batch(w http.ResponseWriter, r *http.Request) error {
-	f, err := request(w, r)
+// cursor is the place in a list a request goes on from, 0 for its beginning.
+func cursor(r *http.Request) (int64, error) {
+	text := r.URL.Query().Get("cursor")
+	if text == "" {
+		return 0, nil
+	}
+	at, err := strconv.ParseInt(text, 10, 64)
+	if err != nil || at < 0 {
+		return 0, failure.New(failure.InvalidRequest, "cursor: %q is not one that webb gave", text)
+	}
+	return at, nil
+}
+
+func (s *Server) list(w http.ResponseWriter, r *http.Request) error {
+	before, err := cursor(r)
 	if err != nil {
 		return err
 	}
-	j, invalid, err := s.Jobs.Batch(r.Context(), f)
+	held, next, err := s.Store.Crawls(r.Context(), before, maxCrawls)
 	if err != nil {
 		return err
 	}
-	if invalid == nil {
-		invalid = []string{}
+	out := struct {
+		Crawls []standing `json:"crawls"`
+		Next   string     `json:"next_cursor,omitempty"`
+	}{Crawls: []standing{}}
+	for _, c := range held {
+		out.Crawls = append(out.Crawls, standingOf(c))
 	}
-	answer(w, map[string]any{"success": true, "id": j.ID, "url": self(r) + "/v2/batch/scrape/" + j.ID, "invalidURLs": invalid})
+	if next != 0 {
+		out.Next = strconv.FormatInt(next, 10)
+	}
+	send(w, http.StatusOK, out)
 	return nil
 }
 
-// self is the server as the request reached it.
-func self(r *http.Request) string {
-	scheme := "http"
-	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
-		scheme = "https"
-	}
-	return scheme + "://" + r.Host
+// A lost is a page of a crawl that could not be read.
+type lost struct {
+	URL    string         `json:"url"`
+	ReadAt time.Time      `json:"read_at"`
+	Error  *failure.Error `json:"error"`
 }
 
-// A standing is where a job stands, and some of its pages.
-type standing struct {
-	Success     bool              `json:"success"`
-	Status      store.State       `json:"status"`
-	Code        failure.Code      `json:"code,omitempty"`
-	Error       string            `json:"error,omitempty"`
-	Total       int               `json:"total"`
-	Completed   int               `json:"completed"`
-	CreditsUsed int               `json:"creditsUsed"`
-	CreatedAt   time.Time         `json:"createdAt"`
-	CompletedAt time.Time         `json:"completedAt,omitzero"`
-	ExpiresAt   time.Time         `json:"expiresAt,omitzero"`
-	Duration    float64           `json:"duration"`
-	Next        string            `json:"next,omitempty"`
-	Data        []json.RawMessage `json:"data"`
-}
-
-func (s *Server) status(kind store.Kind) func(http.ResponseWriter, *http.Request) error {
-	return func(w http.ResponseWriter, r *http.Request) error {
-		skip := 0
-		if text := r.URL.Query().Get("skip"); text != "" {
-			var err error
-			if skip, err = strconv.Atoi(text); err != nil || skip < 0 {
-				return failure.New(failure.InvalidRequest, "skip: %q is not a number of pages", text)
-			}
-		}
-		// The job is read before its pages: one that has ended has them all.
-		j, err := s.Store.Job(r.Context(), kind, r.PathValue("id"))
-		if err != nil {
-			return err
-		}
-		documents, more, err := s.Store.Documents(r.Context(), j.ID, skip, maxAnswer)
-		if err != nil {
-			return err
-		}
-		out := standing{Success: true, Status: j.State, Total: j.Total(), Completed: j.Pages, CreatedAt: j.Created, Data: documents}
-		if documents == nil {
-			out.Data = []json.RawMessage{}
-		}
-		if j.Failure != nil {
-			out.Code, out.Error = j.Failure.Code, j.Failure.Message
-		}
-		end := s.Crawler.Client.Clock().Now()
-		if !j.Finished.IsZero() {
-			end = j.Finished
-			out.CompletedAt, out.ExpiresAt = end, end.Add(job.Kept)
-		}
-		out.Duration = end.Sub(j.Created).Seconds()
-		if more || j.State == store.Scraping {
-			out.Next = fmt.Sprintf("%s%s?skip=%d", self(r), r.URL.Path, skip+len(documents))
-		}
-		answer(w, out)
-		return nil
-	}
-}
-
-func (s *Server) cancel(kind store.Kind) func(http.ResponseWriter, *http.Request) error {
-	return func(w http.ResponseWriter, r *http.Request) error {
-		if err := s.Jobs.Cancel(r.Context(), kind, r.PathValue("id")); err != nil {
-			return err
-		}
-		answer(w, map[string]any{"success": true, "status": store.Cancelled})
-		return nil
-	}
-}
-
-// An unread is a page of a job that could not be read.
-type unread struct {
-	ID         string       `json:"id"`
-	Timestamp  time.Time    `json:"timestamp"`
-	URL        string       `json:"url"`
-	Code       failure.Code `json:"code"`
-	Error      string       `json:"error"`
-	StatusCode int          `json:"statusCode,omitempty"`
-}
-
-func (s *Server) unread(kind store.Kind) func(http.ResponseWriter, *http.Request) error {
-	return func(w http.ResponseWriter, r *http.Request) error {
-		j, err := s.Store.Job(r.Context(), kind, r.PathValue("id"))
-		if err != nil {
-			return err
-		}
-		pages, blocked, err := s.Store.Unread(r.Context(), j.ID)
-		if err != nil {
-			return err
-		}
-		out := []unread{}
-		for i, p := range pages {
-			out = append(out, unread{ID: fmt.Sprintf("%s-%d", j.ID, i+1), Timestamp: p.At, URL: p.URL, Code: p.Why.Code, Error: p.Why.Message, StatusCode: p.Why.Status})
-		}
-		if blocked == nil {
-			blocked = []string{}
-		}
-		answer(w, map[string]any{"success": true, "errors": out, "robotsBlocked": blocked})
-		return nil
-	}
-}
-
-func (s *Server) active(w http.ResponseWriter, r *http.Request) error {
-	jobs, err := s.Store.Unfinished(r.Context(), job.MaxUnfinished)
+func (s *Server) pages(w http.ResponseWriter, r *http.Request) error {
+	after, err := cursor(r)
 	if err != nil {
 		return err
 	}
-	out := []map[string]any{}
-	for _, j := range jobs {
-		if j.Kind != store.Crawl {
-			continue
-		}
-		options, err := shown(j.Request)
-		if err != nil {
-			return err
-		}
-		out = append(out, map[string]any{"id": j.ID, "teamId": "", "url": j.URL, "createdAt": j.Created, "options": options})
+	// The crawl is read before its pages: one that has ended has them all.
+	c, err := s.Store.Crawl(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return err
 	}
-	answer(w, map[string]any{"success": true, "crawls": out})
+	read, next, more, err := s.Store.Pages(r.Context(), c.ID, after, maxAnswer)
+	if err != nil {
+		return err
+	}
+	out := struct {
+		Pages []any  `json:"pages"`
+		Next  string `json:"next_cursor,omitempty"`
+	}{Pages: []any{}}
+	for _, p := range read {
+		if p.Failure != nil {
+			out.Pages = append(out.Pages, lost{p.URL, p.At, p.Failure})
+		} else {
+			out.Pages = append(out.Pages, p.Document)
+		}
+	}
+	if more || c.State == store.Running {
+		out.Next = strconv.FormatInt(next, 10)
+	}
+	send(w, http.StatusOK, out)
 	return nil
 }
 
-// shown is a crawl's request without the values of its headers, which may be secret.
-func shown(request json.RawMessage) (map[string]any, error) {
-	var options map[string]any
-	if err := json.Unmarshal(request, &options); err != nil {
-		return nil, err
+func (s *Server) cancel(w http.ResponseWriter, r *http.Request) error {
+	if err := s.Crawls.Cancel(r.Context(), r.PathValue("id")); err != nil {
+		return err
 	}
-	if page, ok := options["scrapeOptions"].(map[string]any); ok {
-		if headers, ok := page["headers"].(map[string]any); ok {
-			for name := range headers {
-				headers[name] = "(hidden)"
-			}
-		}
-	}
-	return options, nil
+	return s.crawl(w, r)
 }

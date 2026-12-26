@@ -71,7 +71,7 @@ func TestSelections(t *testing.T) {
 	if c := of(t, page, selection(t, true, []string{".missing"}, nil)); !c.Empty {
 		t.Errorf("a selector that matches nothing gives %+v, want empty", c)
 	}
-	if _, err := Select(true, []string{"div["}, nil); !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), "includeTags") {
+	if _, err := Select(true, []string{"div["}, nil); !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), "include") {
 		t.Errorf("a broken selector: %v", err)
 	}
 }
@@ -132,9 +132,9 @@ func TestHTML(t *testing.T) {
 
 func TestMetadata(t *testing.T) {
 	c := of(t, `<html lang="en"><head><title> A
-		page </title><meta name="Description" content="What it is"><meta property="og:image" content="https://example.com/i.png">
+		page </title><meta name="Description" content="What it is"><meta property="og:image" content="/i.png"><meta property="og:site_name" content="Example">
 		<link rel="canonical" href="/docs/page/"></head><body><svg><title>Icon</title></svg>Text</body></html>`, selection(t, true, nil, nil))
-	want := Metadata{Title: "A page", Description: "What it is", Language: "en", OGImage: "https://example.com/i.png", CanonicalURL: "https://example.com/docs/page/"}
+	want := Metadata{Title: "A page", Description: "What it is", Language: "en", SiteName: "Example", Image: "https://example.com/i.png", CanonicalURL: "https://example.com/docs/page/"}
 	if c.Metadata != want {
 		t.Errorf("%+v, want %+v", c.Metadata, want)
 	}
@@ -153,8 +153,8 @@ func TestWhenAPageWasPublished(t *testing.T) {
 		"data that is broken":     {`<script type="application/ld+json">{"datePublished":</script><meta name="date" content="2026-06-01">`, "2026-06-01", ""},
 	} {
 		m := of(t, "<html><head>"+test.head+"</head><body>Text</body></html>", selection(t, true, nil, nil)).Metadata
-		if m.PublishedTime != test.published || m.ModifiedTime != test.modified {
-			t.Errorf("%s: published %q, modified %q", name, m.PublishedTime, m.ModifiedTime)
+		if m.Published != test.published || m.Modified != test.modified {
+			t.Errorf("%s: published %q, modified %q", name, m.Published, m.Modified)
 		}
 	}
 }

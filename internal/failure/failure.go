@@ -30,13 +30,13 @@ const (
 	Internal          Code = "internal"
 )
 
-// An Error is a failure to read a page.
+// An Error is a failure to read a page. Its JSON is the API's.
 type Error struct {
-	Code    Code
-	Message string
-	Status  int       // the page's HTTP status, 0 when it gave none
-	RetryAt time.Time // when the site asks to be asked again, zero when it does not say
-	Err     error     // the cause, nil when the message says it all
+	Code    Code      `json:"code"`
+	Message string    `json:"message"`
+	Status  int       `json:"status,omitzero"`   // the page's HTTP status, 0 when it gave none
+	RetryAt time.Time `json:"retry_at,omitzero"` // when the site asks to be asked again, zero when it does not say
+	Err     error     `json:"-"`                 // the cause, nil when the message says it all
 }
 
 func (e *Error) Error() string { return string(e.Code) + ": " + e.Message }

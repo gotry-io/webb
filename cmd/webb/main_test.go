@@ -42,13 +42,13 @@ func TestScrape(t *testing.T) {
 	if out != "# /docs/a\n" || errs != "" || status != done {
 		t.Errorf("%q, %q, %d", out, errs, status)
 	}
-	out, _, _ = webb(t, "scrape", "--format", "links", at)
+	out, _, _ = webb(t, "scrape", "--formats", "links", at)
 	if want := at + "/docs/a\n" + at + "/docs/\n" + at + "/missing\n" + at + "/list?page=2\n"; out != want {
 		t.Errorf("links: %q, want %q", out, want)
 	}
-	out, _, _ = webb(t, "scrape", "--format", "markdown,links", at+"/docs/a")
+	out, _, _ = webb(t, "scrape", "--formats", "markdown,links", at+"/docs/a")
 	var d map[string]any
-	if err := json.Unmarshal([]byte(out), &d); err != nil || d["markdown"] != "# /docs/a" || d["metadata"] == nil {
+	if err := json.Unmarshal([]byte(out), &d); err != nil || d["markdown"] != "# /docs/a" || d["status"] != 200.0 {
 		t.Errorf("several formats: %q, %v", out, err)
 	}
 	out, errs, status = webb(t, "scrape", at+"/missing", at+"/docs/a")
@@ -74,6 +74,9 @@ func TestCrawl(t *testing.T) {
 			t.Errorf("%s: %q, %v", name, got, err)
 		}
 	}
+	if out, errs, status := webb(t, "crawl", at, "--limit", "1"); strings.Count(out, "\n") != 1 || errs != "webb: 4 more pages were found; --limit reads more\n" || status != done {
+		t.Errorf("up to a limit: %q, %d", errs, status)
+	}
 	if _, errs, status := webb(t, "crawl", at+"/missing"); status != failed || strings.Count(errs, "not_found") != 1 {
 		t.Errorf("a site that is not there: %q, %d", errs, status)
 	}
@@ -84,6 +87,13 @@ func TestMap(t *testing.T) {
 	out, _, status := webb(t, "map", at, "--search", "docs")
 	if want := at + "/docs/a\n" + at + "/docs/\n"; out != want || status != done {
 		t.Errorf("%q, %d; want %q", out, status, want)
+	}
+	out, errs, status := webb(t, "map", at, "--limit", "1", "--json")
+	if !strings.Contains(out, `"left":4`) || status != done || errs != "" {
+		t.Errorf("as JSON: %q, %q, %d", out, errs, status)
+	}
+	if _, errs, _ := webb(t, "map", at, "--limit", "1"); errs != "webb: 4 more addresses were found; --limit lists more\n" {
+		t.Errorf("up to a limit: %q", errs)
 	}
 }
 
@@ -97,9 +107,12 @@ func TestCommandsThatAreNotUnderstood(t *testing.T) {
 		{[]string{"scrape"}, "needs <url>"},
 		{[]string{"scrape", "--markdown", "example.com"}, "--markdown"},
 		{[]string{"scrape", "ftp://example.com"}, "not an http or https address"},
-		{[]string{"scrape", "example.com", "--format", "pdf"}, `no format "pdf"`},
+		{[]string{"scrape", "example.com", "--formats", "pdf"}, `no format "pdf"`},
 		{[]string{"crawl", "a.example", "b.example"}, `does not take "b.example"`},
-		{[]string{"crawl", "example.com", "--include-paths", "("}, "includePaths"},
+		{[]string{"crawl", "example.com", "--include-paths", "("}, "include_paths"},
+		{[]string{"scrape", "example.com", "--full-page"}, "content: all"},
+		{[]string{"scrape", "example.com", "--viewport", "wide"}, "1280x800"},
+		{[]string{"scrape", "example.com", "--headers", "Cookie"}, "Name: value"},
 		{[]string{"map", "example.com", "--limit", "0"}, "limit"},
 		{[]string{"scrape", "example.com", "--proxy", "ftp://proxy"}, "--proxy"},
 		{[]string{"serve", "--listen", "0.0.0.0:9322"}, "set a token in WEBB_TOKEN"},

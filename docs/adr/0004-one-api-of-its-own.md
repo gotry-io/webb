@@ -22,7 +22,7 @@ Taking over the format of one of them gives webb its client libraries. It also g
 - webb has one API, designed for what webb does, under `/v1` ([design/api.md](../design/api.md)).
 - **The status says whether it worked.** An answer with 2xx holds what was asked for, and any other holds an `error` with a code. A page that could not be read is an error, alone and in a crawl, in the same form.
 - **One name for each thing.** An option is called the same in the API, on the command line and in a monitor: `include_paths` is `--include-paths`.
-- **Nothing is ignored.** An option webb does not know, or that has no effect beside the others, is refused by name.
+- **Nothing is ignored.** An option webb does not know, or that cannot work with the others, is refused by name.
 - **A crawl is a resource,** whether it follows a site or reads a list of addresses. Its pages come in one list, those that could not be read among them.
 
 ## Rationale

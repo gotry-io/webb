@@ -1,15 +1,16 @@
 package main
 
 import (
+	"errors"
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/browser"
 	"github.com/gotry-io/webb/internal/fetch"
 	"github.com/gotry-io/webb/internal/scrape"
+	"github.com/gotry-io/webb/internal/site"
 )
 
 // A list is an option that is given several times, or with commas.
@@ -87,43 +88,53 @@ func (c *call) reach() func(g *address.Guard, pages int) (*tools, error) {
 	}
 }
 
+// A window is a viewport as it is written on the command line.
+type window struct{ to **scrape.Viewport }
+
+func (w window) String() string { return "" }
+
+func (w window) Set(text string) error {
+	width, height, _ := strings.Cut(text, "x")
+	x, err := strconv.Atoi(width)
+	y, wrong := strconv.Atoi(height)
+	if err != nil || wrong != nil {
+		return errors.New("a size is written as 1280x800")
+	}
+	*w.to = &scrape.Viewport{Width: x, Height: y}
+	return nil
+}
+
 // page adds the options of a page, and returns what makes them of what was parsed.
 func (c *call) page() func() (scrape.Options, error) {
-	var (
-		formats          list
-		include, exclude repeated
-		headers          repeated
-		languages        list
-	)
+	var formats, languages list
+	var headers repeated
+	o := scrape.Defaults()
 	f := c.flags
-	f.Var(&formats, "format", "markdown, html, rawHtml, links or screenshot; several with commas")
-	full := f.Bool("full-page", false, "take the page with its header, navigation and footer")
-	f.Var(&include, "include-tags", "take only the elements this `selector` matches; may be repeated")
-	f.Var(&exclude, "exclude-tags", "leave out the elements this `selector` matches; may be repeated")
-	mode := f.String("browser", "auto", "use the browser `when` a page needs it (auto), always or never")
-	wait := f.String("wait-for", "", "in the browser, wait for a `selector` or a number of milliseconds")
-	mobile := f.Bool("mobile", false, "in the browser, show the page as a phone does")
-	f.Var(&headers, "header", "send a `\"Name: value\"`; may be repeated")
-	f.Var(&languages, "language", "ask for the page in this `language`, such as de-DE")
-	timeout := f.Duration("timeout", time.Minute, "give up on a page after this `time`")
-	insecure := f.Bool("insecure", false, "take certificates as they are")
+	f.Var(&formats, "formats", "give these `formats`: markdown, html, raw, links or screenshot; several with commas (markdown)")
+	f.StringVar(&o.Content, "content", o.Content, "take the page's `part` without header, navigation and footer (main), or all")
+	f.Var((*repeated)(&o.Include), "include", "take only the elements this `selector` matches; may be repeated")
+	f.Var((*repeated)(&o.Exclude), "exclude", "leave out the elements this `selector` matches; may be repeated")
+	f.StringVar((*string)(&o.Browser), "browser", string(o.Browser), "use the browser `when` a page needs it (auto), always or never")
+	f.StringVar(&o.WaitFor, "wait-for", "", "in the browser, wait for an element that matches this `selector`")
+	f.DurationVar(&o.Wait, "wait", 0, "in the browser, wait this `time` once the page is ready")
+	f.BoolVar(&o.Mobile, "mobile", false, "in the browser, show the page as a phone does")
+	f.Var(window{&o.Viewport}, "viewport", "the `size` of the browser's window, such as 1280x800")
+	f.BoolVar(&o.FullPage, "full-page", false, "take the screenshot of the whole page, not of the window")
+	f.BoolVar(&o.InlineImages, "inline-images", false, "keep in the Markdown the images whose data the page itself holds")
+	f.IntVar(&o.PDFPages, "pdf-pages", 0, "read only this `number` of pages of a PDF")
+	f.Var(&headers, "headers", "send a `\"Name: value\"`; may be repeated")
+	f.Var(&languages, "languages", "ask for the page in this `language`, such as de-DE; several with commas")
+	f.BoolVar(&o.Insecure, "insecure", false, "take the site's certificate as it is")
+	f.DurationVar(&o.Timeout, "timeout", o.Timeout, "give up on a page after this `time`")
 	return func() (scrape.Options, error) {
-		o := scrape.Defaults()
 		if len(formats) > 0 {
 			o.Formats = formats
 		}
-		o.OnlyMainContent = !*full
-		o.IncludeTags, o.ExcludeTags, o.Languages = include, exclude, languages
-		o.Browser, o.Mobile, o.Timeout, o.Insecure = scrape.Mode(*mode), *mobile, *timeout, *insecure
-		if ms, err := strconv.Atoi(*wait); err == nil {
-			o.WaitFor = time.Duration(ms) * time.Millisecond
-		} else {
-			o.WaitSelector = *wait
-		}
+		o.Languages = languages
 		for _, h := range headers {
 			name, value, ok := strings.Cut(h, ":")
 			if !ok {
-				return o, usageError{"--header takes \"Name: value\""}
+				return o, usageError{"--headers takes \"Name: value\""}
 			}
 			if o.Headers == nil {
 				o.Headers = map[string]string{}
@@ -132,4 +143,16 @@ func (c *call) page() func() (scrape.Options, error) {
 		}
 		return o, o.Compile()
 	}
+}
+
+// choice adds the options of which addresses belong to a site.
+func (c *call) choice(o *site.Choice) {
+	f := c.flags
+	f.StringVar(&o.Scope, "scope", o.Scope, "take what is below the start address (path), on its host, or on its domain; the `border` is one of the three")
+	f.BoolVar(&o.ExternalLinks, "external-links", false, "take the pages of other sites that this one links to")
+	f.Var((*repeated)(&o.IncludePaths), "include-paths", "take only paths that match this `pattern`; may be repeated")
+	f.Var((*repeated)(&o.ExcludePaths), "exclude-paths", "leave out paths that match this `pattern`; may be repeated")
+	f.BoolVar(&o.MatchFullURL, "match-full-url", false, "compare these patterns with the whole address")
+	f.StringVar(&o.Sitemap, "sitemap", o.Sitemap, "`use` the sitemap beside the links (include), only it, or skip it")
+	f.BoolVar(&o.IgnoreQuery, "ignore-query", false, "take addresses that differ in their query for one page")
 }

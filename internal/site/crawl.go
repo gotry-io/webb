@@ -54,7 +54,7 @@ const Agent = "webb"
 
 // A Reader reads one page, as a scrape.Reader does.
 type Reader interface {
-	Read(ctx context.Context, u *url.URL, o scrape.Options) (*scrape.Page, error)
+	Read(ctx context.Context, at string, o scrape.Options) (*scrape.Page, error)
 }
 
 // A Crawler reads sites.
@@ -122,9 +122,15 @@ func (c Crawler) Crawl(ctx context.Context, start *url.URL, o Options, from *Pro
 
 // List reads the pages named and nothing else, with options that were compiled. After
 // an interruption it is given those that wait.
-func (c Crawler) List(ctx context.Context, pages []Target, o Options, log Log) error {
-	o.Limit = max(len(pages), 1)
-	r := &crawl{Crawler: c, Options: o, log: log, queue: slices.Clone(pages), pauses: map[string]*pause{}}
+func (c Crawler) List(ctx context.Context, pages []Target, o Reading, log Log) error {
+	r := &crawl{Crawler: c, Options: Options{Limit: max(len(pages), 1), Reading: o}, log: log, queue: slices.Clone(pages), pauses: map[string]*pause{}}
+	if o.Delay > 0 {
+		for _, t := range pages {
+			if u, err := address.Parse(t.URL); err == nil {
+				r.space(u.Host)
+			}
+		}
+	}
 	return r.run(ctx)
 }
 
@@ -173,7 +179,7 @@ func (r *crawl) begin(ctx context.Context) error {
 			listed = append(listed, Target{URL: u.String()})
 		}
 	}
-	page, err := r.Reader.Read(ctx, r.start, r.Page)
+	page, err := r.Reader.Read(ctx, first.URL, r.Page)
 	if err != nil {
 		if ctx.Err() == nil && len(listed) == 0 {
 			r.log.Read(Result{Target: first, Err: err})
@@ -184,7 +190,7 @@ func (r *crawl) begin(ctx context.Context) error {
 		}
 	}
 	if page != nil {
-		r.moved(page.Metadata.URL)
+		r.moved(page.FinalURL)
 	}
 	if err := r.add(ctx, listed); err != nil {
 		return err
@@ -226,16 +232,13 @@ func (r *crawl) run(ctx context.Context) error {
 				break
 			}
 			underWay++
-			u, err := address.Parse(t.URL)
 			o := r.Page
-			if err == nil && r.start != nil && bare(u.Host) != bare(r.start.Host) {
+			if u, err := address.Parse(t.URL); err == nil && r.start != nil && bare(u.Host) != bare(r.start.Host) {
 				o.Headers = nil // they may be secret, and are for the site the user named
 			}
 			reading.Go(func() {
-				result := Result{Target: t, Err: err}
-				if err == nil {
-					result.Page, result.Err = r.Reader.Read(ctx, u, o)
-				}
+				result := Result{Target: t}
+				result.Page, result.Err = r.Reader.Read(ctx, t.URL, o)
 				select {
 				case results <- result:
 				case <-ctx.Done():
@@ -338,7 +341,7 @@ func (r *crawl) took(ctx context.Context, result Result) error {
 	result.Silent = result.Page != nil && result.URL == r.start.String() && !r.chosen(r.start)
 	if result.Page != nil && !result.Silent {
 		asked, _ := address.Parse(result.URL)
-		final, err := address.Parse(result.Page.Metadata.URL)
+		final, err := address.Parse(result.Page.FinalURL)
 		// A page that led to one already read is not another.
 		if err == nil && Key(asked, r.IgnoreQuery) != Key(final, r.IgnoreQuery) && !r.mark(final.String()) {
 			result.Silent = true
@@ -353,7 +356,7 @@ func (r *crawl) took(ctx context.Context, result Result) error {
 	if result.Page == nil || r.Sitemap == Only || (r.MaxDepth >= 0 && result.Depth >= r.MaxDepth) {
 		return nil
 	}
-	if final, err := address.Parse(result.Page.Metadata.URL); err == nil && r.external(final) {
+	if final, err := address.Parse(result.Page.FinalURL); err == nil && r.external(final) {
 		return nil
 	}
 	var found []Target
@@ -415,7 +418,7 @@ func (r *crawl) external(u *url.URL) bool {
 	if slices.Contains(r.hosts, host) {
 		return false
 	}
-	return !r.Subdomains || !slices.ContainsFunc(r.hosts, func(h string) bool {
+	return r.Scope != ScopeDomain || !slices.ContainsFunc(r.hosts, func(h string) bool {
 		return domain((&url.URL{Host: h}).Hostname()) == domain((&url.URL{Host: host}).Hostname())
 	})
 }
@@ -428,7 +431,7 @@ func (r *crawl) belongs(u *url.URL) bool {
 	if r.external(u) {
 		return r.ExternalLinks
 	}
-	if r.EntireDomain || !slices.Contains(r.hosts, bare(u.Host)) {
+	if r.Scope != ScopePath {
 		return true
 	}
 	top := strings.TrimSuffix(strings.TrimSuffix(r.start.EscapedPath(), "index.html"), "/")

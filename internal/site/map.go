@@ -12,53 +12,36 @@ import (
 	"github.com/gotry-io/webb/internal/scrape"
 )
 
-// MapOptions say which addresses of a site are listed.
-type MapOptions struct {
-	Search      string
-	Limit       int
-	Sitemap     string
-	Subdomains  bool
-	IgnoreQuery bool
-}
-
-// MapDefaults are the options of a map that names none.
-func MapDefaults() MapOptions {
-	return MapOptions{Limit: 5000, Sitemap: Include, Subdomains: true, IgnoreQuery: true}
-}
-
-// Check checks the options whole.
-func (o MapOptions) Check() error {
-	switch {
-	case o.Limit < 1 || o.Limit > maxSitemapped:
-		return failure.New(failure.InvalidRequest, "limit: %d is not between 1 and %d", o.Limit, maxSitemapped)
-	case o.Sitemap != Include && o.Sitemap != Only && o.Sitemap != Skip:
-		return failure.New(failure.InvalidRequest, "sitemap: %q is not include, only or skip", o.Sitemap)
-	}
-	return nil
-}
-
 // A Link is one address of a site.
 type Link struct {
 	URL   string `json:"url"`
 	Title string `json:"title,omitempty"`
 }
 
-// Map lists a site's addresses from its sitemaps and its start page.
-func (c Crawler) Map(ctx context.Context, start *url.URL, o MapOptions) ([]Link, error) {
-	r := &crawl{Crawler: c, Options: Options{Subdomains: o.Subdomains, EntireDomain: true, IgnoreQuery: o.IgnoreQuery},
-		start: start, hosts: []string{bare(start.Host)}, robots: map[string]*Robots{}}
+// A Listing is what a map found. Its JSON is the API's.
+type Listing struct {
+	Links []Link `json:"links"`
+	Left  int    `json:"left"` // how many more there are than the limit allows
+}
+
+// Map lists a site's addresses from its sitemaps and its start page, with options that
+// were compiled.
+func (c Crawler) Map(ctx context.Context, start *url.URL, o MapOptions) (*Listing, error) {
+	ctx, cancel := context.WithTimeout(ctx, o.Timeout)
+	defer cancel()
+	r := &crawl{Crawler: c, Options: Options{Choice: o.Choice}, start: start, hosts: []string{bare(start.Host)}, robots: map[string]*Robots{}}
 	var page *scrape.Page
 	var err error
 	links := []Link{{URL: start.String()}}
 	if o.Sitemap != Only {
 		read := scrape.Defaults()
-		read.Formats, read.OnlyMainContent = []string{scrape.RawHTML}, false
+		read.Formats, read.Content = []string{scrape.Raw}, scrape.All
 		if err := read.Compile(); err != nil {
 			return nil, err
 		}
-		if page, err = c.Reader.Read(ctx, start, read); page != nil {
-			links[0].Title = page.Metadata.Title
-			if to, err := address.Parse(page.Metadata.URL); err == nil && r.external(to) {
+		if page, err = c.Reader.Read(ctx, start.String(), read); page != nil {
+			links[0].Title = page.Title
+			if to, err := address.Parse(page.FinalURL); err == nil && r.external(to) {
 				r.hosts = append(r.hosts, bare(to.Host))
 			}
 		}
@@ -86,13 +69,15 @@ func (c Crawler) Map(ctx context.Context, start *url.URL, o MapOptions) ([]Link,
 			links = append(links, Link{URL: a.URL, Title: a.Text})
 		}
 	}
-	return search(r.unique(links), o), nil
+	links = search(r.unique(links), o.Search)
+	shown := min(len(links), o.Limit)
+	return &Listing{Links: links[:shown:shown], Left: len(links) - shown}, nil
 }
 
 // unique are the links that belong to the site, each page once, with a title if any of
 // its links has one.
 func (r *crawl) unique(links []Link) []Link {
-	var out []Link
+	out := []Link{}
 	at := map[string]int{}
 	for _, l := range links {
 		u, err := address.Parse(l.URL)
@@ -115,8 +100,8 @@ func (r *crawl) unique(links []Link) []Link {
 }
 
 // search keeps the links that hold a word asked for, those that hold the most first.
-func search(links []Link, o MapOptions) []Link {
-	if words := strings.Fields(strings.ToLower(o.Search)); len(words) > 0 {
+func search(links []Link, what string) []Link {
+	if words := strings.Fields(strings.ToLower(what)); len(words) > 0 {
 		held := map[string]int{}
 		for _, l := range links {
 			text := strings.ToLower(l.URL + " " + l.Title)
@@ -129,5 +114,5 @@ func search(links []Link, o MapOptions) []Link {
 		links = slices.DeleteFunc(links, func(l Link) bool { return held[l.URL] == 0 })
 		slices.SortStableFunc(links, func(a, b Link) int { return held[b.URL] - held[a.URL] })
 	}
-	return links[:min(len(links), o.Limit)]
+	return links
 }

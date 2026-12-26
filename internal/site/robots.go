@@ -11,8 +11,8 @@ import (
 // maxRobots is how much of a robots.txt is read, the least RFC 9309 asks for.
 const maxRobots = 500 << 10
 
-// maxDelay is the longest Crawl-delay that is kept.
-const maxDelay = 30 * time.Second
+// maxCrawlDelay is the longest Crawl-delay that is kept.
+const maxCrawlDelay = 30 * time.Second
 
 // Robots are the rules of a site's robots.txt for webb (RFC 9309).
 type Robots struct {
@@ -70,7 +70,7 @@ func ParseRobots(text, agent string) *Robots {
 		case "crawl-delay":
 			if seconds, err := strconv.ParseFloat(value, 64); err == nil && seconds > 0 {
 				for _, g := range groups {
-					g.delay = min(time.Duration(min(seconds, maxDelay.Seconds())*float64(time.Second)), maxDelay)
+					g.delay = min(time.Duration(min(seconds, maxCrawlDelay.Seconds())*float64(time.Second)), maxCrawlDelay)
 				}
 			}
 		}

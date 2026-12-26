@@ -8,7 +8,7 @@ const (
 	near   = 50 // pages are the same when their text differs by less than one part in this many
 )
 
-// Sites is what a crawl or a batch learns while it runs: which sites' pages are whole
+// Sites is what a crawl learns while it runs: which sites' pages are whole
 // without their scripts (docs/adr/0009-read-both-ways.md). A nil one learns nothing.
 type Sites struct {
 	mu    sync.Mutex

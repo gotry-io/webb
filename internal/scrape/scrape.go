@@ -9,31 +9,28 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/document"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/fetch"
 )
 
-// A Document is a page as it was asked for, in the API's shape.
+// A Document is a page as it was asked for. Its JSON is the API's.
 type Document struct {
+	URL         string    `json:"url"` // as it was asked for
+	FinalURL    string    `json:"final_url"`
+	Status      int       `json:"status"`
+	ContentType string    `json:"content_type,omitempty"`
+	ReadAt      time.Time `json:"read_at"`
+	content.Metadata
+	PDFPages   int      `json:"pdf_pages,omitempty"` // that were read
 	Markdown   string   `json:"markdown,omitempty"`
 	HTML       string   `json:"html,omitempty"`
-	RawHTML    string   `json:"rawHtml,omitempty"`
-	Links      []string `json:"links,omitempty"`
+	Raw        string   `json:"raw,omitempty"`
+	Links      []string `json:"links,omitzero"`       // empty and not nil when a page has none
 	Screenshot string   `json:"screenshot,omitempty"` // a data URL
-	Metadata   Metadata `json:"metadata"`
 	Warning    string   `json:"warning,omitempty"`
-}
-
-// Metadata is what a page says about itself, and how it was read.
-type Metadata struct {
-	content.Metadata
-	SourceURL   string `json:"sourceURL"`
-	URL         string `json:"url"`
-	StatusCode  int    `json:"statusCode"`
-	NumPages    int    `json:"numPages,omitempty"` // of a PDF
-	ContentType string `json:"contentType,omitempty"`
 }
 
 // A Page is a document and what a crawl needs of it.
@@ -82,8 +79,21 @@ const patience = 30 * time.Second
 
 const noBrowser = "no Chrome or Chromium was found; install one, or name it with --browser-path"
 
-// Read reads a page with options that were compiled.
-func (r *Reader) Read(ctx context.Context, u *url.URL, o Options) (page *Page, err error) {
+// Read reads the page at an address with options that were compiled.
+func (r *Reader) Read(ctx context.Context, at string, o Options) (*Page, error) {
+	u, err := address.Parse(at)
+	if err != nil {
+		return nil, err
+	}
+	page, err := r.read(ctx, u, o)
+	if err != nil {
+		return nil, err
+	}
+	page.URL, page.ReadAt = at, r.client.Clock().Now().UTC().Truncate(time.Millisecond)
+	return page, nil
+}
+
+func (r *Reader) read(ctx context.Context, u *url.URL, o Options) (page *Page, err error) {
 	ctx, cancel := context.WithTimeout(ctx, o.Timeout)
 	defer cancel()
 	// Pages are anything, and what one of them breaks ends with it.
@@ -108,7 +118,7 @@ func (r *Reader) Read(ctx context.Context, u *url.URL, o Options) (page *Page, e
 		}
 		return nil, err
 	}
-	page, plain, err := r.document(ctx, u, resp, nil, o)
+	page, plain, err := r.document(ctx, resp, nil, o)
 	switch {
 	case !plain.Scripts || o.Browser == Never:
 		return page, err
@@ -158,7 +168,7 @@ func (r *Reader) look(ctx context.Context, u *url.URL, o Options, within time.Du
 	if err != nil {
 		return nil, held{}, err
 	}
-	return r.document(ctx, u, &shown.Response, shown.Image, o)
+	return r.document(ctx, &shown.Response, shown.Image, o)
 }
 
 // held is what a response turned out to hold, whichever formats are asked for.
@@ -169,7 +179,7 @@ type held struct {
 }
 
 // document makes the formats of a response.
-func (r *Reader) document(ctx context.Context, asked *url.URL, resp *fetch.Response, image []byte, o Options) (*Page, held, error) {
+func (r *Reader) document(ctx context.Context, resp *fetch.Response, image []byte, o Options) (*Page, held, error) {
 	body, contentType, pages, warning := resp.Body, resp.Type, 0, ""
 	kind := document.KindOf(body, contentType)
 	if kind != "" {
@@ -185,22 +195,21 @@ func (r *Reader) document(ctx context.Context, asked *url.URL, resp *fetch.Respo
 			warning = "the PDF holds no text on " + ranges(p.Pictures) + "; what is an image is not read"
 		}
 	}
-	c, err := content.Of(body, contentType, resp.URL, o.selection, o.KeepImages)
+	c, err := content.Of(body, contentType, resp.URL, o.selection, o.InlineImages)
 	if err != nil {
 		return nil, held{}, err
 	}
 	h := held{Scripts: c.Scripts && kind == "", Shell: c.Shell, Letters: c.Letters}
 	page := &Page{Anchors: c.Anchors, Document: Document{
-		Metadata: Metadata{Metadata: c.Metadata, SourceURL: asked.String(), URL: resp.URL, StatusCode: resp.Status, NumPages: pages, ContentType: resp.Type},
-		Warning:  warning,
+		FinalURL: resp.URL, Status: resp.Status, ContentType: resp.Type, Metadata: c.Metadata, PDFPages: pages, Warning: warning,
 	}}
 	if c.Empty && (o.wants(Markdown) || o.wants(HTML) || o.wants(Links)) {
 		what := "the page holds no content"
 		if kind == document.PDF {
 			what = "the PDF holds no text; its pages may be images, whose text webb does not recognize"
 		}
-		if len(o.IncludeTags) > 0 {
-			what = "no element of the page matches includeTags, or those that do hold nothing"
+		if len(o.Include) > 0 {
+			what = "no element of the page matches include, or those that do hold nothing"
 		}
 		return nil, h, failure.New(failure.Empty, "%s", what).WithStatus(resp.Status)
 	}
@@ -210,15 +219,15 @@ func (r *Reader) document(ctx context.Context, asked *url.URL, resp *fetch.Respo
 	if o.wants(HTML) {
 		page.HTML = c.HTML
 	}
-	if o.wants(RawHTML) {
+	if o.wants(Raw) {
 		if kind != "" && !kind.Text() {
-			page.RawHTML = string(body)
+			page.Raw = string(body)
 		} else {
-			page.RawHTML = content.UTF8(resp.Body, resp.Type)
+			page.Raw = content.UTF8(resp.Body, resp.Type)
 		}
 	}
 	if o.wants(Links) {
-		page.Links = c.Links
+		page.Links = append([]string{}, c.Links...)
 	}
 	if o.wants(Screenshot) {
 		page.Screenshot = "data:image/png;base64," + base64.StdEncoding.EncodeToString(image)

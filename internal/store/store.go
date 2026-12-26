@@ -23,41 +23,41 @@ var ErrNotFound = errors.New("not found")
 // migrations bring a database from one version to the next, the first from an empty
 // one. A released one is never changed.
 var migrations = []string{`
-CREATE TABLE jobs (
-	id       TEXT PRIMARY KEY,
-	kind     TEXT NOT NULL,    -- crawl or batch
-	url      TEXT NOT NULL,    -- where a crawl starts
-	request  TEXT NOT NULL,    -- the options asked for, as JSON
-	most     INTEGER NOT NULL, -- pages it reads at most
-	state    TEXT NOT NULL,    -- scraping, completed, failed or cancelled
-	failure  TEXT,             -- why it failed, as JSON
-	created  INTEGER NOT NULL, -- times are Unix milliseconds
-	finished INTEGER
+CREATE TABLE crawls (
+	id      TEXT PRIMARY KEY,
+	url     TEXT NOT NULL,              -- where it starts, empty when its pages were listed
+	options TEXT NOT NULL,              -- as JSON, empty once it has ended
+	state   TEXT NOT NULL,              -- running, completed, failed or cancelled
+	error   TEXT,                       -- why it failed, as JSON
+	unread  INTEGER NOT NULL DEFAULT 0, -- the pages it had found and not read when it ended
+	created INTEGER NOT NULL,           -- times are Unix milliseconds
+	ended   INTEGER
 ) STRICT;
-CREATE INDEX jobs_by_state ON jobs (state, created);
+CREATE INDEX crawls_by_state ON crawls (state, created);
 
--- What a job is still to read, in the order it was found.
+-- What a crawl is still to read, in the order it was found.
 CREATE TABLE targets (
 	id    INTEGER PRIMARY KEY,
-	job   TEXT NOT NULL REFERENCES jobs ON DELETE CASCADE,
+	crawl TEXT NOT NULL REFERENCES crawls ON DELETE CASCADE,
 	url   TEXT NOT NULL,
 	depth INTEGER NOT NULL,
-	UNIQUE (job, url)
+	UNIQUE (crawl, url)
 ) STRICT;
 
--- What a job has read, in the order it did.
+-- What a crawl has read, in the order it did.
 CREATE TABLE results (
 	id       INTEGER PRIMARY KEY,
-	job      TEXT NOT NULL REFERENCES jobs ON DELETE CASCADE,
-	kind     TEXT NOT NULL,    -- page, failed, robots, or silent for a page read for its links only
+	crawl    TEXT NOT NULL REFERENCES crawls ON DELETE CASCADE,
+	kind     TEXT NOT NULL,    -- page, failed, disallowed, or silent for a page read for its links only
 	url      TEXT NOT NULL,
 	final    TEXT,             -- the address a page ended on
 	at       INTEGER NOT NULL,
-	failure  TEXT,             -- as JSON
+	error    TEXT,             -- as JSON
 	size     INTEGER,          -- of the document, in bytes, before it was compressed
 	document BLOB              -- the page in the API's shape, as JSON, compressed with zstd
 ) STRICT;
-CREATE INDEX results_by_job ON results (job, kind, id);
+CREATE INDEX results_in_order ON results (crawl, id);
+CREATE INDEX results_by_kind ON results (crawl, kind);
 `}
 
 // A Store is an open data directory. It is safe for concurrent use.

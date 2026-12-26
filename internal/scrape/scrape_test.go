@@ -12,6 +12,7 @@ import (
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/fetch"
+	"github.com/gotry-io/webb/internal/wire"
 )
 
 // A stub is a browser that shows one page, or fails.
@@ -83,24 +84,20 @@ func readWith(t *testing.T, r *Reader, url string, set func(*Options)) (*Page, e
 	if err := o.Compile(); err != nil {
 		t.Fatal(err)
 	}
-	u, err := address.Parse(url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return r.Read(t.Context(), u, o)
+	return r.Read(t.Context(), url, o)
 }
 
 func TestFormats(t *testing.T) {
 	s := origin(t)
-	page, err := read(t, nil, s.URL+"/page", func(o *Options) { o.Formats = []string{Markdown, HTML, RawHTML, Links} })
+	page, err := read(t, nil, s.URL+"/page", func(o *Options) { o.Formats = []string{Markdown, HTML, Raw, Links} })
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page.Markdown != "# Title\n\n[X]("+s.URL+"/x)" || !strings.HasPrefix(page.HTML, "<main>") || !strings.HasPrefix(page.RawHTML, "<title>") || len(page.Links) != 1 {
+	if page.Markdown != "# Title\n\n[X]("+s.URL+"/x)" || !strings.HasPrefix(page.HTML, "<main>") || !strings.HasPrefix(page.Raw, "<title>") || len(page.Links) != 1 {
 		t.Errorf("%+v", page.Document)
 	}
-	if m := page.Metadata; m.Title != "T" || m.SourceURL != s.URL+"/page" || m.URL != s.URL+"/page" || m.StatusCode != 200 || m.ContentType != "text/html" {
-		t.Errorf("%+v", m)
+	if page.Title != "T" || page.URL != s.URL+"/page" || page.FinalURL != page.URL || page.Status != 200 || page.ContentType != "text/html" || page.ReadAt.IsZero() {
+		t.Errorf("%+v", page.Document)
 	}
 	page, err = read(t, nil, s.URL+"/page", func(o *Options) { o.Formats = []string{Links} })
 	if err != nil || page.Markdown != "" || len(page.Links) != 1 {
@@ -122,27 +119,27 @@ func TestDocuments(t *testing.T) {
 	defer s.Close()
 	r := reader(nil)
 	defer r.Close()
-	all := func(o *Options) { o.Formats = []string{Markdown, RawHTML, Links} }
+	all := func(o *Options) { o.Formats = []string{Markdown, Raw, Links} }
 
 	page, err := readWith(t, r, s.URL+"/prices.csv", all)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page.Markdown != "| Plan | Price |\n|---|---|\n| Free | $0 |" || page.RawHTML != answers["/prices.csv"].body || page.Metadata.ContentType != "text/csv" {
+	if page.Markdown != "| Plan | Price |\n|---|---|\n| Free | $0 |" || page.Raw != answers["/prices.csv"].body || page.ContentType != "text/csv" {
 		t.Errorf("CSV: got %+v", page)
 	}
 	page, err = readWith(t, r, s.URL+"/feed", all)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page.Markdown != "# News\n\n## [One]("+s.URL+"/1)\n\nText" || page.RawHTML != answers["/feed"].body || page.Metadata.Title != "News" || len(page.Links) != 1 {
+	if page.Markdown != "# News\n\n## [One]("+s.URL+"/1)\n\nText" || page.Raw != answers["/feed"].body || page.Title != "News" || len(page.Links) != 1 {
 		t.Errorf("feed: got %+v", page)
 	}
-	page, err = readWith(t, r, s.URL+"/images.pdf", func(o *Options) { o.Formats = []string{RawHTML} })
+	page, err = readWith(t, r, s.URL+"/images.pdf", func(o *Options) { o.Formats = []string{Raw} })
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page.Metadata.NumPages != 1 || !strings.HasPrefix(page.RawHTML, "<!doctype html>") {
+	if page.PDFPages != 1 || !strings.HasPrefix(page.Raw, "<!doctype html>") {
 		t.Errorf("PDF: got %+v", page)
 	}
 	for path, want := range map[string]failure.Code{"/images.pdf": failure.Empty, "/broken.pdf": failure.UnsupportedType} {
@@ -186,7 +183,7 @@ func TestWhenTheBrowserIsUsed(t *testing.T) {
 		"half a shell it cannot show":         {"/half", nil, &stub{err: no}, 1, "", "", failure.Browser},
 		"a shell that stays empty when shown": {"/shell", nil, &stub{page: shell}, 1, "", "", failure.Empty},
 		"a page, always":                      {"/page", func(o *Options) { o.Browser = Always }, &stub{page: rendered}, 1, "Rendered", "", ""},
-		"an option that needs it":             {"/page", func(o *Options) { o.WaitSelector = "main" }, &stub{page: rendered}, 1, "Rendered", "", ""},
+		"an option that needs it":             {"/page", func(o *Options) { o.WaitFor = "main" }, &stub{page: rendered}, 1, "Rendered", "", ""},
 		"a refusal the browser does not get":  {"/denied", nil, &stub{page: rendered}, 1, "Rendered", "", ""},
 		"a refusal the browser gets too":      {"/denied", nil, &stub{err: no}, 1, "", "", failure.Refused},
 		"an odd status":                       {"/busy", nil, &stub{page: rendered}, 1, "Rendered", "", ""},
@@ -260,20 +257,14 @@ func TestAPageThatBreaksWebbEndsWithItself(t *testing.T) {
 
 func TestSelectorsThatMatchNothing(t *testing.T) {
 	s := origin(t)
-	if _, err := read(t, nil, s.URL+"/page", func(o *Options) { o.IncludeTags = []string{".price"} }); !failure.Is(err, failure.Empty) || !strings.Contains(err.Error(), "includeTags") {
-		t.Errorf("%v, want empty that names includeTags", err)
+	if _, err := read(t, nil, s.URL+"/page", func(o *Options) { o.Include = []string{".price"} }); !failure.Is(err, failure.Empty) || !strings.Contains(err.Error(), "matches include") {
+		t.Errorf("%v, want empty that names include", err)
 	}
 }
 
 func options(text string) (Options, error) {
-	f, err := ParseFields([]byte(text))
-	if err != nil {
-		return Options{}, err
-	}
-	o, err := f.TakeOptions()
-	if err == nil {
-		err = f.Rest(nil)
-	}
+	o := Defaults()
+	err := wire.Read([]byte(text), &o)
 	if err == nil {
 		err = o.Compile()
 	}
@@ -281,47 +272,35 @@ func options(text string) (Options, error) {
 }
 
 func TestOptions(t *testing.T) {
-	o, err := options(`{"formats": ["markdown", {"type": "screenshot", "fullPage": true, "viewport": {"width": 800, "height": 600}}], "onlyMainContent": false,
-		"includeTags": ["main"], "excludeTags": null, "waitFor": 1500, "mobile": true, "headers": {"X-A": "1"}, "timeout": 30000,
-		"location": {"country": "DE", "languages": ["de"]}, "skipTlsVerification": true, "removeBase64Images": false, "maxAge": 0, "proxy": "auto", "origin": "sdk"}`)
+	o, err := options(`{"formats": ["markdown", "screenshot"], "full_page": true, "viewport": {"width": 800, "height": 600}, "content": "all",
+		"include": ["main"], "exclude": [".ad"], "wait_for": "#content", "wait": "1.5s", "mobile": true, "headers": {"X-A": "1"}, "timeout": "30s",
+		"languages": ["de"], "insecure": true, "inline_images": true, "pdf_pages": 3, "browser": "always"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(o.Formats, " ") != "markdown screenshot" || !o.FullPage || o.Viewport.Width != 800 || o.OnlyMainContent || o.WaitFor != 1500*time.Millisecond ||
-		!o.Mobile || o.Headers["X-A"] != "1" || o.Timeout != 30*time.Second || o.Languages[0] != "de" || !o.Insecure || !o.KeepImages {
+	if strings.Join(o.Formats, " ") != "markdown screenshot" || !o.FullPage || o.Viewport.Width != 800 || o.Content != All || o.WaitFor != "#content" || o.Wait != 1500*time.Millisecond ||
+		!o.Mobile || o.Headers["X-A"] != "1" || o.Timeout != 30*time.Second || o.Languages[0] != "de" || !o.Insecure || !o.InlineImages || o.PDFPages != 3 || o.Browser != Always {
 		t.Errorf("%+v", o)
 	}
-	if o, err := options(`{"waitFor": "#content", "formats": ["screenshot@fullPage"]}`); err != nil || o.WaitSelector != "#content" || !o.FullPage {
-		t.Errorf("%+v, %v", o, err)
-	}
-	if _, err := options(`{"fastMode": false, "lockdown": null}`); err != nil {
-		t.Errorf("options that ask for nothing: %v", err)
-	}
-	if o, err := options(`{"parsers": ["image", {"type": "pdf", "mode": "fast", "maxPages": 3, "pages": false}]}`); err != nil || o.PDFPages != 3 {
-		t.Errorf("parsers: %+v, %v", o, err)
-	}
-	if o, err := options(`{}`); err != nil || o.Formats[0] != Markdown || !o.OnlyMainContent || o.Timeout != time.Minute {
+	if o, err := options(`{}`); err != nil || o.Formats[0] != Markdown || o.Content != Main || o.Timeout != time.Minute || o.Browser != Auto {
 		t.Errorf("the defaults: %+v, %v", o, err)
 	}
 	for text, names := range map[string]string{
-		`[]`:                       "JSON object",
-		`{"format": ["markdown"]}`: `"format"`,
-		`{"formats": ["pdf"]}`:     `"pdf"`,
-		`{"formats": [{"type": "json", "schema": {}}]}`:       "json",
-		`{"onlyMainContent": "yes"}`:                          "onlyMainContent",
-		`{"timeout": 10}`:                                     "timeout",
-		`{"waitFor": 90000}`:                                  "waitFor",
-		`{"waitFor": "div["}`:                                 "waitFor",
-		`{"viewport": {"width": 1}}`:                          "viewport",
-		`{"proxy": "enhanced"}`:                               "proxy",
-		`{"headers": {"a b": "secret-value"}}`:                "headers",
-		`{"parsers": []}`:                                     "parsers",
-		`{"parsers": [{"type": "pdf", "mode": "ocr"}]}`:       "ocr",
-		`{"parsers": [{"type": "pdf", "pageMarkers": true}]}`: "pageMarkers",
-		`{"parsers": [{"type": "pdf", "maxPages": -1}]}`:      "maxPages",
-		`{"browser": "sometimes"}`:                            "browser",
-		`{"browser": "never", "mobile": true}`:                "browser",
-		`{"actions": [{"type": "click"}]}`:                    `"actions"`,
+		`{"format": ["markdown"]}`:             `"format"`,
+		`{"formats": ["pdf"]}`:                 `"pdf"`,
+		`{"formats": []}`:                      "formats",
+		`{"content": "page"}`:                  "content",
+		`{"timeout": "10ms"}`:                  "timeout: 10ms is not between 1s and 5m",
+		`{"wait": "90s"}`:                      "wait",
+		`{"wait_for": "div["}`:                 "wait_for",
+		`{"include": ["div["]}`:                "include",
+		`{"exclude": ["div["]}`:                "exclude",
+		`{"viewport": {"width": 1}}`:           "viewport",
+		`{"full_page": true}`:                  "full_page",
+		`{"headers": {"a b": "secret-value"}}`: "headers",
+		`{"pdf_pages": -1}`:                    "pdf_pages",
+		`{"browser": "sometimes"}`:             "browser",
+		`{"browser": "never", "mobile": true}`: "browser",
 	} {
 		_, err := options(text)
 		if !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), names) || strings.Contains(err.Error(), "secret-value") {

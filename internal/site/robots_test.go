@@ -43,7 +43,7 @@ Sitemap: https://example.com/sitemap.xml
 	if !ParseRobots("User-agent: *\nDisallow:\n", "webb").Allows(root) {
 		t.Error("an empty rule forbids something")
 	}
-	if d := ParseRobots("User-agent: *\nCrawl-delay: 9999999999999", "webb").delay; d != maxDelay {
+	if d := ParseRobots("User-agent: *\nCrawl-delay: 9999999999999", "webb").delay; d != maxCrawlDelay {
 		t.Errorf("a delay of years is kept as %v", d)
 	}
 }

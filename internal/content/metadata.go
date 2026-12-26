@@ -10,30 +10,26 @@ import (
 	"golang.org/x/net/html/atom"
 )
 
-// Metadata is what a page says about itself, under the names the API gives it.
+// Metadata is what a page says about itself. Its JSON is the API's.
 type Metadata struct {
-	Title         string `json:"title,omitempty"`
-	Description   string `json:"description,omitempty"`
-	Language      string `json:"language,omitempty"`
-	Keywords      string `json:"keywords,omitempty"`
-	Author        string `json:"author,omitempty"`
-	Robots        string `json:"robots,omitempty"`
-	CanonicalURL  string `json:"canonicalUrl,omitempty"`
-	OGTitle       string `json:"ogTitle,omitempty"`
-	OGDescription string `json:"ogDescription,omitempty"`
-	OGURL         string `json:"ogUrl,omitempty"`
-	OGImage       string `json:"ogImage,omitempty"`
-	OGSiteName    string `json:"ogSiteName,omitempty"`
-	PublishedTime string `json:"publishedTime,omitempty"`
-	ModifiedTime  string `json:"modifiedTime,omitempty"`
+	Title        string `json:"title,omitempty"`
+	Description  string `json:"description,omitempty"`
+	Language     string `json:"language,omitempty"`
+	Author       string `json:"author,omitempty"`
+	SiteName     string `json:"site_name,omitempty"`
+	Image        string `json:"image,omitempty"`
+	CanonicalURL string `json:"canonical_url,omitempty"`
+	Published    string `json:"published,omitempty"`
+	Modified     string `json:"modified,omitempty"`
 }
 
 // metadataOf reads a page's head. The first of each field counts.
 func metadataOf(doc *html.Node, base *url.URL) Metadata {
-	var m Metadata
+	var m, shared Metadata // shared is what the page says to those that link to it
+	var image string
 	fields := map[string]*string{
-		"description": &m.Description, "keywords": &m.Keywords, "author": &m.Author, "robots": &m.Robots,
-		"og:title": &m.OGTitle, "og:description": &m.OGDescription, "og:url": &m.OGURL, "og:image": &m.OGImage, "og:site_name": &m.OGSiteName,
+		"description": &m.Description, "author": &m.Author,
+		"og:title": &shared.Title, "og:description": &shared.Description, "og:image": &image, "og:site_name": &m.SiteName,
 	}
 	dates := map[string]string{}
 	set := func(to *string, value string) {
@@ -71,17 +67,15 @@ func metadataOf(doc *html.Node, base *url.URL) Metadata {
 		}
 	}
 	for _, name := range published {
-		set(&m.PublishedTime, dates[name])
+		set(&m.Published, dates[name])
 	}
 	for _, name := range modified {
-		set(&m.ModifiedTime, dates[name])
+		set(&m.Modified, dates[name])
 	}
-	if m.Title == "" {
-		m.Title = m.OGTitle
+	if at, err := base.Parse(image); err == nil && image != "" {
+		m.Image = at.String()
 	}
-	if m.Description == "" {
-		m.Description = m.OGDescription
-	}
+	m.Title, m.Description = cmp.Or(m.Title, shared.Title), cmp.Or(m.Description, shared.Description)
 	return m
 }
 

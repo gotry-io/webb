@@ -13,8 +13,8 @@ import (
 
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/clock"
+	"github.com/gotry-io/webb/internal/crawls"
 	"github.com/gotry-io/webb/internal/fetch"
-	"github.com/gotry-io/webb/internal/job"
 	"github.com/gotry-io/webb/internal/scrape"
 	"github.com/gotry-io/webb/internal/site"
 	"github.com/gotry-io/webb/internal/store"
@@ -58,17 +58,23 @@ func server(t *testing.T, token string) *httptest.Server {
 	log := slog.New(slog.DiscardHandler)
 	client := fetch.New(fetch.Options{Version: "1", Guard: &address.Guard{Hosts: []string{"127.0.0.1"}}, Spacing: time.Microsecond})
 	crawler := site.Crawler{Client: client, Reader: scrape.NewReader(client, nil)}
-	jobs := job.Start(kept, crawler, log)
-	s := httptest.NewServer((&Server{Crawler: crawler, Jobs: jobs, Store: kept, Token: token, Log: log}).Handler())
+	runner := crawls.Start(kept, crawler, log)
+	s := httptest.NewServer((&Server{Crawler: crawler, Crawls: runner, Store: kept, Token: token, Log: log}).Handler())
 	t.Cleanup(func() {
 		s.Close()
-		jobs.Close()
+		runner.Close()
 		kept.Close()
 	})
 	return s
 }
 
 type object = map[string]any
+
+// why is the error in an answer.
+func why(body object) object {
+	e, _ := body["error"].(object)
+	return e
+}
 
 // ask sends a request and returns its answer.
 func ask(t *testing.T, method, url, body string, headers ...string) (int, object) {
@@ -105,19 +111,20 @@ func TestWhoIsAnswered(t *testing.T) {
 		at      string
 		headers []string
 		status  int
+		code    string
 	}{
-		"this machine, without a token":         {open.URL, nil, 404},
-		"by its name":                           {open.URL, []string{"Host", "localhost:9322"}, 404},
-		"by a name that was led here":           {open.URL, []string{"Host", "evil.example"}, 403},
-		"by a name that looks like it":          {open.URL, []string{"Host", "localhost.evil.example"}, 403},
-		"another site's page":                   {open.URL, []string{"Origin", "https://evil.example"}, 403},
-		"another site's page, by its own claim": {open.URL, []string{"Sec-Fetch-Site", "cross-site"}, 403},
-		"no token":                              {closed.URL, nil, 401},
-		"a wrong token":                         {closed.URL, []string{"Authorization", "Bearer secre"}, 401},
-		"another scheme":                        {closed.URL, []string{"Authorization", "Basic secret"}, 401},
-		"the token":                             {closed.URL, []string{"Authorization", "Bearer secret", "Host", "webb.example"}, 404},
+		"this machine, without a token":         {open.URL, nil, 404, "unknown_route"},
+		"by its name":                           {open.URL, []string{"Host", "localhost:9322"}, 404, "unknown_route"},
+		"by a name that was led here":           {open.URL, []string{"Host", "evil.example"}, 403, "forbidden"},
+		"by a name that looks like it":          {open.URL, []string{"Host", "localhost.evil.example"}, 403, "forbidden"},
+		"another site's page":                   {open.URL, []string{"Origin", "https://evil.example"}, 403, "forbidden"},
+		"another site's page, by its own claim": {open.URL, []string{"Sec-Fetch-Site", "cross-site"}, 403, "forbidden"},
+		"no token":                              {closed.URL, nil, 401, "unauthorized"},
+		"a wrong token":                         {closed.URL, []string{"Authorization", "Bearer secre"}, 401, "unauthorized"},
+		"another scheme":                        {closed.URL, []string{"Authorization", "Basic secret"}, 401, "unauthorized"},
+		"the token":                             {closed.URL, []string{"Authorization", "Bearer secret", "Host", "webb.example"}, 404, "unknown_route"},
 	} {
-		if status, body := ask(t, "POST", test.at+"/v2/none", "{}", test.headers...); status != test.status || body["success"] != false || body["error"] == "" {
+		if status, body := ask(t, "POST", test.at+"/v1/none", "{}", test.headers...); status != test.status || why(body)["code"] != test.code || why(body)["message"] == "" {
 			t.Errorf("%s: %d %v", name, status, body)
 		}
 	}
@@ -128,25 +135,25 @@ func TestWhoIsAnswered(t *testing.T) {
 
 func TestScrape(t *testing.T) {
 	at, s := origin(t), server(t, "")
-	status, body := ask(t, "POST", s.URL+"/v2/scrape", fmt.Sprintf(`{"url":%q,"headers":{"X-Key":"k"},"formats":["markdown",{"type":"links"}],"maxAge":0,"origin":"sdk"}`, at+"/a"))
-	data, _ := body["data"].(object)
-	metadata, _ := data["metadata"].(object)
-	if status != 200 || body["success"] != true || data["markdown"] != "# A\n\nk" || metadata["statusCode"] != 200.0 || metadata["sourceURL"] != at+"/a" {
-		t.Errorf("%d %v", status, body)
+	status, page := ask(t, "POST", s.URL+"/v1/scrape", fmt.Sprintf(`{"url":%q,"headers":{"X-Key":"k"},"formats":["markdown","links"]}`, at+"/a"))
+	links, listed := page["links"].([]any)
+	if status != 200 || page["markdown"] != "# A\n\nk" || page["status"] != 200.0 || page["url"] != at+"/a" || page["final_url"] != at+"/a" || page["read_at"] == nil || !listed || len(links) != 0 {
+		t.Errorf("%d %v", status, page)
 	}
 	for request, want := range map[string]object{
-		`{"url":"` + at + `/denied"}`:                    {"status": 422, "code": "refused", "statusCode": 403.0},
-		`{"url":"` + at + `/none"}`:                      {"status": 422, "code": "not_found", "statusCode": 404.0},
-		`{"url":"` + at + `/slow","timeout":1000}`:       {"status": 408, "code": "timeout"},
+		`{"url":"` + at + `/denied"}`:                    {"status": 422, "code": "refused", "page": 403.0},
+		`{"url":"` + at + `/none"}`:                      {"status": 422, "code": "not_found", "page": 404.0},
+		`{"url":"` + at + `/slow","timeout":"1s"}`:       {"status": 422, "code": "timeout"},
 		`{"url":"http://localhost:1/"}`:                  {"status": 400, "code": "address_not_allowed"},
 		`{"url":"` + at + `","formats":["summary"]}`:     {"status": 400, "code": "invalid_request"},
 		`{"url":"` + at + `","actions":[]}`:              {"status": 400, "code": "invalid_request"},
+		`{"url":"ftp://a.example"}`:                      {"status": 400, "code": "invalid_request"},
 		`{}`:                                             {"status": 400, "code": "invalid_request"},
 		`[]`:                                             {"status": 400, "code": "invalid_request"},
 		`{"url":"` + strings.Repeat("x", maxBody) + `"}`: {"status": 400, "code": "invalid_request"},
 	} {
-		status, body := ask(t, "POST", s.URL+"/v2/scrape", request)
-		if status != want["status"] || body["success"] != false || body["code"] != want["code"] || body["statusCode"] != want["statusCode"] || body["error"] == "" {
+		status, body := ask(t, "POST", s.URL+"/v1/scrape", request)
+		if e := why(body); status != want["status"] || e["code"] != want["code"] || e["status"] != want["page"] || e["message"] == "" || len(body) != 1 {
 			t.Errorf("%.80s: %d %v", request, status, body)
 		}
 	}
@@ -154,100 +161,121 @@ func TestScrape(t *testing.T) {
 
 func TestMap(t *testing.T) {
 	at, s := origin(t), server(t, "")
-	status, body := ask(t, "POST", s.URL+"/v2/map", fmt.Sprintf(`{"url":%q,"search":"a","limit":2,"includeSubdomains":false}`, at))
+	status, body := ask(t, "POST", s.URL+"/v1/map", fmt.Sprintf(`{"url":%q,"search":"a","limit":2}`, at))
 	links, _ := body["links"].([]any)
-	if status != 200 || len(links) != 2 || links[0].(object)["url"] != at+"/a" || links[0].(object)["title"] != "A" {
+	if status != 200 || len(links) != 2 || links[0].(object)["url"] != at+"/a" || links[0].(object)["title"] != "A" || body["left"] != 2.0 {
 		t.Errorf("%d %v", status, body)
 	}
-	if status, body := ask(t, "POST", s.URL+"/v2/map", fmt.Sprintf(`{"url":%q,"timeout":1}`, at)); status != 400 {
+	if status, body := ask(t, "POST", s.URL+"/v1/map", fmt.Sprintf(`{"url":%q,"timeout":"1ms"}`, at)); status != 400 {
 		t.Errorf("%d %v", status, body)
 	}
 }
 
-// ended waits for a job to end.
-func ended(t *testing.T, url string) object {
+// follow asks for a crawl's pages until there are no more, as a program does.
+func follow(t *testing.T, crawl string) (pages []object, answers int) {
 	t.Helper()
+	next := ""
 	for end := time.Now().Add(time.Minute); time.Now().Before(end); {
-		status, body := ask(t, "GET", url, "")
+		status, body := ask(t, "GET", crawl+"/pages?cursor="+next, "")
 		if status != 200 {
 			t.Fatalf("%d %v", status, body)
 		}
-		if body["status"] != "scraping" {
-			return body
+		answers++
+		for _, p := range body["pages"].([]any) {
+			pages = append(pages, p.(object))
 		}
-		if body["next"] == nil {
-			t.Errorf("a job that runs has no next: %v", body)
+		if body["next_cursor"] == nil {
+			return pages, answers
 		}
+		next = body["next_cursor"].(string)
 		time.Sleep(5 * time.Millisecond)
 	}
-	t.Fatal("the job does not end")
-	return nil
+	t.Fatal("the crawl does not end")
+	return nil, 0
 }
 
 func TestCrawl(t *testing.T) {
 	at, s := origin(t), server(t, "")
-	status, body := ask(t, "POST", s.URL+"/v2/crawl", fmt.Sprintf(`{"url":%q,"scrapeOptions":{"headers":{"X-Key":"k"}},"maxConcurrency":1}`, at))
-	job, _ := body["url"].(string)
-	if status != 200 || !strings.HasPrefix(job, s.URL+"/v2/crawl/") || !strings.HasSuffix(job, body["id"].(string)) {
-		t.Fatalf("%d %v", status, body)
+	status, started := ask(t, "POST", s.URL+"/v1/crawls", fmt.Sprintf(`{"url":%q,"page":{"headers":{"X-Key":"k"}},"concurrency":1}`, at))
+	crawl := s.URL + "/v1/crawls/" + started["id"].(string)
+	if status != 201 || started["state"] != "running" || started["url"] != at || started["created_at"] == nil || started["ended_at"] != nil {
+		t.Fatalf("%d %v", status, started)
 	}
-	got := ended(t, job)
-	if got["status"] != "completed" || got["completed"] != 4.0 || got["total"] != 5.0 || got["creditsUsed"] != 0.0 || got["completedAt"] == nil || got["expiresAt"] == nil {
-		t.Errorf("%v", object{"status": got["status"], "completed": got["completed"], "total": got["total"]})
+	pages, _ := follow(t, crawl)
+	got := map[string]object{}
+	for _, p := range pages {
+		got[strings.TrimPrefix(p["url"].(string), at)] = p
+	}
+	if len(pages) != 6 || len(got) != 6 || got["/a"]["markdown"] != "# A\n\nk" || why(got["/denied"])["code"] != "refused" || why(got["/denied"])["status"] != 403.0 || got["/denied"]["read_at"] == nil || why(got["/private"])["code"] != "robots" {
+		t.Errorf("%d pages: %v", len(pages), got["/denied"])
+	}
+	_, ended := ask(t, "GET", crawl, "")
+	if ended["state"] != "completed" || ended["read"] != 4.0 || ended["failed"] != 1.0 || ended["disallowed"] != 1.0 || ended["left"] != 0.0 || ended["ended_at"] == nil || ended["expires_at"] == nil || ended["error"] != nil {
+		t.Errorf("%v", ended)
 	}
 	// The two large pages do not fit in one answer.
-	pieces, documents := 0, 0
-	for next := any(job); next != nil; pieces++ {
-		_, piece := ask(t, "GET", next.(string), "")
-		documents += len(piece["data"].([]any))
-		next = piece["next"]
+	if again, answers := follow(t, crawl); len(again) != 6 || answers != 2 {
+		t.Errorf("%d pages in %d answers", len(again), answers)
 	}
-	if pieces != 2 || documents != 4 {
-		t.Errorf("%d documents in %d answers", documents, pieces)
+	if status, body := ask(t, "POST", crawl+"/cancel", ""); status != 409 || why(body)["code"] != "ended" {
+		t.Errorf("cancelling a crawl that ended: %d %v", status, body)
 	}
-	_, unread := ask(t, "GET", job+"/errors", "")
-	failures, blocked := unread["errors"].([]any), unread["robotsBlocked"].([]any)
-	if len(failures) != 1 || failures[0].(object)["code"] != "refused" || failures[0].(object)["statusCode"] != 403.0 || len(blocked) != 1 || blocked[0] != at+"/private" {
-		t.Errorf("%v", unread)
+	if status, body := ask(t, "GET", crawl+"/pages?cursor=x", ""); status != 400 || why(body)["code"] != "invalid_request" {
+		t.Errorf("a wrong cursor: %d %v", status, body)
 	}
-	if status, body := ask(t, "DELETE", job, ""); status != 409 {
-		t.Errorf("cancelling a job that ended: %d %v", status, body)
-	}
-	if status, _ := ask(t, "GET", strings.Replace(job, "/crawl/", "/batch/scrape/", 1), ""); status != 404 {
-		t.Errorf("a crawl as a batch: %d", status)
-	}
-	if status, _ := ask(t, "GET", job+"?skip=-1", ""); status != 400 {
-		t.Errorf("a wrong skip: %d", status)
+	for _, path := range []string{"", "/pages"} {
+		if status, body := ask(t, "GET", s.URL+"/v1/crawls/none"+path, ""); status != 404 || why(body)["code"] != "unknown_crawl" {
+			t.Errorf("a crawl that is not there: %d %v", status, body)
+		}
 	}
 }
 
-func TestAJobThatRuns(t *testing.T) {
+func TestACrawlThatRuns(t *testing.T) {
 	at, s := origin(t), server(t, "")
-	_, body := ask(t, "POST", s.URL+"/v2/crawl", fmt.Sprintf(`{"url":%q,"scrapeOptions":{"headers":{"X-Key":"secret"}}}`, at+"/slow"))
-	job := body["url"].(string)
-	_, active := ask(t, "GET", s.URL+"/v2/crawl/active", "")
-	text, _ := json.Marshal(active)
-	if crawls := active["crawls"].([]any); len(crawls) != 1 || crawls[0].(object)["id"] != body["id"] || strings.Contains(string(text), "secret") || !strings.Contains(string(text), "X-Key") {
+	_, started := ask(t, "POST", s.URL+"/v1/crawls", fmt.Sprintf(`{"url":%q,"page":{"headers":{"X-Key":"secret"}}}`, at+"/slow"))
+	crawl := s.URL + "/v1/crawls/" + started["id"].(string)
+	_, body := ask(t, "GET", s.URL+"/v1/crawls", "")
+	text, _ := json.Marshal(body)
+	if held := body["crawls"].([]any); len(held) != 1 || held[0].(object)["id"] != started["id"] || strings.Contains(string(text), "secret") {
 		t.Errorf("%s", text)
 	}
-	if status, body := ask(t, "DELETE", job, ""); status != 200 || body["status"] != "cancelled" {
+	if status, body := ask(t, "GET", crawl+"/pages", ""); status != 200 || len(body["pages"].([]any)) != 0 || body["next_cursor"] == nil {
+		t.Errorf("before a page was read: %d %v", status, body)
+	}
+	if status, body := ask(t, "POST", crawl+"/cancel", ""); status != 200 || body["state"] != "cancelled" {
 		t.Errorf("%d %v", status, body)
 	}
-	if _, body := ask(t, "GET", job, ""); body["status"] != "cancelled" || body["next"] != nil {
-		t.Errorf("%v", body)
+	if _, body := ask(t, "GET", crawl+"/pages", ""); body["next_cursor"] != nil {
+		t.Errorf("a crawl that was cancelled has more: %v", body)
 	}
 }
 
-func TestBatch(t *testing.T) {
+func TestACrawlOfListedPages(t *testing.T) {
 	at, s := origin(t), server(t, "")
-	_, body := ask(t, "POST", s.URL+"/v2/batch/scrape", fmt.Sprintf(`{"urls":["%[1]s/a","%[1]s/none","x y"],"ignoreInvalidURLs":true,"formats":["html"]}`, at))
-	if invalid := body["invalidURLs"].([]any); len(invalid) != 1 || invalid[0] != "x y" {
-		t.Errorf("%v", body)
+	status, started := ask(t, "POST", s.URL+"/v1/crawls", fmt.Sprintf(`{"urls":["%[1]s/a","%[1]s/none","x y"],"page":{"formats":["html"]}}`, at))
+	if status != 201 {
+		t.Fatalf("%d %v", status, started)
 	}
-	got := ended(t, body["url"].(string))
-	data := got["data"].([]any)
-	if got["status"] != "completed" || got["total"] != 2.0 || len(data) != 1 || data[0].(object)["html"] == nil {
-		t.Errorf("%v", got)
+	pages, _ := follow(t, s.URL+"/v1/crawls/"+started["id"].(string))
+	codes := map[any]any{}
+	for _, p := range pages {
+		codes[p["url"]] = why(p)["code"]
+	}
+	if len(pages) != 3 || codes[at+"/a"] != nil || codes[at+"/none"] != "not_found" || codes["x y"] != "invalid_request" {
+		t.Errorf("%v", codes)
+	}
+	for request, says := range map[string]string{
+		`{"urls":[]}`:                                     "urls",
+		`{"urls":"https://example.com"}`:                  "urls",
+		`{"urls":["a.example"],"limit":1}`:                `listed urls, webb has no option "limit"`,
+		`{"urls":["a.example"],"url":"a"}`:                `"url"`,
+		`{"urls":["a.example"],"page":{"formats":["x"]}}`: "formats",
+		`{"limit":1}`:                                     "names no address",
+		`{"url":"a.example","limit":0}`:                   "limit",
+	} {
+		if status, body := ask(t, "POST", s.URL+"/v1/crawls", request); status != 400 || !strings.Contains(why(body)["message"].(string), says) {
+			t.Errorf("%s: %d %v, want an error that says %s", request, status, body, says)
+		}
 	}
 }
 
