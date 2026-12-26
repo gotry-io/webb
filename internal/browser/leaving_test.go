@@ -245,7 +245,8 @@ func TestABrowserThatAnswersNoMore(t *testing.T) {
 	}
 }
 
-// A browser that takes a connection and never says a word has as long as its page.
+// A browser that takes a connection and never says a word has as long as its page, and no
+// longer than one takes to start.
 func TestABrowserThatNeverAnswers(t *testing.T) {
 	t.Parallel()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -264,6 +265,10 @@ func TestABrowserThatNeverAnswers(t *testing.T) {
 		}
 		if took := time.Since(started); took > 5*time.Second {
 			t.Errorf("%s: gave up after %v", scheme, took)
+		}
+		b.most = 100 * time.Millisecond
+		if _, err := b.Show(t.Context(), view(t, "https://example.com/", scrape.Defaults())); !failure.Is(err, failure.Browser) || !strings.Contains(err.Error(), "did not start: it did not answer within 100ms") {
+			t.Errorf("%s: %v for a page with all the time there is", scheme, err)
 		}
 	}
 }

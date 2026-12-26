@@ -4,9 +4,9 @@
 package browser
 
 import (
-	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"net/url"
@@ -41,8 +41,9 @@ type Options struct {
 }
 
 const (
-	idle    = time.Minute     // how long a browser without a page is kept
-	silence = 5 * time.Second // how long one may take to say that it is there
+	idle    = time.Minute      // how long a browser without a page is kept
+	silence = 5 * time.Second  // how long one may take to say that it is there
+	opening = 30 * time.Second // how long one may take to start, while every page waits
 )
 
 // A Browser shows pages. It starts Chromium for the first and stops it when there is
@@ -51,6 +52,7 @@ type Browser struct {
 	o     Options
 	pages chan struct{}
 	heard atomic.Uint64 // how often it told of a page
+	most  time.Duration // for a start
 
 	mu      sync.Mutex
 	ctx     context.Context // the browser, nil when none runs
@@ -69,7 +71,7 @@ func New(o Options) *Browser {
 	if o.Clock == nil {
 		o.Clock = clock.System{}
 	}
-	return &Browser{o: o, pages: make(chan struct{}, o.Pages)}
+	return &Browser{o: o, pages: make(chan struct{}, o.Pages), most: opening}
 }
 
 // Close stops the browser and the pages it shows.
@@ -263,10 +265,12 @@ func (b *Browser) options() []chromedp.ExecAllocatorOption {
 
 // run opens a browser and asks for its User-Agent and version.
 func (b *Browser) run(ctx context.Context, open func() (context.Context, context.CancelFunc)) (agent, version string, err error) {
+	limited, cancel := context.WithTimeout(ctx, b.most)
+	defer cancel()
 	root, end := open()
 	running, shut := chromedp.NewContext(root)
 	stop := func() { shut(); end() }
-	started := context.AfterFunc(ctx, stop)
+	started := context.AfterFunc(limited, stop)
 	agent, err = chromedp.Run(running, chromedp.Evaluate[string]("navigator.userAgent"))
 	if err == nil {
 		var is devbrowser.GetVersionResult
@@ -274,9 +278,13 @@ func (b *Browser) run(ctx context.Context, open func() (context.Context, context
 			version = is.Product
 		}
 	}
-	if !started() || err != nil {
+	switch {
+	case !started():
 		stop()
-		return "", "", cmp.Or(err, ctx.Err())
+		return "", "", fmt.Errorf("it did not answer within %v", b.most)
+	case err != nil:
+		stop()
+		return "", "", err
 	}
 	b.ctx, b.stop = running, stop
 	return agent, version, nil
