@@ -52,14 +52,15 @@ func (t *tools) close() {
 }
 
 // reach adds the options of how pages are reached, and returns what makes the tools of
-// them once they are parsed.
-func (c *call) reach() func() (*tools, error) {
+// them once they are parsed: which addresses may be reached, and how many pages the
+// browser opens at a time.
+func (c *call) reach() func(g *address.Guard, pages int) (*tools, error) {
 	path := c.flags.String("browser-path", c.env("WEBB_BROWSER_PATH"), "the `file` of Chrome or Chromium")
 	at := c.flags.String("browser-url", c.env("WEBB_BROWSER_URL"), "the DevTools `address` of a browser that runs elsewhere")
 	noSandbox := c.flags.Bool("no-sandbox", false, "start the browser without its sandbox, inside a container")
 	proxy := c.flags.String("proxy", "", "go out through an http, https or socks5 proxy at this `address`")
-	return func() (*tools, error) {
-		o := fetch.Options{Version: release(), Guard: &address.Guard{Private: true}}
+	return func(g *address.Guard, pages int) (*tools, error) {
+		o := fetch.Options{Version: release(), Guard: g}
 		text := *proxy
 		if text == "" {
 			text = c.env("WEBB_PROXY")
@@ -77,7 +78,7 @@ func (c *call) reach() func() (*tools, error) {
 		}
 		var shows scrape.Browser
 		if *path != "" || *at != "" {
-			t.shown = browser.New(browser.Options{Path: *path, URL: *at, NoSandbox: *noSandbox, Client: t.client})
+			t.shown = browser.New(browser.Options{Path: *path, URL: *at, NoSandbox: *noSandbox, Pages: pages, Client: t.client})
 			shows = t.shown
 		}
 		t.reader = scrape.NewReader(t.client, shows)

@@ -6,14 +6,16 @@
 webb scrape https://example.com/pricing            # a page as Markdown
 webb crawl https://docs.example.com --output docs  # a site as a folder of Markdown files
 webb map https://example.com                       # every address of a site
+webb serve                                         # the same over HTTP
 ```
 
 - **Reads what others leave blank.** Pages that build themselves in the browser are read in your Chrome or Chromium, and only those.
 - **Says when it could not read.** A refusal, a challenge page or an error is a failure with a name, never passed off as content.
 - **Polite by default.** webb names itself, follows `robots.txt` when it crawls, spaces its requests and keeps `Retry-After`.
+- **Speaks an API you may already use.** The server answers the scrape, map, crawl and batch calls of Firecrawl v2, so its SDKs work with a changed address.
 - **Yours.** One executable without a database server, a queue or an account. It sends nothing to anyone but the sites you name.
 
-Status: **in development** ([roadmap](docs/roadmap.md)). The commands above work today. Next are a server with an API compatible with Firecrawl v2, and then monitors: the same pages on a schedule, with confirmed changes sent to a webhook, by email or to a chat.
+Status: **in development** ([roadmap](docs/roadmap.md)). What is above works today. Next are PDF and Office documents, and then monitors: the same pages on a schedule, with confirmed changes sent to a webhook, by email or to a chat.
 
 A [GoTry](https://gotry.io) project, licensed under [Apache-2.0](LICENSE).
 
@@ -54,6 +56,34 @@ webb crawl https://docs.example.com/guide --limit 500 --output guide
 reads what is below the start address, from the sitemap and from links, and writes one file per page. Without `--output` it prints one JSON object per page. `--entire-domain`, `--include-paths` and `--max-depth` say how far it goes.
 
 `webb help <command>` lists every option. Results go to standard output and problems to standard error, and the exit status is 1 when something could not be read.
+
+### Run a server
+
+```bash
+webb serve
+```
+
+listens on `http://127.0.0.1:9322` and answers this machine only. To reach it from others, give it a token:
+
+```bash
+WEBB_TOKEN=$(openssl rand -hex 32) webb serve --listen 0.0.0.0:9322
+```
+
+Use it with the [Firecrawl SDKs](https://docs.firecrawl.dev/sdks/overview), or with any HTTP client:
+
+```python
+from firecrawl import Firecrawl
+
+webb = Firecrawl(api_url="http://127.0.0.1:9322", api_key="your token, or anything without one")
+page = webb.scrape("https://example.com/pricing", formats=["markdown", "links"])
+site = webb.crawl("https://docs.example.com", limit=500)
+```
+
+```bash
+curl http://127.0.0.1:9322/v2/scrape -H "Content-Type: application/json" -d '{"url": "https://example.com/pricing"}'
+```
+
+A crawl goes on after the server is restarted. The server reads the public internet only, unless you allow more (`--allow-host`, `--allow-private`). [What the API has, and where it differs](docs/design/api.md).
 
 ### When a page cannot be read
 

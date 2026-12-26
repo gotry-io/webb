@@ -19,6 +19,9 @@ import (
 	"github.com/gotry-io/webb/internal/site"
 )
 
+// own is what a person's own command may reach: their networks and machine too.
+func own() *address.Guard { return &address.Guard{Private: true} }
+
 // scrapePages reads each address in turn.
 func scrapePages(ctx context.Context, c *call) error {
 	page, reach := c.page(), c.reach()
@@ -46,7 +49,7 @@ func scrapePages(ctx context.Context, c *call) error {
 		defer file.Close()
 		c.out = file
 	}
-	t, err := reach()
+	t, err := reach(own(), 0)
 	if err != nil {
 		return err
 	}
@@ -145,7 +148,7 @@ func crawlSite(ctx context.Context, c *call) error {
 	if err != nil {
 		return err
 	}
-	t, err := reach()
+	t, err := reach(own(), 0)
 	if err != nil {
 		return err
 	}
@@ -278,7 +281,7 @@ func mapSite(ctx context.Context, c *call) error {
 	if err != nil {
 		return err
 	}
-	t, err := reach()
+	t, err := reach(own(), 0)
 	if err != nil {
 		return err
 	}

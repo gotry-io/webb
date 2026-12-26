@@ -102,6 +102,9 @@ func TestCommandsThatAreNotUnderstood(t *testing.T) {
 		{[]string{"crawl", "example.com", "--include-paths", "("}, "includePaths"},
 		{[]string{"map", "example.com", "--limit", "0"}, "limit"},
 		{[]string{"scrape", "example.com", "--proxy", "ftp://proxy"}, "--proxy"},
+		{[]string{"serve", "--listen", "0.0.0.0:9322"}, "set a token in WEBB_TOKEN"},
+		{[]string{"serve", "--listen", ":9322"}, "set a token in WEBB_TOKEN"},
+		{[]string{"serve", "--listen", "9322"}, "an address with a port"},
 	} {
 		if out, errs, status := webb(t, test.args...); status != mistaken || out != "" || !strings.Contains(errs, test.says) {
 			t.Errorf("%v: %q, %q, %d; want an error that says %q", test.args, out, errs, status, test.says)

@@ -18,6 +18,15 @@ webb version             Print the version
 - `webb map` prints one address per line.
 - Progress is shown only when standard error is a terminal.
 
+## The server
+
+`webb serve` runs until it is told to stop (`SIGINT`, `SIGTERM`), finishes the requests under way within 10 seconds, and leaves its jobs to go on at the next start.
+
+- `--listen` is `127.0.0.1:9322` unless said otherwise. An address that other machines can reach needs `WEBB_TOKEN`.
+- `--data` is the directory it keeps its [data](../architecture.md#storage) in: `~/.local/share/webb`, or `~/Library/Application Support/webb` on macOS, unless said otherwise.
+- Its pages come from the public internet only. `--allow-host` names a host of a private network it may read, and `--allow-private` allows all of them ([ADR 0006](../adr/0006-addresses-it-may-reach.md)).
+- It logs to standard error, one line an event: its start and stop, and each job's start and end. Addresses that were asked for are not logged, since they can hold secrets.
+
 ## Exit status
 
 | Status | Meaning |

@@ -1,0 +1,115 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"time"
+
+	"github.com/gotry-io/webb/internal/address"
+	"github.com/gotry-io/webb/internal/api"
+	"github.com/gotry-io/webb/internal/clock"
+	"github.com/gotry-io/webb/internal/job"
+	"github.com/gotry-io/webb/internal/site"
+	"github.com/gotry-io/webb/internal/store"
+)
+
+// goodbye is how long the requests under way have when the server stops.
+const goodbye = 10 * time.Second
+
+// serve runs the server until ctx ends.
+func serve(ctx context.Context, c *call) error {
+	reach := c.reach()
+	f := c.flags
+	listen := f.String("listen", "127.0.0.1:9322", "answer at this `address`; one that others can reach needs WEBB_TOKEN")
+	data := f.String("data", "", "keep everything in this `directory`")
+	private := f.Bool("allow-private", false, "read pages of private networks and of this machine too")
+	var hosts list
+	f.Var(&hosts, "allow-host", "read the pages of this `host` wherever it is; may be repeated")
+	pages := f.Int("browser-pages", 2, "open at most this `number` of pages at a time in the browser")
+	if _, err := c.parse(0, 0); err != nil {
+		return err
+	}
+	token := c.env("WEBB_TOKEN")
+	if _, _, err := net.SplitHostPort(*listen); err != nil {
+		return usageError{"--listen takes an address with a port, such as 127.0.0.1:9322"}
+	}
+	if token == "" && !api.Loopback(*listen) {
+		return usageError{"to listen on " + *listen + ", where others can reach it, set a token in WEBB_TOKEN"}
+	}
+	if *pages < 1 {
+		return usageError{"--browser-pages takes a number from 1"}
+	}
+	if *data == "" {
+		var err error
+		if *data, err = dataDirectory(c.env); err != nil {
+			return err
+		}
+	}
+	log := slog.New(slog.NewTextHandler(c.err, nil))
+
+	s, err := store.Open(*data, clock.System{})
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	t, err := reach(&address.Guard{Private: *private, Hosts: hosts}, *pages)
+	if err != nil {
+		return err
+	}
+	defer t.close()
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", *listen)
+	if err != nil {
+		return err
+	}
+	crawler := site.Crawler{Client: t.client, Reader: t.reader}
+	jobs := job.Start(s, crawler, log)
+	defer jobs.Close()
+	answers := &api.Server{Crawler: crawler, Jobs: jobs, Store: s, Token: token, Log: log}
+	server := &http.Server{
+		Handler:           answers.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       time.Minute,
+		WriteTimeout:      10 * time.Minute, // a page may take five
+		IdleTimeout:       2 * time.Minute,
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+	}
+	ended := make(chan error, 1)
+	go func() { ended <- server.Serve(listener) }()
+	log.Info("webb listens", "address", "http://"+listener.Addr().String(), "data", *data, "version", release())
+	select {
+	case err := <-ended:
+		return err
+	case <-ctx.Done():
+	}
+	log.Info("webb stops")
+	last, cancel := context.WithTimeout(context.WithoutCancel(ctx), goodbye)
+	defer cancel()
+	if err := server.Shutdown(last); err != nil && !errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return server.Close()
+}
+
+// dataDirectory is where a server keeps its data unless it is told.
+func dataDirectory(env func(string) string) (string, error) {
+	if base := env("XDG_DATA_HOME"); base != "" {
+		return filepath.Join(base, "webb"), nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", usageError{"name a directory with --data"}
+	}
+	switch runtime.GOOS {
+	case "darwin":
+		return filepath.Join(home, "Library", "Application Support", "webb"), nil
+	case "windows":
+		return filepath.Join(home, "AppData", "Local", "webb"), nil
+	}
+	return filepath.Join(home, ".local", "share", "webb"), nil
+}
