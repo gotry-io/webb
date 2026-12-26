@@ -23,17 +23,24 @@ const (
 )
 
 // launch is a browser of this machine as chromedp has it, which starts with the first use.
-func launch(ctx context.Context, options ...chromedp.ExecAllocatorOption) (context.Context, context.CancelFunc) {
+// ended is how its process ended, once the browser is stopped.
+func launch(ctx context.Context, options ...chromedp.ExecAllocatorOption) (first context.Context, stop context.CancelFunc, ended func() string) {
 	r := &relay{}
 	root, end := chromedp.NewExecAllocator(ctx, append(options, chromedp.ModifyCmdFunc(r.join))...)
 	// The options of a browser are applied when its process runs.
 	first, shut := chromedp.NewContext(root, chromedp.WithBrowserOption(func(*chromedp.Browser) { r.close() }))
-	return first, func() { shut(); end(); r.close() }
+	return first, func() { shut(); end(); r.close() }, func() string {
+		if r.cmd == nil || r.cmd.ProcessState == nil {
+			return ""
+		}
+		return r.cmd.ProcessState.String()
+	}
 }
 
 // A relay stands between a browser and chromedp, which takes in whatever it is told, and
 // passes on what is no more than webb has use for.
 type relay struct {
+	cmd  *exec.Cmd // the browser's
 	mu   sync.Mutex
 	in   *os.File // where the browser writes, which is open here until it has it
 	over bool     // it has it, or never will
@@ -50,6 +57,7 @@ func (r *relay) close() {
 // descriptor 4. What is written there reaches the pipe through the relay.
 func (r *relay) join(cmd *exec.Cmd) {
 	endWithWebb(cmd)
+	r.cmd = cmd
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.over {

@@ -210,10 +210,14 @@ func (b *Browser) start(ctx context.Context) error {
 		if b.agent != "" {
 			options = append(options, chromedp.UserAgent(b.agent))
 		}
-		agent, version, err := b.run(ctx, func() (context.Context, context.CancelFunc) {
-			return launch(context.Background(), options...)
+		var ended func() string
+		agent, version, err := b.run(ctx, func() (first context.Context, stop context.CancelFunc) {
+			first, stop, ended = launch(context.Background(), options...)
+			return first, stop
 		})
 		switch {
+		case err != nil && strings.HasPrefix(err.Error(), "chrome failed to start"):
+			return fmt.Errorf("%w\n%s", err, ended()) // it may have said nothing itself
 		case err != nil:
 			return err
 		case b.agent == "":

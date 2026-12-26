@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -398,6 +399,26 @@ func TestAPageThatNeverSettles(t *testing.T) {
 	got, err := b.Show(t.Context(), v)
 	if err != nil || !strings.Contains(string(got.Body), "<p>Text</p>") {
 		t.Errorf("given time: %v", err)
+	}
+}
+
+// A browser that ends without a word was ended by somebody, as by a system that is short of
+// memory.
+func TestABrowserThatEndsAsItStarts(t *testing.T) {
+	t.Parallel()
+	for script, want := range map[string]string{
+		"kill -9 $$":              "chrome failed to start: signal: killed",
+		"exit 3":                  "chrome failed to start: exit status 3",
+		"echo no display; exit 1": "chrome failed to start: no display",
+	} {
+		path := filepath.Join(t.TempDir(), "browser")
+		if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		b := New(Options{Path: path, Client: fetch.New(fetch.Options{Version: "1.0"})})
+		if _, err := b.Show(t.Context(), view(t, "https://example.com/", scrape.Defaults())); !failure.Is(err, failure.Browser) || !strings.HasSuffix(err.Error(), want) {
+			t.Errorf("%s: %v, want %s", script, err, want)
+		}
 	}
 }
 
