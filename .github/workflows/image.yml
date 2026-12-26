@@ -1,0 +1,44 @@
+# Builds the image on changes that affect it, checks it on both of its platforms, and
+# publishes nothing. release.yml publishes (docs/design/release.md).
+
+name: Image
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - .dockerignore
+      - .github/workflows/image.yml
+      - Dockerfile
+      - Makefile
+      - cmd/webb/serve.go
+      - go.mod
+      - internal/browser/**
+      - packaging/**
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: shellcheck packaging/*.sh
+        if: runner.arch == 'X64'
+      - run: docker build --tag webb .
+      - run: packaging/check-image.sh webb
+      - run: docker build --target archives --output dist --build-arg VERSION=0.0.0 .
+        if: runner.arch == 'X64'

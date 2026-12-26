@@ -1,0 +1,165 @@
+# Publishes webb (docs/design/release.md).
+#
+# - A tag such as v0.1.0 publishes that version: the archives and an image.
+# - Every Monday the image of the latest release is built again, for the Chromium and the
+#   Debian of the day. The schedule only starts this workflow on that release's tag, so
+#   that what is built and what the attestation names are the tag's commit.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  refresh:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          tag=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[].tagName')
+          [ -z "$tag" ] || gh workflow run release.yml --ref "$tag"
+
+  check:
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  archives:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      attestations: write
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          docker build --target archives --output dist --build-arg VERSION="$version" .
+          packaging/notes.sh "$version" > notes.md
+          tar -xzf dist/webb-linux-amd64.tar.gz webb
+          [ "$(./webb version)" = "webb $version" ]
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: dist/SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            dist
+            notes.md
+          if-no-files-found: error
+
+  # Each platform's image is built and checked on a machine of its kind, and the one that
+  # was checked is the one that is published.
+  image:
+    needs: check
+    if: ${{ !cancelled() && !failure() && github.event_name != 'schedule' }}
+    strategy:
+      matrix:
+        include:
+          - {platform: amd64, os: ubuntu-24.04}
+          - {platform: arm64, os: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+      PLATFORM: ${{ matrix.platform }}
+    outputs:
+      amd64: ${{ steps.push.outputs.amd64 }}
+      arm64: ${{ steps.push.outputs.arm64 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build --tag "$IMAGE:$PLATFORM" --build-arg VERSION="${GITHUB_REF_NAME#v}" .
+      - run: packaging/check-image.sh "$IMAGE:$PLATFORM"
+      - name: Push
+        id: push
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$PLATFORM"
+          echo "$PLATFORM=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$PLATFORM")" >> "$GITHUB_OUTPUT"
+
+  # Puts the two under the version's names.
+  tags:
+    needs: image
+    if: ${{ !cancelled() && needs.image.result == 'success' }}
+    concurrency: image-tags
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      attestations: write
+      contents: read
+      id-token: write
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Tag
+        id: tag
+        env:
+          AMD64: ${{ needs.image.outputs.amd64 }}
+          ARM64: ${{ needs.image.outputs.arm64 }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          names=()
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            names+=("$version")
+          elif [ "$(gh release view --json tagName --jq .tagName)" != "$GITHUB_REF_NAME" ]; then
+            echo "$GITHUB_REF_NAME is not the latest release" >&2
+            exit 1
+          fi
+          # A version such as 0.2.0-rc.1 has its own name only.
+          case $version in *-*) ;; *) names+=("${version%.*}" latest) ;; esac
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create "${names[@]/#/--tag=$IMAGE:}" --metadata-file made.json "$AMD64" "$ARM64"
+          jq --raw-output '"digest=" + ."containerimage.descriptor".digest' made.json >> "$GITHUB_OUTPUT"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.tag.outputs.digest }}
+
+  # Comes last, so that what a release names is there when people read of it.
+  publish:
+    needs: [archives, tags]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+      - run: |
+          version=${GITHUB_REF_NAME#v}
+          case $version in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
+          gh release create "$GITHUB_REF_NAME" --verify-tag "$kind" --title "webb $version" --notes-file notes.md dist/*

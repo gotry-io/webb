@@ -1,5 +1,5 @@
-# Runs on pushes to main and on every pull request: what `make check` checks, on both
-# platforms webb is built for. Third-party actions are pinned to commit hashes.
+# Runs on pushes to main, on every pull request and before a release: what `make check`
+# checks, on both platforms webb is built for. Third-party actions are pinned to commit hashes.
 
 name: CI
 
@@ -7,6 +7,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
