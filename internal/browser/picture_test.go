@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"io"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
@@ -154,6 +155,60 @@ func TestPictureOfPhotographs(t *testing.T) {
 		if again, _ := shot(t, b, s.URL, whole); !bytes.Equal(first.PNG, again.PNG) {
 			t.Fatal("two pictures of the same photographs differ")
 		}
+	}
+}
+
+// The browser draws a page in tiles, and shows it before the last of them is drawn. The text
+// in boxes that are turned comes late.
+func TestPictureOfTurnedBoxes(t *testing.T) {
+	t.Parallel()
+	b := local(t, &address.Guard{Private: true})
+	const boxes = 14
+	text := strings.Repeat(strings.Repeat("<span>MMMMM</span>", 30)+"\n", 24)
+	s := gallery(t, map[string]string{"/": `<style>
+		div { height: 600px } .stage { margin: 200px 100px; perspective: 1500px } .turned { transform: rotateY(-25deg) }
+		.turned div { width: 800px; overflow-x: auto; white-space: pre; font: 20px/25px monospace; color: red }</style>` +
+		strings.Repeat(`<div class="stage"><div class="turned"><div>`+text+`</div></div></div>`, boxes)})
+	_, img := shot(t, b, s.URL, whole)
+	written := func(at image.Rectangle) bool {
+		for y := at.Min.Y; y < at.Max.Y; y += 3 {
+			for x := at.Min.X; x < at.Max.X; x += 2 {
+				if r, g, _, _ := img.At(x, y).RGBA(); r>>8 > 200 && g>>8 < 120 {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	empty, all := 0, 0
+	for box := range boxes {
+		for y := range 10 {
+			for x := range 15 {
+				all++
+				if !written(image.Rect(0, 0, 40, 40).Add(image.Pt(240+40*x, 800*box+290+40*y))) {
+					empty++
+				}
+			}
+		}
+	}
+	if empty > 0 {
+		t.Errorf("%d of %d places in the boxes are empty", empty, all)
+	}
+}
+
+func TestSettled(t *testing.T) {
+	for shown, want := range map[string]string{"aa": "a after 2", "abb": "b after 3", "abab": "a after 5", "abcc": "c after 4", "abcdefg": "e after 5"} {
+		taken := 0
+		got, err := settled(func() ([]byte, error) {
+			taken++
+			return []byte{shown[(taken-1)%len(shown)]}, nil
+		})
+		if got := fmt.Sprintf("%s after %d", got, taken); err != nil || got != want {
+			t.Errorf("%s: %s, %v, want %s", shown, got, err, want)
+		}
+	}
+	if _, err := settled(func() ([]byte, error) { return nil, io.ErrUnexpectedEOF }); err != io.ErrUnexpectedEOF {
+		t.Error(err)
 	}
 }
 

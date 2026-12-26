@@ -8,11 +8,8 @@ import (
 	"image/png"
 )
 
-// Stacked puts PNGs of one width below each other.
+// Stacked is one PNG of those of one width, below each other.
 func Stacked(parts [][]byte) ([]byte, error) {
-	if len(parts) == 1 {
-		return parts[0], nil
-	}
 	var all []*Picture
 	height := 0
 	for _, part := range parts {

@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"bytes"
 	"cmp"
 	_ "embed"
 	"encoding/json"
@@ -32,6 +33,7 @@ const (
 	atOnce  = 10_240_000
 	heavy   = 50 << 20        // bytes that a screenshot may have
 	resting = 3 * time.Second // fonts, images and videos are given to be ready for one
+	takes   = 5               // at most, until two in a row are the same
 
 	// Lines are for clocks and counters, which stand in short ones.
 	mostLines   = 5000
@@ -99,7 +101,10 @@ func (p *page) picture() (*scrape.Picture, error) {
 		out.Warning = fmt.Sprintf("the screenshot lacks images or fonts of the page: %d", of.Lacks)
 	}
 	if !q.Whole {
-		out.PNG, err = p.shoot(nil)
+		window, err := p.shoot(nil)
+		if err == nil {
+			out.PNG, err = picture.Stacked([][]byte{window})
+		}
 		return out, cmp.Or(err, light(out.PNG))
 	}
 	width := min(of.Width, widest)
@@ -158,14 +163,33 @@ func light(parts ...[]byte) error {
 	return nil
 }
 
+// shoot takes what clip names, or the window. The PNG is packed in little time, and not well.
 func (p *page) shoot(clip *devpage.Viewport) ([]byte, error) {
-	got, err := chromedp.Call(p.ctx, devpage.CaptureScreenshot, devpage.CaptureScreenshotParams{
-		Format: devpage.CaptureScreenshotFormatPng, Clip: clip, CaptureBeyondViewport: new(clip != nil),
+	return settled(func() ([]byte, error) {
+		got, err := chromedp.Call(p.ctx, devpage.CaptureScreenshot, devpage.CaptureScreenshotParams{
+			Format: devpage.CaptureScreenshotFormatPng, OptimizeForSpeed: new(true), Clip: clip, CaptureBeyondViewport: new(clip != nil),
+		})
+		if err != nil {
+			return nil, err
+		}
+		return got.Data, nil
 	})
-	if err != nil {
-		return nil, err
+}
+
+// settled takes a picture until two in a row are the same, and gives the last. The browser
+// may show a page before it has drawn all of it, most of all what comes into sight only as
+// the picture is taken, and draws the rest right after. A page that keeps on moving is taken
+// as it stands at last.
+func settled(take func() ([]byte, error)) ([]byte, error) {
+	var last []byte
+	for range takes {
+		data, err := take()
+		if err != nil || bytes.Equal(data, last) {
+			return data, err
+		}
+		last = data
 	}
-	return got.Data, nil
+	return last, nil
 }
 
 // pose asks for one step of picture.js.

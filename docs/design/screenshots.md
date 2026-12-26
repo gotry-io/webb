@@ -38,8 +38,9 @@ The same page has to give the same picture, to the pixel. So for each screenshot
 - **Fonts, images and videos** have up to 3 seconds more to be ready. Videos stand at their beginning. Images and fonts that are missing even then are counted in the page's `warning`.
 - **Images are drawn** by the processor, also where there is a graphics chip, which makes large ones smaller in another way each time, and none is left out while it is unpacked.
 - **Animations and transitions** are at their end, and those without an end at their beginning. The text cursor is not shown.
+- **It is taken until two in a row are the same,** five times at most. Chromium draws a page in tiles, and shows it before the last of them is there: a picture of the whole page brings much into sight at once, and not all of that is waited for. Then a piece of a text is missing, most of all in a box that scrolls and is turned. It is drawn right after, so the next picture has it.
 
-What a script moves by itself, such as a carousel, stands where it stands. Comparing takes [care](#what-does-not-count) of it.
+What a script moves by itself, such as a carousel, stands where it stands in the last of them. Comparing takes [care](#what-does-not-count) of it.
 
 ## Comparing
 
@@ -127,7 +128,7 @@ Which destinations take it is in [notifications.md](notifications.md#pictures). 
 
 ## What is kept
 
-The PNG as it was taken, or put together from two, once for all that name it: what monitors hold, and their changes. With the last of these it is gone. The oldest go before their time when a monitor's changes hold [too much](monitoring.md#history). A picture of a window is some 100 KB, and one of a long page with photographs up to 7 MB. A page that looks the same costs nothing more to keep.
+The PNG, once for all that name it: what monitors hold, and their changes. With the last of these it is gone. The oldest go before their time when a monitor's changes hold [too much](monitoring.md#history). A picture of a window is some 100 KB, and one of a long page with photographs up to 7 MB. A page that looks the same costs nothing more to keep.
 
 ## What it takes
 
@@ -154,7 +155,9 @@ What comparable tools do, by their documentation in December 2026:
 
 - **No share of the page as a threshold.** A changed price is a hundredth of a percent of a long page, and a new background is all of it. A share would have to be set for each page, and be wrong for one of the two.
 - **Rows first.** All of these compare pixels where they stand. One line more at the top is then a new page.
-- **From two reads what they agree on,** as with texts. Playwright takes pictures until two are the same, which a page with a carousel never gives it.
+- **From two reads what they agree on,** as with texts. That two pictures in a row are the same, which is all that Playwright asks for, says that the browser is done, and nothing of what the site answers the next time. A page with a carousel never gets there.
+- **Two pictures in a row, and no option of Chromium,** see to it that nothing is missing. On a page that lacked something each time, one picture of six still did with `--run-all-compositor-stages-before-draw`, and all did when the page was shown at the picture's size beforehand. With `--disable-threaded-compositing` Chromium took none. The second picture was whole each time, also on a busy machine, and the third one where a tile takes seconds. Two that are the same could lack the same only if Chromium drew none of it in between, which never happened. Chromium packs them quickly (`optimizeForSpeed`) and webb packs the last one better, so two take about as long as one that Chromium packs well: half a second for 8,000 rows, and a second for the five of a page that moves.
+- **A page's first picture is the only one of its first check.** To read each new page twice would double the load of that check. Of 21 public pages that were checked twice within minutes, two looked different: a counter had grown, and a number was there that another site had refused before. Each time the two reads of the second check agreed, so a second read in the first one would have found nothing.
 - **webb's own comparison, in some hundred lines of Go.** Libraries for this need cgo, or compare pictures of one size pixel by pixel, which is the smaller part. Structural similarity (SSIM), the measure from which changedetection.io's kind has its name, was left out: it says how alike two pictures are, and not where and what differs.
 - **No judgment by a language model** of whether a change matters ([ADR 0007](../adr/0007-optional-language-models.md)).
 
