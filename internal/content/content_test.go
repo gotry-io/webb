@@ -128,6 +128,10 @@ func TestHTML(t *testing.T) {
 	if want := `<main><p class="a">Text <a href="https://example.com/b">B</a></p></main>`; c.HTML != want {
 		t.Errorf("%s, want %s", c.HTML, want)
 	}
+	c = of(t, `<main><video src="v.mp4" poster=" /still.png ">A film</video><blockquote cite="/b">Words</blockquote></main>`, selection(t, true, nil, nil))
+	if want := `<main><video src="https://example.com/docs/v.mp4" poster="https://example.com/still.png">A film</video><blockquote cite="https://example.com/b">Words</blockquote></main>`; c.HTML != want {
+		t.Errorf("addresses other than those of links and images: %s, want %s", c.HTML, want)
+	}
 }
 
 func TestMetadata(t *testing.T) {
@@ -182,6 +186,7 @@ func TestOtherTypes(t *testing.T) {
 		{"text/markdown", "# Title  \r\n\r\nText\n", "# Title\n\nText"},
 		{"text/plain; charset=iso-8859-1", "caf\xe9", "café"},
 		{"application/json", `{"a": 1}`, "```json\n{\"a\": 1}\n```"},
+		{"application/json", "\ufeff{}", "```json\n{}\n```"},
 		{"text/css", "a{}\n```\nb{}", "````css\na{}\n```\nb{}\n````"},
 		{"", "<!doctype html><p>Text", "Text"},
 		{"application/octet-stream", "just text", "just text"},

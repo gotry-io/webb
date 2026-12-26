@@ -71,12 +71,9 @@ type Anchor struct {
 // Of takes a response apart. contentType is its header, and address where it came from.
 // keepImages keeps, in the Markdown, images whose data the page itself holds.
 func Of(body []byte, contentType, address string, s Selection, keepImages bool) (*Content, error) {
-	kind, params, _ := mime.ParseMediaType(contentType)
-	if kind == "" || kind == "application/octet-stream" {
-		kind, params, _ = mime.ParseMediaType(sniff(body))
-	}
+	kind := TypeOf(body, contentType)
 	if isHTML(kind) {
-		return ofHTML(utf8(body, contentType), address, s, keepImages)
+		return ofHTML(body, contentType, address, s, keepImages)
 	}
 	if len(s.Include) > 0 {
 		return nil, failure.New(failure.UnsupportedType, "a response of type %s has no elements to include", kind)
@@ -93,10 +90,7 @@ func Of(body []byte, contentType, address string, s Selection, keepImages bool) 
 	default:
 		return nil, failure.New(failure.UnsupportedType, "webb cannot read a response of type %s", kind)
 	}
-	if params["charset"] != "" {
-		body = utf8(body, contentType)
-	}
-	text := plain(body)
+	text := plain(Decode(body, contentType))
 	c := &Content{Markdown: text, Empty: text == ""}
 	if fence != "" && text != "" {
 		c.Markdown = fenced(text, fence)
@@ -106,13 +100,22 @@ func Of(body []byte, contentType, address string, s Selection, keepImages bool) 
 
 func isHTML(kind string) bool { return kind == "text/html" || kind == "application/xhtml+xml" }
 
-// IsHTML reports whether a response is an HTML page.
-func IsHTML(body []byte, contentType string) bool {
+// TypeOf is a response's media type, or the one its body shows when the server names none.
+func TypeOf(body []byte, contentType string) string {
 	kind, _, _ := mime.ParseMediaType(contentType)
-	if kind == "" {
-		kind, _, _ = mime.ParseMediaType(sniff(body))
+	if kind == "" || kind == "application/octet-stream" {
+		kind = sniff(body)
 	}
-	return isHTML(kind)
+	return kind
+}
+
+// Decode is a text response other than HTML in UTF-8, in which it is unless its type
+// names another encoding.
+func Decode(body []byte, contentType string) []byte {
+	if _, params, _ := mime.ParseMediaType(contentType); params["charset"] != "" {
+		return utf8(body, contentType)
+	}
+	return bytes.TrimPrefix(body, []byte("\ufeff"))
 }
 
 // UTF8 is a text response in UTF-8, by its header, its byte order mark or its own meta
@@ -150,18 +153,32 @@ func fenced(text, language string) string {
 	return fence + language + "\n" + text + "\n" + fence
 }
 
-func ofHTML(body []byte, address string, s Selection, keepImages bool) (*Content, error) {
+// Parse reads an HTML page and the address its links are relative to. Its links and
+// images have their addresses in full.
+func Parse(body []byte, contentType, address string) (*html.Node, *url.URL, error) {
+	if kind := TypeOf(body, contentType); !isHTML(kind) {
+		return nil, nil, failure.New(failure.UnsupportedType, "a response of type %s has no elements to select", kind)
+	}
+	body = utf8(body, contentType)
 	if len(body) > MaxHTML {
-		return nil, failure.New(failure.TooLarge, "the page's HTML is larger than %d MB", MaxHTML>>20)
+		return nil, nil, failure.New(failure.TooLarge, "the page's HTML is larger than %d MB", MaxHTML>>20)
 	}
 	doc, err := html.Parse(bytes.NewReader(body))
 	if err != nil {
-		return nil, failure.New(failure.UnsupportedType, "the page is not HTML that can be read: %w", err)
+		return nil, nil, failure.New(failure.UnsupportedType, "the page is not HTML that can be read: %w", err)
 	}
 	base := baseOf(doc, address)
+	absolute(doc, base)
+	return doc, base, nil
+}
+
+func ofHTML(body []byte, contentType, address string, s Selection, keepImages bool) (*Content, error) {
+	doc, base, err := Parse(body, contentType, address)
+	if err != nil {
+		return nil, err
+	}
 	c := &Content{Metadata: metadataOf(doc, base), Scripts: scripted(doc)}
 	c.Shell = c.Scripts && letters(cascadia.Query(doc, cascadia.MustCompile("body"))) < fewLetters
-	absolute(doc, base)
 	c.Anchors = anchors(doc)
 	roots := s.of(doc)
 	for _, root := range roots {
@@ -326,19 +343,19 @@ func setAttribute(n *html.Node, key, value string) {
 	n.Attr = append(n.Attr, html.Attribute{Key: key, Val: value})
 }
 
-// textOf is an element's text on one line.
-func textOf(n *html.Node) string {
+// TextOf is an element's text on one line, without that of the elements in it a reader
+// sees nothing of.
+func TextOf(n *html.Node) string {
 	var b strings.Builder
 	var walk func(*html.Node)
 	walk = func(n *html.Node) {
 		if n.Type == html.TextNode {
 			b.WriteString(n.Data)
 		}
-		if unseen[n.DataAtom] && n.DataAtom != atom.Title {
-			return
-		}
 		for c := range n.ChildNodes() {
-			walk(c)
+			if !unseen[c.DataAtom] {
+				walk(c)
+			}
 		}
 		if blocks[n.DataAtom] {
 			b.WriteByte(' ')
@@ -400,25 +417,23 @@ func baseOf(doc *html.Node, address string) *url.URL {
 	return base
 }
 
-// absolute writes the addresses of a page's links and images in full.
+// addresses are the attributes that hold one.
+var addresses = []string{"href", "src", "poster", "action", "formaction", "cite"}
+
+// absolute writes the addresses in a page's attributes in full.
 func absolute(doc *html.Node, base *url.URL) {
 	for n := range doc.Descendants() {
-		switch n.DataAtom {
-		case atom.A, atom.Area:
-			if href := strings.TrimSpace(attribute(n, "href")); href != "" {
-				if to, err := base.Parse(href); err == nil {
-					setAttribute(n, "href", to.String())
-				}
-			}
-		case atom.Img:
+		if n.DataAtom == atom.Img {
 			src := strings.TrimSpace(attribute(n, "src"))
 			// A page that loads its images late holds the address elsewhere meanwhile.
 			if late := strings.TrimSpace(attribute(n, "data-src")); late != "" && (src == "" || strings.HasPrefix(src, "data:")) {
-				src = late
+				setAttribute(n, "src", late)
 			}
-			if src != "" {
-				if to, err := base.Parse(src); err == nil {
-					setAttribute(n, "src", to.String())
+		}
+		for i, a := range n.Attr {
+			if text := strings.TrimSpace(a.Val); text != "" && a.Namespace == "" && slices.Contains(addresses, a.Key) {
+				if to, err := base.Parse(text); err == nil {
+					n.Attr[i].Val = to.String()
 				}
 			}
 		}
@@ -438,7 +453,7 @@ func anchors(roots ...*html.Node) []Anchor {
 			if err != nil || (to.Scheme != "http" && to.Scheme != "https") || to.Host == "" {
 				return
 			}
-			text := textOf(n)
+			text := TextOf(n)
 			i, known := at[to.String()]
 			switch {
 			case !known:
@@ -468,7 +483,7 @@ func tidy(root *html.Node) {
 			continue
 		}
 		if n.DataAtom == atom.A && attribute(n, "href") != "" {
-			if !shows(n) || (within(n, headings...) && strings.Contains(attribute(n, "href"), "#") && symbols.MatchString(textOf(n)) && !hasImage(n)) {
+			if !shows(n) || (within(n, headings...) && strings.Contains(attribute(n, "href"), "#") && symbols.MatchString(TextOf(n)) && !hasImage(n)) {
 				out = append(out, n)
 				continue
 			}

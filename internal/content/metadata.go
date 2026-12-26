@@ -43,7 +43,7 @@ func metadataOf(doc *html.Node, base *url.URL) Metadata {
 			set(&m.Language, attribute(n, "lang"))
 		case atom.Title:
 			if n.Parent.DataAtom == atom.Head {
-				set(&m.Title, textOf(n))
+				set(&m.Title, TextOf(n))
 			}
 		case atom.Meta:
 			name := strings.ToLower(cmp.Or(attribute(n, "name"), attribute(n, "property"), attribute(n, "itemprop")))
