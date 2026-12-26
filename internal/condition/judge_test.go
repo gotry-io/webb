@@ -287,6 +287,13 @@ func TestWhatAPageIsAlwaysAskedFor(t *testing.T) {
 	w.says(fields("price=48; stock=; badge="), "price below 50 and stock has 'in stock': there is nothing where stock was looked for")
 	w.says(fields("price=48; stock=in stock; badge="), "stock has 'in stock': nothing → in stock", "price below 50 and stock has 'in stock': price 48, stock nothing → in stock")
 	w.says(fields("price=; stock=sold out; badge="), "stock lacks 'in stock': in stock → sold out")
+
+	w = watching(t, names, "stock changes")
+	w.says(fields("price=64; stock="), "stock changes: there is nothing where stock was looked for")
+	w.says(fields("price=48; stock="))
+	w.says(fields("price=64; stock=in stock"), "stock changes: nothing → in stock")
+	w.says(fields("price=64; stock="), "stock changes: in stock → nothing")
+	w.says(fields("price=64; stock="))
 }
 
 // A price in another currency is no more and no less than the one before, and what is sold
@@ -317,6 +324,7 @@ func TestPricesAndTheirCurrency(t *testing.T) {
 	w.says(price("64", "USD"), "price changes: 64 USD")
 	w.says(price("64", "USD"))
 	w.says(price("48", "USD"), "price changes: 64 → 48 USD")
+	w.says(price("12", "KWD"), "price changes: 12 KWD")
 }
 
 func TestAPriceIsShownWithItsCurrency(t *testing.T) {

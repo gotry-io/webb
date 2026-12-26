@@ -200,11 +200,14 @@ func (c *condition) ofPage(ctx context.Context, before, now *side, r Reading, wa
 	}
 	is, why := c.ask(func(i int, s *statement) (answer, string) {
 		v := value(now.Fields, s.name)
+		if s.verb == changes {
+			if v == nil && s.said && (r.Before == nil || was.Unclear) {
+				return unclear, nothingThere(s.name) // and never was
+			}
+			return whether(r.Before != nil && (s.price && anew || !compare.SameValue(before.Fields[s.name], now.Fields[s.name], now.At.Sub(before.At))))
+		}
 		if v == nil && (s.numeric() || s.said) && (r.Named || was.Unclear || value(before.Fields, s.name) != nil) {
 			return unclear, nothingThere(s.name)
-		}
-		if s.verb == changes {
-			return whether(r.Before != nil && (s.price && anew || !compare.SameValue(before.Fields[s.name], now.Fields[s.name], now.At.Sub(before.At))))
 		}
 		return s.of(ctx, v, now, marks[i])
 	})
@@ -228,7 +231,7 @@ func (c *condition) ofPage(ctx context.Context, before, now *side, r Reading, wa
 		}
 		v := value(now.Fields, s.name)
 		n := s.numberOf(v)
-		old, compared := value(before.Fields, s.name), r.Before != nil && !(s.moves() && s.price && anew)
+		old, compared := value(before.Fields, s.name), r.Before != nil && !(s.price && anew)
 		if marks[i] != nil {
 			old = marks[i]
 		}
