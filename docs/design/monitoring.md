@@ -43,7 +43,7 @@ A monitor reads pages on a schedule and tells what changed. What it reads is ask
 
 ## What is compared
 
-- **Markdown**, by default: the content as the options of the page select it, line by line.
+- **Markdown**, by default: the content as the options of the page select it, line by line. [JSON](#json) gets lines for that.
 - **Fields**, when there are rules for them: each [value](extraction.md#fields) on its own, so a price is compared as a price and nothing around it matters.
 - **What the page looks like**, when `formats` names `screenshot`: two pictures are compared by their places, whatever has moved, as [screenshots.md](screenshots.md#comparing) says.
 - **Entries**, when there is a rule for them: a list, such as posts, releases or a sitemap's addresses, by the [keys](extraction.md#entries) of its entries. A change is an entry whose key the monitor has not held before, and what somebody [waits for](#entries-of-a-list) of the others.
@@ -57,6 +57,26 @@ A page is compared with what it said when it was last told of, or read for the f
 A page is read the same way on every check. One with scripts is read [both ways](reading.md#two-ways-to-read) each time, where a crawl would learn to leave Chromium out: what the scripts add would seem to go and to come back. When Chromium fails, the plain answer can still show that the page says the same. If it differs, the page is an `error`. For pages known to be whole without their scripts, `"browser": "never"` is faster.
 
 A page whose [main content](reading.md#main-content) was once taken to be all of it but its frame is read like that from then on, also when its `main` would count now. One that stands near the bound would seem to lose its menus and to get them back, and all of the page holds its `main`, so nothing is missed. The other way is a change: what holds most of the page has moved out of its `main`.
+
+### JSON
+
+What a service answers with is mostly JSON on one line, and a change of that line does not say which value changed. So a monitor writes JSON with each value on a line of its own, indented, and the names of an object in alphabetical order:
+
+```text
+    "plan": "pro",
+-   "price": 20,
++   "price": 25,
+    "seats": 5
+```
+
+- **Another way to write the same JSON is no change:** other white space, `\u00e9` for `é`, or another order of an object's names, which JSON gives no meaning and many programs write as it comes. The order of a list has a meaning, and stays.
+- **Numbers stay as they are written.** `1.10` does not become `1.1`, and an identifier of 20 digits keeps them all.
+- **What cannot be written like that is compared as it was served:** what is not JSON after all, and what would be larger than 10 MB with its indents, since a few KB can be nested thousands of levels deep.
+- The response stays in the [history](#history) as it was served, and `webb scrape` gives JSON as it was served too, since a program or a model reads it on one line as well.
+
+To watch one value of it, take it with a [path](extraction.md#json): what changes beside it is not told then.
+
+changedetection.io formats JSON before it compares it, and urlwatch has the filter `format-json` for that, which its user has to know of (December 2026, from their documentation).
 
 ### Entries of a list
 

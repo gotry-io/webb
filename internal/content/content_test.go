@@ -212,6 +212,40 @@ func TestOtherTypes(t *testing.T) {
 	}
 }
 
+// For a comparison each value of JSON stands on a line.
+func TestJSONInLines(t *testing.T) {
+	s := Selection{Lines: true}
+	deep := strings.Repeat("[", 5000) + strings.Repeat("]", 5000)
+	long := "[" + strings.Repeat("1,", MaxHTML/4) + "1]"
+	for _, test := range []struct{ kind, body, want string }{
+		{"application/json", `{"price":1.10,"id":12345678901234567890,"a":[1E400,{"b":[],"a":{}}],"caf\u00e9":"\u00e9\n\/"}`,
+			"{\n  \"a\": [\n    1E400,\n    {\n      \"a\": {},\n      \"b\": []\n    }\n  ],\n  \"café\": \"é\\n/\",\n  \"id\": 12345678901234567890,\n  \"price\": 1.10\n}"},
+		{"application/vnd.api+json", "\ufeff [ 1 ,\r\n 2 ] ", "[\n  1,\n  2\n]"},
+		{"application/json; charset=iso-8859-1", "[\"caf\xe9\"]", "[\n  \"café\"\n]"},
+		{"application/json", `{"b": 1, "a": 2, "b": 0}`, "{\n  \"a\": 2,\n  \"b\": 0,\n  \"b\": 1\n}"},
+		{"application/json", `["\u001b[2J\u202ea"]`, "[\n  \"\\u001b[2Ja\"\n]"},
+		{"application/json", `"one"`, `"one"`},
+		{"application/json", `{"a":1}{"b":2}`, `{"a":1}{"b":2}`},
+		{"application/json", `{"a":[1,`, `{"a":[1,`},
+		{"application/json", deep, deep},
+		{"application/json", long, long},
+		{"application/xml", "<a><b/></a>", "<a><b/></a>"},
+		{"text/plain", `{"a":1}`, ""},
+	} {
+		c, err := Of(t.Context(), []byte(test.body), test.kind, address, s, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, got, fenced := strings.Cut(strings.TrimSuffix(c.Markdown, "\n```"), "\n")
+		if fenced != (test.want != "") || got != test.want {
+			t.Errorf("%.100s: %.200q, want %.200q", test.body, got, test.want)
+		}
+		if c, _ := Of(t.Context(), []byte(test.body), test.kind, address, Selection{}, false); test.kind == "application/json" && !strings.HasPrefix(c.Markdown, "```json\n"+test.body[:3]) {
+			t.Errorf("%.100s is not as it was served: %.200q", test.body, c.Markdown)
+		}
+	}
+}
+
 func TestEncodings(t *testing.T) {
 	c, err := Of(t.Context(), []byte("<meta charset=gbk><p>\xc4\xe3\xba\xc3"), "text/html", address, selection(t, true, nil, nil), false)
 	if err != nil || c.Markdown != "你好" {

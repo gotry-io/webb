@@ -6,9 +6,11 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -89,6 +91,9 @@ func (b *bench) fresh() site.Crawler {
 	return site.Crawler{Client: c, Reader: scrape.NewReader(c, nil)}
 }
 
+// files are the types of what is served as it is, by the ends of the paths.
+var files = map[string]string{".json": "application/json"}
+
 func (b *bench) serve(w http.ResponseWriter, r *http.Request) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -108,6 +113,11 @@ func (b *bench) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		if n, _ := fmt.Sscanf(page, "%d", &status); n == 1 {
 			w.WriteHeader(status)
+			return
+		}
+		if kind := files[filepath.Ext(path)]; kind != "" {
+			w.Header().Set("Content-Type", kind)
+			io.WriteString(w, page)
 			return
 		}
 		w.Header().Set("Content-Type", "text/html")

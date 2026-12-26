@@ -32,6 +32,7 @@ type Selection struct {
 	Whole   bool // of the main content, all but the frame, whatever the page calls main
 	Include []*Selector
 	Exclude []*Selector
+	Lines   bool // JSON is given in lines, for a comparison
 }
 
 // Select compiles a selection. It fails on a selector that is none.
@@ -83,11 +84,13 @@ func Of(ctx context.Context, body []byte, contentType, address string, s Selecti
 	if len(s.Include) > 0 {
 		return nil, failure.New(failure.UnsupportedType, "a response of type %s has no elements to include", failure.Said(kind))
 	}
-	var fence string
+	fence, text := "", Decode(body, contentType)
 	switch {
 	case kind == "text/markdown" || kind == "text/x-markdown" || kind == "text/plain":
 	case kind == "application/json" || kind == "text/json" || strings.HasSuffix(kind, "+json"):
-		fence = "json"
+		if fence = "json"; s.Lines {
+			text = inLines(text)
+		}
 	case kind == "application/xml" || kind == "text/xml" || strings.HasSuffix(kind, "+xml"):
 		fence = "xml"
 	case strings.HasPrefix(kind, "text/"):
@@ -95,10 +98,10 @@ func Of(ctx context.Context, body []byte, contentType, address string, s Selecti
 	default:
 		return nil, failure.New(failure.UnsupportedType, "webb cannot read a response of type %s", failure.Said(kind))
 	}
-	text := plain(Decode(body, contentType))
-	c := &Content{Markdown: text, Empty: text == ""}
-	if fence != "" && text != "" {
-		c.Markdown = fenced(text, fence)
+	said := plain(text)
+	c := &Content{Markdown: said, Empty: said == ""}
+	if fence != "" && said != "" {
+		c.Markdown = fenced(said, fence)
 	}
 	return c, nil
 }

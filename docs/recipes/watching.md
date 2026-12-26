@@ -154,6 +154,33 @@ price falls by 5%
 - `price changes` tells of every other price, `entry leaves` of what is not offered any more, and `entry appears` of what is new. With conditions, a new entry is told when it meets one of them.
 - What else moves, such as stars or the number of reviews, is not told of until a condition names it.
 
+## What a service answers in JSON
+
+An address that answers with JSON is watched like any page:
+
+```bash
+webb monitor add rates https://api.example.com/v1/rates --schedule "every 6h" --notify phone
+```
+
+```text
+rates: https://api.example.com/v1/rates changed
+
+https://api.example.com/v1/rates · 26 Dec 2026, 09:45 UTC
+  "rates": {
+    "express": 9.5,
+-   "standard": 4.25
++   "standard": 4.5
+  },
+```
+
+webb compares it value by value, also when all of it is on one line. For one value of many, take it by its path, and ask conditions of it:
+
+```bash
+webb monitor add rate https://api.example.com/v1/rates \
+  --fields 'standard={"path": "rates.standard"}' --notify-when "standard changes" \
+  --schedule "every 6h" --notify phone
+```
+
 ## Terms, a policy or documentation change
 
 ```bash

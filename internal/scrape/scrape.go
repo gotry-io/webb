@@ -405,7 +405,7 @@ func (r *Reader) document(ctx context.Context, resp *fetch.Response, picture *Pi
 	}
 	c, err := &content.Content{}, unmade
 	if unmade == nil {
-		o.selection.Whole = o.Whole
+		o.selection.Whole, o.selection.Lines = o.Whole, o.Lines
 		c, err = content.Of(ctx, body, contentType, resp.URL, o.selection, o.InlineImages)
 	}
 	switch {
