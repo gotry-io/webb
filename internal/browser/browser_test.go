@@ -3,6 +3,7 @@ package browser
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"image/png"
 	"net/http"
@@ -239,5 +240,17 @@ func TestABrowserGoesOutThroughTheUsersProxy(t *testing.T) {
 	got, err := b.Show(t.Context(), view(t, "http://unknown.example/", scrape.Defaults()))
 	if err != nil || !strings.Contains(string(got.Body), "by proxy") {
 		t.Errorf("%v, %v", got, err)
+	}
+}
+
+func TestWhyABrowserDidNotStart(t *testing.T) {
+	for text, want := range map[string]string{
+		"chrome failed to start:\n[1:1:ERROR:zygote_host_impl_linux.cc:130] No usable sandbox! If this is a Debian system\n": "browser: the browser may not set up its sandbox on this machine; in a container, --no-sandbox starts it without one",
+		"chrome failed to start:\nlibnss3.so: cannot open shared object file\nmore\n":                                        "browser: the browser did not start: chrome failed to start: libnss3.so: cannot open shared object file",
+		"exec: no such file": "browser: the browser did not start: exec: no such file",
+	} {
+		if got := notStarted(errors.New(text)).Error(); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
 	}
 }

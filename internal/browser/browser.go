@@ -95,11 +95,21 @@ func (b *Browser) take() (context.Context, string, error) {
 	}
 	if b.ctx == nil {
 		if err := b.start(); err != nil {
-			return nil, "", failure.New(failure.Browser, "the browser did not start: %w", err)
+			return nil, "", notStarted(err)
 		}
 	}
 	b.open++
 	return b.ctx, b.agent, nil
+}
+
+// notStarted says in one line why the browser did not start: its own words run over many.
+func notStarted(err error) error {
+	text := err.Error()
+	if strings.Contains(text, "No usable sandbox") {
+		return failure.New(failure.Browser, "the browser may not set up its sandbox on this machine; in a container, --no-sandbox starts it without one")
+	}
+	lines := strings.FieldsFunc(text, func(r rune) bool { return r == '\n' || r == '\r' })
+	return failure.New(failure.Browser, "the browser did not start: %s", strings.TrimSpace(strings.Join(lines[:min(len(lines), 2)], " ")))
 }
 
 // give returns the browser taken. The last page to do so has it stopped before long.
