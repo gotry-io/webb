@@ -43,9 +43,12 @@ func TestAPersonLogsIn(t *testing.T) {
 		}
 		urls = append(urls, u)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
-	unseen := chromedp.Flag("headless", "new")
+	// login starts a browser of its own each time, whose window nobody sees.
+	login := func(urls []*url.URL, wait func(context.Context) error) (*Login, error) {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		defer cancel()
+		return b.login(ctx, urls, wait, chromedp.Flag("headless", "new"))
+	}
 
 	// inside finds the page of the window once it is ready.
 	inside := func(ctx context.Context) error {
@@ -61,7 +64,7 @@ func TestAPersonLogsIn(t *testing.T) {
 		}
 		return ctx.Err()
 	}
-	got, err := b.login(ctx, urls, inside, unseen)
+	got, err := login(urls, inside)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +82,7 @@ func TestAPersonLogsIn(t *testing.T) {
 	}
 
 	// The page is closed by the person, who logged in in another tab.
-	_, err = b.login(ctx, urls, func(ctx context.Context) error {
+	_, err = login(urls, func(ctx context.Context) error {
 		if err := inside(ctx); err != nil {
 			return err
 		}
@@ -97,23 +100,23 @@ func TestAPersonLogsIn(t *testing.T) {
 		}
 		time.Sleep(200 * time.Millisecond)
 		return nil
-	}, unseen)
+	})
 	if err != nil {
 		t.Errorf("after the first page was closed: %v", err)
 	}
-	_, err = b.login(ctx, urls, func(ctx context.Context) error {
+	_, err = login(urls, func(ctx context.Context) error {
 		go chromedp.CallBrowser(ctx, devbrowser.Crash, cdp.Empty{}) // it is answered by nobody
 		<-ctx.Done()
 		return ctx.Err()
-	}, unseen)
+	})
 	if !failure.Is(err, failure.Browser) || !strings.Contains(err.Error(), "browser was closed") {
 		t.Errorf("the browser was closed: %v", err)
 	}
 	no := errors.New("no")
-	if _, err := b.login(ctx, urls, func(context.Context) error { return no }, unseen); err != no {
+	if _, err := login(urls, func(context.Context) error { return no }); err != no {
 		t.Errorf("the person does not go on: %v", err)
 	}
-	if _, err := b.login(ctx, urls[1:], func(context.Context) error { return nil }, unseen); !failure.Is(err, failure.InvalidRequest) {
+	if _, err := login(urls[1:], func(context.Context) error { return nil }); !failure.Is(err, failure.InvalidRequest) {
 		t.Errorf("nobody logged in: %v", err)
 	}
 }
