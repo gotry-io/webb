@@ -17,10 +17,11 @@ type Difference struct {
 	Parts   []Part  `json:"parts,omitzero"`   // of the Markdown
 	Fields  []Field `json:"fields,omitzero"`  // by name
 	Entries []Entry `json:"entries,omitzero"` // the new ones, in the page's order; those held back come last
+	Areas   []Area  `json:"areas,omitzero"`   // of the page's picture, from the top down
 
 	Added   int `json:"added,omitzero"`   // lines of the Markdown that came
 	Removed int `json:"removed,omitzero"` // and that went
-	Cut     int `json:"cut,omitzero"`     // lines, fields and entries that changed and are left out here
+	Cut     int `json:"cut,omitzero"`     // lines, fields, entries and areas that changed and are left out here
 
 	size int  // in bytes
 	lost bool // a line or a value is shortened in what changed, and not only around it
@@ -578,6 +579,19 @@ func (d *Difference) text(limit int, kept string) string {
 	}
 	if others := d.Others(); others != "" {
 		t.add(0, "  "+others)
+	}
+	if n := len(d.Areas); n > 0 {
+		if len(t) > 0 {
+			t.add(0, "")
+		}
+		if n == 1 {
+			t.add(0, "The page looks different in one place:")
+		} else {
+			t.add(0, "The page looks different in "+strconv.Itoa(n)+" places:")
+		}
+		for _, a := range d.Areas {
+			t.add(1, a.text())
+		}
 	}
 	for _, p := range d.Parts {
 		if len(t) > 0 {

@@ -19,14 +19,16 @@ import (
 // takes 80 times as much while it is.
 const MaxMarkdown = 10 << 20
 
-// Content is what a page said, in the forms it is compared in: its Markdown, its fields
-// and its entries, each where it is asked for. Fields and entries for which there are
+// Content is what a page said, in the forms it is compared in: its Markdown, its fields,
+// its entries and its looks, each where it is asked for. Fields and entries for which there are
 // rules are not nil, even when they are empty.
 type Content struct {
 	At       time.Time `json:"at"` // when it was read
 	Markdown string    `json:"markdown,omitzero"`
 	Fields   Values    `json:"fields,omitzero"`
 	Entries  []Entry   `json:"entries,omitzero"`
+	// Screenshot is what it looked like.
+	Screenshot *Screenshot `json:"screenshot,omitzero"`
 }
 
 // Values are values by name, each as JSON.
@@ -64,8 +66,9 @@ func Hold(c Content) Held {
 }
 
 // Remade is what is held when something else is made of the response it came from. What was
-// learned about the page stays.
+// learned about the page stays, and so does what it looked like, which no response shows.
 func (h Held) Remade(c Content) Held {
+	c.Screenshot = h.Screenshot
 	h.Content = c
 	h.Memory.list(c.Entries, c.At)
 	return h
@@ -154,6 +157,9 @@ func newComparison(held Held, first Content, second *Content) *comparison {
 	}
 	if first.Entries != nil {
 		c.entries()
+	}
+	if first.Screenshot != nil {
+		c.pictures()
 	}
 	c.difference.list(c.news)
 	return c

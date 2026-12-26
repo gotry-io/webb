@@ -30,6 +30,8 @@ type Memory struct {
 	Waiting map[uint64]int64 `json:"waiting,omitzero"`
 	// Keys are those of all entries there were, with the time each was last listed.
 	Keys map[uint64]int64 `json:"keys,omitzero"`
+	// Places are those of the picture whose looks come and go.
+	Places []Unsettled `json:"places,omitzero"`
 }
 
 // A mind is a memory in use at one time.
@@ -44,7 +46,7 @@ func (m Memory) at(now time.Time) *mind {
 	if seen == nil {
 		seen = map[uint64]int64{}
 	}
-	return &mind{Memory{Seen: seen, Waiting: map[uint64]int64{}, Keys: m.Keys}, now.Unix(), m.Waiting}
+	return &mind{Memory{Seen: seen, Waiting: map[uint64]int64{}, Keys: m.Keys, Places: slices.Clone(m.Places)}, now.Unix(), m.Waiting}
 }
 
 // fresh says whether a time is one to remember. One to come was taken from a clock that
@@ -97,6 +99,7 @@ func (m *mind) stood(since int64) bool { return m.now-since >= int64(stands/time
 func (m *mind) result() Memory {
 	maps.DeleteFunc(m.Seen, func(_ uint64, at int64) bool { return !m.fresh(at) })
 	newest(m.Seen, maxSeen)
+	m.settle()
 	out := m.Memory
 	if len(out.Seen) == 0 {
 		out.Seen = nil

@@ -45,9 +45,10 @@ A monitor reads pages on a schedule and tells what changed. What it reads is ask
 
 - **Markdown**, by default: the content as the options of the page select it, line by line.
 - **Fields**, when there are rules for them: each [value](extraction.md#fields) on its own, so a price is compared as a price and nothing around it matters.
+- **What the page looks like**, when `formats` names `screenshot`: two pictures are compared by their places, whatever has moved, as [screenshots.md](screenshots.md#comparing) says.
 - **Entries**, when there is a rule for them: the [keys](extraction.md#entries) of a list, such as posts, releases or a sitemap's addresses. A change is an entry whose key the monitor has not held before, and it carries the new entries. One that leaves the list, or says something else under the same key, is no change.
 
-With rules, what they give is compared and nothing else, unless `formats` names `markdown` beside them. A monitor takes no other format: what a page looked like at a change is there as [the response itself](#history).
+With rules, what they give is compared and nothing else, unless `formats` names `markdown` or `screenshot` beside them. A monitor takes no other format: the page's HTML at a change is there as [the response itself](#history).
 
 A rule that finds nothing is an `error`, not a change.
 
@@ -74,7 +75,7 @@ A message about nothing teaches its reader to ignore the next one, and a change 
 - **Not listed** are white space, characters that are not seen, the numbers of a list's items, and tracking parameters in links.
 - **A counter only grows.** `1,903 stars` after `1,900 stars` is a change like any other until it has shown that it goes on like that. A number that falls is told at once each time, since fewer seats left may be the last ones. So is one of money or of percent, one with decimals such as a version, one in the address of a link, and whatever else changes in the line. What a [condition](#conditions) is about is told each time, too. To leave a counter out for good, name it in `exclude`, or name what matters as [fields](extraction.md#fields).
 
-Of values, what comes and goes and what names the same moment is left out in the same way, and an entry that only one of the two reads has waits for the next check.
+Of values, what comes and goes and what names the same moment is left out in the same way, and an entry that only one of the two reads has waits for the next check. Of [pictures](screenshots.md#what-does-not-count) too, by their places, which are listed as `areas`.
 
 ### The difference
 
@@ -97,6 +98,7 @@ Of values, what comes and goes and what names the same moment is left out in the
 
 - **`parts`** are the places in the Markdown that changed, with the headings they stand under and up to two lines around them. A line that took the place of one much like it comes right behind it, and `words` mark what differs.
 - **`fields`** are the values that changed, with `name`, `old` and `new`. **`entries`** are the new ones, with `key` and `fields`. Those that meet no [condition](#conditions) come last, with `held_back`.
+- **`areas`** are the places of a screenshot that [look different](screenshots.md#the-difference).
 - **`added` and `removed`** count the lines, all of them. A difference holds at most 300 lines and about 60 KB, and `cut` says how many changes it leaves out. A long line or value is shortened around what changed, with `…` and a `cut` of its own. The whole is in the page's content before and after.
 
 People get the same as text, and `… and 12 more changes` at its end where it is shortened:

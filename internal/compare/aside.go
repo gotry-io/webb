@@ -17,8 +17,9 @@ const (
 type Aside struct {
 	Reason Reason    `json:"reason"`
 	Since  time.Time `json:"since,omitzero"` // for what waits: since when the first of it does
-	Lines  []Line    `json:"lines"`
-	Cut    int       `json:"cut,omitzero"` // lines left out here
+	Lines  []Line    `json:"lines,omitzero"`
+	Areas  []Place   `json:"areas,omitzero"` // of the picture that is held
+	Cut    int       `json:"cut,omitzero"`   // lines and areas left out here
 }
 
 const (

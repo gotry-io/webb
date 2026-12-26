@@ -67,13 +67,18 @@ func (j *judge) grew(held, now line) bool {
 
 // counter is what one of the lines there now is known by, whatever its numbers are.
 func (j *judge) counter(at int) uint64 {
-	said := words(context(j.now, at, j.now[at].said))
+	return digest(2, uncounted(context(j.now, at, j.now[at].said)))
+}
+
+// uncounted is a text with the same number in the place of each whole one.
+func uncounted(text string) string {
+	said := words(text)
 	for i, w := range said {
 		if _, ok := counted(w); ok {
 			said[i] = "0"
 		}
 	}
-	return digest(2, strings.Join(said, ""))
+	return strings.Join(said, "")
 }
 
 // telling is what the last times a counter was told are remembered by, the latest as 1.

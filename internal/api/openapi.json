@@ -2370,7 +2370,7 @@
       },
       "Difference": {
         "type": "object",
-        "description": "What changed on a page: lines of its Markdown, its fields or its entries, of what the monitor asks for ([more](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#the-difference))",
+        "description": "What changed on a page: lines of its Markdown, its fields, its entries or places of its screenshot, of what the monitor asks for ([more](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#the-difference))",
         "properties": {
           "parts": {
             "type": "array",
@@ -2387,9 +2387,14 @@
             "items": {"$ref": "#/components/schemas/Entry"},
             "description": "The new entries, in the page's order"
           },
+          "areas": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/Area"},
+            "description": "The places of the [screenshot](https://github.com/gotry-io/webb/blob/main/docs/design/screenshots.md#the-difference) that look different, from the top of the page down"
+          },
           "added": {"type": "integer", "description": "How many lines of the Markdown came"},
           "removed": {"type": "integer", "description": "How many lines of the Markdown went"},
-          "cut": {"type": "integer", "description": "How many lines, fields and entries changed and are left out here"}
+          "cut": {"type": "integer", "description": "How many lines, fields, entries and areas changed and are left out here"}
         }
       },
       "DifferencePart": {
@@ -2454,6 +2459,26 @@
         },
         "required": ["key", "fields"]
       },
+      "Area": {
+        "type": "object",
+        "description": "A place that looks different",
+        "properties": {
+          "before": {"$ref": "#/components/schemas/Place", "description": "Where it is in the screenshot before. What came in has no height there"},
+          "after": {"$ref": "#/components/schemas/Place", "description": "Where it is in the one after. What is gone has no height there"}
+        },
+        "required": ["before", "after"]
+      },
+      "Place": {
+        "type": "object",
+        "description": "A part of a screenshot, in pixels",
+        "properties": {
+          "x": {"type": "integer", "description": "From the left"},
+          "y": {"type": "integer", "description": "From the top"},
+          "width": {"type": "integer"},
+          "height": {"type": "integer"}
+        },
+        "required": ["x", "y", "width", "height"]
+      },
       "SetAside": {
         "type": "object",
         "description": "What differed and was not told, for one [reason](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#what-does-not-count)",
@@ -2464,21 +2489,34 @@
             "description": "The two reads of the page disagree about it (`unstable`), what is new comes and goes and is told once it has stayed for a day (`waiting`), a number grew that does so often, and is told once a day (`counter`), a line stands elsewhere and says the same (`order`), or it names the same moment as before (`clock`)"
           },
           "since": {"type": "string", "format": "date-time", "description": "Since when it has been `waiting`"},
-          "lines": {"type": "array", "items": {"$ref": "#/components/schemas/Line"}},
-          "cut": {"type": "integer", "description": "How many lines are left out here"}
+          "lines": {"type": "array", "items": {"$ref": "#/components/schemas/Line"}, "description": "Of the Markdown and the values"},
+          "areas": {"type": "array", "items": {"$ref": "#/components/schemas/Place"}, "description": "Of the screenshot that the monitor holds"},
+          "cut": {"type": "integer", "description": "How many lines and areas are left out here"}
         },
-        "required": ["reason", "lines"]
+        "required": ["reason"]
       },
       "Content": {
         "type": "object",
-        "description": "What a page said, in the forms it is compared in: its Markdown, its fields and its entries, each where the monitor asks for it",
+        "description": "What a page said, in the forms it is compared in: its Markdown, its fields, its entries and its screenshot, each where the monitor asks for it",
         "properties": {
           "at": {"type": "string", "format": "date-time", "description": "When it was read"},
           "markdown": {"type": "string"},
           "fields": {"type": "object", "additionalProperties": {"description": "Any JSON value"}, "description": "Values by name, each any JSON value"},
-          "entries": {"type": "array", "items": {"$ref": "#/components/schemas/Entry"}}
+          "entries": {"type": "array", "items": {"$ref": "#/components/schemas/Entry"}},
+          "screenshot": {"$ref": "#/components/schemas/Screenshot"}
         },
         "required": ["at"]
+      },
+      "Screenshot": {
+        "type": "object",
+        "description": "What a page looked like",
+        "properties": {
+          "digest": {"type": "string", "description": "The SHA-256 of the PNG, the same for the same picture"},
+          "width": {"type": "integer", "description": "In pixels"},
+          "height": {"type": "integer"},
+          "at": {"type": "string", "format": "date-time", "description": "When it was taken"}
+        },
+        "required": ["digest", "width", "height", "at"]
       },
       "SessionRequest": {
         "type": "object",
