@@ -240,8 +240,9 @@ func (r *Runner) Resume(ctx context.Context, name string) error {
 	return r.store.Pause(ctx, name, false)
 }
 
-// Check has a monitor checked now, the pages that wait after failures too. One that is
-// being checked already goes on.
+// Check has a monitor checked now, the pages that wait after failures too. A check under
+// way is taken for it, as its end says anew when the monitor is due. One that has ended and
+// is not done with yet is not, or whoever waits for the check would wait for the next one.
 func (r *Runner) Check(ctx context.Context, name string) error {
 	m, err := r.store.Monitor(ctx, name)
 	switch {
@@ -249,8 +250,6 @@ func (r *Runner) Check(ctx context.Context, name string) error {
 		return err
 	case m.Paused:
 		return ErrPaused
-	case r.Checking(name):
-		return nil
 	}
 	defer r.checks.look()
 	return r.store.Hurry(ctx, name)

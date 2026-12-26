@@ -973,37 +973,72 @@ func TestADestinationThatIsNoMore(t *testing.T) {
 	}
 }
 
-// TestTheRunner runs the whole on the real clock.
-func TestTheRunner(t *testing.T) {
-	b := newBench(t, map[string]string{"/a": "one"})
+// start runs the whole on the real clock.
+func (b *bench) start(log slog.Handler) {
+	b.t.Helper()
 	b.now = nil
 	c := fetch.New(fetch.Options{Version: "1", Guard: &address.Guard{Hosts: []string{"127.0.0.1"}}, Spacing: time.Microsecond})
-	held, err := store.Open(t.TempDir(), clock.System{})
+	held, err := store.Open(b.t.TempDir(), clock.System{})
 	if err != nil {
-		t.Fatal(err)
+		b.t.Fatal(err)
 	}
-	defer held.Close()
-	b.Runner = Start(held, site.Crawler{Client: c, Reader: scrape.NewReader(c, nil)}, nil, b, slog.New(slog.DiscardHandler))
-	defer b.Runner.Close()
-	until := func(what string, ok func() bool) {
-		t.Helper()
-		for range 1000 {
-			if ok() {
-				return
-			}
-			time.Sleep(5 * time.Millisecond)
+	b.t.Cleanup(func() { held.Close() })
+	b.Runner = Start(held, site.Crawler{Client: c, Reader: scrape.NewReader(c, nil)}, nil, b, slog.New(log))
+	b.t.Cleanup(b.Runner.Close)
+}
+
+// until waits for what comes on the real clock.
+func (b *bench) until(what string, ok func() bool) {
+	b.t.Helper()
+	for range 1000 {
+		if ok() {
+			return
 		}
-		t.Fatalf("%s: it never comes", what)
+		time.Sleep(5 * time.Millisecond)
 	}
+	b.t.Fatalf("%s: it never comes", what)
+}
+
+func TestTheRunner(t *testing.T) {
+	b := newBench(t, map[string]string{"/a": "one"})
+	b.start(slog.DiscardHandler)
 	b.put("m", `{"urls": ["@/a"], "schedule": "every 720h", "notify": ["`+chat+`"]}`)
-	until("the first check", func() bool { return !b.monitor("m").Checked.IsZero() && !b.Checking("m") })
+	b.until("the first check", func() bool { return !b.monitor("m").Checked.IsZero() })
 	b.show(map[string]string{"/a": "two"})
 	if err := b.Check(t.Context(), "m"); err != nil {
 		t.Fatal(err)
 	}
-	until("the message", func() bool { b.mu.Lock(); defer b.mu.Unlock(); return len(b.sent) == 1 })
+	b.until("the message", func() bool { b.mu.Lock(); defer b.mu.Unlock(); return len(b.sent) == 1 })
 	b.want("it says", b.sent[0], "chat.example: changed /a")
 	if err := b.Delete(t.Context(), "m"); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// atTheEnd is a log that does something once a check is stored, and before it is done with.
+type atTheEnd struct {
+	slog.Handler
+	do func()
+}
+
+func (h atTheEnd) Enabled(context.Context, slog.Level) bool      { return true }
+func (h atTheEnd) WithAttrs([]slog.Attr) slog.Handler            { return h }
+func (h atTheEnd) Handle(_ context.Context, _ slog.Record) error { h.do(); return nil }
+
+// Whoever has seen what a check came to and asks for another waits for one that is made.
+func TestACheckAskedForAsOneEnds(t *testing.T) {
+	b := newBench(t, map[string]string{"/a": "one"})
+	var once sync.Once
+	b.start(atTheEnd{slog.DiscardHandler, func() {
+		once.Do(func() {
+			if err := b.Check(t.Context(), "m"); err != nil {
+				t.Error(err)
+			}
+		})
+	}})
+	b.put("m", `{"urls": ["@/a"], "schedule": "every 720h"}`)
+	b.until("the second check", func() bool {
+		checks, err := b.store.Checks(t.Context(), "m")
+		return err == nil && len(checks) == 2
+	})
 }
