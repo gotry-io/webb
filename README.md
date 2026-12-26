@@ -1,0 +1,72 @@
+# webb
+
+> webb reads the web for you, once or continuously. It turns pages and whole sites into clean Markdown, and is being built to keep watching them and tell you what changed. One program, on your own machine.
+
+```bash
+webb scrape https://example.com/pricing            # a page as Markdown
+webb crawl https://docs.example.com --output docs  # a site as a folder of Markdown files
+webb map https://example.com                       # every address of a site
+```
+
+- **Reads what others leave blank.** Pages that build themselves in the browser are read in your Chrome or Chromium, and only those.
+- **Says when it could not read.** A refusal, a challenge page or an error is a failure with a name, never passed off as content.
+- **Polite by default.** webb names itself, follows `robots.txt` when it crawls, spaces its requests and keeps `Retry-After`.
+- **Yours.** One executable without a database server, a queue or an account. It sends nothing to anyone but the sites you name.
+
+Status: **in development** ([roadmap](docs/roadmap.md)). The commands above work today. Next are a server with an API compatible with Firecrawl v2, and then monitors: the same pages on a schedule, with confirmed changes sent to a webhook, by email or to a chat.
+
+A [GoTry](https://gotry.io) project, licensed under [Apache-2.0](LICENSE).
+
+## Install
+
+There is no release yet. With [Go](https://go.dev/dl/) installed:
+
+```bash
+go install github.com/gotry-io/webb/cmd/webb@latest
+```
+
+webb uses the Chrome or Chromium it finds on the machine for pages that need one. Everything else works without.
+
+## Use
+
+### Read a page
+
+```bash
+webb scrape https://example.com/pricing
+```
+
+prints the page's main content as Markdown, without its header, navigation and footer.
+
+| To | Add |
+|---|---|
+| take only some elements, or leave some out | `--include-tags ".plan"`, `--exclude-tags ".banner"` |
+| get something else | `--format html`, `rawHtml`, `links` or `screenshot`; several give JSON |
+| wait for something to appear | `--wait-for ".price"` |
+| read a page behind a login | `--header "Cookie: session=…"` |
+| take the page with its frame | `--full-page` |
+
+### Read a site
+
+```bash
+webb crawl https://docs.example.com/guide --limit 500 --output guide
+```
+
+reads what is below the start address, from the sitemap and from links, and writes one file per page. Without `--output` it prints one JSON object per page. `--entire-domain`, `--include-paths` and `--max-depth` say how far it goes.
+
+`webb help <command>` lists every option. Results go to standard output and problems to standard error, and the exit status is 1 when something could not be read.
+
+### When a page cannot be read
+
+```
+webb: https://example.com/members: refused: example.com refused the request: status 403
+```
+
+The word after the address is one of a [short list](docs/design/reading.md#failures) that programs can rely on. webb does not disguise itself or solve CAPTCHAs, so some sites stay closed to it ([why](docs/adr/0005-honest-client.md)).
+
+## Documentation
+
+- [Vision](docs/vision.md): what webb is for, and what it is not
+- [Architecture](docs/architecture.md) and [design documents](docs/design/README.md)
+- [Decision records](docs/adr/README.md)
+- [Roadmap](docs/roadmap.md) and [changelog](CHANGELOG.md)
+- [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)

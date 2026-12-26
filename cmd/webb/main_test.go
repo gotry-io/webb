@@ -1,0 +1,115 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// webb runs a command without a browser.
+func webb(t *testing.T, args ...string) (out, errs string, status int) {
+	t.Helper()
+	var o, e bytes.Buffer
+	status = run(t.Context(), args, &o, &e, func(string) string { return "" })
+	return o.String(), e.String(), status
+}
+
+func origin(t *testing.T) string {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		switch r.URL.Path {
+		case "/":
+			fmt.Fprint(w, `<title>Home</title><main><h1>Home</h1><a href="/docs/a">A</a><a href="/docs/">Docs</a><a href="/missing">M</a><a href="/list?page=2">L</a></main>`)
+		case "/docs/a", "/docs/", "/list":
+			fmt.Fprintf(w, "<main><h1>%s</h1></main>", r.URL.RequestURI())
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(s.Close)
+	return s.URL
+}
+
+func TestScrape(t *testing.T) {
+	at := origin(t)
+	out, errs, status := webb(t, "scrape", at+"/docs/a", "--browser", "never")
+	if out != "# /docs/a\n" || errs != "" || status != done {
+		t.Errorf("%q, %q, %d", out, errs, status)
+	}
+	out, _, _ = webb(t, "scrape", "--format", "links", at)
+	if want := at + "/docs/a\n" + at + "/docs/\n" + at + "/missing\n" + at + "/list?page=2\n"; out != want {
+		t.Errorf("links: %q, want %q", out, want)
+	}
+	out, _, _ = webb(t, "scrape", "--format", "markdown,links", at+"/docs/a")
+	var d map[string]any
+	if err := json.Unmarshal([]byte(out), &d); err != nil || d["markdown"] != "# /docs/a" || d["metadata"] == nil {
+		t.Errorf("several formats: %q, %v", out, err)
+	}
+	out, errs, status = webb(t, "scrape", at+"/missing", at+"/docs/a")
+	if !strings.Contains(out, "# /docs/a") || errs != "webb: "+at+"/missing: not_found: the page does not exist: status 404\n" || status != failed {
+		t.Errorf("a page of two that is missing: %q, %q, %d", out, errs, status)
+	}
+}
+
+func TestCrawl(t *testing.T) {
+	at := origin(t)
+	out, errs, status := webb(t, "crawl", at)
+	if n := strings.Count(out, "\n"); n != 4 || !strings.Contains(errs, "/missing: not_found") || status != failed {
+		t.Errorf("%d lines, %q, %d; want 4 pages and a failure", n, errs, status)
+	}
+	dir := t.TempDir()
+	if _, errs, status := webb(t, "crawl", at, "--output", dir, "--exclude-paths", "missing"); status != done || errs != "webb: 4 pages read, 0 could not be\n" {
+		t.Errorf("%q, %d", errs, status)
+	}
+	host := strings.NewReplacer("http://", "", ":", "-").Replace(at)
+	for name, want := range map[string]string{"index.md": "# Home", "docs/a.md": "# /docs/a\n", "docs/index.md": "# /docs/\n", "list_page=2.md": "# /list?page=2\n"} {
+		got, err := os.ReadFile(filepath.Join(dir, host, name))
+		if err != nil || !strings.HasPrefix(string(got), want) {
+			t.Errorf("%s: %q, %v", name, got, err)
+		}
+	}
+	if _, errs, status := webb(t, "crawl", at+"/missing"); status != failed || strings.Count(errs, "not_found") != 1 {
+		t.Errorf("a site that is not there: %q, %d", errs, status)
+	}
+}
+
+func TestMap(t *testing.T) {
+	at := origin(t)
+	out, _, status := webb(t, "map", at, "--search", "docs")
+	if want := at + "/docs/a\n" + at + "/docs/\n"; out != want || status != done {
+		t.Errorf("%q, %d; want %q", out, status, want)
+	}
+}
+
+func TestCommandsThatAreNotUnderstood(t *testing.T) {
+	for _, test := range []struct {
+		args []string
+		says string
+	}{
+		{nil, "webb scrape <url>"},
+		{[]string{"read"}, `no command "read"`},
+		{[]string{"scrape"}, "needs <url>"},
+		{[]string{"scrape", "--markdown", "example.com"}, "--markdown"},
+		{[]string{"scrape", "ftp://example.com"}, "not an http or https address"},
+		{[]string{"scrape", "example.com", "--format", "pdf"}, `no format "pdf"`},
+		{[]string{"crawl", "a.example", "b.example"}, `does not take "b.example"`},
+		{[]string{"crawl", "example.com", "--include-paths", "("}, "includePaths"},
+		{[]string{"map", "example.com", "--limit", "0"}, "limit"},
+		{[]string{"scrape", "example.com", "--proxy", "ftp://proxy"}, "--proxy"},
+	} {
+		if out, errs, status := webb(t, test.args...); status != mistaken || out != "" || !strings.Contains(errs, test.says) {
+			t.Errorf("%v: %q, %q, %d; want an error that says %q", test.args, out, errs, status, test.says)
+		}
+	}
+	for _, args := range [][]string{{"help"}, {"help", "crawl"}, {"scrape", "--help"}} {
+		if out, errs, status := webb(t, args...); status != done || out == "" || errs != "" {
+			t.Errorf("%v: %q, %q, %d", args, out, errs, status)
+		}
+	}
+}
