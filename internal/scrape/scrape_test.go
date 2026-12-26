@@ -1,19 +1,23 @@
 package scrape
 
 import (
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/gotry-io/webb/internal/address"
+	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/fetch"
 	"github.com/gotry-io/webb/internal/wire"
@@ -365,6 +369,67 @@ func TestAFeedThatIsTooLargeForAPage(t *testing.T) {
 }
 
 // Of a page's two readings, the one that holds more of what was asked for is given.
+// Large pages are taken apart one at a time, or a few of them would take all the memory
+// there is.
+func TestLargePagesTakeTurns(t *testing.T) {
+	r := strings.Repeat
+	packed := func(name, text string) string {
+		var b bytes.Buffer
+		z := zip.NewWriter(&b)
+		if w, err := z.Create(name); err != nil {
+			t.Fatal(err)
+		} else if _, err := io.WriteString(w, text); err != nil {
+			t.Fatal(err)
+		}
+		if err := z.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	of := reader(nil)
+	other, end := of.large.Begin(t.Context())
+	if err := content.Turn(other); err != nil {
+		t.Fatal(err)
+	}
+	plainly := func(o *Options) { o.Browser = Never }
+	type outcome struct {
+		name string
+		err  error
+	}
+	outcomes := make(chan outcome)
+	var reading sync.WaitGroup
+	for name, page := range map[string][2]string{
+		"many elements":         {"text/html", r("<br>", 110_000) + "a"},
+		"a long script":         {"text/html", "<p>a</p><script>" + r("a", content.LargeBytes) + "</script>"},
+		"links that are long":   {"text/html", `<base href="https://example.com/` + r("a", 1000) + `/">` + r("<a href=b>c</a>", 5000)},
+		"a feed of many parts":  {"text/xml", "<rss><channel>" + r("<a/>", 110_000) + "</channel></rss>"},
+		"a long feed":           {"text/xml", "<rss><channel><a>" + r("a", content.LargeBytes) + "</a></channel></rss>"},
+		"a part that is long":   {"application/zip", packed("word/document.xml", "<document><a>"+r("a", content.LargeBytes)+"</a></document>")},
+		"a workbook that is it": {"application/zip", packed("xl/workbook.xml", "<workbook>"+r(" ", content.LargeBytes)+"</workbook>")},
+	} {
+		at := served(t, page[0], page[1])
+		reading.Go(func() {
+			_, err := readWith(t, of, at, plainly)
+			outcomes <- outcome{name, err}
+		})
+	}
+	if _, err := readWith(t, of, served(t, "text/html", r("<p>a</p>", 1000)), plainly); err != nil {
+		t.Errorf("another page: %v", err)
+	}
+	select {
+	case o := <-outcomes:
+		t.Errorf("%s does not wait for its turn: %v", o.name, o.err)
+	case <-time.After(2 * time.Second):
+	}
+	end()
+	go func() { reading.Wait(); close(outcomes) }()
+	for o := range outcomes {
+		if failure.Is(o.err, failure.Timeout) {
+			t.Errorf("%s, when its turn has come: %v", o.name, o.err)
+		}
+	}
+}
+
 func TestWhichReadingGivesTheValues(t *testing.T) {
 	const script = `<script src="/app.js"></script>`
 	long := "<p>" + strings.Repeat("What a plan costs. ", 40) + "</p>"

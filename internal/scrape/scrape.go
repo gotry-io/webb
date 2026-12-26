@@ -95,11 +95,12 @@ type Reader struct {
 	client    *fetch.Client
 	browser   Browser
 	documents document.Reader
+	large     *content.Large
 }
 
 // NewReader returns a Reader. browser is nil when there is no Chromium.
 func NewReader(c *fetch.Client, b Browser) *Reader {
-	return &Reader{client: c, browser: b}
+	return &Reader{client: c, browser: b, large: content.NewLarge()}
 }
 
 // Browses reports whether there is a Chromium.
@@ -314,6 +315,8 @@ func (p *Page) warn(text string) {
 
 // document makes the formats of a response, and takes the values from it.
 func (r *Reader) document(ctx context.Context, resp *fetch.Response, image []byte, o Options) (*Page, held, error) {
+	ctx, end := r.large.Begin(ctx)
+	defer end()
 	body, contentType, pages, warning := resp.Body, resp.Type, 0, ""
 	kind := document.KindOf(body, contentType)
 	var unmade error // why the document is no page

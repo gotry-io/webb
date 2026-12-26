@@ -147,6 +147,8 @@ func (f *feeder) next() {
 	}
 	if f.nodes+next > MaxNodes {
 		f.err = failure.New(failure.TooLarge, "the page holds more than %d elements", MaxNodes)
+	} else if f.nodes+next > LargeNodes {
+		f.err = Turn(f.ctx)
 	}
 }
 

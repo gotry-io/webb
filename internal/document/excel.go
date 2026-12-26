@@ -99,6 +99,9 @@ func weigh(ctx context.Context, body []byte) error {
 			return err
 		}
 	}
+	if maxUnpacked-left > content.LargeBytes {
+		return content.Turn(ctx)
+	}
 	return nil
 }
 

@@ -44,6 +44,8 @@ Documents are parsed within limits, and one that goes over fails as `too_large`,
 | Text of a cell | 256 KB. Excel allows 32,767 characters |
 | Sheets of a workbook, number formats | 10,000 each |
 
+Large documents are read [one at a time](reading.md#limits), as large pages are.
+
 The library for Excel files takes most parts of a workbook apart whole, and knows neither the time nor how much it builds. So webb goes through a workbook once before the library does, and sees that what it does in one piece is small. A text that many cells share is kept once and put into the page where it is shown, since the library would copy it for each of them.
 
 A PDF is read by PDFium, the library Chromium uses, compiled to WebAssembly and run inside webb by a runtime that gives it memory and nothing else: no file, no network and no environment. Each document gets an instance of its own, which ends when the page's time is up. Loading PDFium takes about a second on several cores, so it is loaded for the first PDF and kept: it holds about 60 MB from then on. For that second it takes up to 500 MB, which webb gives back to the system at once.

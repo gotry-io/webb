@@ -92,6 +92,11 @@ func parse(ctx context.Context, r io.Reader) (*node, error) {
 		if count > maxNodes {
 			return nil, tooManyNodes()
 		}
+		if count > content.LargeNodes {
+			if err := content.Turn(ctx); err != nil {
+				return nil, err
+			}
+		}
 		token, err := d.Token()
 		if errors.Is(err, io.EOF) {
 			break
@@ -234,6 +239,12 @@ func (a *archive) part(name string) (*node, error) {
 	f := a.files[name]
 	if f == nil {
 		return nil, nil
+	}
+	// No more is unpacked of a part than its file says.
+	if used := uint64(maxUnpacked - a.left); used+f.UncompressedSize64 > content.LargeBytes {
+		if err := content.Turn(a.ctx); err != nil {
+			return nil, err
+		}
 	}
 	r, err := f.Open()
 	if err != nil {

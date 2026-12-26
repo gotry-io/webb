@@ -29,6 +29,9 @@ func NewBudget(ctx context.Context, bytes int) *Budget {
 func (b *Budget) Take(bytes int) bool {
 	if b.has(bytes) {
 		b.left -= bytes
+		if b.most-b.left > LargeBytes {
+			b.err = Turn(b.ctx)
+		}
 	}
 	return b.err == nil
 }

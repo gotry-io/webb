@@ -115,7 +115,7 @@ A page of some KB can ask for gigabytes. Its author leaves 400 elements open, wh
 - **What goes over one fails** as `too_large`. Nothing is cut short without a word.
 - **Every step ends with the page's `timeout`,** the conversion to Markdown among them. None goes on by itself after the answer was given: a step that takes long looks at the time in between.
 - **They are far from real pages.** Of 36 public ones, among them specifications and long encyclopedia articles of up to 2 MB, none held more than 75,000 elements, texts and attributes, and none took more than 3 MB to write.
-- **In memory,** a page at its limits takes several hundred MB for a moment.
+- **In memory,** a page at its limits takes several hundred MB for a moment, and four such pages, as a crawl reads them at a time, more than the 2 GB of [compose.yaml](../../packaging/compose.yaml). So large pages and documents are taken apart one at a time: those with more than 100,000 elements, texts and attributes, or of which more than 4 MB were sent, unpacked or written. They wait for their turn as long as they have time. All others are read beside them.
 
 ### Why a total
 

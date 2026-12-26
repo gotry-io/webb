@@ -117,6 +117,11 @@ func (r *Reader) Close() { r.pdf.close() }
 func (r *Reader) Read(ctx context.Context, body []byte, kind Kind, pdfPages int) (*Page, error) {
 	p := &page{Budget: content.NewBudget(ctx, content.MaxHTML)}
 	var err error
+	if kind.Text() && len(body) > content.LargeBytes {
+		if err := content.Turn(ctx); err != nil {
+			return nil, err
+		}
+	}
 	switch kind {
 	case PDF:
 		err = r.pdf.read(ctx, body, pdfPages, p)
@@ -147,11 +152,11 @@ func (r *Reader) Read(ctx context.Context, body []byte, kind Kind, pdfPages int)
 
 // failed is why a document could not be read.
 func failed(ctx context.Context, kind Kind, err error) error {
-	if ctx.Err() != nil {
-		return failure.New(failure.Timeout, "reading the %s document took longer than allowed", kind)
-	}
 	if f := failure.Of(err); f != nil {
 		return f
+	}
+	if ctx.Err() != nil {
+		return failure.New(failure.Timeout, "reading the %s document took longer than allowed", kind)
 	}
 	return failure.New(failure.UnsupportedType, "the %s document cannot be read: %w", kind, err)
 }

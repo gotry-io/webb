@@ -170,6 +170,11 @@ func Parse(b *Budget, body []byte, contentType, address string) (*html.Node, *ur
 	if len(body) > MaxHTML {
 		return nil, nil, failure.New(failure.TooLarge, "the page's HTML is larger than %d MB", MaxHTML>>20)
 	}
+	if len(body) > LargeBytes {
+		if err := Turn(b.ctx); err != nil {
+			return nil, nil, err
+		}
+	}
 	doc, err := ParseHTML(b.ctx, body)
 	if err != nil {
 		return nil, nil, err
