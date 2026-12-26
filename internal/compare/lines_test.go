@@ -92,6 +92,14 @@ func TestMoments(t *testing.T) {
 		{"Ships in 5 days", "Ships in 3 days", 2 * day, false}, // a promise, not a clock
 		{"Fifteen saws ago 3", "Fifteen saws ago 4", hour, false},
 		{"© 2025 Example", "© 2026 Example", day, true},
+		{"© 2020–2025, Example Inc.", "© 2020–2026, Example Inc.", day, true},
+		{"Terms · Privacy · Copyright © 2025 Example", "Terms · Privacy · Copyright © 2026 Example", day, true},
+		{"Copyright (c) 2025 Example", "Copyright (c) 2026 Example", day, true},
+		{"© Example Inc. 2025. All rights reserved.", "© Example Inc. 2026. All rights reserved.", day, true},
+		{"2025 © Example", "2026 © Example", day, true},
+		{"(c) These prices hold until 31 December 2026", "(c) These prices hold until 31 December 2028", day, false},
+		{"The copyright directive applies from 2026", "The copyright directive applies from 2028", day, false},
+		{"© 2026 Example. Prices hold until 2026", "© 2026 Example. Prices hold until 2028", day, false},
 		{"Founded 2025", "Founded 2026", day, false},
 	} {
 		names := table{}
@@ -113,10 +121,15 @@ func TestStamps(t *testing.T) {
 		}
 	}
 	for _, line := range []string{
-		"Updated 5 prices", "Last updated models: 3", "Updated", "Effective date: March 1, 2026", "Last updated December 19: Pro costs $25", "Update your browser by March 1, 2027",
+		"Updated: 1.2", "Updated: 7", "Updated: 1.2.3", "Updated 5 prices", "Last updated models: 3", "Updated", "Effective date: March 1, 2026", "Last updated December 19: Pro costs $25", "Update your browser by March 1, 2027",
 	} {
 		if _, ok := stamp(plain(line)); ok {
 			t.Errorf("%q says more than when the page was updated", line)
+		}
+	}
+	for _, line := range []string{"Updated: 19.12.2026", "Updated 2026.12.19", "Updated 20261219", "Aktualisiert: 19.12. 13:43", "更新日：12月19日"} {
+		if _, ok := stamp(plain(line)); !ok {
+			t.Errorf("%q says when the page was updated", line)
 		}
 	}
 	names := table{}

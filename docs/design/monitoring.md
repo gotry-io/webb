@@ -65,8 +65,8 @@ A message about nothing teaches its reader to ignore the next one, and a change 
 | `order` | A line stands elsewhere and says the same there: below the same headings, in the same table or list |
 | `clock` | The line names the same moment as before: "3 hours ago", and two hours later "5 hours ago" |
 
-- **Order counts where it says something.** `$20` below another plan is a change. So is a short line that no longer follows the same words, an item of a numbered list in another place, and a line of code.
-- **Clocks are read by the moment they name.** "Last incident: 2 minutes ago" after "94 days ago" is a new incident. Times to come are read in the same way, such as "ends in 2 days". The time in the one line that says when the page was updated does not count, nor the year of a copyright. webb knows such words in English, German, French, Spanish, Portuguese, Italian, Dutch, Chinese, Japanese and Korean, and tells the others as a change.
+- **Order counts where it says something.** `$20` below another plan is a change, whether the price moved or the names of the plans did. So is a short line that no longer follows the same words, an item of a numbered list in another place, and a line of code.
+- **Clocks are read by the moment they name.** "Last incident: 2 minutes ago" after "94 days ago" is a new incident. Times to come are read in the same way, such as "ends in 2 days". The time in the one line that says when the page was updated does not count, nor the years beside a ©. webb knows such words in English, German, French, Spanish, Portuguese, Italian, Dutch, Chinese, Japanese and Korean, and tells the others as a change.
 - **Not listed** are white space, characters that are not seen, the numbers of a list's items, and tracking parameters in links.
 - **A number that grows slowly,** such as the stars of a repository, is a change, since both reads agree on it. `exclude` leaves it out, or [fields](extraction.md#fields) name what matters.
 

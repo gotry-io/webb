@@ -81,7 +81,14 @@ var (
 // clocked is the length of the longest line that clocks are looked for in.
 const clocked = 10_000
 
-var year = regexp.MustCompile(`\b(?:19|20)\d\d\b`)
+// notice is a copyright's with its years: "© 2020–2026", "2026 ©", "Copyright (c) 2026",
+// "© Example Inc. 2026". The sign is there for nothing else, and the
+// word and "(c)" are, so the years have to stand right behind these.
+var notice = regexp.MustCompile(`(?i)(?:(?:©[^\pN\n]{0,80}?|copyright[\s:,]*(?:©|\(c\))?[\s:,]*)` + years + `|` + years + `\s*©)`)
+
+const years = `\b(?:19|20)\d\d\b(?:\s*[-–—,]\s*(?:19|20)\d\d\b)*`
+
+var yearly = regexp.MustCompile(years)
 
 // withoutClocks puts a mark in the place of what changes in a line by itself.
 func withoutClocks(said string) (string, []moment) {
@@ -89,8 +96,8 @@ func withoutClocks(said string) (string, []moment) {
 		return said, nil
 	}
 	lower := strings.ToLower(said)
-	if strings.Contains(lower, "©") || strings.Contains(lower, "(c)") || strings.Contains(lower, "copyright") {
-		said = year.ReplaceAllString(said, "\x00")
+	if strings.Contains(lower, "©") || strings.Contains(lower, "copyright") {
+		said = notice.ReplaceAllStringFunc(said, func(n string) string { return yearly.ReplaceAllString(n, "\x00") })
 		lower = strings.ToLower(said)
 	}
 	var found []moment
@@ -251,6 +258,9 @@ func init() {
 	}
 }
 
+// fullDate is what says a date by itself. "1.2" and "1.2.3" are rather versions.
+var fullDate = regexp.MustCompile(`^(?:\d{8}|\d{1,2}\.\d{1,2}\.\d{4}|\d{4}\.\d{1,2}\.\d{1,2}|\d\d\.\d\d\.\d\d|.*\pL.*)$`)
+
 var timeForm = regexp.MustCompile(`^(?:\d{1,8}(?:st|nd|rd|th|t\d*|z|h\d*|am|pm|년|월|일|시|분|초)?|\d{1,4}(?:\.\d{1,4}){1,2})$`)
 
 // stamp is what begins a line that says when its page was last updated and nothing else.
@@ -266,7 +276,7 @@ func stamp(said string) (string, bool) {
 	if at == nil {
 		return "", false
 	}
-	told := false
+	var told []string
 	for _, word := range words(lower[at[1]:]) {
 		first, _ := utf8.DecodeRuneInString(word)
 		if !unicode.IsLetter(first) && !unicode.IsDigit(first) {
@@ -275,9 +285,9 @@ func stamp(said string) (string, bool) {
 		if _, isUnit := units[word]; !isUnit && !timeWords[word] && !timeForm.MatchString(word) {
 			return "", false
 		}
-		told = true
+		told = append(told, word)
 	}
-	return lower[:at[1]], told
+	return lower[:at[1]], len(told) > 1 || len(told) == 1 && fullDate.MatchString(told[0])
 }
 
 // ownStamp takes the time out of the line that says when the page was last updated. A
