@@ -246,6 +246,8 @@ The requests go through `internal/fetch`, as all do, to this server and to no ot
 
 A failure is one line on standard error: `webb: https://example.com/a: refused: example.com refused the request: status 403`.
 
+A mistake is said as it was typed, with what was probably meant when that is plain: `webb: there is no option --field; did you mean --fields?`.
+
 ## Options
 
 Options have the API's names, defaults and [meaning](api.md), in the form of the command line: `include_paths` is `--include-paths`. Lists are given by repeating the option, and lists of plain words with commas too: `--formats markdown,links`.
