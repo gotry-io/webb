@@ -39,10 +39,15 @@ type Definition struct {
 	asks  string // a digest of the request
 }
 
+// Defaults are a definition that says nothing.
+func Defaults() Definition {
+	return Definition{Request: site.NewRequest(), Timezone: "UTC", KeepDays: defaultKeepDays}
+}
+
 // read reads a definition and checks it whole, but for its destinations, which the
 // server's environment may hold.
 func read(text []byte) (*Definition, error) {
-	d := &Definition{Request: site.NewRequest(), KeepDays: defaultKeepDays}
+	d := new(Defaults())
 	if err := wire.Read(text, d); err != nil {
 		return nil, err
 	}
