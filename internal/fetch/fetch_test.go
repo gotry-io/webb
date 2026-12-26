@@ -309,6 +309,15 @@ func TestAWaitThatOutlastsTheRequestEndsIt(t *testing.T) {
 		if time.Since(before) != 0 {
 			t.Errorf("waited %v for nothing", time.Since(before))
 		}
+
+		// The next turn after a single request is no crowd: whoever has less time than that
+		// is told so when it is over, and can see that it is.
+		ts.of("example.net").next = time.Now().Add(ts.spacing)
+		brief, end := context.WithTimeout(t.Context(), ts.spacing/2)
+		defer end()
+		if err := ts.wait(brief, "example.net"); !failure.Is(err, failure.Timeout) || !strings.Contains(err.Error(), "longer than allowed") || brief.Err() == nil {
+			t.Errorf("a turn that comes too late: %v, and the context says %v", err, brief.Err())
+		}
 	})
 }
 
