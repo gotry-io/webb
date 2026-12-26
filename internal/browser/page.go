@@ -82,6 +82,7 @@ type page struct {
 // A document is what the main frame shows, or is about to.
 type document struct {
 	host     string
+	origin   string            // whose it is, as a scheme and a host
 	response *network.Response // nil until it came, or when there is none to come
 	complete time.Time         // zero until then
 	failed   string            // why the browser shows a page of its own in its place
@@ -191,7 +192,7 @@ func answer(r *network.Response) *fetch.Response {
 
 // prepare sets the page's window, name and requests before it loads.
 func (p *page) prepare(agent string) error {
-	p.underWay, p.known, p.shown = map[network.RequestID]time.Time{}, map[cdp.LoaderID]*document{}, &document{}
+	p.underWay, p.known, p.shown = map[network.RequestID]time.Time{}, map[cdp.LoaderID]*document{}, &document{origin: p.origin()}
 	if err := chromedp.Listen(p.ctx, p.listen); err != nil {
 		return err
 	}
@@ -253,7 +254,7 @@ func (p *page) listen(ev any) {
 	p.heard.Add(1)
 	switch e := ev.(type) {
 	case *devfetch.EventRequestPaused:
-		go p.passed(e)
+		go p.passed(e, len(p.Options.Headers) > 0 && p.mine(e))
 		return
 	case *inspector.EventTargetCrashed:
 		p.end() // nothing answers any more
@@ -283,7 +284,7 @@ func (p *page) listen(ev any) {
 		if e.Type == network.ResourceTypeDocument && (p.frame == "" || p.frame == e.FrameID) {
 			p.frame, p.coming = e.FrameID, &document{} // or the same one, redirected
 			if to, err := url.Parse(e.Request.URL); err == nil {
-				p.coming.host = to.Hostname()
+				p.coming.host, p.coming.origin = to.Hostname(), to.Scheme+"://"+to.Host
 			}
 			p.known[e.LoaderID] = p.coming
 		}
@@ -316,7 +317,7 @@ func (p *page) listen(ev any) {
 func (p *page) shows(f *cdp.Frame, how devpage.NavigationType) {
 	d := p.known[f.LoaderID]
 	if d == nil { // about:blank and the like are not requested
-		d = &document{}
+		d = &document{origin: f.SecurityOrigin}
 		p.known[f.LoaderID] = d
 	}
 	if d == p.coming {
@@ -335,8 +336,30 @@ func (p *page) done(id network.RequestID) {
 	p.quietAt = p.clock.Now()
 }
 
-// passed lets a request go on with the user's headers, or skips it.
-func (p *page) passed(e *devfetch.EventRequestPaused) {
+// mine reports whether a request gets the user's headers: one to the host that they named,
+// when the page goes there or a page of that host asks. A page of another one that it led
+// to could else do there in the user's name what it likes.
+func (p *page) mine(e *devfetch.EventRequestPaused) bool {
+	to, err := url.Parse(e.Request.URL)
+	if err != nil || to.Scheme+"://"+to.Host != p.origin() {
+		return false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if e.ResourceType == network.ResourceTypeDocument && e.Request.Method == "GET" && (p.frame == "" || p.frame == e.FrameID) {
+		return true
+	}
+	// Who asks is said in most requests. A page can have it left out of the others.
+	for _, name := range []string{"Origin", "Referer"} {
+		if by, said := e.Request.Headers[name].(string); said {
+			return by == p.origin() || strings.HasPrefix(by, p.origin()+"/")
+		}
+	}
+	return p.shown.origin == p.origin() && (p.coming == nil || p.coming.origin == p.origin())
+}
+
+// passed lets a request go on, with the user's headers when it gets them, or skips it.
+func (p *page) passed(e *devfetch.EventRequestPaused, mine bool) {
 	if !p.Image {
 		for _, kind := range skipped {
 			if e.ResourceType == kind {
@@ -346,7 +369,7 @@ func (p *page) passed(e *devfetch.EventRequestPaused) {
 		}
 	}
 	on := devfetch.ContinueRequestParams{RequestID: e.RequestID, URL: p.without(e)}
-	if to, err := url.Parse(e.Request.URL); err == nil && to.Scheme+"://"+to.Host == p.origin() {
+	if mine {
 		headers := map[string]string{}
 		for name, value := range e.Request.Headers {
 			headers[strings.ToLower(name)] = fmt.Sprint(value)

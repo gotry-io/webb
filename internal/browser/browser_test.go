@@ -345,6 +345,44 @@ func TestHeadersStayWithTheHostTheUserNamed(t *testing.T) {
 	}
 }
 
+// A page of another host, to which the one named led, asks that one for things as anybody
+// would and not in the user's name.
+func TestAnotherHostsPageDoesNotUseTheHeaders(t *testing.T) {
+	t.Parallel()
+	b, s, other := local(t, &address.Guard{Private: true}), newSite(t), newSite(t)
+	const asks = `<p>Text</p><script src="%[1]s/%[2]s-script"></script><script src="%[1]s/%[2]s-silent" referrerpolicy="no-referrer"></script>
+		<iframe src="%[1]s/%[2]s-frame"></iframe><script>fetch("%[1]s/%[2]s-post", {method: "POST", mode: "no-cors", body: "x"})</script>`
+	page := func(whose string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			s.mu.Lock()
+			s.seen[r.URL.Path] = r.Header
+			s.mu.Unlock()
+			switch r.URL.Path {
+			case "/moved":
+				http.Redirect(w, r, other.URL+"/page", http.StatusFound)
+			case "/page":
+				w.Header().Set("Content-Type", "text/html")
+				fmt.Fprintf(w, asks, s.URL, whose)
+			}
+		}
+	}
+	s.Config.Handler, other.Config.Handler = page("own"), page("other")
+	o := scrape.Defaults()
+	o.Headers = map[string]string{"Authorization": "Bearer mine"}
+	for _, path := range []string{"/page", "/moved"} {
+		if _, err := b.Show(t.Context(), view(t, s.URL+path, o)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for whose, want := range map[string]string{"own": "Bearer mine", "other": ""} {
+		for _, what := range []string{"script", "silent", "frame", "post"} {
+			if h := s.header("/" + whose + "-" + what); h == nil || h.Get("Authorization") != want {
+				t.Errorf("the %s page's %s was sent with %q, want %q: %v", whose, what, h.Get("Authorization"), want, h)
+			}
+		}
+	}
+}
+
 // A part of a page that never comes does not keep the page from being read, or not for
 // longer than the page may take.
 func TestAPageThatNeverSettles(t *testing.T) {
