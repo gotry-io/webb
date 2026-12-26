@@ -19,7 +19,7 @@ Pages and sites, from the command line and over the API.
 - [x] The [HTTP API](design/api.md) for pages, maps and crawls of a site or a list; crawls that outlive a restart
 - [x] PDF, Word, Excel and PowerPoint documents as Markdown
 - [x] Feeds (RSS, Atom, JSON Feed) as Markdown and links
-- [ ] A document from the disk or from standard input, on the command line
+- [x] [A file](design/cli.md#a-file) from the disk or from standard input
 - [ ] The content of embedded frames, or a word that it is missing
 
 Done when everything the command line reads can be read over the API, and a crawl of 1,000 pages survives a restart in the middle.

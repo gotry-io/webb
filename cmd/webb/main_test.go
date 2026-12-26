@@ -278,9 +278,9 @@ func TestCommandsThatAreNotUnderstood(t *testing.T) {
 		args []string
 		says string
 	}{
-		{nil, "webb scrape <url>"},
+		{nil, "webb scrape <url or file>"},
 		{[]string{"read"}, `no command "read"`},
-		{[]string{"scrape"}, "needs <url>"},
+		{[]string{"scrape"}, "needs <url or file>"},
 		{[]string{"scrape", "--markdown", "example.com"}, "webb: there is no option --markdown\n"},
 		{[]string{"scrape", "--field", "a=b", "example.com"}, "there is no option --field; did you mean --fields?"},
 		{[]string{"scrape", "-fulpage", "example.com"}, "there is no option --fulpage; did you mean --full-page?"},

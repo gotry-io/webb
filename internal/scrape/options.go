@@ -1,6 +1,7 @@
 package scrape
 
 import (
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -110,6 +111,23 @@ func (o Options) Asking() Options {
 		a.Formats, a.FullPage, a.Include, a.Exclude = []string{Screenshot}, o.FullPage, o.Include, o.Exclude
 	}
 	return a
+}
+
+// ForFile refuses options that say how a site is asked for a page or how it is shown, of
+// which there is nothing with a file.
+func (o Options) ForFile() error {
+	a := o.Asking()
+	if a.Browser == Never {
+		a.Browser = Auto // which is what happens
+	}
+	names, err := wire.Differences(a, Defaults())
+	if err != nil {
+		return err
+	}
+	if len(names) > 0 {
+		return failure.New(failure.InvalidRequest, "a file is asked of no site and shown in no browser, so these are not for one: %s", strings.Join(slices.Sorted(maps.Keys(names)), ", "))
+	}
+	return nil
 }
 
 // Asks reports whether a language model is to say something of the page.

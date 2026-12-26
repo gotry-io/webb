@@ -24,7 +24,7 @@ import (
 // own is what a person's own command may reach: their networks and machine too.
 func own() *address.Guard { return &address.Guard{Private: true} }
 
-// scrapePages reads each address in turn.
+// scrapePages reads each address or file in turn.
 func scrapePages(ctx context.Context, c *call) error {
 	page, reach, naming := c.page(c.asking()), c.reach(), c.naming()
 	asJSON := c.flags.Bool("json", false, "print the API's JSON")
@@ -37,8 +37,24 @@ func scrapePages(ctx context.Context, c *call) error {
 	if err != nil {
 		return err
 	}
+	var urls []string
+	shelf := &shelf{files: map[string]bool{}}
 	for _, at := range args {
+		is, err := isFile(at)
+		if err != nil {
+			return err
+		}
+		if is {
+			shelf.files[at] = true
+			continue
+		}
 		if _, err := address.Parse(at); err != nil {
+			return err
+		}
+		urls = append(urls, at)
+	}
+	if len(shelf.files) > 0 {
+		if err := o.ForFile(); err != nil {
 			return err
 		}
 	}
@@ -47,16 +63,17 @@ func scrapePages(ctx context.Context, c *call) error {
 		return err
 	}
 	defer t.close()
+	shelf.Reader = t.reader
 	if err := naming(t, nil); err != nil {
 		return err
 	}
 	if o.Asks() && t.model == nil {
 		return model.None()
 	}
-	if err := t.reader.Allows(ctx, o, args...); err != nil {
+	if err := t.reader.Allows(ctx, o, urls...); err != nil {
 		return err
 	}
-	reads := t.crawler(t.reader)
+	reads := t.crawler(shelf)
 	parts := asked(o)
 	if *asJSON {
 		parts = nil

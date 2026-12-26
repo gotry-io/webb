@@ -7,8 +7,10 @@ import (
 	"encoding/base64"
 	"fmt"
 	"net/url"
+	"path/filepath"
 	"reflect"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gotry-io/webb/internal/address"
@@ -23,8 +25,8 @@ import (
 
 // A Document is a page as it was asked for. Its JSON is the API's.
 type Document struct {
-	URL         string    `json:"url"` // as it was asked for
-	FinalURL    string    `json:"final_url"`
+	URL         string    `json:"url"`       // as it was asked for
+	FinalURL    string    `json:"final_url"` // empty for a file, whose status is 0
 	Status      int       `json:"status"`
 	ContentType string    `json:"content_type,omitempty"`
 	ReadAt      time.Time `json:"read_at"`
@@ -157,6 +159,29 @@ func (r *Reader) Remake(ctx context.Context, resp *fetch.Response, o Options) (p
 	}
 	page.URL, page.ReadAt = resp.URL, resp.At
 	return page, nil
+}
+
+// File makes a page of what a file holds, or of what else a person has under a name. The
+// options are ones that passed ForFile.
+func (r *Reader) File(ctx context.Context, name string, body []byte, o Options) (page *Page, err error) {
+	ctx, cancel := context.WithTimeout(ctx, o.Timeout)
+	defer cancel()
+	defer broken(&page, &err)
+	at := r.client.Clock().Now().UTC().Truncate(time.Millisecond)
+	page, h, err := r.document(ctx, &fetch.Response{Type: types[strings.ToLower(filepath.Ext(name))], Body: body, At: at}, nil, o)
+	if err != nil {
+		return nil, err
+	}
+	if h.Shell {
+		page.warn("a file is read without a browser, and the page seems to need its scripts to show its content")
+	}
+	page.URL, page.ReadAt = name, at
+	return page, nil
+}
+
+// types are what the names of files say of them that is not to be seen from what they hold.
+var types = map[string]string{
+	".csv": "text/csv", ".tsv": "text/tab-separated-values", ".md": "text/markdown", ".markdown": "text/markdown", ".txt": "text/plain",
 }
 
 // broken is deferred where a page is read. Pages are anything, and what one of them breaks

@@ -39,7 +39,7 @@ type command struct {
 }
 
 var commands = []command{
-	{"scrape", "<url>...", "Read pages", scrapePages},
+	{"scrape", "<url or file>...", "Read pages, and files", scrapePages},
 	{"crawl", "<url>", "Read a site", crawlSite},
 	{"map", "<url>", "List a site's addresses", mapSite},
 	{"session login", "<url>...", "Log in once, in a window, to read pages behind a login", logIn},

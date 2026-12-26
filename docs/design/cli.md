@@ -1,7 +1,7 @@
 # The command line
 
 ```
-webb scrape <url>...               Read pages
+webb scrape <url or file>...       Read pages, and files
 webb crawl <url>                   Read a site
 webb map <url>                     List a site's addresses
 
@@ -43,6 +43,21 @@ The first three read by themselves, and a [session](#a-login) is a file they tak
 - `webb map` prints one address per line.
 - When a limit leaves pages or addresses out, a line on standard error says how many.
 - `webb monitor list`, `show` and `webb changes` print for people: times are those of the machine's own time zone, and what a page said stands without control characters, so that a page cannot steer the terminal. With `--json` they print the API's JSON, one object a line: a monitor, a page, a check or a change.
+
+## A file
+
+```
+$ webb scrape report.pdf
+$ curl -s https://example.com/export | webb scrape -
+```
+
+`webb scrape` reads files of the kinds it reads from the web: [documents](documents.md), saved pages, text.
+
+- **An argument with `://` is an address.** Any other that names a file is that file, and what names none is an address without its scheme: `example.com`. `-` is standard input.
+- **What a file holds decides what it is,** and its name where the content does not say: `.csv`, `.tsv`, `.md`. At most 32 MB are read, as from the web.
+- **It is read without a browser** and asked of nobody. So options that say how to ask a site or show a page, such as `--headers`, `--session` or `--actions`, are a mistake with one, and a page that only its scripts would fill carries a warning. In the JSON, `url` is the file as it was named, `final_url` is empty and `status` is 0. Links that a saved page has without their host stay so.
+
+Files are for the command line alone. The server and the tools for an assistant read addresses: whoever may ask them for a page is not to be able to read the files of their machine.
 
 ## A login
 

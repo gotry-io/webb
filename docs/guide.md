@@ -50,7 +50,7 @@ In stock (22 available)
 …
 ```
 
-That is the page's main content as Markdown, without its header, navigation and footer. A PDF, a Word file or a spreadsheet is read the same way.
+That is the page's main content as Markdown, without its header, navigation and footer. A PDF, a Word file or a spreadsheet is read the same way, also from your disk: `webb scrape report.pdf`.
 
 A page that cannot be read is never passed off as one that was:
 
