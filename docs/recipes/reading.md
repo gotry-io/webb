@@ -1,4 +1,4 @@
-# Read
+# Read pages and sites
 
 ## A site for a search index or a model
 

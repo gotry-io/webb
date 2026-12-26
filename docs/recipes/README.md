@@ -13,7 +13,7 @@ Tasks people have, each complete. Put your own addresses in place of `example.co
 - [Monitors in a file, kept in Git](watching.md#monitors-in-a-file-kept-in-git)
 - [Coming from changedetection.io](watching.md#coming-from-changedetectionio)
 
-**[Read](reading.md)**
+**[Read pages and sites](reading.md)**
 
 - [A site for a search index or a model](reading.md#a-site-for-a-search-index-or-a-model)
 - [A PDF, a spreadsheet or a Word file](reading.md#a-pdf-a-spreadsheet-or-a-word-file)
