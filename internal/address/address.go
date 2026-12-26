@@ -32,12 +32,9 @@ var metadata = []netip.Addr{netip.MustParseAddr("fd00:ec2::254"), netip.MustPars
 var private = prefixes("10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "198.18.0.0/15",
 	"::1/128", "64:ff9b:1::/48", "fc00::/7", "fec0::/10")
 
-// tunnel is the block from which a tunnel on this machine, as VPN clients run one, gives
-// every public name an address of its own.
-var tunnel = netip.MustParsePrefix("198.18.0.0/15")
-
-// anyName is a public name such a tunnel gives an address, as it does every one.
-const anyName = "example.com"
+// madeUp is the block from which a tunnel on this machine, as VPN clients run one, gives
+// every name an address of its own.
+var madeUp = netip.MustParsePrefix("198.18.0.0/15")
 
 // carriers are the IPv6 blocks whose addresses stand for an IPv4 one, and where in them
 // it is: NAT64, that of a private network too, 6to4 and IPv4-compatible.
@@ -180,18 +177,16 @@ func (g *Guard) lookup(ctx context.Context, host string) ([]netip.Addr, error) {
 	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 }
 
-// leads reports whether a host's name may be reached at an address it resolved to: one
-// that may be reached, or a tunnel's when public names do go through one. Without a
-// tunnel, an address of that block is one of the private network.
-func (g *Guard) leads(ctx context.Context, host string, a netip.Addr) bool {
-	if g.reaches(host, a) {
-		return true
+// leads refuses an address that a host's name led to, unless it may be reached. A made-up
+// one says nothing of where the name leads, so it is refused as a private one is.
+func (g *Guard) leads(host string, a netip.Addr) error {
+	switch {
+	case g.reaches(host, a):
+		return nil
+	case madeUp.Contains(a.Unmap()):
+		return failure.New(failure.AddressNotAllowed, "names lead to made-up addresses on this machine, as with a tunnel such as Surge or Clash, so webb cannot tell whether %s is public; --allow-private has it read them all, if it may also reach this machine and its network", host)
 	}
-	if !tunnel.Contains(a.Unmap()) {
-		return false
-	}
-	addrs, err := g.lookup(ctx, anyName)
-	return err == nil && slices.ContainsFunc(addrs, func(a netip.Addr) bool { return tunnel.Contains(a.Unmap()) })
+	return notAllowed(host, "leads to an address that is not public")
 }
 
 // Resolves refuses a host whose name leads to an address that may not be reached, as
@@ -211,8 +206,8 @@ func (g *Guard) Resolves(ctx context.Context, host string) error {
 		return nil
 	}
 	for _, a := range addrs {
-		if !g.leads(ctx, host, a) {
-			return notAllowed(host, "leads to an address that is not public")
+		if err := g.leads(host, a); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -225,12 +220,12 @@ func (g *Guard) Dial(ctx context.Context, network, addr string) (net.Conn, error
 		return nil, err
 	}
 	d := &net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}
-	d.ControlContext = func(ctx context.Context, _, to string, _ syscall.RawConn) error {
+	d.Control = func(_, to string, _ syscall.RawConn) error {
 		at, err := netip.ParseAddrPort(to)
-		if err != nil || !g.leads(ctx, host, at.Addr()) {
-			return notAllowed(host, "leads to an address that is not public")
+		if err != nil {
+			return err
 		}
-		return nil
+		return g.leads(host, at.Addr())
 	}
 	conn, err := d.DialContext(ctx, network, addr)
 	if f, ok := errors.AsType[*failure.Error](err); ok {

@@ -2,9 +2,11 @@ package fetch
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync/atomic"
@@ -24,6 +26,10 @@ func client() (*Client, *clock.Fake) {
 	c := clock.NewFake(start)
 	return New(Options{Version: "1.0", Guard: &address.Guard{Private: true}, Clock: c}), c
 }
+
+// nobody is a resolver that knows no name, as this machine's own may not know those that a
+// proxy does.
+func nobody(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no such host") }
 
 func at(t *testing.T, raw string) *url.URL {
 	t.Helper()
@@ -302,7 +308,7 @@ func TestThroughAProxy(t *testing.T) {
 		fmt.Fprint(w, "by proxy")
 	})
 	p, _ := url.Parse(proxy.URL)
-	c := New(Options{Guard: &address.Guard{}, Proxy: p, Clock: clock.NewFake(start)})
+	c := New(Options{Guard: &address.Guard{Lookup: nobody}, Proxy: p, Clock: clock.NewFake(start)})
 	resp, err := c.Get(t.Context(), Request{URL: at(t, "http://unknown.example/a")})
 	if err != nil || string(resp.Body) != "by proxy" || asked.Load() != "http://unknown.example/a" {
 		t.Errorf("%v, %v; the proxy was asked for %v", resp, err, asked.Load())

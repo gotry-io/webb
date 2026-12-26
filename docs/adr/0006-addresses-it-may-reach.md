@@ -15,6 +15,7 @@ A program that fetches any address it is given can be used to reach what its cal
 | `webb serve` and `webb mcp` | refused, unless started with `--allow-private` | refused |
 
 - The check is made on the address a connection is opened to, after the name is resolved, for every redirect and for every connection Chromium opens. Chromium's only way out is a proxy inside webb that makes this check.
+- **A made-up address is refused as a private one is.** A tunnel on the machine, such as Surge or Clash, can give every name an address of its own from 198.18.0.0/15 and look the name up itself later. webb then sees no difference between a public name and one that leads to this machine. `--allow-private` has it read them, if it may also reach this machine and its network, and `--allow-host` allows one host.
 - The API listens on loopback. To listen elsewhere it needs a token. Without a token it answers only requests whose `Host` is a loopback name, so a web page cannot reach it through a name of its own.
 
 ## Rationale
@@ -25,7 +26,10 @@ A program that fetches any address it is given can be used to reach what its cal
 ## Alternatives considered
 
 - A list of forbidden names: it cannot be complete.
+- Reading made-up addresses all the same where public names have them: whoever owns a name decides where it leads, and `127.0.0.1` has many public names already. The tunnel would connect webb to it.
+- Asking a public resolver where a name leads when this machine makes its addresses up: the resolver would learn of every site webb is asked to read, and the tunnel may still lead elsewhere.
 
 ## Consequences
 
+- Behind a tunnel that makes addresses up, a server and an assistant's webb read nothing until their user has decided with `--allow-private`. The failure says so.
 - Webhooks to a service on the same machine need `--allow-private`, or that service's host named with `--allow-host`.

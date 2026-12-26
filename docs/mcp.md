@@ -84,5 +84,6 @@ webb sends no cookies and is logged in nowhere. What a page tells your assistant
 ## When something is wrong
 
 - **The assistant does not show webb's tools.** Run `webb mcp` in a terminal. It should print one line and wait; Ctrl-C ends it. If it does, the path in the configuration is the likely reason.
+- **Every page is refused as `address_not_allowed`.** A VPN client on your machine gives names made-up addresses, so webb cannot tell a public one from your own machine. [What to do](install.md#behind-a-tunnel).
 - **Pages built by scripts come out empty.** webb found no browser. Install Chrome or Chromium, or name one with `--browser-path`.
 - **An answer is cut or given as a file.** Your client allows less than webb sends in one answer, which is up to 30,000 bytes. Its documentation says how to allow more.

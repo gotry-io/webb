@@ -179,7 +179,7 @@ func TestDialGoesThroughTheProxy(t *testing.T) {
 		fmt.Fprint(conn, "HTTP/1.1 200 OK\r\n\r\n220 by proxy\r\n")
 	})
 	p, _ := url.Parse(proxy.URL)
-	c := New(Options{Guard: &address.Guard{}, Proxy: p, Clock: clock.NewFake(start)})
+	c := New(Options{Guard: &address.Guard{Lookup: nobody}, Proxy: p, Clock: clock.NewFake(start)})
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	conn, err := c.Dial(ctx, "unknown.example:587")

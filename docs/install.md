@@ -220,3 +220,12 @@ Pages with scripts run in Chromium, and Chromium keeps each of them in a sandbox
 - **On a Linux host** it works as installed on most systems. Ubuntu allows it only to programs it knows, which Google Chrome's package is and a Chromium you downloaded is not.
 - **`--browser never`** reads a page without Chromium, as the server sends it.
 - **`--no-sandbox`** starts Chromium without it. A page that breaks out of Chromium then has what webb has: the token, the data and the network. Use it for pages you trust.
+
+## Behind a tunnel
+
+VPN clients such as Surge and Clash can give every name an address they made up, from 198.18.0.0/15, and look the name up themselves once something connects to it (`fake-ip`, enhanced mode). webb cannot tell there whether a name is public or leads to your own machine, so `webb serve` and `webb mcp` refuse it as `address_not_allowed` ([why](adr/0006-addresses-it-may-reach.md)). Two ways lead on:
+
+- **`--allow-private`** reads every name. webb may then also reach this machine and your network, for whoever may ask it: any program on the machine when there is no token, and an assistant that a page led astray.
+- **Real addresses.** Have the tunnel give them, for all names or for those webb is to read, such as with `fake-ip-filter` in Clash and `always-real-ip` in Surge.
+
+`--allow-host example.com` allows a single host. The commands `scrape`, `crawl` and `map` read every name anyway.

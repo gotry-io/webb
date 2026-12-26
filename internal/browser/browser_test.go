@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"os"
 	"strings"
@@ -257,7 +258,8 @@ func TestABrowserGoesOutThroughTheUsersProxy(t *testing.T) {
 	}))
 	defer proxy.Close()
 	via, _ := url.Parse(proxy.URL)
-	b := New(Options{Path: path, NoSandbox: os.Getenv("CI") != "", Client: fetch.New(fetch.Options{Version: "1.0", Proxy: via})})
+	nobody := func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no such host") }
+	b := New(Options{Path: path, NoSandbox: os.Getenv("CI") != "", Client: fetch.New(fetch.Options{Version: "1.0", Proxy: via, Guard: &address.Guard{Lookup: nobody}})})
 	defer b.Close()
 	got, err := b.Show(t.Context(), view(t, "http://unknown.example/", scrape.Defaults()))
 	if err != nil || !strings.Contains(string(got.Body), "by proxy") {

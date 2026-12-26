@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"strings"
 	"testing"
 
 	"github.com/gotry-io/webb/internal/failure"
@@ -93,7 +94,7 @@ func lookup(names map[string]string) func(context.Context, string) ([]netip.Addr
 }
 
 func TestResolves(t *testing.T) {
-	g := &Guard{Lookup: lookup(map[string]string{"public.example": "93.184.215.14", "inside.example": "10.0.0.8", "fake.example": "198.18.0.7"})}
+	g := &Guard{Lookup: lookup(map[string]string{"public.example": "93.184.215.14", "inside.example": "10.0.0.8"})}
 	if err := g.Resolves(t.Context(), "public.example"); err != nil {
 		t.Errorf("a public name: %v", err)
 	}
@@ -103,12 +104,32 @@ func TestResolves(t *testing.T) {
 	if err := g.Resolves(t.Context(), "inside.example"); !failure.Is(err, failure.AddressNotAllowed) {
 		t.Errorf("a public name of a private address: %v", err)
 	}
-	if err := g.Resolves(t.Context(), "fake.example"); !failure.Is(err, failure.AddressNotAllowed) {
-		t.Errorf("an address of the tunnel's block without a tunnel: %v", err)
+}
+
+// A tunnel gives every name an address of its own, a public one and one of this machine
+// alike, so nothing of it is reached unless its user allows more.
+func TestNamesWithMadeUpAddresses(t *testing.T) {
+	names := lookup(map[string]string{"example.com": "198.18.0.3", "localhost.example": "198.18.0.7"})
+	for _, name := range []string{"example.com", "localhost.example"} {
+		err := (&Guard{Lookup: names}).Resolves(t.Context(), name)
+		if !failure.Is(err, failure.AddressNotAllowed) {
+			t.Errorf("%s: %v, want address_not_allowed", name, err)
+			continue
+		}
+		for _, says := range []string{name, "made-up", "Surge", "--allow-private"} {
+			if !strings.Contains(err.Error(), says) {
+				t.Errorf("%q does not say %q", err, says)
+			}
+		}
+		for _, g := range []*Guard{{Private: true, Lookup: names}, {Hosts: []string{name}, Lookup: names}} {
+			if err := g.Resolves(t.Context(), name); err != nil {
+				t.Errorf("%s with %+v: %v", name, g, err)
+			}
+		}
 	}
-	g.Lookup = lookup(map[string]string{"example.com": "198.18.0.3", "fake.example": "198.18.0.7"})
-	if err := g.Resolves(t.Context(), "fake.example"); err != nil {
-		t.Errorf("a public name behind a tunnel: %v", err)
+	// This is refused before anything is sent.
+	if _, err := (&Guard{Lookup: names}).Dial(t.Context(), "tcp", "198.18.0.7:80"); !failure.Is(err, failure.AddressNotAllowed) {
+		t.Errorf("a connection to a made-up address: %v, want address_not_allowed", err)
 	}
 }
 
