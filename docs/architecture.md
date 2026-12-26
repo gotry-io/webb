@@ -84,6 +84,7 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/extract` | Values and lists of entries by rules |
 | `internal/scrape` | Reading one page: options, the choice between a request and Chromium, formats and values |
 | `internal/site` | Reading a site: `robots.txt`, sitemaps, links, order and limits |
+| `internal/compare` | Whether a page has changed, and the difference |
 | `internal/schedule` | When a check is due: phrases and cron expressions in a time zone |
 | `internal/notify` | Telling programs and people: destinations, messages, signatures, mail, pauses between attempts |
 | `internal/store` | The data directory; the only package that touches the database |

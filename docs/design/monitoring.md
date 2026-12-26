@@ -15,12 +15,12 @@ A monitor reads pages on a schedule and tells what changed. What it reads is ask
 
 1. The pages named are read, or those a crawl of the site finds.
 2. Each page is compared with what the monitor holds of it.
-3. A page that differs is read a second time once the others were read, and counts as changed only if both reads agree ([ADR 0008](../adr/0008-a-change-is-confirmed.md)).
+3. A page that differs is read a second time once the others were read. It counts as changed only in what both reads say ([ADR 0008](../adr/0008-a-change-is-confirmed.md)).
 4. What changed is stored, in order, and sent.
 
 | Status | Meaning |
 |---|---|
-| `same` | The page says what it said |
+| `same` | The page says what it said, but for [what does not count](#what-does-not-count) |
 | `changed` | It says something else, and a second read agrees |
 | `new` | The monitor did not hold the page |
 | `removed` | The page is gone: `not_found` on two checks in a row |
@@ -41,11 +41,65 @@ A monitor reads pages on a schedule and tells what changed. What it reads is ask
 
 ## What is compared
 
-- **Markdown**, by default: the content as the options of the page select it, line by line. White space, tracking parameters in links, and the order of attributes do not count.
+- **Markdown**, by default: the content as the options of the page select it, line by line.
 - **Fields**, when there are rules for them: each [value](extraction.md#fields) on its own, so a price is compared as a price and nothing around it matters.
 - **Entries**, when there is a rule for them: the [keys](extraction.md#entries) of a list, such as posts, releases or a sitemap's addresses. A change is an entry whose key the monitor has not held before, and it carries the new entries. One that leaves the list, or says something else under the same key, is no change.
 
 A rule that finds nothing is an `error`, not a change.
+
+A page is compared with what it said when it was last told of, or read for the first time, and not with the last read. So a change that comes in small steps is not lost.
+
+### What does not count
+
+A message about nothing teaches its reader to ignore the next one, and a change that is not told is worse still. So webb leaves out only what a general rule gives a reason for, and tells everything else. What it left out is listed with the page, under `set_aside`:
+
+| `reason` | What differs |
+|---|---|
+| `unstable` | The two reads disagree about it: a counter, a test with variants, a block that did not load, a random choice. The page is taken to say what two of three say, the two reads and what is held |
+| `waiting` | The page goes back and forth: it has left both states twice within 7 days, or two reads have disagreed about them. It is told once it has stayed so for a day, and `since` says from when |
+| `order` | A line stands elsewhere and says the same there: below the same headings, in the same table or list |
+| `clock` | The line names the same moment as before: "3 hours ago", and two hours later "5 hours ago" |
+
+- **Order counts where it says something.** `$20` below another plan is a change. So is a short line that no longer follows the same words, an item of a numbered list in another place, and a line of code.
+- **Clocks are read by the moment they name.** "Last incident: 2 minutes ago" after "94 days ago" is a new incident. Times to come are read in the same way, such as "ends in 2 days". The time in the one line that says when the page was updated does not count, nor the year of a copyright. webb knows such words in English, German, French, Spanish, Portuguese, Italian, Dutch, Chinese, Japanese and Korean, and tells the others as a change.
+- **Not listed** are white space, characters that are not seen, the numbers of a list's items, and tracking parameters in links.
+- **A number that grows slowly,** such as the stars of a repository, is a change, since both reads agree on it. `exclude` leaves it out, or [fields](extraction.md#fields) name what matters.
+
+Of values, what comes and goes and what names the same moment is left out in the same way, and an entry that only one of the two reads has waits for the next check.
+
+### The difference
+
+```json
+{
+  "parts": [
+    {
+      "under": ["Pricing", "Pro"],
+      "lines": [
+        {"op": "removed", "text": "$20 a month", "words": [{"text": "$"}, {"text": "20", "changed": true}, {"text": " a month"}]},
+        {"op": "added", "text": "$25 a month", "words": [{"text": "$"}, {"text": "25", "changed": true}, {"text": " a month"}]},
+        {"op": "same", "text": "Unlimited projects"}
+      ]
+    }
+  ],
+  "added": 1,
+  "removed": 1
+}
+```
+
+- **`parts`** are the places in the Markdown that changed, with the headings they stand under and up to two lines around them. A line that took the place of one much like it comes right behind it, and `words` mark what differs.
+- **`fields`** are the values that changed, with `name`, `old` and `new`. **`entries`** are the new ones, with `key` and `fields`.
+- **`added` and `removed`** count the lines, all of them. A difference holds at most 300 lines and about 60 KB, and `cut` says how many changes it leaves out. A long line or value is shortened around what changed, with `…` and a `cut` of its own. The whole is in the page's content before and after.
+
+People get the same as text, and `… and 12 more changes` at its end where it is shortened:
+
+```text
+Pricing > Pro
+- $20 a month
++ $25 a month
+  Unlimited projects
+```
+
+The difference is a shortest one (Myers, 1986), as `diff` shows it, found with a bound on the work, so that a page of 10 MB takes seconds at most. Where two texts have too little in common for that, a stretch is told as replaced whole: more than needed, and never less.
 
 ## Schedules
 
