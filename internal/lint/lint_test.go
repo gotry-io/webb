@@ -7,7 +7,9 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -100,6 +102,52 @@ func TestBoundaries(t *testing.T) {
 		t.Fatal(err)
 	}
 	if checked < 15 {
+		t.Fatalf("only %d files were checked", checked)
+	}
+}
+
+// local are paths on somebody's machine, which tools write into the files they generate.
+var local = regexp.MustCompile(`(^|[^\w.])(/Users|/home|/Volumes|/private/(tmp|var)|/var/folders|[A-Z]:\\Users)[/\\][\w.-]`)
+
+func TestNoPathsOfAMachine(t *testing.T) {
+	for text, want := range map[string]bool{
+		"# via -r /private/tmp/a/req.in": true, `C:\Users\a`: true, "/home/a": true,
+		"https://example.com/home/a": false, "/private/": false, "/homepage/a": false,
+	} {
+		if local.MatchString(text) != want {
+			t.Errorf("%s: want %t", text, want)
+		}
+	}
+	root := filepath.Join("..", "..")
+	checked := 0
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		name, _ := filepath.Rel(root, path)
+		// What Git does not keep, by .gitignore, and this file's examples.
+		if d.IsDir() && slices.Contains([]string{".git", "private", "dist", "data", "node_modules"}, d.Name()) {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || name == "webb" || filepath.ToSlash(name) == "internal/lint/lint_test.go" {
+			return nil
+		}
+		checked++
+		text, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		for i, line := range strings.Split(string(text), "\n") {
+			if local.MatchString(line) {
+				t.Errorf("%s:%d names a path of somebody's machine: %s", name, i+1, line)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checked < 50 {
 		t.Fatalf("only %d files were checked", checked)
 	}
 }

@@ -1,0 +1,2 @@
+# After a change here: uv pip compile --universal --generate-hashes --no-header requirements.in -o requirements.txt
+firecrawl-py==4.63.0

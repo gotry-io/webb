@@ -30,7 +30,7 @@ Applies to code, comments, tests and documents.
 - **Each piece of knowledge has one source.** Elsewhere there is a summary and a link. DRY applies to knowledge, not to code that merely looks alike.
 - **History belongs to Git and `CHANGELOG.md`.** Documents, comments and tests do not say "no longer", "used to" or when something changed.
 - **Comments say why,** or what a reader cannot see from the code: an invariant, a unit, a standard's section.
-- **Nothing specific to one deployment:** no host names, addresses, paths, accounts or tokens. Examples use `example.com`.
+- **Nothing specific to one deployment or machine:** no host names, addresses, paths, accounts or tokens, in generated files and commit messages either. Whatever is pushed is public for good. Examples use `example.com`.
 
 ## Code
 
