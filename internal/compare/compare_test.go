@@ -254,6 +254,35 @@ func TestARandomChoice(t *testing.T) {
 	}
 }
 
+// Products picked at random are seldom news, though some of their lines are the same by
+// chance, and what changes beside them is told.
+func TestRandomProducts(t *testing.T) {
+	messages := 0
+	for seed := range uint64(10) {
+		r := rand.New(rand.NewPCG(seed, 3))
+		some := func() Content {
+			text := pricing + "\n\n## Others bought"
+			for _, i := range r.Perm(60)[:3] {
+				text += fmt.Sprintf("\n\n### [Product %d](https://example.com/products/%d)\n\n$%d.99\n\nMade of %d parts\n\n%d reviews", i, i, 10+i*7%50, i*13%90, i%12)
+			}
+			return page(text)
+		}
+		w := watching(t, some())
+		for range 24 * 7 {
+			if r := w.check(time.Hour, some(), some()); r.Verdict == Changed {
+				messages++
+			}
+		}
+		if r := w.check(time.Hour, with(some().Markdown, "$20", "$25"), with(some().Markdown, "$20", "$25")); r.Difference == nil || !strings.Contains(r.Difference.Text(1000), "+ $25 a month") {
+			t.Errorf("a price beside them is told as %q", textOf(r))
+		}
+	}
+	t.Log(messages, "messages in ten weeks")
+	if messages > 30 {
+		t.Errorf("%d messages in ten weeks about products that say nothing", messages)
+	}
+}
+
 func TestBackAndForth(t *testing.T) {
 	old, sale := page(pricing), with(pricing, "$20", "$15")
 	w := watching(t, old)

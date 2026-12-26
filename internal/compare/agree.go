@@ -193,13 +193,17 @@ type dispute struct {
 
 	// The held lines that neither reading has, and the lines only one has.
 	gone, onlyA, onlyB []int
+	// The lines of each reading by their keys, but by the held line for those that took the
+	// place of the same one.
+	likeA, likeB []int32
 }
 
 // settle writes the lines of a region in which the readings differ from each other.
 func (m *merger) settle(r region) {
 	nh, na := r.h1-r.h0, r.a1-r.a0
 	d := &dispute{merger: m, region: r, nh: nh, na: na, inA: count(m.ka[r.a0:r.a1]), inB: count(m.kb[r.b0:r.b1]),
-		stays: make([]bool, nh), nodeOf: make([]int, na), stands: make([]line, nh+na), loose: make([]spot, nh)}
+		stays: make([]bool, nh), nodeOf: make([]int, na), stands: make([]line, nh+na), loose: make([]spot, nh),
+		likeA: slices.Clone(m.ka[r.a0:r.a1]), likeB: slices.Clone(m.kb[r.b0:r.b1])}
 	d.sort()
 	d.replace()
 	d.write(d.doubts())
@@ -270,10 +274,13 @@ func (d *dispute) replace() {
 		}
 		a, b := d.onlyA[toA[g]], d.onlyB[toB[g]]
 		d.stays[i], d.nodeOf[a] = true, i
+		d.likeA[a], d.likeB[b] = int32(-1-i), int32(-1-i)
 		d.stands[i], d.loose[i] = words3(d.stands[i], d.a[d.a0+a], d.b[d.b0+b])
 	}
-	// Lines that are not alike are taken for replaced where each reading has as many.
-	if matched := len(d.gone) - len(others); len(others) <= min(len(d.onlyA), len(d.onlyB))-matched {
+	// Lines that are not alike are taken for replaced where each reading has as many, or half
+	// as many where they are several: some of a block that is chosen anew each time are the
+	// same by chance.
+	if own := min(len(d.onlyA), len(d.onlyB)) - (len(d.gone) - len(others)); len(others) <= own || own > 1 && len(others) <= 2*own {
 		for _, i := range others {
 			d.stays[i] = true
 		}
@@ -317,14 +324,17 @@ func (d *dispute) doubts() []bool {
 	if !each {
 		return doubtful
 	}
-	nb := d.b1 - d.b0
-	where := map[int32]int{}
-	for j := nb - 1; j >= 0; j-- {
-		where[d.kb[d.b0+j]] = j
+	// What both have from an edge of the region on is theirs. Between what differs, a line of
+	// few words is soon the same by chance.
+	before, behind, both := 0, 0, min(len(d.likeA), len(d.likeB))
+	for before < both && d.likeA[before] == d.likeB[before] {
+		before++
+	}
+	for behind < both-before && d.likeA[len(d.likeA)-1-behind] == d.likeB[len(d.likeB)-1-behind] {
+		behind++
 	}
 	for j := range d.na {
-		at, ok := where[d.ka[d.a0+j]]
-		doubtful[j] = chance || !ok || at != j && nb-at != d.na-j
+		doubtful[j] = chance || j >= before && j < d.na-behind
 	}
 	return doubtful
 }
