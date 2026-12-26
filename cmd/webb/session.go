@@ -52,7 +52,8 @@ func logIn(ctx context.Context, c *call) error {
 	if err != nil {
 		return err
 	}
-	t, err := reach(own(), 0)
+	// In the window the person goes where a login leads, into their own networks too.
+	t, err := reach(&address.Guard{Private: true}, 0)
 	if err != nil {
 		return err
 	}

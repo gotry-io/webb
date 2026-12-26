@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -85,6 +86,61 @@ type Guard struct {
 	Hosts   []string // hosts that may be reached wherever they are, except where nothing may
 	// Lookup resolves a name; nil uses the system's resolver.
 	Lookup func(ctx context.Context, host string) ([]netip.Addr, error)
+
+	command bool     // it is that of a person's own command, by For
+	inside  []string // names that led into a private network, and may lead nowhere else
+}
+
+// For is the Guard of a person's own command that is given these addresses. The person can
+// reach this machine and its networks anyway, so when one of the addresses is there, so may
+// all that is read be. An address on the internet is somebody else's page, and leads to none
+// there. Made-up addresses may be reached, since a tunnel gives them to every name.
+func For(ctx context.Context, named []*url.URL) *Guard {
+	return (&Guard{command: true}).open(ctx, named)
+}
+
+// open lets a command's Guard reach private networks when one of the addresses is there.
+func (g *Guard) open(ctx context.Context, named []*url.URL) *Guard {
+	var mu sync.Mutex
+	var lookups sync.WaitGroup
+	turns := make(chan struct{}, 20)
+	asked := map[string]bool{}
+	for _, u := range named {
+		host := u.Hostname()
+		if asked[host] {
+			continue
+		}
+		asked[host] = true
+		if a, err := netip.ParseAddr(host); err == nil {
+			g.Private = g.Private || isInside(a)
+			continue
+		}
+		if !Public(u) {
+			g.Private = true
+			continue
+		}
+		turns <- struct{}{}
+		lookups.Go(func() {
+			defer func() { <-turns }()
+			limited, cancel := context.WithTimeout(ctx, 15*time.Second)
+			defer cancel()
+			found, err := g.lookup(limited, host)
+			if err == nil && len(found) > 0 && !slices.ContainsFunc(found, func(a netip.Addr) bool { return !isInside(a) }) {
+				mu.Lock()
+				defer mu.Unlock()
+				g.inside = append(g.inside, host)
+			}
+		})
+	}
+	lookups.Wait()
+	g.Private = g.Private || len(g.inside) > 0
+	return g
+}
+
+// isInside reports whether an address is this machine's or a private network's, and is one
+// that webb may reach. A made-up one does not say.
+func isInside(a netip.Addr) bool {
+	return !madeUp.Contains(a.Unmap()) && !(&Guard{}).reaches("", a) && (&Guard{Private: true}).reaches("", a)
 }
 
 // Parse reads an address as a person or a program writes it: https is understood when
@@ -162,7 +218,7 @@ func (g *Guard) Check(u *url.URL) error {
 	host := u.Hostname()
 	if a, err := netip.ParseAddr(host); err == nil {
 		if !g.reaches(host, a) {
-			return refuse(host, "is not a public address", a)
+			return g.refuse(host, "is not a public address", a)
 		}
 		return nil
 	}
@@ -171,22 +227,25 @@ func (g *Guard) Check(u *url.URL) error {
 	}
 	dot := strings.LastIndexByte(host, '.')
 	if dot < 0 || slices.ContainsFunc(privateNames, func(s string) bool { return strings.HasSuffix(host, s) }) {
-		return refuse(host, "is a private network's name")
+		return g.refuse(host, "is a private network's name")
 	}
 	// A resolver may take a name that ends in a number, such as 127.1 or 0x7f000001, for
 	// an address.
 	if last := host[dot+1:]; last == "" || (last[0] >= '0' && last[0] <= '9') {
-		return refuse(host, "is not a public host's name")
+		return g.refuse(host, "is not a public host's name")
 	}
 	return nil
 }
 
 // refuse says why a host is not reached, and what allows it. at is the address that is its
 // or that it led to, when that is known.
-func refuse(host, why string, at ...netip.Addr) error {
+func (g *Guard) refuse(host, why string, at ...netip.Addr) error {
 	named := &Guard{Hosts: []string{host}}
 	if slices.ContainsFunc(at, func(a netip.Addr) bool { return !named.reaches(host, a) }) {
 		return failure.New(failure.AddressNotAllowed, "%s %s, and no webb reaches it", host, why)
+	}
+	if g.command {
+		return failure.New(failure.AddressNotAllowed, "%s %s, and an address on the internet leads webb to none; give webb the one that is meant itself", host, why)
 	}
 	return failure.New(failure.AddressNotAllowed, "%s %s, and this webb reaches the public internet only, unless it is started with --allow-host %[1]s", host, why)
 }
@@ -199,6 +258,10 @@ func (g *Guard) reaches(host string, a netip.Addr) bool {
 	in := func(p netip.Prefix) bool { return p.Contains(a) }
 	switch {
 	case slices.ContainsFunc(never, in) || slices.Contains(metadata, a):
+		return false
+	case g.command && madeUp.Contains(a):
+		return true
+	case slices.Contains(g.inside, host) && !isInside(a):
 		return false
 	case slices.ContainsFunc(private, in) && !g.Private && !g.named(host):
 		return false
@@ -227,10 +290,12 @@ func (g *Guard) leads(host string, a netip.Addr) error {
 	switch {
 	case g.reaches(host, a):
 		return nil
+	case slices.Contains(g.inside, host):
+		return failure.New(failure.AddressNotAllowed, "%s led into a private network when webb began, and now leads elsewhere", host)
 	case madeUp.Contains(a.Unmap()):
 		return failure.New(failure.AddressNotAllowed, "names lead to made-up addresses on this machine, as with a tunnel such as Surge or Clash, so webb cannot tell whether %s is public; --allow-private has it read them all, if it may also reach this machine and its network", host)
 	}
-	return refuse(host, "leads to an address that is not public", a)
+	return g.refuse(host, "leads to an address that is not public", a)
 }
 
 // Resolves refuses a host whose name leads to an address that may not be reached, as
@@ -239,7 +304,7 @@ func (g *Guard) leads(host string, a netip.Addr) error {
 func (g *Guard) Resolves(ctx context.Context, host string) error {
 	if a, err := netip.ParseAddr(host); err == nil {
 		if !g.reaches(host, a) {
-			return refuse(host, "is not a public address", a)
+			return g.refuse(host, "is not a public address", a)
 		}
 		return nil
 	}

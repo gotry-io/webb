@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 
@@ -178,6 +179,39 @@ func TestScrapeOfValues(t *testing.T) {
 	}
 	if out, errs, status := webb(t, "scrape", at, "--fields", "price=.price"); out != "" || !strings.Contains(errs, "none of the fields matched") || status != failed {
 		t.Errorf("a field that is not there: %q, %q, %d", out, errs, status)
+	}
+}
+
+// A command reaches private networks for an address there, and an address on the internet
+// leads it to none.
+func TestWhereACommandIsLed(t *testing.T) {
+	var here string
+	var asked atomic.Int32
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { // the proxy, and what is behind it
+		w.Header().Set("Content-Type", "text/html")
+		switch {
+		case r.Host == "public.invalid" && r.URL.Path == "/away", r.URL.Path == "/on":
+			http.Redirect(w, r, here+"/private", http.StatusFound)
+		case r.Host == "public.invalid":
+			fmt.Fprintf(w, `<h1>Public</h1><a href="%s/private">in</a>`, here)
+		case r.URL.Path == "/private":
+			asked.Add(1)
+			fmt.Fprint(w, "<h1>Private</h1>")
+		}
+	}))
+	t.Cleanup(s.Close)
+	here = s.URL
+	for _, args := range [][]string{{"scrape", "http://public.invalid/away"}, {"crawl", "http://public.invalid/away"}, {"map", "http://public.invalid/away"}} {
+		_, errs, _ := webb(t, append(args, "--proxy", here)...)
+		if want := "127.0.0.1 is not a public address, and an address on the internet leads webb to none"; asked.Load() > 0 || args[0] != "map" && !strings.Contains(errs, want) {
+			t.Errorf("%v: asked %d times, and says %q", args, asked.Load(), errs)
+		}
+	}
+	if out, errs, status := webb(t, "scrape", "http://public.invalid/", "--proxy", here); out != "# Public\n\n[in]("+here+"/private)\n" || status != done {
+		t.Errorf("a page on the internet: %q, %q", out, errs)
+	}
+	if out, errs, status := webb(t, "scrape", here+"/on"); out != "# Private\n" || status != done {
+		t.Errorf("a page of this machine that forwards: %q, %q", out, errs)
 	}
 }
 

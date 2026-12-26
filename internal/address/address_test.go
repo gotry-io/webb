@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -109,6 +110,62 @@ func TestResolves(t *testing.T) {
 	} {
 		if err := g.Resolves(t.Context(), name); !failure.Is(err, failure.AddressNotAllowed) || failure.Of(err).Message != want {
 			t.Errorf("a public name of a private address: %v, want %s", err, want)
+		}
+	}
+}
+
+// A person's own command may be led into the networks where one of its addresses is.
+func TestACommand(t *testing.T) {
+	names := func(_ context.Context, host string) (out []netip.Addr, err error) {
+		for _, a := range strings.Fields(map[string]string{
+			"example.com": "93.184.215.14", "wiki.example.com": "10.0.0.8 fd00::8", "home.example": "192.168.1.2 93.184.215.14",
+			"tunnel.example": "198.18.0.3", "clouds.example": "169.254.169.254",
+		}[host]) {
+			out = append(out, netip.MustParseAddr(a))
+		}
+		if out == nil {
+			err = errors.New("no such host")
+		}
+		return out, err
+	}
+	given := func(addresses ...string) *Guard {
+		var named []*url.URL
+		for _, at := range addresses {
+			u, err := Parse(at)
+			if err != nil {
+				t.Fatal(err)
+			}
+			named = append(named, u)
+		}
+		return (&Guard{command: true, Lookup: names}).open(t.Context(), named)
+	}
+	for at, private := range map[string]bool{
+		"https://example.com": false, "https://93.184.215.14": false, "https://unknown.example": false, "https://home.example": false,
+		"https://tunnel.example": false, "https://clouds.example": false, "http://169.254.169.254": false, "http://198.18.0.3": false,
+		"http://localhost:3000": true, "http://127.0.0.1:3000": true, "http://127.1": true, "http://nas": true, "http://nas.local": true,
+		"http://192.168.1.2": true, "http://[::1]:3000": true, "http://[fd00::8]": true, "https://wiki.example.com": true,
+	} {
+		g := given(at)
+		for _, inside := range []string{"http://10.0.0.1", "http://localhost", "http://[::ffff:127.0.0.1]"} {
+			err := check(g, inside)
+			if (err == nil) != private || err != nil && (!failure.Is(err, failure.AddressNotAllowed) || strings.Contains(err.Error(), "--allow")) {
+				t.Errorf("from %s to %s: %v", at, inside, err)
+			}
+		}
+		if err := g.Resolves(t.Context(), "tunnel.example"); err != nil {
+			t.Errorf("from %s to a made-up address: %v", at, err)
+		}
+		if check(g, "http://169.254.169.254") == nil || g.Resolves(t.Context(), "clouds.example") == nil {
+			t.Errorf("from %s it is led to a cloud's metadata", at)
+		}
+	}
+	if check(given("https://example.com", "http://localhost"), "http://10.0.0.1") != nil {
+		t.Error("one of two addresses is on this machine, and the command cannot reach its networks")
+	}
+	// Whose name it is may have it lead elsewhere, there and back.
+	for name, to := range map[string]string{"example.com": "127.0.0.1", "wiki.example.com": "93.184.215.14"} {
+		if err := given("https://"+name).leads(name, netip.MustParseAddr(to)); !failure.Is(err, failure.AddressNotAllowed) {
+			t.Errorf("%s now leads to %s: %v", name, to, err)
 		}
 	}
 }

@@ -300,6 +300,8 @@ Options have the API's names, defaults and [meaning](api.md), in the form of the
 - `scrape`, `crawl`, `map`, `serve` and `mcp`, which read pages: `--browser-path`, `--browser-url`, `--no-sandbox`, `--proxy`.
 - `scrape`, `crawl` and `serve`, which may ask a language model: [`--model-url`, `--model`, `--model-input`](language-models.md#naming-a-model).
 
+`scrape`, `crawl` and `map` read this machine and its networks when an address they are given is there, by its name or by where that leads: `webb scrape http://localhost:3000`. From an address on the internet they are led to none there, by a redirect or by a page's scripts ([ADR 0006](../adr/0006-addresses-it-may-reach.md)).
+
 `--proxy` takes an `http`, `https` or `socks5` address, through which everything goes out. The proxy looks names up itself, so webb's check of where they lead covers [only what can be seen from here](../adr/0006-addresses-it-may-reach.md): a server whose proxy stands in a private network can be made to read what that proxy reaches.
 
 `--fields` takes one field and is repeated for others, since most rules are short:

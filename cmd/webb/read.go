@@ -20,9 +20,6 @@ import (
 	"github.com/gotry-io/webb/internal/site"
 )
 
-// own is what a person's own command may reach: their networks and machine too.
-func own() *address.Guard { return &address.Guard{Private: true} }
-
 // scrapePages reads each address or file in turn.
 func scrapePages(ctx context.Context, c *call) error {
 	page, reach, naming := c.page(c.asking()), c.reach(), c.naming()
@@ -37,6 +34,7 @@ func scrapePages(ctx context.Context, c *call) error {
 		return err
 	}
 	var urls []string
+	var named []*url.URL
 	shelf := &shelf{files: map[string]bool{}}
 	for _, at := range args {
 		is, err := isFile(at)
@@ -47,17 +45,18 @@ func scrapePages(ctx context.Context, c *call) error {
 			shelf.files[at] = true
 			continue
 		}
-		if _, err := address.Parse(at); err != nil {
+		u, err := address.Parse(at)
+		if err != nil {
 			return err
 		}
-		urls = append(urls, at)
+		urls, named = append(urls, at), append(named, u)
 	}
 	if len(shelf.files) > 0 {
 		if err := o.ForFile(); err != nil {
 			return err
 		}
 	}
-	t, err := reach(own(), 0)
+	t, err := reach(address.For(ctx, named), 0)
 	if err != nil {
 		return err
 	}
@@ -230,7 +229,7 @@ func crawlSite(ctx context.Context, c *call) error {
 	if err != nil {
 		return err
 	}
-	t, err := reach(own(), 0)
+	t, err := reach(address.For(ctx, []*url.URL{start}), 0)
 	if err != nil {
 		return err
 	}
@@ -412,7 +411,7 @@ func mapSite(ctx context.Context, c *call) error {
 	if err != nil {
 		return err
 	}
-	t, err := reach(own(), 0)
+	t, err := reach(address.For(ctx, []*url.URL{start}), 0)
 	if err != nil {
 		return err
 	}
