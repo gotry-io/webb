@@ -31,6 +31,15 @@ go install github.com/gotry-io/webb/cmd/webb@latest
 
 webb uses the Chrome or Chromium it finds on the machine for pages with scripts. Without one, it reads what the server sends.
 
+With Docker, as a server that has Chromium in it:
+
+```bash
+git clone https://github.com/gotry-io/webb && cd webb
+docker build --tag webb .
+```
+
+[Installing and running webb](docs/install.md) says how to start it, and how to run webb as a service, update it and back it up.
+
 ## Use
 
 ### Read a page
