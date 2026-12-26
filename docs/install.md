@@ -221,6 +221,16 @@ Pages with scripts run in Chromium, and Chromium keeps each of them in a sandbox
 - **`--browser never`** reads a page without Chromium, as the server sends it.
 - **`--no-sandbox`** starts Chromium without it. A page that breaks out of Chromium then has what webb has: the token, the data and the network. Use it for pages you trust.
 
+## A browser elsewhere
+
+`--browser-url` names the DevTools address of a Chrome or Chromium that runs elsewhere, such as in a container of its own. webb opens its pages there, each in a context of its own whose way out is webb's. How the browser itself behaves is settled when it is started, by these options:
+
+| Option | Without it |
+|---|---|
+| `--disable-features=HttpsUpgrades,HttpsFirstBalancedModeAutoEnable` | Chrome asks for `https` in place of `http`, and a public site that does not speak it fails with `network` and `ERR_BLOCKED_BY_CLIENT` |
+
+webb gives them to the browser it starts itself. Google's `chrome-headless-shell` and Debian's `chromium-headless-shell`, which is in the image, behave like that by themselves.
+
 ## Behind a tunnel
 
 VPN clients such as Surge and Clash can give every name an address they made up, from 198.18.0.0/15, and look the name up themselves once something connects to it (`fake-ip`, enhanced mode). webb cannot tell there whether a name is public or leads to your own machine, so `webb serve` and `webb mcp` refuse it as `address_not_allowed` ([why](adr/0006-addresses-it-may-reach.md)). Two ways lead on:

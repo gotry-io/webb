@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -385,33 +386,65 @@ func TestABrowserReachesOnlyWhatWebbMay(t *testing.T) {
 	}
 }
 
-func TestABrowserGoesOutThroughTheUsersProxy(t *testing.T) {
-	t.Parallel()
+// proxied is a browser that goes out through a proxy, behind which the hosts are that
+// speak only http, and what the proxy was asked to connect to.
+func proxied(t *testing.T, lookup func(context.Context, string) ([]netip.Addr, error)) (*Browser, func() []string) {
+	t.Helper()
 	path := Find()
 	if path == "" {
 		t.Skip("no Chrome or Chromium on this machine")
 	}
+	var mu sync.Mutex
+	var asked []string
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		asked = append(asked, r.Method+" "+r.Host)
+		mu.Unlock()
 		conn, _, err := http.NewResponseController(w).Hijack()
 		if err != nil {
 			return
 		}
 		defer conn.Close()
-		if r.Method != http.MethodConnect || r.Host != "unknown.example:80" {
+		if r.Method != http.MethodConnect || !strings.HasSuffix(r.Host, ":80") {
 			return
 		}
 		fmt.Fprint(conn, "HTTP/1.1 200 OK\r\n\r\n")
 		conn.Read(make([]byte, 4096))
 		fmt.Fprint(conn, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n<p>by proxy</p>")
 	}))
-	defer proxy.Close()
+	t.Cleanup(proxy.Close)
 	via, _ := url.Parse(proxy.URL)
-	nobody := func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no such host") }
-	b := New(Options{Path: path, NoSandbox: os.Getenv("CI") != "", Client: fetch.New(fetch.Options{Version: "1.0", Proxy: via, Guard: &address.Guard{Lookup: nobody}})})
-	defer b.Close()
+	b := New(Options{Path: path, NoSandbox: os.Getenv("CI") != "", Client: fetch.New(fetch.Options{Version: "1.0", Proxy: via, Guard: &address.Guard{Lookup: lookup}})})
+	t.Cleanup(b.Close)
+	return b, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(asked)
+	}
+}
+
+func TestABrowserGoesOutThroughTheUsersProxy(t *testing.T) {
+	t.Parallel()
+	b, _ := proxied(t, func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no such host") })
 	got, err := b.Show(t.Context(), view(t, "http://unknown.example/", scrape.Defaults()))
 	if err != nil || !strings.Contains(string(got.Body), "by proxy") {
 		t.Errorf("%v, %v", got, err)
+	}
+}
+
+// An address is read as it was given. Chrome would rather have public sites speak https,
+// which it asks for first, and warns of those that do not in place of their page.
+func TestASiteThatOnlySpeaksHTTP(t *testing.T) {
+	t.Parallel()
+	b, asked := proxied(t, func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("93.184.215.14")}, nil
+	})
+	got, err := b.Show(t.Context(), view(t, "http://example.net/", scrape.Defaults()))
+	if err != nil || !strings.Contains(string(got.Body), "by proxy") || got.URL != "http://example.net/" {
+		t.Errorf("%v, %v", got, err)
+	}
+	if hosts := asked(); slices.Contains(hosts, "CONNECT example.net:443") {
+		t.Errorf("asked for %v", hosts)
 	}
 }
 

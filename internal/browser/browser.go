@@ -134,6 +134,14 @@ func (b *Browser) give() {
 	}()
 }
 
+// unwanted are the features of Chrome that stand between webb and the page it was asked for.
+var unwanted = []string{
+	"Translate", // offers to translate the page
+	// An address is read as it was given. With these, https is asked for in place of http,
+	// and a public site that does not speak it is given up for a warning.
+	"HttpsUpgrades", "HttpsFirstBalancedModeAutoEnable",
+}
+
 // start starts or connects to the browser; b.mu is held.
 func (b *Browser) start() error {
 	var root context.Context
@@ -145,6 +153,7 @@ func (b *Browser) start() error {
 			chromedp.ExecPath(b.o.Path),
 			// WebRTC would otherwise send UDP past the gate.
 			chromedp.Flag("force-webrtc-ip-handling-policy", "disable_non_proxied_udp"),
+			chromedp.Flag("disable-features", strings.Join(unwanted, ",")),
 			chromedp.Flag("hide-scrollbars", true),
 			chromedp.Flag("mute-audio", true))
 		if b.o.NoSandbox {

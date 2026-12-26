@@ -46,7 +46,8 @@ When Chromium fails, and the plain answer holds what was asked for, that is give
 
 ## Chromium
 
-- webb uses the Chromium or Chrome it finds on the machine, or the one named by `--browser-path`. `--browser-url` connects to one running elsewhere, such as a container.
+- webb uses the Chromium or Chrome it finds on the machine, or the one named by `--browser-path`. `--browser-url` connects to [one running elsewhere](../install.md#a-browser-elsewhere), such as a container.
+- An address is opened as it was given: Chrome's own changes of `http` to `https`, and its warning in place of a public site that does not speak it, are turned off.
 - It is started for the first page that needs it and stopped after a minute without one. Each page has a context of its own, without cookies from another.
 - The page's requests go through a proxy inside webb, its only way out.
 - A page is ready when its document is complete and its requests have been quiet for 500 ms, for at most 10 seconds. A request that brought nothing for 4 seconds, such as one a page keeps open to be told news, is not waited for. Then the [`actions`](actions.md) are done, `wait_for` waits for a selector to match, and `wait` for a time to pass.
