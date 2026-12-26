@@ -3,8 +3,10 @@ package site
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -51,5 +53,30 @@ func TestACrawlEndsAmongTheRulesOfASite(t *testing.T) {
 	m := &memory{stop: func(Result) error { cancel(); return nil }}
 	if err := c.Crawl(ctx, parse(t, f.URL), o, nil, m); !errors.Is(err, context.Canceled) || len(m.results) != 1 {
 		t.Errorf("%v after %d pages, want canceled after the first", err, len(m.results))
+	}
+}
+
+// The addresses that a crawl knows have a size together, however long a page or a sitemap
+// makes each.
+func TestACrawlTakesSoManyAddresses(t *testing.T) {
+	var links []Target
+	sitemaps := map[string]string{"/1.xml": "<urlset>", "/2.xml": "<urlset>"} // each no longer than an answer may be
+	for i := range 40 {
+		at := fmt.Sprintf("https://a.example/%s/%d", strings.Repeat("a", 1<<20), i)
+		links = append(links, Target{URL: at})
+		sitemaps[fmt.Sprintf("/%d.xml", 1+i%2)] += "<url><loc>" + at + "</loc></url>"
+	}
+	f := newFake(t, sitemaps)
+	c, _ := crawler()
+	listed, err := sitemapped(t.Context(), []string{f.URL + "/1.xml", f.URL + "/2.xml"}, c.get)
+	if err != nil || len(listed) != 31 {
+		t.Errorf("%d addresses of 1 MB were taken of a sitemap, %v; want 31", len(listed), err)
+	}
+	r := &crawl{Options: Defaults(), start: parse(t, "https://a.example/"), hosts: []string{"a.example"}, seen: map[string]bool{}}
+	if fresh := r.fresh(links); len(fresh) != 31 {
+		t.Errorf("%d of a page's links were taken, want 31", len(fresh))
+	}
+	if fresh := r.fresh([]Target{{URL: "https://a.example/short"}}); len(fresh) != 1 {
+		t.Error("a short address has no room beside them")
 	}
 }

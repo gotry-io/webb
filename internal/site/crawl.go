@@ -185,6 +185,7 @@ type crawl struct {
 	log    Log
 	robots map[string]*Robots // by host and port, nil while it is asked for them
 	seen   map[string]bool
+	known  int // how many bytes those take
 	queue  []Target
 	pages  int
 	anew   bool                 // the log's pages are being read
@@ -258,7 +259,7 @@ func (r *crawl) mark(text string) bool {
 	if r.seen[key] {
 		return false
 	}
-	r.seen[key] = true
+	r.seen[key], r.known = true, r.known+len(key)
 	return true
 }
 
@@ -635,10 +636,11 @@ func (r *crawl) fresh(targets []Target) (fresh []Target) {
 		if !r.belongs(u) || r.Page.Session != "" && session.LogsOut(u) {
 			continue
 		}
-		if len(r.seen) >= maxSitemapped+r.Limit || !r.mark(u.String()) {
+		at := u.String()
+		if len(r.seen) >= maxSitemapped+r.Limit || r.known+len(at) > maxKnown || !r.mark(at) {
 			continue
 		}
-		fresh = append(fresh, Target{URL: u.String(), Depth: t.Depth})
+		fresh = append(fresh, Target{URL: at, Depth: t.Depth})
 	}
 	return fresh
 }

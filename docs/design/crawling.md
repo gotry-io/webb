@@ -4,8 +4,10 @@ A crawl finds the pages of a site and reads each as [reading.md](reading.md) des
 
 ## Where addresses come from
 
-1. **Sitemaps:** those `robots.txt` names, or else `/sitemap.xml` of the host. Sitemap indexes are followed, and gzip files are read. At most 50 sitemaps and 100,000 addresses are taken from a site.
+1. **Sitemaps:** those `robots.txt` names, or else `/sitemap.xml` of the host. Sitemap indexes are followed, and gzip files are read. At most 50 sitemaps are read.
 2. **Links:** those of the start page, and in a crawl of every page it reads. A page's links are taken from the whole page, navigation included, whatever its formats leave out.
+
+At most 100,000 addresses are taken from a site, and at most 32 MB of them.
 
 `sitemap` chooses among them: `include` (both, the default), `only`, or `skip`.
 
