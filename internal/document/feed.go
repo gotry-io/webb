@@ -37,23 +37,47 @@ func isFeed(body []byte) bool {
 	}
 }
 
-// An entry is one of a feed's.
-type entry struct {
-	title, link, date, author string
-	content                   string // HTML
+// An Entry is one of a feed's, as the feed writes it. What it does not say is empty.
+type Entry struct {
+	ID, Link            string
+	Title, Author       string
+	Published, Modified string
+	Summary, Content    string // HTML
 }
 
-func (p *page) entries(title, link, about string, entries []entry) {
-	p.title = title
+// A feed is what an RSS, Atom, RDF or JSON feed holds.
+type feed struct {
+	title, link, about string
+	entries            []Entry
+}
+
+// EntriesOf are the entries of a document that is a feed, in its order.
+func EntriesOf(body []byte, kind Kind) ([]Entry, error) {
+	f, err := feedOf(body, kind)
+	if err != nil {
+		return nil, unreadable(kind, err)
+	}
+	return f.entries, nil
+}
+
+func feedOf(body []byte, kind Kind) (*feed, error) {
+	if kind == JSONFeed {
+		return jsonFeed(body)
+	}
+	return xmlFeed(body)
+}
+
+func (p *page) feed(f *feed) {
+	p.title = f.title
 	heading := func(level, title, link string) {
-		if title = strings.TrimSpace(plain(title)); title == "" {
-			title = strings.TrimSpace(link)
+		if title == "" {
+			title = link
 		}
 		if title == "" {
 			return
 		}
 		p.tag("<", level, ">")
-		if link = strings.TrimSpace(link); link != "" {
+		if link != "" {
 			p.tag(`<a href="`)
 			p.text(link)
 			p.tag(`">`)
@@ -64,29 +88,31 @@ func (p *page) entries(title, link, about string, entries []entry) {
 		}
 		p.tag("</", level, ">\n")
 	}
-	heading("h1", title, link)
-	p.element("p", plain(about))
-	for _, e := range entries {
+	heading("h1", f.title, f.link)
+	p.element("p", f.about)
+	for _, e := range f.entries {
 		if p.full() {
 			break
 		}
 		p.tag("<section>")
-		heading("h2", e.title, e.link)
+		heading("h2", e.Title, e.Link)
 		var by []string
-		for _, s := range []string{day(e.date), strings.Join(strings.Fields(plain(e.author)), " ")} {
+		for _, s := range []string{day(cmp.Or(e.Published, e.Modified)), e.Author} {
 			if s != "" {
 				by = append(by, s)
 			}
 		}
 		p.element("p", strings.Join(by, " · "))
-		p.tag("<div>", e.content, "</div></section>\n")
+		p.tag("<div>", cmp.Or(e.Content, e.Summary), "</div></section>\n")
 	}
 }
 
 var tags = regexp.MustCompile(`</?[a-zA-Z][^>]*>`)
 
-// plain is a text that a feed may have written as HTML.
-func plain(s string) string { return html.UnescapeString(tags.ReplaceAllString(s, "")) }
+// plain is a text that a feed may have written as HTML, on one line.
+func plain(s string) string {
+	return strings.Join(strings.Fields(html.UnescapeString(tags.ReplaceAllString(s, ""))), " ")
+}
 
 // day is a feed's date in one form, or as it is written when it is in none known.
 func day(s string) string {
@@ -102,50 +128,42 @@ func day(s string) string {
 	return s
 }
 
-func feed(body []byte, p *page) error {
+func xmlFeed(body []byte) (*feed, error) {
 	root, err := parse(bytes.NewReader(body))
 	if err != nil {
-		return err
+		return nil, err
 	}
-	var entries []entry
 	if root.name == "feed" {
+		f := &feed{title: plain(atomText(root.at("title"))), link: atomLink(root), about: plain(atomText(root.at("subtitle")))}
 		for e := range root.all("entry") {
-			content := e.at("content")
-			if content == nil {
-				content = e.at("summary")
-			}
-			date := e.at("published")
-			if date == nil {
-				date = e.at("updated")
-			}
-			entries = append(entries, entry{title: atomText(e.at("title")), link: atomLink(e), date: date.content(), author: e.at("author", "name").content(), content: markup(content)})
+			f.entries = append(f.entries, Entry{
+				ID: line(e.at("id")), Link: atomLink(e),
+				Title: plain(atomText(e.at("title"))), Author: plain(e.at("author", "name").content()),
+				Published: line(e.at("published")), Modified: line(e.at("updated")),
+				Summary: markup(e.at("summary")), Content: markup(e.at("content")),
+			})
 		}
-		p.entries(atomText(root.at("title")), atomLink(root), atomText(root.at("subtitle")), entries)
-		return nil
+		return f, nil
 	}
 	channel, items := root.at("channel"), root
 	if root.name == "rss" {
 		items = channel
 	}
+	f := &feed{title: plain(channel.at("title").content()), link: rssLink(channel), about: plain(channel.at("description").content())}
 	for e := range items.all("item") {
 		// "encoded" is content:encoded, the entry in full; description is often its start.
-		content := e.at("encoded")
-		if content == nil {
-			content = e.at("description")
-		}
-		date := e.at("pubDate")
-		if date == nil {
-			date = e.at("date")
-		}
-		author := e.at("creator")
-		if author == nil {
-			author = e.at("author")
-		}
-		entries = append(entries, entry{title: e.at("title").content(), link: rssLink(e), date: date.content(), author: author.content(), content: content.content()})
+		f.entries = append(f.entries, Entry{
+			ID: cmp.Or(line(e.at("guid")), e.get("about")), Link: rssLink(e),
+			Title: plain(e.at("title").content()), Author: plain(cmp.Or(line(e.at("creator")), line(e.at("author")))),
+			Published: cmp.Or(line(e.at("pubDate")), line(e.at("date"))),
+			Summary:   e.at("description").content(), Content: e.at("encoded").content(),
+		})
 	}
-	p.entries(channel.at("title").content(), rssLink(channel), channel.at("description").content(), entries)
-	return nil
+	return f, nil
 }
+
+// line is an element's text without the space around it.
+func line(n *node) string { return strings.TrimSpace(n.content()) }
 
 // rssLink is where an item leads: its link, or its guid when that is one.
 func rssLink(n *node) string {
@@ -154,12 +172,12 @@ func rssLink(n *node) string {
 	}
 	for l := range n.all("link") {
 		// Atom's link stands in many RSS feeds for the feed itself.
-		if s := strings.TrimSpace(l.content()); s != "" {
+		if s := line(l); s != "" {
 			return s
 		}
 	}
-	if id := n.at("guid"); id != nil && id.get("isPermaLink") != "false" && strings.HasPrefix(strings.TrimSpace(id.content()), "http") {
-		return strings.TrimSpace(id.content())
+	if id := n.at("guid"); id != nil && id.get("isPermaLink") != "false" && strings.HasPrefix(line(id), "http") {
+		return line(id)
 	}
 	return ""
 }
@@ -167,7 +185,7 @@ func rssLink(n *node) string {
 func atomLink(n *node) string {
 	for l := range n.all("link") {
 		if rel := l.get("rel"); rel == "" || rel == "alternate" {
-			return l.get("href")
+			return strings.TrimSpace(l.get("href"))
 		}
 	}
 	return ""
@@ -215,45 +233,58 @@ func markup(n *node) string {
 	return html.EscapeString(n.content())
 }
 
-func jsonFeed(body []byte, p *page) error {
-	var f struct {
+func jsonFeed(body []byte) (*feed, error) {
+	var read struct {
 		Title       string `json:"title"`
 		Description string `json:"description"`
 		Home        string `json:"home_page_url"`
 		Items       []struct {
-			URL       string `json:"url"`
-			Title     string `json:"title"`
-			HTML      string `json:"content_html"`
-			Text      string `json:"content_text"`
-			Summary   string `json:"summary"`
-			Published string `json:"date_published"`
-			Modified  string `json:"date_modified"`
+			ID        json.RawMessage `json:"id"` // a text, or a number in some feeds
+			URL       string          `json:"url"`
+			Title     string          `json:"title"`
+			HTML      string          `json:"content_html"`
+			Text      string          `json:"content_text"`
+			Summary   string          `json:"summary"`
+			Published string          `json:"date_published"`
+			Modified  string          `json:"date_modified"`
 			Authors   []struct {
 				Name string `json:"name"`
 			} `json:"authors"`
 		} `json:"items"`
 	}
-	if err := json.Unmarshal(body, &f); err != nil {
-		return err
+	if err := json.Unmarshal(body, &read); err != nil {
+		return nil, err
 	}
-	var entries []entry
-	for _, i := range f.Items {
-		e := entry{title: html.EscapeString(i.Title), link: i.URL, date: i.Published, content: i.HTML}
-		if e.date == "" {
-			e.date = i.Modified
+	oneLine := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	f := &feed{title: oneLine(read.Title), link: strings.TrimSpace(read.Home), about: oneLine(read.Description)}
+	for _, i := range read.Items {
+		e := Entry{
+			ID: string(i.ID), Link: strings.TrimSpace(i.URL), Title: oneLine(i.Title),
+			Published: strings.TrimSpace(i.Published), Modified: strings.TrimSpace(i.Modified),
+			Summary: paragraphs(i.Summary), Content: cmp.Or(i.HTML, paragraphs(i.Text)),
 		}
-		if e.content == "" {
-			for line := range strings.SplitSeq(cmp.Or(i.Text, i.Summary), "\n\n") {
-				e.content += "<p>" + html.EscapeString(line) + "</p>"
-			}
+		var id string
+		if json.Unmarshal(i.ID, &id) == nil { // null is no text, and leaves it empty
+			e.ID = strings.TrimSpace(id)
 		}
 		var names []string
 		for _, a := range i.Authors {
 			names = append(names, a.Name)
 		}
-		e.author = html.EscapeString(strings.Join(names, ", "))
-		entries = append(entries, e)
+		e.Author = oneLine(strings.Join(names, ", "))
+		f.entries = append(f.entries, e)
 	}
-	p.entries(html.EscapeString(f.Title), f.Home, html.EscapeString(f.Description), entries)
-	return nil
+	return f, nil
+}
+
+// paragraphs is a text as HTML.
+func paragraphs(text string) string {
+	if text == "" {
+		return ""
+	}
+	var b strings.Builder
+	for part := range strings.SplitSeq(text, "\n\n") {
+		b.WriteString("<p>" + html.EscapeString(part) + "</p>")
+	}
+	return b.String()
 }

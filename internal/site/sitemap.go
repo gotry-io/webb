@@ -1,17 +1,11 @@
 package site
 
 import (
-	"bytes"
-	"compress/gzip"
 	"context"
-	"encoding/xml"
-	"io"
 	"net/url"
-	"strings"
-
-	"golang.org/x/net/html/charset"
 
 	"github.com/gotry-io/webb/internal/address"
+	"github.com/gotry-io/webb/internal/document"
 	"github.com/gotry-io/webb/internal/fetch"
 )
 
@@ -50,48 +44,15 @@ func sitemapped(ctx context.Context, c *fetch.Client, from []string) ([]*url.URL
 	return pages, nil
 }
 
-// parseSitemap reads one sitemap: the pages it lists, or the sitemaps an index names. A
-// file of plain addresses is one too.
+// parseSitemap reads one sitemap, as far as it goes: the pages it lists, or the sitemaps
+// an index names.
 func parseSitemap(body []byte) (pages, sitemaps []string) {
-	if bytes.HasPrefix(body, []byte("\x1f\x8b")) {
-		if z, err := gzip.NewReader(bytes.NewReader(body)); err == nil {
-			// What is cut short is read as far as it goes, as a long sitemap is.
-			body, _ = io.ReadAll(io.LimitReader(z, 2*fetch.MaxBody))
-		}
-	}
-	if text := bytes.TrimSpace(body); bytes.HasPrefix(text, []byte("http")) {
-		return strings.Fields(string(text)), nil
-	}
-	d := xml.NewDecoder(bytes.NewReader(body))
-	d.Strict = false
-	d.CharsetReader = charset.NewReaderLabel
-	inside := ""
-	for len(pages) < maxSitemapped {
-		token, err := d.Token()
-		if err != nil {
-			break
-		}
-		start, ok := token.(xml.StartElement)
-		if !ok {
-			continue
-		}
-		switch start.Name.Local {
-		case "url", "sitemap":
-			inside = start.Name.Local
-		case "loc":
-			// Images and videos of a page have a loc of their own, in another namespace.
-			if start.Name.Space != "" && !strings.Contains(start.Name.Space, "sitemaps.org") && !strings.Contains(start.Name.Space, "google.com/schemas/sitemap/0.") {
-				continue
-			}
-			var loc string
-			if d.DecodeElement(&loc, &start) != nil {
-				continue
-			}
-			if loc = strings.TrimSpace(loc); inside == "sitemap" {
-				sitemaps = append(sitemaps, loc)
-			} else if loc != "" {
-				pages = append(pages, loc)
-			}
+	places, _ := document.SitemapOf(body)
+	for _, p := range places {
+		if p.Sitemap {
+			sitemaps = append(sitemaps, p.URL)
+		} else {
+			pages = append(pages, p.URL)
 		}
 	}
 	return pages, sitemaps

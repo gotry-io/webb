@@ -80,7 +80,7 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/fetch` | Every HTTP request, and every other connection: spacing, redirects, limits, and telling a refusal from a page |
 | `internal/browser` | Chromium: finding or connecting to it, loading a page, screenshots |
 | `internal/content` | Turning a response into Markdown, HTML, links and metadata |
-| `internal/document` | Turning PDF and Office documents, CSV files and feeds into HTML pages |
+| `internal/document` | Turning PDF and Office documents, CSV files and feeds into HTML pages; the lists in feeds and sitemaps |
 | `internal/scrape` | Reading one page: options, the choice between a request and Chromium, formats |
 | `internal/site` | Reading a site: `robots.txt`, sitemaps, links, order and limits |
 | `internal/schedule` | When a check is due: phrases and cron expressions in a time zone |

@@ -1,5 +1,5 @@
 // Package document turns documents and feeds into HTML pages (docs/design/documents.md),
-// which are then read as any page is.
+// which are then read as any page is, and reads the lists that feeds and sitemaps are.
 package document
 
 import (
@@ -122,10 +122,11 @@ func (r *Reader) Read(ctx context.Context, body []byte, kind Kind, pdfPages int)
 		err = powerPoint(body, &p)
 	case CSV:
 		err = separated(body, &p)
-	case Feed:
-		err = feed(body, &p)
-	case JSONFeed:
-		err = jsonFeed(body, &p)
+	case Feed, JSONFeed:
+		var f *feed
+		if f, err = feedOf(body, kind); err == nil {
+			p.feed(f)
+		}
 	case Locked:
 		err = protected(kind)
 	}
@@ -136,9 +137,13 @@ func (r *Reader) Read(ctx context.Context, body []byte, kind Kind, pdfPages int)
 		return nil, failure.New(failure.Timeout, "reading the %s document took longer than allowed", kind)
 	}
 	if err != nil {
-		return nil, failure.New(failure.UnsupportedType, "the %s document cannot be read: %w", kind, err)
+		return nil, unreadable(kind, err)
 	}
 	return &Page{HTML: p.close(), Pages: p.pages, Pictures: p.pictures}, nil
+}
+
+func unreadable(kind Kind, err error) error {
+	return failure.New(failure.UnsupportedType, "the %s document cannot be read: %w", kind, err)
 }
 
 func protected(kind Kind) error {
