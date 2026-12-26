@@ -161,8 +161,11 @@ type pause struct {
 }
 
 const (
-	maxPause  = time.Hour
-	maxPauses = 5
+	maxPause = time.Hour
+	// briefPause is as long as a check of a list waits: what it finds on the other pages is
+	// told when it has ended, and it comes back to the page later.
+	briefPause = 2 * time.Minute
+	maxPauses  = 5
 	// aPause is for a host that does not say how long.
 	aPause = 30 * time.Second
 )
@@ -470,7 +473,11 @@ func (r *crawl) later(result Result) bool {
 	if !p.until.After(now) {
 		p.times++
 	}
-	if p.times > maxPauses || until.Sub(now) > maxPause {
+	most := maxPause
+	if _, check := r.log.(Rereader); check && r.start == nil {
+		most = briefPause
+	}
+	if p.times > maxPauses || until.Sub(now) > most {
 		return false
 	}
 	p.until = until

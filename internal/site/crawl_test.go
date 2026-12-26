@@ -430,6 +430,41 @@ func TestCrawlWaitsForASiteThatIsAskedTooOften(t *testing.T) {
 	}
 }
 
+// A comparing log is a monitor's.
+type comparing struct{ memory }
+
+func (*comparing) Again(int) ([]Target, error) { return nil, nil }
+
+// What a check found is told when it has ended, so one page does not hold up a list.
+func TestHowLongAListWaitsForOneOfItsSites(t *testing.T) {
+	for name, test := range map[string]struct {
+		log  Log
+		wait time.Duration
+	}{
+		"a crawl's": {&memory{}, 10 * time.Minute},
+		"a check's": {&comparing{}, 0},
+	} {
+		s, _ := busy(t, 1, "600")
+		o := Defaults().Reading
+		o.Page.Timeout = 5 * time.Minute // by the wall clock, which the fake one starts at
+		if err := o.Compile(); err != nil {
+			t.Fatal(err)
+		}
+		c, now := crawler()
+		now.Advance(time.Since(now.Now()))
+		before := now.Now()
+		if err := c.List(t.Context(), []Target{{URL: s.URL + "/a"}}, o, test.log); err != nil {
+			t.Fatal(err)
+		}
+		if took := now.Now().Sub(before); took < test.wait || took > test.wait+10*time.Second {
+			t.Errorf("%s took %v, want %v", name, took, test.wait)
+		}
+		if m, ok := test.log.(*comparing); ok && (len(m.results) != 1 || !failure.Is(m.results[0].Err, failure.RateLimited) || failure.Of(m.results[0].Err).RetryAt.IsZero()) {
+			t.Errorf("%s: %+v; want the page to have failed until the site may be asked", name, m.results)
+		}
+	}
+}
+
 func TestList(t *testing.T) {
 	f := newFake(t, map[string]string{"/robots.txt": "User-agent: *\nDisallow: /", "/a": links("/c"), "/b": ">@/a"})
 	o := Defaults().Reading
