@@ -31,6 +31,11 @@ func TestRulesAreReadAndWritten(t *testing.T) {
 			Fields: map[string]Field{"a": {Selector: "h1"}, "b": {Selector: "a", Attribute: "href", Required: true}, "c": {Path: to("")}}},
 		`{"fields": {"a": "a@href", "b": "@data-a", "c": "[a='b@c']@xlink:href", "d": "[a='b@c'] .d\\@e"}}`: {
 			Fields: map[string]Field{"a": {Selector: "a", Attribute: "href"}, "b": {Attribute: "data-a"}, "c": {Selector: "[a='b@c']", Attribute: "xlink:href"}, "d": {Selector: `[a='b@c'] .d\@e`}}},
+		`{"fields": {"a": "h1 /v([\\d.]+)/", "b": "a@href /\\/(\\d+)$/i", "c": "a[href='/b /c/'] /https://x/", "d": "p:contains(\"a/b\")", "e": ".w-1\\/2 /x/", "f": {"path": "a", "match": "/b/"}, "g": "p:matches(a/b)"}}`: {
+			Fields: map[string]Field{"a": {Selector: "h1", Match: `/v([\d.]+)/`}, "b": {Selector: "a", Attribute: "href", Match: `/\/(\d+)$/i`}, "c": {Selector: "a[href='/b /c/']", Match: "/https://x/"},
+				"d": {Selector: `p:contains("a/b")`}, "e": {Selector: `.w-1\/2`, Match: "/x/"}, "f": {Path: to("a"), Match: "/b/"}, "g": {Selector: "p:matches(a/b)"}}},
+		`{"entries": {"selector": "li", "fields": {"a": "/\\d+/", "b": "@title /x/"}}}`: {
+			Entries: &Entries{Selector: "li", Fields: map[string]Field{"a": {Match: `/\d+/`}, "b": {Attribute: "title", Match: "/x/"}}}},
 		`{"entries": {}}`: {Entries: &Entries{}},
 		`{"entries": {"selector": "li", "key": "a", "fields": {"a": {}}}}`: {
 			Entries: &Entries{Selector: "li", Key: Key{"a"}, Fields: map[string]Field{"a": {}}}},
@@ -72,6 +77,13 @@ func TestWhatIsWrongWithRulesIsNamed(t *testing.T) {
 		`{"fields": {"a": "@href"}}`:                                                           "fields.a: a field needs a selector",
 		`{"fields": {"a": {"selector": "a@href"}}}`:                                            `fields.a: "a@href" is not a selector`,
 		`{"fields": {"a": "` + long + `"}}`:                                                    "is not a selector: it has more than 2000 characters",
+		`{"fields": {"a": "/x/"}}`:                                                             "fields.a: a field needs a selector",
+		`{"fields": {"a": "h1 /x/g"}}`:                                                         "fields.a: match: behind the last slash of a pattern stands i",
+		`{"fields": {"a": "h1 /(/"}}`:                                                          "fields.a: match: /(/ is no regular expression: missing closing )",
+		`{"fields": {"a": "h1 /x"}}`:                                                           `fields.a: "h1 /x" is not a selector`,
+		`{"fields": {"a": "h1 /(a)(b)/"}}`:                                                     "fields.a: match: /(a)(b)/ has 2 groups, and the value is what one matches; write the others as (?:…)",
+		`{"fields": {"a": {"selector": "h1", "match": "v2"}}}`:                                 `fields.a: match: "v2" is a text, and a pattern stands between slashes, as in "/v([0-9.]+)/"`,
+		`{"entries": {"path": "", "fields": {"a": {"match": "/x/"}}}}`:                         "entries.fields.a: these entries are JSON, where a field is a path",
 		`{"fields": {"a": {}}}`:                                                                "fields.a: a field needs a selector",
 		`{"fields": {"a": {"attribute": "href"}}}`:                                             "fields.a: a field needs a selector",
 		`{"fields": {"": "h1"}}`:                                                               "fields: a field needs a name",

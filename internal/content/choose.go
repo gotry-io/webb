@@ -55,7 +55,7 @@ func ChooseLines(include, exclude []string) (*Choice, error) {
 		for _, text := range texts {
 			what, err := pattern.Parse(text)
 			if err != nil {
-				return failure.New(failure.InvalidRequest, "%s: %q: %w", option, text, err)
+				return failure.New(failure.InvalidRequest, "%s: %q: %s", option, text, err.Error())
 			}
 			c.rules = append(c.rules, lineRule{option, text, what})
 		}

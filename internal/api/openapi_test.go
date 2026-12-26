@@ -402,6 +402,7 @@ var with = map[string]object{
 	"actions[].in":        {"scroll": 1},
 	"actions[].optional":  {"click": "a"},
 	"fields{}.required":   {"selector": "a"},
+	"fields{}.match":      {"selector": "a"},
 	"entries.selector":    {"fields": object{"a": "a"}},
 	"entries.path":        {"fields": object{"a": object{"path": "a"}}},
 	"entries.key":         {"selector": "a", "fields": object{"a": "a"}},

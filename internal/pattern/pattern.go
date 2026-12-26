@@ -21,9 +21,12 @@ const (
 
 // A Pattern is a text or an expression that was checked. It is safe for concurrent use.
 type Pattern struct {
+	said string         // as it was written
 	text string         // in lower case
 	expr *regexp.Regexp // nil for a text
 }
+
+func (p *Pattern) String() string { return p.said }
 
 var (
 	// between is an expression with what stands behind it. Letters that are no flags in any
@@ -64,7 +67,7 @@ func Parse(text string) (*Pattern, error) {
 		if said == "" {
 			return nil, errors.New("it is empty")
 		}
-		return &Pattern{text: said}, nil
+		return &Pattern{said: text, text: said}, nil
 	case behind == "i":
 		expression = "(?i)" + expression
 	case behind != "":
@@ -77,7 +80,7 @@ func Parse(text string) (*Pattern, error) {
 	if steps(expression) > maxSteps {
 		return nil, fmt.Errorf("%s takes more than 10,000 steps, with all that is repeated in it written out", text)
 	}
-	return &Pattern{expr: expr}, nil
+	return &Pattern{said: text, expr: expr}, nil
 }
 
 // steps are the instructions of an expression that can be compiled.

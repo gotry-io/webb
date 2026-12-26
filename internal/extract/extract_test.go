@@ -95,6 +95,43 @@ func TestFields(t *testing.T) {
 	}
 }
 
+func TestAPartOfAValue(t *testing.T) {
+	const page = `<h1>Release  v2.4.1
+		(stable)</h1><p class="stock">128 in stock at 3 shops</p><p class="price">Sold out</p><p class="price">12 €</p><a href="/item?id=4711">Thread</a>
+		<script type="application/json">{"tag": "v1.5", "size": 1200, "of": {"a": "b1"}, "none": null}</script>
+		<ul><li title="No. 7">9 points</li><li title="No. 8">10 points</li></ul>`
+	for rule, want := range map[string]string{
+		`"h1 /v([\\d.]+)/"`:               `"2.4.1"`,
+		`"h1 /v[\\d.]+ \\(\\w+\\)$/"`:     `"v2.4.1 (stable)"`,
+		`".stock /(\\d+) in stock/"`:      `"128"`,
+		`".stock /at (?:about )?(\\d+)/"`: `"3"`,
+		`".stock /IN STOCK/"`:             `null`,
+		`".stock /IN STOCK/i"`:            `"in stock"`,
+		`".stock /stock( of old)?/"`:      `null`, // the part is not there
+		`".price /(\\d+) €/"`:             `null`, // and is not looked for in another element
+		`"a@href /id=(\\d+)/"`:            `"4711"`,
+		`"a@href /^https:\\/\\/([^/]+)/"`: `"example.com"`,
+		`"a@title /./"`:                   `null`,
+		`".gone /x/"`:                     `null`,
+		`{"selector": "script", "path": "tag", "match": "/v(.+)/"}`: `"1.5"`,
+		`{"selector": "script", "path": "size", "match": "/^12/"}`:  `"12"`,
+		`{"selector": "script", "path": "of", "match": "/b\\d/"}`:   `"b1"`,
+		`{"selector": "script", "path": "none", "match": "/./"}`:    `null`,
+	} {
+		gives(t, rule, `{"fields": {"sure": ".price", "a": `+rule+`}}`, page, htmlDoc, `{"fields":{"a":`+want+`,"sure":"Sold out"}}`)
+	}
+	gives(t, "of an entry", `{"entries": {"selector": "li", "fields": {"id": "@title /\\d+/", "points": "/^\\d+/"}}}`, page, htmlDoc,
+		`{"entries":[{"id":"7","points":"9"},{"id":"8","points":"10"}]}`)
+	gives(t, "of JSON", `{"fields": {"a": {"path": "tag", "match": "/[0-9.]+/"}}}`, `{"tag": "v1.5"}`, jsonDoc, `{"fields":{"a":"1.5"}}`)
+	refuses(t, "all of them", `{"fields": {"a": ".gone", "b": "h1 /V(.+)/"}}`, page, htmlDoc, failure.Empty, "or the rules are wrong; /V(.+)/ is not in “Release v2.4.1 (stable)”")
+	refuses(t, "a required one", `{"fields": {"a": {"selector": ".price", "match": "/€/", "required": true}}}`, page, htmlDoc, failure.Empty, "a is required, and /€/ is not in “Sold out”")
+	refuses(t, "of a key", `{"entries": {"selector": "li", "key": "id", "fields": {"id": "@title /7/"}}}`, page, htmlDoc, failure.Empty, "entry 2 of the list has no id")
+	_, _, err := take(t, rules(t, `{"fields": {"a": "h1 /x/"}}`), page, htmlDoc)
+	if f := failure.Of(err); f == nil || strings.Contains(f.Own(), "stable") {
+		t.Errorf("%v: the page's words are among webb's own", err)
+	}
+}
+
 func TestFieldsThatHoldNothing(t *testing.T) {
 	const page = `<h1>Title</h1><p></p>`
 	refuses(t, "all of them", `{"fields": {"a": ".gone", "b": "p"}}`, page, htmlDoc, failure.Empty, "none of the fields matched anything")

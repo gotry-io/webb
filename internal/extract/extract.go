@@ -74,7 +74,11 @@ func (x *Extraction) Of(ctx context.Context, sent, page Response, address string
 			return nil, err
 		}
 		if out.Fields.Held() == 0 {
-			return nil, failure.New(failure.Empty, "none of the fields matched anything: the page has another form, or the rules are wrong")
+			const none = "none of the fields matched anything: the page has another form, or the rules are wrong"
+			if m := r.missed; m != nil {
+				return nil, failure.New(failure.Empty, none+"; %s is not in “%s”", m.pattern, failure.Said(m.text))
+			}
+			return nil, failure.New(failure.Empty, none)
 		}
 	}
 	if e := x.entries; e != nil {
@@ -133,7 +137,12 @@ type reading struct {
 	json jsontext.Value // the response, once it was asked for
 	size int            // of the values so far
 	out  Result
+
+	missed *missed // the first pattern that was not where it was looked for, nil for none
 }
+
+// A missed is a pattern and the text that does not have it.
+type missed struct{ pattern, text string }
 
 // A place is where values are looked for: an element, or JSON when there is none.
 type place struct {
@@ -201,6 +210,19 @@ func (r *reading) values(in place, fields []field) (Values, error) {
 		if err != nil {
 			return nil, err
 		}
+		if f.match != nil && v != nil {
+			text := textOf(v)
+			v = quoted(f.match.Part(r.ctx, text))
+			if err := r.late(); err != nil {
+				return nil, err
+			}
+			if v == nil && f.required {
+				return nil, failure.New(failure.Empty, "%s is required, and %s is not in “%s”: the page has another form, or the pattern is wrong", f.name, f.match, failure.Said(begins(text)))
+			}
+			if v == nil && r.missed == nil {
+				r.missed = &missed{f.match.String(), begins(text)}
+			}
+		}
 		if v == nil {
 			if v = null; f.required {
 				return nil, failure.New(failure.Empty, "%s is required and matched nothing: the page has another form, or the rule is wrong", f.name)
@@ -212,6 +234,23 @@ func (r *reading) values(in place, fields []field) (Values, error) {
 		out[f.name] = v
 	}
 	return out, nil
+}
+
+// begins is a text that does not have a pattern, as far as it is said.
+func begins(text string) string {
+	const most = 100
+	if runes := []rune(text); len(runes) > most {
+		return string(runes[:most-1]) + "…"
+	}
+	return text
+}
+
+// textOf is a value as a text: a text as it is, and any other as JSON.
+func textOf(v jsontext.Value) string {
+	if text, err := jsontext.AppendUnquote(nil, v); err == nil {
+		return string(text)
+	}
+	return v.String()
 }
 
 // count adds a value to what the page gives.
@@ -538,10 +577,7 @@ func (r *reading) add(values Values, key []string, every bool) error {
 // joined is a key of one text as it is, and any other as JSON.
 func joined(parts []jsontext.Value) string {
 	if len(parts) == 1 {
-		if text, err := jsontext.AppendUnquote(nil, parts[0]); err == nil {
-			return string(text)
-		}
-		return parts[0].String()
+		return textOf(parts[0])
 	}
 	text := []byte("[")
 	for i, p := range parts {

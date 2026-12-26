@@ -1864,7 +1864,7 @@
           {
             "type": "string",
             "maxLength": 2000,
-            "description": "A [selector](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#selectors), which takes the text a reader sees in the first element that matches. With `@` and a name after it, it takes that attribute, as in `a@href`"
+            "description": "A [selector](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#selectors), which takes the text a reader sees in the first element that matches. With `@` and a name after it, it takes that attribute, as in `a@href`. With a [pattern](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#a-part-of-a-value) behind it, it takes a part of that, as in `h1 /v([0-9.]+)/`"
           },
           {
             "type": "object",
@@ -1879,6 +1879,12 @@
                 "type": "string",
                 "maxLength": 2000,
                 "description": "Take what this [path](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#json) leads to in JSON: in the response, or in what `selector` and `attribute` find"
+              },
+              "match": {
+                "type": "string",
+                "pattern": "^/.+/i?$",
+                "examples": ["/v([0-9.]+)/"],
+                "description": "Take the [part](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#a-part-of-a-value) of the value that this pattern between slashes matches, or its one group: the version in \"Release v2.4.1\", say. It has at most 1,000 characters. When it is not there, the field holds nothing"
               },
               "required": {
                 "type": "boolean",

@@ -14,6 +14,7 @@ import (
 
 	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/pattern"
 )
 
 // The limits of rules.
@@ -33,13 +34,15 @@ type Rules struct {
 }
 
 // A Field says where a value is. In JSON it is an object, or a text: its selector, then
-// an @ and the attribute if it takes one.
+// an @ and the attribute if it takes one, then a pattern if it takes a part of that.
 type Field struct {
 	Selector  string `json:"selector,omitzero"`
 	Attribute string `json:"attribute,omitzero"`
 	// Path leads into JSON. The empty one is all of it, and nil is none.
-	Path     *string `json:"path,omitzero"`
-	Required bool    `json:"required,omitzero"`
+	Path *string `json:"path,omitzero"`
+	// Match is the pattern whose group the value is, empty for all that is there.
+	Match    string `json:"match,omitzero"`
+	Required bool   `json:"required,omitzero"`
 }
 
 // Entries say where a list is and what to take of each entry.
@@ -70,6 +73,7 @@ func (f *Field) UnmarshalJSONFrom(d *jsontext.Decoder) error {
 		if err := json.UnmarshalDecode(d, &text); err != nil {
 			return err
 		}
+		text, f.Match = matched(text)
 		f.Selector = text
 		if m := attributed.FindStringSubmatch(text); m != nil {
 			f.Selector, f.Attribute = m[1], m[2]
@@ -79,6 +83,35 @@ func (f *Field) UnmarshalJSONFrom(d *jsontext.Decoder) error {
 		return json.UnmarshalDecode(d, (*object)(f))
 	}
 	return errKind
+}
+
+// matched takes a pattern off the end of a field. In a selector, a slash stands only between
+// quotation marks, in brackets or behind a backslash, so that the first one elsewhere begins it.
+func matched(text string) (rest, match string) {
+	var quote byte
+	depth := 0
+	for i := 0; i < len(text); i++ {
+		switch c := text[i]; {
+		case c == '\\':
+			i++
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case c == '[' || c == '(':
+			depth++
+		case c == ']' || c == ')':
+			depth--
+		case c == '/' && depth == 0:
+			if !pattern.IsExpression(text[i:]) {
+				return text, ""
+			}
+			return strings.TrimSpace(text[:i]), text[i:]
+		}
+	}
+	return text, ""
 }
 
 // Takes says in which forms a field is written.
@@ -112,7 +145,8 @@ type field struct {
 	name      string
 	selector  *content.Selector // nil for the element itself
 	attribute string
-	path      path // nil for the text or the attribute as it is
+	path      path             // nil for the text or the attribute as it is
+	match     *pattern.Pattern // nil for all of it
 	required  bool
 }
 
@@ -239,6 +273,11 @@ func compile(option string, rules map[string]Field, in holder) ([]field, error) 
 				return nil, err
 			}
 		}
+		if rule.Match != "" {
+			if f.match, err = part(at, rule.Match); err != nil {
+				return nil, err
+			}
+		}
 		out = append(out, f)
 	}
 	return out, nil
@@ -250,6 +289,20 @@ func selector(option, text string) (*content.Selector, error) {
 		return nil, invalid("%s: %q is not a selector: %w", option, text, err)
 	}
 	return s, nil
+}
+
+// part is the pattern that takes a part of a value.
+func part(option, text string) (*pattern.Pattern, error) {
+	p, err := pattern.Parse(text)
+	switch {
+	case err != nil:
+		return nil, invalid("%s: match: %s", option, err.Error())
+	case !pattern.IsExpression(text):
+		return nil, invalid(`%s: match: %q is a text, and a pattern stands between slashes, as in "/v([0-9.]+)/"`, option, text)
+	case p.Groups() > 1:
+		return nil, invalid("%s: match: %s has %d groups, and the value is what one matches; write the others as (?:…)", option, text, p.Groups())
+	}
+	return p, nil
 }
 
 // A path leads into JSON by names and positions. The empty one is not nil.

@@ -325,7 +325,7 @@ func (c *call) page(more ...func(*scrape.Options) error) func() (scrape.Options,
 	f := c.flags
 	f.Var(&formats, "formats", "give these `formats`: markdown, html, raw, links or screenshot; several with commas (markdown, unless a product, fields or entries are taken)")
 	f.BoolVar(&product, "product", false, "take the name, price, currency and availability of the page's product, as shops say them for machines")
-	f.Var(&fields, "fields", "take a value, `name=selector`: price=.price, link=a@href, or the API's JSON after the =; may be repeated")
+	f.Var(&fields, "fields", "take a value, `name=selector`: price=.price, link=a@href, or with a pattern behind it a part of one, version='h1 /v([0-9.]+)/'; or the API's JSON after the =; may be repeated")
 	f.Func("entries", "take a list by these `rules`, the API's JSON; {} takes what a feed or a sitemap lists", func(text string) error {
 		entries = &text
 		return nil
