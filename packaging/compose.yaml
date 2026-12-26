@@ -1,0 +1,30 @@
+# webb as a server. compose.yaml and seccomp.json belong in one directory:
+#
+#   (umask 077 && echo "WEBB_TOKEN=$(openssl rand -hex 32)" > .env)
+#   docker compose up --detach --wait
+#
+# docs/install.md says what each setting is for.
+services:
+  webb:
+    image: ghcr.io/gotry-io/webb:latest
+    restart: unless-stopped
+    environment:
+      WEBB_TOKEN: ${WEBB_TOKEN:?make one with "openssl rand -hex 32" and put it into .env}
+    ports:
+      - 127.0.0.1:9322:9322
+    volumes:
+      - data:/data
+    # Chromium keeps its profile and the memory its processes share in /tmp.
+    tmpfs: /tmp
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+      # Docker's own rules, and the three calls Chromium builds its sandbox with.
+      - seccomp:seccomp.json
+    mem_limit: 2g
+    # webb gives the requests under way 10 seconds.
+    stop_grace_period: 15s
+
+volumes:
+  data:

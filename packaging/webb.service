@@ -1,0 +1,23 @@
+# webb as a systemd service (docs/install.md). It runs as a user of its own that systemd
+# makes, which can write its data directory and nothing else.
+[Unit]
+Description=webb reads web pages
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/webb serve --data ${STATE_DIRECTORY}
+# WEBB_TOKEN and the like, one NAME=value a line; only root needs to read it.
+EnvironmentFile=-/etc/webb.env
+DynamicUser=yes
+StateDirectory=webb
+StateDirectoryMode=0700
+Restart=on-failure
+RestartPreventExitStatus=2
+# webb gives the requests under way 10 seconds, and ends Chromium itself.
+KillMode=mixed
+TimeoutStopSec=15
+MemoryMax=2G
+
+[Install]
+WantedBy=multi-user.target

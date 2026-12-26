@@ -91,5 +91,6 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/crawls` | Crawls that run on a server: starting, going on after a restart, cancelling, expiring |
 | `internal/api` | The HTTP API |
 | `internal/mcp` | The MCP server: the protocol, the tools, and long answers in parts |
+| `packaging` | What a release is made of beside the program ([design/release.md](design/release.md)) |
 
 `internal/lint` checks the boundaries: only `internal/clock` reads the time, only `internal/fetch` makes requests and opens connections, but for the one to a browser, only `internal/store` opens the database, and only `cmd/webb` puts the parts together.

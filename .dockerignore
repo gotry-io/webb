@@ -1,0 +1,10 @@
+# Only what the build reads, so that nothing private gets into it.
+*
+!/cmd
+!/internal
+!/packaging
+!/go.mod
+!/go.sum
+!/LICENSE
+!/Makefile
+!/README.md
