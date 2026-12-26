@@ -968,8 +968,18 @@ func TestADestinationThatIsNoMore(t *testing.T) {
 		b.now.Advance(max(jobs[0].due.Sub(b.now.Now()), 0))
 		jobs[0].run(t.Context())
 	}
-	if to, err := b.store.Destinations(t.Context(), "m"); err != nil || attempts != 10 || to[0].Error == "" {
-		t.Errorf("after %d attempts: %+v, %v", attempts, to[0], err)
+	to, err := b.Untold(t.Context(), b.monitor("m"))
+	if err != nil || attempts != 10 || to["team"] == nil || to["team"].Error != "the server's environment holds no WEBB_NOTIFY_TEAM" {
+		t.Errorf("after %d attempts: %+v, %v", attempts, to, err)
+	}
+
+	// The log says so before anything is to be told.
+	b.put("n", `{"urls": ["@/a"], "schedule": "every 720h", "notify": ["`+chat+`"]}`)
+	var log strings.Builder
+	b.log = slog.New(slog.NewTextHandler(&log, nil))
+	b.missing(t.Context())
+	if said := log.String(); strings.Count(said, "\n") != 1 || !strings.Contains(said, "level=WARN") || !strings.Contains(said, "missing=WEBB_NOTIFY_TEAM monitors=m\n") {
+		t.Errorf("the log says %q", said)
 	}
 }
 

@@ -187,5 +187,10 @@ func (r *Runner) find(d *Definition, id string) (notify.Destination, error) {
 			return to[0], nil
 		}
 	}
+	for _, to := range r.named.Missing(d.Notify) {
+		if to.ID() == id {
+			why = "the server's environment holds no " + notify.Variable(to.String())
+		}
+	}
 	return notify.Destination{}, &notify.Error{Reason: why}
 }

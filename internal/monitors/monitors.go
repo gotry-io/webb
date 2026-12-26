@@ -5,7 +5,11 @@ package monitors
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -57,7 +61,38 @@ func Start(s *store.Store, c site.Crawler, named notify.Named, to Sender, log *s
 	r.checks.busy.Go(r.checks.run)
 	r.news.busy.Go(r.news.run)
 	r.checks.busy.Go(r.rewind)
+	r.checks.busy.Go(func() { r.missing(r.checks.ctx) })
 	return r
+}
+
+// missing has the log name the destinations that monitors name and the environment holds no
+// more: whoever started the server should not learn of it from what never came.
+func (r *Runner) missing(ctx context.Context) {
+	by := map[string][]string{}
+	for after := ""; ; {
+		some, err := r.store.Monitors(ctx, after, 100)
+		if err != nil || len(some) == 0 {
+			if err != nil && ctx.Err() == nil {
+				r.log.Error("looking for missing destinations failed", "error", err)
+			}
+			break
+		}
+		for _, m := range some {
+			after = m.Name
+			if d, err := read(m.Definition); err == nil {
+				for _, to := range r.named.Missing(d.Notify) {
+					by[to.String()] = append(by[to.String()], m.Name)
+				}
+			}
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(by)) {
+		who := by[name]
+		if n := len(who) - 10; n > 0 {
+			who = append(who[:10], fmt.Sprintf("%d more", n))
+		}
+		r.log.Warn("monitors name a destination that the environment does not hold", "missing", notify.Variable(name), "monitors", strings.Join(who, ", "))
+	}
 }
 
 // rewind sees every hour that nothing waits for a time that a wrong clock has named: one

@@ -25,7 +25,7 @@ A destination is one text, the same on the command line, in a file and in the AP
 
 Whoever has such an address can write to the chat behind it, so it is a secret. There are two ways to give one:
 
-- **By name,** the better one: the server's environment holds the address, as in `WEBB_NOTIFY_TEAM=https://hooks.slack.com/services/…`, and the monitor says `"notify": ["team"]`. Files with monitors then hold no secret, and an address changes in one place. A name has lower-case letters, digits and `_`.
+- **By name,** the better one: the server's environment holds the address, as in `WEBB_NOTIFY_TEAM=https://hooks.slack.com/services/…`, and the monitor says `"notify": ["team"]`. Files with monitors then hold no secret, and an address changes in one place. A name has lower-case letters, digits and `_`. When a server starts whose environment lacks one that monitors name, its log says which, before anything is lost.
 - **As it is,** in the monitor. The server keeps it in its data directory, which only its user can read.
 
 An address is shown without what is secret in it: with its kind and host, and for Telegram and email with who receives it, as in `https://hooks.slack.com/…` or `telegram://…@-1001234567890`. An address with the mark `…` is refused, so that one that was shown is not taken for the real one. Errors and logs show no more than that. What a server answers is searched for the address's secrets before it is repeated.

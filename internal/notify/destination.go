@@ -146,6 +146,20 @@ func (n Named) Read(list []string) ([]Destination, error) {
 	return out, nil
 }
 
+// Missing are the destinations that a monitor's list names and the server's environment
+// holds no more. Nothing but their names is known of them.
+func (n Named) Missing(list []string) (out []Destination) {
+	for _, text := range list {
+		if _, ok := n[text]; !ok && plainName.MatchString(text) {
+			out = append(out, Destination{shown: text, who: text})
+		}
+	}
+	return out
+}
+
+// Variable is the variable of the environment that holds the destination of a name.
+func Variable(name string) string { return prefix + strings.ToUpper(name) }
+
 func (n Named) read(text string) (Destination, error) {
 	if !plainName.MatchString(text) {
 		return parse(text)

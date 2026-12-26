@@ -88,7 +88,7 @@ func (r *Runner) shown(text string) string {
 	if strings.Contains(text, ":") {
 		return hidden
 	}
-	return text // a name the server's environment holds no more
+	return text // a name, which is no secret
 }
 
 // Untold are the destinations of a monitor whose last attempt failed, by what they are
@@ -108,10 +108,13 @@ func (r *Runner) Untold(ctx context.Context, m *store.Monitor) (map[string]*stor
 			shown[to[0].ID()] = to[0].String()
 		}
 	}
+	for _, to := range r.named.Missing(d.Notify) {
+		shown[to.ID()] = to.String()
+	}
 	out := map[string]*store.Destination{}
 	for _, to := range all {
 		if to.Error != "" {
-			out[cmp.Or(shown[to.ID], "a destination the server's environment holds no more")] = to
+			out[cmp.Or(shown[to.ID], hidden)] = to
 		}
 	}
 	return out, nil
