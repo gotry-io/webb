@@ -16,5 +16,6 @@
 | [import.md](import.md) | Coming from changedetection.io: what becomes of each option of a watch |
 | [mcp.md](mcp.md) | The MCP server: tools for AI assistants, long answers, what a page may do |
 | [release.md](release.md) | Releases: what one consists of, how it is built, signed and kept current; the container image |
+| [website.md](website.md) | The website: a draft of how it is made from the documents and the API's description |
 
 A design is written before its code. What is built already is in the [roadmap](../roadmap.md).
