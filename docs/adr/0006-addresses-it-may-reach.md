@@ -16,6 +16,7 @@ A program that fetches any address it is given can be used to reach what its cal
 
 - The check is made on the address a connection is opened to, after the name is resolved, for every redirect and for every connection Chromium opens. Chromium's only way out is a proxy inside webb that makes this check.
 - **A made-up address is refused as a private one is.** A tunnel on the machine, such as Surge or Clash, can give every name an address of its own from 198.18.0.0/15 and look the name up itself later. webb then sees no difference between a public name and one that leads to this machine. `--allow-private` has it read them, if it may also reach this machine and its network, and `--allow-host` allows one host.
+- **Behind `--proxy` webb checks what it can see from here.** The proxy is the user's own and looks names up itself. webb refuses private addresses and names, and a name that leads to a private address on this machine; one that does not resolve here is left to the proxy. What the proxy reaches beyond that is for the proxy to refuse.
 - The API listens on loopback. To listen elsewhere it needs a token. Without a token it answers only requests whose `Host` is a loopback name, so a web page cannot reach it through a name of its own.
 
 ## Rationale
@@ -28,8 +29,10 @@ A program that fetches any address it is given can be used to reach what its cal
 - A list of forbidden names: it cannot be complete.
 - Reading made-up addresses all the same where public names have them: whoever owns a name decides where it leads, and `127.0.0.1` has many public names already. The tunnel would connect webb to it.
 - Asking a public resolver where a name leads when this machine makes its addresses up: the resolver would learn of every site webb is asked to read, and the tunnel may still lead elsewhere.
+- Naming the address that was checked to the proxy, in place of the host: proxies choose a way and refuse sites by name, many machines behind one resolve no public names, and the proxy's network may know other addresses for a name than this one.
 
 ## Consequences
 
 - Behind a tunnel that makes addresses up, a server and an assistant's webb read nothing until their user has decided with `--allow-private`. The failure says so.
+- A proxy inside a private network lets a server read whatever that proxy lets it: a name that is private only there passes. Such a proxy needs rules of its own when others may use the server.
 - Webhooks to a service on the same machine need `--allow-private`, or that service's host named with `--allow-host`.

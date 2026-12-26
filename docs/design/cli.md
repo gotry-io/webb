@@ -57,6 +57,8 @@ Options have the API's names, defaults and [meaning](api.md), in the form of the
 - `mcp`: `--allow-private`, `--allow-host`, `--browser-pages`.
 - everywhere pages are read: `--browser-path`, `--browser-url`, `--no-sandbox`, `--proxy`.
 
+`--proxy` takes an `http`, `https` or `socks5` address, through which everything goes out. The proxy looks names up itself, so webb's check of where they lead covers [only what can be seen from here](../adr/0006-addresses-it-may-reach.md): a server whose proxy stands in a private network can be made to read what that proxy reaches.
+
 `--fields` takes one field and is repeated for others, since most rules are short:
 
 ```bash
