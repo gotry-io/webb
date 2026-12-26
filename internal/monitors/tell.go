@@ -162,6 +162,8 @@ func inWords(c *notify.Change) error {
 		return err
 	}
 	difference.Fields = slices.DeleteFunc(difference.Fields, func(f compare.Field) bool { return said[f.Name] })
+	c.Entries, c.Others = difference.News(), difference.Others()
+	difference.Entries = nil
 	c.Text = difference.Text(maxText)
 	return nil
 }

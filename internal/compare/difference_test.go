@@ -301,8 +301,27 @@ func TestEntriesThatSomebodyWaitsFor(t *testing.T) {
 		}
 	}
 	r = w.check(time.Hour, entries("x", "y", "z"))
+	if news := r.Difference.News(); len(news) != 3 || r.Difference.Others() != "" {
+		t.Errorf("all are waited for: %+v, %q", news, r.Difference.Others())
+	}
 	r.Want([]bool{false, true, false})
 	if got, want := r.Difference.Text(4000), "+ About y\n  url: https://example.com/y\n  and 2 new entries that meet no condition"; got != want {
 		t.Errorf("%q, want %q", got, want)
+	}
+}
+
+func TestAnEntryIsSaidOnce(t *testing.T) {
+	for fields, want := range map[string]string{
+		`{"title": "Go 1.27", "id": "https://go.dev/1.27", "url": "https://go.dev/1.27", "author": "a", "by": "a", "summary": null, "name": " Go  1.27"}`: "+ Go 1.27\n  author: a\n  by: a\n  url: https://go.dev/1.27",
+		`{"id": "https://go.dev/1.27", "url": "https://go.dev/1.27"}`:                                                                                     "+ https://go.dev/1.27",
+		`{"title": "a", "url": "/b", "version": "c"}`:                                                                                                     "+ a\n  url: /b\n  version: c",
+	} {
+		e := Entry{Key: "https://go.dev/1.27"}
+		if err := json.Unmarshal([]byte(fields), &e.Fields); err != nil {
+			t.Fatal(err)
+		}
+		if got := (&Difference{Entries: []Entry{e}}).Text(1000); got != want {
+			t.Errorf("%s: %q, want %q", fields, got, want)
+		}
 	}
 }

@@ -3,6 +3,7 @@ package monitors
 import (
 	"encoding/json/v2"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -41,7 +42,13 @@ func (b *bench) judged(name string) string {
 func (b *bench) reads() string {
 	var out []string
 	for _, c := range b.last.Changes {
-		out = append(out, strings.TrimSpace(strings.Join(c.Why, "\n")+"\n"+c.Text))
+		said := slices.Clone(c.Why)
+		for _, e := range c.Entries {
+			said = append(said, strings.TrimSuffix("+ "+e.Name+" at "+e.URL, " at "))
+			said = append(said, e.About...)
+		}
+		said = slices.DeleteFunc(append(said, c.Others, c.Text), func(s string) bool { return s == "" })
+		out = append(out, strings.Join(said, "\n"))
 	}
 	return strings.Join(out, " | ")
 }
@@ -137,7 +144,7 @@ func TestConditionsOnEntries(t *testing.T) {
 	b.show(list("Rust 3", "Zig 2", "Go 1.27", "Rust 2", "Zig 1", "Go 1.26"))
 	b.want("one of them", b.comes("m"), "changed /a")
 	b.tells()
-	b.want("in these words", b.reads(), "title matches '^Go '\n+ Go 1.27\n  url: "+b.site+"/Go-1.27\n  and 2 new entries that meet no condition")
+	b.want("in these words", b.reads(), "title matches '^Go '\n+ Go 1.27 at "+b.site+"/Go-1.27\nand 2 new entries that meet no condition")
 	all, _ := b.store.Changes(t.Context(), "m", 0, 1<<20)
 	if d := string(all[2].Difference); strings.Count(d, `"held_back":true`) != 2 || strings.Index(d, "Go 1.27") > strings.Index(d, "Rust 3") {
 		t.Errorf("a program gets %s", d)

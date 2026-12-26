@@ -242,8 +242,8 @@ func (d Destination) request(m Message) (*url.URL, []byte, error) {
 		})
 	}
 	message := map[string]any{"topic": d.topic, "title": m.title(), "message": write(m.body(bytes(asPlain), ntfyLimit), asPlain)}
-	if len(m.Changes) == 1 {
-		message["click"] = href(m.Changes[0].URL)
+	if to := m.leads(); to != "" {
+		message["click"] = to
 	}
 	return encode(d.url, message)
 }

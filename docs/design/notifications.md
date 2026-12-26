@@ -45,7 +45,7 @@ One address is the only form that fits an option, a line in a file and a field o
 
 ## Messages
 
-When a check has ended, a person is sent one message with every change they have not been told of. Its title says the monitor and what happened: `pricing: Plans and prices changed`, or `pricing: 2 changed, 1 cannot be read`. For each change follow the page, with its address, the time in the monitor's time zone, and the difference or the reason why it cannot be read. Where the monitor has [conditions](monitoring.md#conditions), those that were met come before the difference, each with its value, and with the one before where that was another. A value told there is not told again below:
+When a check has ended, a person is sent one message with every change they have not been told of. Its title says the monitor and what happened: `pricing: Plans and prices changed`, or `pricing: 2 changed, 1 cannot be read`. When all that changed on a page is that its list has [entries](extraction.md#entries) it had not, it says how many: `jobs: Jobs has 2 new entries`. For each change follow the page, with its address, the time in the monitor's time zone, and the difference or the reason why it cannot be read. Where the monitor has [conditions](monitoring.md#conditions), those that were met come before the difference, each with its value, and with the one before where that was another. A value told there is not told again below:
 
 ```text
 laptop: Example Laptop changed
@@ -53,6 +53,18 @@ laptop: Example Laptop changed
 https://example.com/laptop · 1 Dec 2026, 09:00 CET
 price falls by 5%: $1,299.00 → $1,199.00
 stock: In stock → Only 3 left
+```
+
+A new entry is told by its title, which leads where the entry's `url` does, since that is where its reader wants to go. Its other values stand below, but for those that repeat its title or its address:
+
+```text
+jobs: Jobs has 1 new entry
+
+https://example.com/jobs · 1 Dec 2026, 09:00 CET
+title has 'engineer'
++ Frontend engineer (https://example.com/jobs/127)
+  place: Hamburg
+  and 1 new entry that meets no condition
 ```
 
 What [cannot be judged](monitoring.md#numbers) is told in the same way: `price falls by 5%: there is no number in “Contact us”`. A change that is [held back](monitoring.md#what-is-held-back) is in no message.
@@ -71,7 +83,7 @@ When it could not judge a change, a line says why: `Not read by a language model
 | Slack | rich text blocks | 4,000 characters |
 | Telegram | HTML | 4,096 characters |
 | Discord | Markdown, below the title in an embed | 4,096 characters |
-| ntfy | plain text; a click opens the page when there is one change | 4,096 bytes |
+| ntfy | plain text; a click opens the page when there is one change, and the entry when that is one new entry | 4,096 bytes |
 | Email | plain text and HTML, one beside the other | 100,000 characters each |
 
 A message that is longer is cut, with `… (shortened)` where something is missing. The longest differences are cut first, at the end of a line, so that every change is told of as long as there is room. A title has at most 200 characters.

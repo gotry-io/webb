@@ -139,13 +139,12 @@ releases: 1 page: 1 new
 `--entries '{}'` has the feed compared entry by entry. The first check, which you just saw, takes in what is there already and tells nobody. The next one that finds something new sends a message, usually within two minutes:
 
 ```text
-releases: PyPI recent updates changed
+releases: PyPI recent updates has 4 new entries
 
 https://pypi.org/rss/updates.xml · 26 Dec 2026, 09:41 UTC
-+ probeowl 0.3.2
++ probeowl 0.3.2 (https://pypi.org/project/probeowl/0.3.2/)
   description: Validate production data across databases and APIs, safely.
   published: Sat, 26 Dec 2026 09:41:14 GMT
-  url: https://pypi.org/project/probeowl/0.3.2/
 …
 ```
 

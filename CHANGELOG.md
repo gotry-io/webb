@@ -24,6 +24,6 @@ User-visible changes by version. Versions follow [Semantic Versioning](https://s
 - Monitors can be kept in YAML files. `webb monitor apply` writes them once the server would take them all, `--dry-run` says what would change, and a mistake names its file and line.
 - `webb import changedetection` prints a backup of changedetection.io as a file of monitors. Whatever comes over differently, or not at all, is said at the monitor, and no password, token or header is printed.
 - `POST /v1/monitors/{name}/try` checks a monitor without writing it, and says what its conditions make of the page.
-- Changes are sent as signed webhooks, by email, and to Slack, Telegram, Discord and ntfy, or are read in order over the API.
+- Changes are sent as signed webhooks, by email, and to Slack, Telegram, Discord and ntfy, or are read in order over the API. A message about new entries says how many, and each leads to its page.
 - `webb mcp` gives AI assistants webb as a tool over the Model Context Protocol: `scrape`, `map` and `crawl`, with long answers in parts, and with `--server` five tools for the monitors of a server.
 - webb comes as programs for Linux and macOS with an install script, and as a container image that has Chromium and fonts in it and keeps Chromium's sandbox.

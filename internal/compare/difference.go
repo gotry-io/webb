@@ -447,6 +447,53 @@ func (e Entry) name() string {
 	return e.Key
 }
 
+// News is a new entry as a person reads of it.
+type News struct {
+	Name  string
+	URL   string   // where it is, "" when it does not say
+	About []string // its other values with their names, but for those that say one of these again
+}
+
+func (e Entry) news() News {
+	n := News{Name: e.name()}
+	if url := ValueText(e.Fields["url"]); strings.HasPrefix(url, "https://") || strings.HasPrefix(url, "http://") {
+		n.URL = url
+	}
+	for _, field := range slices.Sorted(maps.Keys(e.Fields)) {
+		if value := ValueText(e.Fields[field]); value != nothing && value != n.Name && value != n.URL {
+			n.About = append(n.About, field+": "+value)
+		}
+	}
+	return n
+}
+
+// News are the new entries, but for those that meet no condition.
+func (d *Difference) News() (out []News) {
+	for _, e := range d.Entries {
+		if !e.HeldBack {
+			out = append(out, e.news())
+		}
+	}
+	return out
+}
+
+// Others says how many new entries meet no condition, "" when each does.
+func (d *Difference) Others() string {
+	n := 0
+	for _, e := range d.Entries {
+		if e.HeldBack {
+			n++
+		}
+	}
+	switch n {
+	case 0:
+		return ""
+	case 1:
+		return "and 1 new entry that meets no condition"
+	}
+	return "and " + strconv.Itoa(n) + " new entries that meet no condition"
+}
+
 const nothing = "nothing"
 
 // ValueText is a value for a person to read, on one line.
@@ -478,25 +525,17 @@ func (d *Difference) Text(limit int) string {
 	for _, f := range d.Fields {
 		t.add(1, f.Name+": "+ValueText(f.Old)+" → "+ValueText(f.New))
 	}
-	heldBack := 0
-	for _, e := range d.Entries {
-		if e.HeldBack {
-			heldBack++
-			continue
+	for _, n := range d.News() {
+		t.add(1, "+ "+n.Name)
+		for _, about := range n.About {
+			t.add(0, "  "+about)
 		}
-		name := e.name()
-		t.add(1, "+ "+name)
-		for _, field := range slices.Sorted(maps.Keys(e.Fields)) {
-			if value := ValueText(e.Fields[field]); value != name && value != nothing {
-				t.add(0, "  "+field+": "+value)
-			}
+		if n.URL != "" && n.URL != n.Name {
+			t.add(0, "  url: "+n.URL)
 		}
 	}
-	switch {
-	case heldBack == 1:
-		t.add(0, "  and 1 new entry that meets no condition")
-	case heldBack > 1:
-		t.add(0, "  and "+strconv.Itoa(heldBack)+" new entries that meet no condition")
+	if others := d.Others(); others != "" {
+		t.add(0, "  "+others)
 	}
 	for _, p := range d.Parts {
 		if len(t) > 0 {

@@ -107,13 +107,12 @@ webb monitor apply monitors.yaml
 Of two offers that came, one is about an engineer:
 
 ```text
-jobs: Jobs changed
+jobs: Jobs has 1 new entry
 
 https://example.com/jobs · 26 Dec 2026, 09:45 UTC
 title has 'engineer'
-+ Frontend engineer
++ Frontend engineer (https://example.com/jobs/127)
   place: Hamburg
-  url: https://example.com/jobs/127
   and 1 new entry that meets no condition
 ```
 

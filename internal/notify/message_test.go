@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/gotry-io/webb/internal/compare"
 )
 
 // long is a message of so many changes, the first of which says more than fits anywhere.
@@ -69,6 +71,50 @@ func TestWhyAChangeIsTold(t *testing.T) {
 	}
 	if got := write(m.body(bytes(asHTML), ntfyLimit), asHTML); strings.Contains(got, "<b>") || !strings.Contains(got, "95\nstock has") {
 		t.Errorf("as HTML: %s", got)
+	}
+}
+
+// New entries lead where they are.
+func TestNewEntries(t *testing.T) {
+	one := Change{ID: 1, URL: "https://example.com/jobs", Title: "Jobs", Kind: "changed", At: now, Why: []string{"title has 'engineer'"},
+		Entries: []compare.News{{Name: "Frontend <b> engineer", URL: "https://example.com/jobs/127", About: []string{"place: Hamburg\r\n<i>"}}},
+		Others:  "and 1 new entry that meets no condition"}
+	m := Message{Monitor: "jobs", Changes: []Change{one}}
+	if got := m.title(); got != "jobs: Jobs has 1 new entry" {
+		t.Error(got)
+	}
+	want := `https://example.com/jobs · 1 Dec 2026, 09:00 UTC
+title has 'engineer'
++ Frontend <b> engineer (https://example.com/jobs/127)
+  place: Hamburg <i>
+  and 1 new entry that meets no condition`
+	if got := write(m.body(bytes(asPlain), ntfyLimit), asPlain); got != want {
+		t.Errorf("%s\n\nwant\n\n%s", got, want)
+	}
+	if got := write(m.body(bytes(asHTML), ntfyLimit), asHTML); !strings.Contains(got, "\n+ <a href=\"https://example.com/jobs/127\">Frontend &lt;b&gt; engineer</a>\n  place: Hamburg &lt;i&gt;\n") {
+		t.Errorf("as HTML: %s", got)
+	}
+	if got := m.leads(); got != "https://example.com/jobs/127" {
+		t.Errorf("it leads to %s", got)
+	}
+
+	two := one
+	two.Entries = []compare.News{{Name: "https://example.com/a", URL: "https://example.com/a"}, {Name: "b", URL: "https://me:s3cret@example.com/"}}
+	two.Why, two.Others = nil, ""
+	m.Changes = []Change{two}
+	want = "https://example.com/jobs · 1 Dec 2026, 09:00 UTC\n+ https://example.com/a\n+ b"
+	if got := write(m.body(bytes(asPlain), ntfyLimit), asPlain); got != want || m.title() != "jobs: Jobs has 2 new entries" || m.leads() != "https://example.com/jobs" {
+		t.Errorf("%s: %s, to %s", m.title(), got, m.leads())
+	}
+	if m.Changes = append(m.Changes, one); m.title() != "jobs: 2 changed" || m.leads() != "" || !strings.Contains(write(m.body(bytes(asPlain), ntfyLimit), asPlain), "\n\nJobs (https://example.com/jobs) has 1 new entry · 1 Dec") {
+		t.Errorf("two pages: %s", write(m.body(bytes(asPlain), ntfyLimit), asPlain))
+	}
+
+	// Entries beside another difference are not all that changed.
+	one.Text = "price: $1 → $2"
+	m.Changes = []Change{one}
+	if got := m.title(); got != "jobs: Jobs changed" || m.leads() != "https://example.com/jobs" || !strings.HasSuffix(write(m.body(bytes(asPlain), ntfyLimit), asPlain), "no condition\nprice: $1 → $2") {
+		t.Errorf("%s, %s", got, write(m.body(bytes(asPlain), ntfyLimit), asPlain))
 	}
 }
 

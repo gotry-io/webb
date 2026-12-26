@@ -17,6 +17,7 @@ import (
 
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/chars"
+	"github.com/gotry-io/webb/internal/compare"
 	"github.com/gotry-io/webb/internal/failure"
 )
 
@@ -39,7 +40,9 @@ type Change struct {
 	Model      jsontext.Value // for a program: what a language model said of it, nil when none was asked
 	Why        []string       // both for a person, a line each: the conditions that are met or cannot be judged, and the model's words
 	Difference jsontext.Value // for a program; nil when there is none
-	Text       string         // the same for a person: lines that begin with +, - or a space
+	Entries    []compare.News // the same for a person: the new entries,
+	Others     string         // what is said of those that meet no condition, "" for none,
+	Text       string         // and the rest, in lines that begin with +, - or a space
 	Failure    *failure.Error // why the page cannot be read, nil when it can
 }
 
@@ -62,7 +65,17 @@ var words = []struct{ kind, one, several string }{
 	{"unclear", "cannot be judged", "cannot be judged"},
 }
 
+// ofEntries reports whether all that changed is that entries came.
+func (c Change) ofEntries() bool { return c.Kind == "changed" && len(c.Entries) > 0 && c.Text == "" }
+
 func (c Change) says() string {
+	switch {
+	case !c.ofEntries():
+	case len(c.Entries) == 1:
+		return "has 1 new entry"
+	default:
+		return fmt.Sprintf("has %d new entries", len(c.Entries))
+	}
 	for _, w := range words {
 		if w.kind == c.Kind {
 			return w.one
@@ -92,9 +105,22 @@ func (m Message) title() string {
 	return line(m.Monitor+": "+strings.Join(counts, ", "), maxTitle)
 }
 
+// leads is where one leads who wants to see what happened, "" when that is in several
+// places.
+func (m Message) leads() string {
+	switch c := m.Changes[0]; {
+	case len(m.Changes) > 1:
+		return ""
+	case c.ofEntries() && len(c.Entries) == 1:
+		return cmp.Or(href(c.Entries[0].URL), href(c.URL))
+	default:
+		return href(c.URL)
+	}
+}
+
 const (
 	maxTitle = 200
-	maxWhy   = 1000 // of a condition with its values
+	maxLine  = 1000 // of a condition with its values, or of what an entry says
 )
 
 // A piece is a part of a message that has one form. Whatever its text holds is only text:
@@ -119,7 +145,16 @@ func (c Change) pieces(alone bool) []piece {
 		out = append(out, piece{text: "\n" + chars.Clean(c.Failure.Message)})
 	}
 	for _, why := range c.Why {
-		out = append(out, piece{text: "\n" + line(why, maxWhy)})
+		out = append(out, piece{text: "\n" + line(why, maxLine)})
+	}
+	for _, e := range c.Entries {
+		out = append(out, piece{text: "\n+ "}, piece{text: line(e.Name, maxLine), href: href(e.URL)})
+		for _, about := range e.About {
+			out = append(out, piece{text: "\n  " + line(about, maxLine)})
+		}
+	}
+	if c.Others != "" {
+		out = append(out, piece{text: "\n  " + c.Others})
 	}
 	if text := strings.Trim(chars.Clean(c.Text), "\n"); text != "" {
 		out = append(out, piece{text: "\n"}, piece{text: text, block: true})
