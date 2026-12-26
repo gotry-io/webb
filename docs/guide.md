@@ -198,6 +198,7 @@ A page that differs is read a second time first, so that a passing glitch is not
 | see what a monitor would find, and write nothing | add `--dry-run` |
 | watch a shop's product without a selector | `--product` in place of `--fields` ([an example](recipes/watching.md#a-price-falls-or-a-product-is-back)) |
 | hear of more than a price | [other conditions](design/monitoring.md#conditions), such as `--notify-when "page has 'Sold out'"` |
+| leave out what keeps changing | `--exclude ".visitors"` by its element, or `--exclude-lines "people are looking"` by what it says ([an example](recipes/watching.md#fewer-messages)) |
 | watch what a page looks like | add `--formats screenshot` ([an example](recipes/watching.md#a-chart-a-map-or-a-design-changes)) |
 | watch a whole site | add `--site` |
 | check at other times | `--schedule "weekdays at 9:00" --timezone Europe/Berlin` ([schedules](design/monitoring.md#schedules)) |

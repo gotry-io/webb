@@ -178,6 +178,54 @@ price falls by 5%
 - `price changes` tells of every other price, `entry leaves` of what is not offered any more, and `entry appears` of what is new. With conditions, a new entry is told when it meets one of them.
 - What else moves, such as stars or the number of reviews, is not told of until a condition names it.
 
+## A version or a number within a text
+
+A selector takes all that an element says. A pattern between slashes behind it takes a part, or what its brackets hold:
+
+```bash
+webb monitor add router https://example.com/router \
+  --fields 'version=h2 /v([\d.]+)/' --fields 'stock=.stock /\d+/' \
+  --schedule "every 6h" --notify phone \
+  --notify-when "version changes" --notify-when "stock below 10"
+```
+
+```text
+created    router
+  https://example.com/router  Router X2
+  stock: 128
+  version: 2.4.1
+  not so now: version changes: 2.4.1
+  not so now: stock below 10: 128 (read as 128)
+router: 1 page: 1 new
+```
+
+The page says "Release v2.4.1 (stable)" and "128 in stock at 3 shops". What changes beside the two, such as the number of shops, is not told. [How patterns are written](../design/extraction.md#texts-and-patterns).
+
+## New lines of a page, and not what goes
+
+On a page without a list to name, such as a log of changes or offers in plain paragraphs, say that only what is added matters, or only what is added with a word in it:
+
+```bash
+webb monitor add jobs https://example.com/jobs \
+  --schedule "every 1h" --notify phone --notify-when "page adds 'engineer'"
+```
+
+```text
+jobs: Jobs changed
+
+https://example.com/jobs · 26 Dec 2026, 16:40 UTC
+page adds 'engineer'
+Jobs
+  - Senior engineer, Berlin
+  - Cook, Hamburg
++ - Driver, Bonn
++ - Junior engineer, Munich
+```
+
+- `page adds` alone is met by any new line. `page removes 'engineer'` waits for one that goes.
+- `page has 'engineer'` would say nothing here, since one stands there already. It is for a word that is not on the page yet.
+- A line that changed counts as a new one. Where each offer is an element of its own, [a list](#a-new-job-offer-or-anything-else-in-a-list) tells them apart.
+
 ## A page that is not there yet
 
 Tickets, a new model or the results of an exam often have an address before they have a page:
@@ -343,6 +391,23 @@ webb monitor add pricing https://example.com/pricing --include .plans \
 ```
 
 - `--include` takes some elements and `--exclude` leaves some out. `--fields` compares single values and nothing around them.
+- **By what a line says,** where no selector tells it from the others: `--exclude-lines` leaves out the lines with a text or a pattern, and `--include-lines` takes only those. `--dry-run` shows which these are, so that a pattern which takes too much is seen:
+
+  ```bash
+  webb monitor add hotel https://example.com/hotel --schedule "every 30m" --notify phone \
+    --exclude-lines '/^\d+ people are looking/' --exclude-lines "times today" --dry-run
+  ```
+
+  ```text
+  created    hotel (dry run)
+    https://example.com/hotel  Hotel Arcadia
+    exclude_lines /^\d+ people are looking/: 1 line:
+      12 people are looking at this hotel
+    exclude_lines times today: 1 line:
+      Booked 3 times today
+    compared: 4 lines
+  ```
+
 - What both readings of a page do not agree on, and "3 hours ago" that becomes "4 hours ago", is [left out already](../design/monitoring.md#what-does-not-count). `webb monitor show pricing --pages` lists what was.
 - `--schedule "every 15m from 8:00 to 18:00 on weekdays"` keeps the messages to these hours.
 
