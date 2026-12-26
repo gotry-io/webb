@@ -153,8 +153,8 @@ monitors:
 	is("pausing", "paused   plans\n", "webb: terms: unknown_monitor: there is no such monitor\n", failed, "monitor", "pause", "terms", "plans")
 	is("checking one that is paused", "", "webb: plans: paused: the monitor is paused; resume it to have it checked\n", failed, "monitor", "check", "plans")
 	is("resuming", "resumed  plans: next check <then>\n", "", done, "monitor", "resume", "plans")
-	is("replacing", "changed    plans: schedule (every 720h, now every 1h)\n", "", done, append(add, "--schedule", "every 1h", "--replace")...)
-	is("replacing what is read", "changed    plans: page.exclude (now h1)\nplans: 1 page: 1 same\n", "", done, append(add, "--schedule", "every 1h", "--exclude", "h1", "--replace")...)
+	is("replacing", "changed    plans: schedule (every 720h, now every 700h)\n", "", done, append(add, "--schedule", "every 700h", "--replace")...)
+	is("replacing what is read", "changed    plans: page.exclude (now h1)\nplans: 1 page: 1 same\n", "", done, append(add, "--schedule", "every 700h", "--exclude", "h1", "--replace")...)
 	is("deleting", "deleted  plans\n", "", done, "monitor", "delete", "plans")
 	is("the changes of none", "", "webb: unknown_monitor: there is no such monitor\n", failed, "changes", "plans")
 }
