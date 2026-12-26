@@ -1,0 +1,97 @@
+// Package wire reads and writes requests as JSON (docs/design/api.md, Conventions).
+// What it reads is taken strictly: an option nobody knows is a mistake, not a wish that
+// is passed over.
+package wire
+
+import (
+	"encoding/json/v2"
+	"errors"
+	"reflect"
+	"strings"
+	"time"
+
+	"github.com/gotry-io/webb/internal/failure"
+)
+
+var errDuration = errors.New("not a duration")
+
+var durations = json.JoinOptions(
+	json.WithMarshalers(json.MarshalFunc(func(d time.Duration) ([]byte, error) {
+		return []byte(`"` + Duration(d) + `"`), nil
+	})),
+	json.WithUnmarshalers(json.UnmarshalFunc(func(text []byte, d *time.Duration) error {
+		var s string
+		if err := json.Unmarshal(text, &s); err != nil {
+			return errDuration
+		}
+		var err error
+		if *d, err = time.ParseDuration(s); err != nil {
+			return errDuration
+		}
+		return nil
+	})),
+)
+
+// Read reads a request into a value that holds the defaults. Its failures name the
+// option that is wrong and never what was given for it, which may be secret.
+func Read(text []byte, into any) error {
+	err := json.Unmarshal(text, into, durations, json.RejectUnknownMembers(true))
+	if err == nil {
+		return nil
+	}
+	wrong, ok := errors.AsType[*json.SemanticError](err)
+	if !ok {
+		return failure.New(failure.InvalidRequest, "the request is not valid JSON: %s", strings.TrimPrefix(err.Error(), "jsontext: "))
+	}
+	var names []string
+	for name := range wrong.JSONPointer.Tokens() {
+		names = append(names, name)
+	}
+	name := strings.Join(names, ".")
+	switch {
+	case errors.Is(err, json.ErrUnknownName):
+		return failure.New(failure.InvalidRequest, "webb has no option %q", name)
+	case name == "":
+		return failure.New(failure.InvalidRequest, "the request is not a JSON object")
+	}
+	return failure.New(failure.InvalidRequest, "%s: this option takes %s", name, takes(wrong.GoType))
+}
+
+// takes says what a value of a type is written as.
+func takes(t reflect.Type) string {
+	if t == nil {
+		return "something else"
+	}
+	if t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t == reflect.TypeFor[time.Duration]() {
+		return `a duration such as "30s"`
+	}
+	switch t.Kind() {
+	case reflect.Bool:
+		return "true or false"
+	case reflect.Int, reflect.Int64:
+		return "a whole number"
+	case reflect.String:
+		return "a text"
+	case reflect.Slice:
+		return "a list"
+	}
+	return "an object"
+}
+
+// Write writes what Read reads.
+func Write(v any) ([]byte, error) { return json.Marshal(v, durations) }
+
+// Duration writes a duration without the units that are zero.
+func Duration(d time.Duration) string {
+	text := d.String()
+	if strings.HasSuffix(text, "m0s") {
+		text = strings.TrimSuffix(text, "0s")
+	}
+	if strings.HasSuffix(text, "h0m") {
+		text = strings.TrimSuffix(text, "0m")
+	}
+	return text
+}

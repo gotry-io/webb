@@ -13,7 +13,7 @@ webb serve                                         # the same over HTTP
 - **Reads documents as well.** PDF, Word, Excel and PowerPoint files, CSV and feeds become Markdown like any page.
 - **Says when it could not read.** A refusal, a challenge page or an error is a failure with a name, never passed off as content.
 - **Polite by default.** webb names itself, follows `robots.txt` when it crawls, spaces its requests and keeps `Retry-After`.
-- **Speaks an API you may already use.** The server answers the scrape, map, crawl and batch calls of Firecrawl v2, so its SDKs work with a changed address.
+- **The same in a terminal and in a program.** The command line and the [HTTP API](docs/design/api.md) take the same options under the same names.
 - **Yours.** One executable without a database server, a queue or an account. It sends nothing to anyone but the sites you name.
 
 Status: **in development** ([roadmap](docs/roadmap.md)). What is above works today. Next are monitors: the same pages on a schedule, with confirmed changes sent to a webhook, by email or to a chat.
@@ -42,11 +42,11 @@ prints the page's main content as Markdown, without its header, navigation and f
 
 | To | Add |
 |---|---|
-| take only some elements, or leave some out | `--include-tags ".plan"`, `--exclude-tags ".banner"` |
-| get something else | `--format html`, `rawHtml`, `links` or `screenshot`; several give JSON |
+| take only some elements, or leave some out | `--include ".plan"`, `--exclude ".banner"` |
+| get something else | `--formats html`, `raw`, `links` or `screenshot`; several give JSON |
 | wait for something to appear | `--wait-for ".price"` |
-| read a page behind a login | `--header "Cookie: session=…"` |
-| take the page with its frame | `--full-page` |
+| read a page behind a login | `--headers "Cookie: session=…"` |
+| take the page with its frame | `--content all` |
 
 ### Read a site
 
@@ -54,7 +54,7 @@ prints the page's main content as Markdown, without its header, navigation and f
 webb crawl https://docs.example.com/guide --limit 500 --output guide
 ```
 
-reads what is below the start address, from the sitemap and from links, and writes one file per page. Without `--output` it prints one JSON object per page. `--entire-domain`, `--include-paths` and `--max-depth` say how far it goes.
+reads what is below the start address, from the sitemap and from links, and writes one file per page. Without `--output` it prints one JSON object per page. `--scope host`, `--include-paths` and `--max-depth` say how far it goes.
 
 `webb help <command>` lists every option. Results go to standard output and problems to standard error, and the exit status is 1 when something could not be read.
 
@@ -70,21 +70,24 @@ listens on `http://127.0.0.1:9322` and answers this machine only. To reach it fr
 WEBB_TOKEN=$(openssl rand -hex 32) webb serve --listen 0.0.0.0:9322
 ```
 
-Use it with the [Firecrawl SDKs](https://docs.firecrawl.dev/sdks/overview), or with any HTTP client:
-
-```python
-from firecrawl import Firecrawl
-
-webb = Firecrawl(api_url="http://127.0.0.1:9322", api_key="your token, or anything without one")
-page = webb.scrape("https://example.com/pricing", formats=["markdown", "links"])
-site = webb.crawl("https://docs.example.com", limit=500)
-```
+Read a page:
 
 ```bash
-curl http://127.0.0.1:9322/v2/scrape -H "Content-Type: application/json" -d '{"url": "https://example.com/pricing"}'
+curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing"}'
 ```
 
-A crawl goes on after the server is restarted. The server reads the public internet only, unless you allow more (`--allow-host`, `--allow-private`). [What the API has, and where it differs](docs/design/api.md). webb is a project of its own and has no connection with Firecrawl.
+```json
+{"url": "https://example.com/pricing", "status": 200, "title": "Pricing", "markdown": "# Pricing\n\n…"}
+```
+
+Read a site, or a list of pages with `urls` in place of `url`:
+
+```bash
+curl http://127.0.0.1:9322/v1/crawls -d '{"url": "https://docs.example.com/guide", "limit": 500}'
+curl http://127.0.0.1:9322/v1/crawls/<id>/pages
+```
+
+A crawl goes on after the server is restarted. The server reads the public internet only, unless you allow more (`--allow-host`, `--allow-private`). [Everything the API has](docs/design/api.md).
 
 ### When a page cannot be read
 

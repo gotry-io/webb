@@ -1,6 +1,6 @@
 # Documents and feeds
 
-A document is turned into an HTML page and then read as any page is ([reading.md](reading.md)): the same formats, selectors, links and failures. `rawHtml` is that page for a PDF or an Office document, and the text as it was sent for the others.
+A document is turned into an HTML page and then read as any page is ([reading.md](reading.md)): the same formats, selectors, links and failures. `raw` is that page for a PDF or an Office document, and the text as it was sent for the others.
 
 | Kind | Recognized by | Becomes |
 |---|---|---|
@@ -25,7 +25,7 @@ A PDF says where each piece of text stands and in which font, and not what it is
 
 A page that is only an image has no text, and webb does not recognize text in images. A document of such pages is `empty` and says so, and one that has some is read with a `warning` that names them.
 
-`metadata.title` is the document's own, and `metadata.numPages` counts the pages that were read: all of them, at most 5,000, unless [`parsers`](api.md#options-of-a-page) asks for the first ones only.
+The `title` is the document's own, and `pdf_pages` counts the pages that were read: all of them, at most 5,000, unless the [option](api.md#reading-a-page) of that name asks for the first ones only.
 
 ## Safety
 

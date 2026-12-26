@@ -21,9 +21,9 @@ One page is read for an address and options, and gives formats or a [failure](#f
 
 The fuller one is Chromium's, unless it failed or the plain answer holds over a quarter more text. When Chromium fails and the plain answer holds content, that is given with a warning. Chromium has 30 seconds for such a page.
 
-An option that needs Chromium (`waitFor`, `mobile`, `viewport`, a screenshot) skips the plain request, and so does `always`. `never` does without Chromium, and so does `auto` where none is found; a page that is empty until its scripts ran then carries a warning.
+An option that needs Chromium (`wait_for`, `wait`, `mobile`, `viewport`, a screenshot) skips the plain request, and so does `always`. `never` does without Chromium, and so does `auto` where none is found; a page that is empty until its scripts ran then carries a warning.
 
-In a crawl or a batch, a site whose last five pages held the same text both ways, within 2 %, is read plainly from then on, but for one page in ten. When that one differs, its pages are read both ways again.
+In a crawl, a site whose last five pages held the same text both ways, within 2 %, is read plainly from then on, but for one page in ten. When that one differs, its pages are read both ways again.
 
 ## Requests
 
@@ -32,26 +32,26 @@ In a crawl or a batch, a site whose last five pages held the same text both ways
 - **Retries:** a connection that failed before an answer came is tried once more. An answer is never asked for again.
 - **Limits:** 10 redirects, 32 MB of body and 10 MB of HTML, 60 seconds for the whole page unless `timeout` says otherwise.
 - **Addresses:** [ADR 0006](../adr/0006-addresses-it-may-reach.md).
-- **Language:** `location.languages` sets `Accept-Language`.
+- **Language:** `languages` sets `Accept-Language`.
 
 ## Chromium
 
 - webb uses the Chromium or Chrome it finds on the machine, or the one named by `--browser-path`. `--browser-url` connects to one running elsewhere, such as a container.
 - It is started for the first page that needs it and stopped after a minute without one. Each page has a context of its own, without cookies from another.
 - The page's requests go through a proxy inside webb, its only way out.
-- A page is ready when its document is complete and its requests have been quiet for 500 ms, for at most 10 seconds. A request that brought nothing for 4 seconds, such as one a page keeps open to be told news, is not waited for. `waitFor` then waits for a selector to match or a number of milliseconds to pass.
+- A page is ready when its document is complete and its requests have been quiet for 500 ms, for at most 10 seconds. A request that brought nothing for 4 seconds, such as one a page keeps open to be told news, is not waited for. `wait_for` then waits for a selector to match, and `wait` for a time to pass.
 - Images, fonts and media are loaded only for a screenshot.
 - Two pages are open at a time, or as many as `--browser-pages` says.
 
 ## Main content
 
-With `onlyMainContent`, the default, the Markdown and HTML hold the page without its frame:
+Unless `content` is `all`, the Markdown, the HTML and the links are those of the page without its frame:
 
 1. the page's `main` element, or `role="main"`;
 2. else its one `article`;
 3. else the body without `header`, `footer`, `aside` and the elements with the roles banner, contentinfo, complementary and search, unless they belong to an article or a section.
 
-The first two count when they hold text, and at least a quarter of what the third would give: some pages mark a corner of themselves as `main`. Navigation is left out in each case. `includeTags` takes the elements its selectors match instead, as they are, and `excludeTags` leaves elements out of either.
+The first two count when they hold text, and at least a quarter of what the third would give: some pages mark a corner of themselves as `main`. Navigation is left out in each case. `include` takes the elements its selectors match instead, as they are, and `exclude` leaves elements out of either.
 
 The rule reads what the page itself declares. It does not score text, so the same page gives the same answer, and a surprising one can be explained.
 
@@ -61,13 +61,13 @@ The rule reads what the page itself declares. It does not score text, so the sam
 |---|---|
 | `markdown` | The content as GitHub-flavored Markdown, with absolute links |
 | `html` | The content as HTML, without scripts and styles, with absolute links |
-| `rawHtml` | The page as it was sent, or as Chromium rendered it |
+| `raw` | The page as it was sent, or as Chromium rendered it |
 | `links` | The addresses the content links to, each once, in order |
-| `screenshot` | A PNG of the window, or of the whole page with `fullPage` |
+| `screenshot` | A PNG of the window, or of the whole page with `full_page` |
 
 A response that is Markdown or plain text is its own Markdown. JSON and XML become a fenced block. PDF and Office documents, CSV files and feeds become pages ([documents.md](documents.md)).
 
-Every result carries metadata: title, description, language, the address asked for and the final one, status and content type, and the page's Open Graph fields. `publishedTime` and `modifiedTime` are as the page writes them, in Open Graph, in JSON-LD or under one of the names libraries and news sites use.
+With them comes [what the page says about itself](api.md#reading-a-page): its title, description, language, author, the site's name, an image. When it was `published` and `modified` is given as the page writes it, in Open Graph, in JSON-LD or under one of the names libraries and news sites use.
 
 ## Failures
 

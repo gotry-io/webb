@@ -4,7 +4,7 @@ webb is one executable. It reads a page or a site when asked, and, as a server, 
 
 ```
   webb scrape | crawl | map          webb serve                     webb mcp
-            |                HTTP API /v2, schedules               tools over stdio
+            |                  HTTP API, schedules                 tools over stdio
             |                          |                                 |
             +--------------+-----------+---------------+-----------------+
                            |                           |
@@ -23,7 +23,7 @@ webb is one executable. It reads a page or a site when asked, and, as a server, 
 - **Reading a site** finds addresses in the sitemap and in links, and reads each page. [design/crawling.md](design/crawling.md)
 - **Monitoring** repeats either on a schedule, compares with what it holds, confirms and notifies. [design/monitoring.md](design/monitoring.md)
 - **The command line** runs reading in its own process, and talks to a server for monitors. [design/cli.md](design/cli.md)
-- **The server** offers all of it over HTTP and keeps jobs and monitors on disk. [design/api.md](design/api.md)
+- **The server** offers all of it over HTTP and keeps crawls and monitors on disk. [design/api.md](design/api.md)
 
 ## Rules that hold everywhere
 
@@ -36,11 +36,11 @@ webb is one executable. It reads a page or a site when asked, and, as a server, 
 
 ## Storage
 
-A server keeps everything in one SQLite database, `webb.db` in its data directory: jobs, their pages, monitors, checks, changes and deliveries. What pages said is compressed with zstd.
+A server keeps everything in one SQLite database, `webb.db` in its data directory: crawls, their pages, monitors, checks, changes and deliveries. What pages said is compressed with zstd.
 
 - The directory can be read by its user only. One server uses it at a time.
-- Jobs continue after a restart where they stopped.
-- A finished job is kept for 24 hours. A monitor's history is kept for as long as the monitor says, and the originals a change refers to stay with it.
+- Crawls continue after a restart where they stopped.
+- A crawl is kept for 24 hours after it ended. A monitor's history is kept for as long as the monitor says, and the originals a change refers to stay with it.
 - The space of what is deleted is given back to the disk.
 - The commands `scrape`, `crawl` and `map` store nothing.
 
@@ -75,6 +75,7 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `cmd/webb` | The command line, and putting the parts together |
 | `internal/clock` | The current time; the only place that reads it |
 | `internal/failure` | The failure codes and their meaning |
+| `internal/wire` | Requests as JSON: read strictly, with durations as text |
 | `internal/address` | Which addresses may be reached, and the one form each is written in |
 | `internal/fetch` | Every HTTP request: spacing, redirects, limits, and telling a refusal from a page |
 | `internal/browser` | Chromium: finding or connecting to it, loading a page, screenshots |
@@ -83,7 +84,7 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/scrape` | Reading one page: options, the choice between a request and Chromium, formats |
 | `internal/site` | Reading a site: `robots.txt`, sitemaps, links, order and limits |
 | `internal/store` | The data directory; the only package that touches the database |
-| `internal/job` | Crawls and batches that run on a server: starting, going on after a restart, cancelling, expiring |
+| `internal/crawls` | Crawls that run on a server: starting, going on after a restart, cancelling, expiring |
 | `internal/api` | The HTTP API |
 
 `internal/lint` checks the boundaries: only `internal/clock` reads the time, only `internal/fetch` makes requests, only `internal/store` opens the database, and only `cmd/webb` puts the parts together.

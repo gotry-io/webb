@@ -43,7 +43,7 @@ Applies to code, comments, tests and documents.
 ## Tests
 
 - Tests come first for new behavior. A bug fix starts with a test that reproduces it.
-- Tests use servers of their own on loopback, and recorded or written pages. None uses the internet, except `make acceptance`, which installs the SDKs it runs.
+- Tests use servers of their own on loopback, and recorded or written pages. None uses the internet.
 - Tests that need Chromium are skipped where there is none; CI has one.
 - A test names the behavior it checks, and its failure says what was expected and what came.
 
@@ -62,7 +62,6 @@ Understand a problem before changing anything: whether it is one, why it happens
 ## Commands
 
 ```bash
-make check       # format, vet, staticcheck, tests with the race detector
-make acceptance  # the published Firecrawl SDKs against the server; needs Node, Python 3 and the network
-make build       # ./webb
+make check  # format, vet, staticcheck, tests with the race detector
+make build  # ./webb
 ```

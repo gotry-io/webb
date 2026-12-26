@@ -1,6 +1,6 @@
 # The HTTP API
 
-webb serves the operations it has of the Firecrawl v2 API ([ADR 0004](../adr/0004-firecrawl-v2-api.md)), following its [published reference](https://docs.firecrawl.dev/api-reference/v2-introduction).
+One API for everything webb does, designed for it ([ADR 0004](../adr/0004-one-api-of-its-own.md)). Requests and answers are JSON.
 
 ## Reaching it
 
@@ -10,62 +10,171 @@ webb serves the operations it has of the Firecrawl v2 API ([ADR 0004](../adr/000
 - Without one, the server listens on loopback only and answers only requests whose `Host` is a loopback name, so that no web page can reach it through a name of its own.
 - A request a browser sends for another site's page is refused, with a token or without.
 
-SDKs are pointed at it with their API address: `Firecrawl(api_url="http://localhost:9322")`.
-
 ## Operations
 
 | Operation | Route |
 |---|---|
-| Scrape a page | `POST /v2/scrape` |
-| Map a site | `POST /v2/map` |
-| Crawl a site | `POST /v2/crawl`, `GET` and `DELETE /v2/crawl/{id}`, `GET /v2/crawl/{id}/errors`, `GET /v2/crawl/active` |
-| Read a list of pages | `POST /v2/batch/scrape`, `GET` and `DELETE /v2/batch/scrape/{id}`, `GET /v2/batch/scrape/{id}/errors` |
+| Read a page | `POST /v1/scrape` |
+| List a site's addresses | `POST /v1/map` |
+| Start a crawl | `POST /v1/crawls` |
+| List the crawls | `GET /v1/crawls` |
+| See how far a crawl is | `GET /v1/crawls/{id}` |
+| Take its pages | `GET /v1/crawls/{id}/pages` |
+| Cancel it | `POST /v1/crawls/{id}/cancel` |
 | Health | `GET /health`, which says `{"status": "ok"}` while the server runs |
 
-Any other route answers 404 with a message that names what webb has.
+## Conventions
 
-## Options of a page
+- Names are in `snake_case`, and options have the names they have on the [command line](cli.md#options): `include_paths` is `--include-paths`.
+- An option that is left out has its default. One that webb does not know, or that has no effect beside the others, is refused by name.
+- A duration is a string with its unit: `"500ms"`, `"30s"`, `"5m"`, `"1h30m"`. A time is in UTC, as RFC 3339 writes it.
+- A list that is too long for one answer comes in parts: `next_cursor` leads to the next one, given as `?cursor=`.
+- A request's body is at most 4 MB.
 
-| Option | In webb |
+## Reading a page
+
+```bash
+curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", "formats": ["markdown", "links"]}'
+```
+
+```json
+{
+  "url": "https://example.com/pricing",
+  "final_url": "https://example.com/en/pricing",
+  "status": 200,
+  "content_type": "text/html; charset=utf-8",
+  "read_at": "2026-12-01T08:00:00Z",
+  "title": "Pricing",
+  "language": "en",
+  "markdown": "# Pricing\n\n…",
+  "links": ["https://example.com/en/contact"]
+}
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `url` | | The page's address. `https` is understood when it names no scheme |
+| `formats` | `["markdown"]` | What to give of the page: `markdown`, `html`, `raw`, `links`, `screenshot` ([formats](reading.md#formats)) |
+| `content` | `"main"` | The page's [main content](reading.md#main-content), or `"all"` of it |
+| `include`, `exclude` | | CSS selectors of the elements to take, and of those to leave out |
+| `browser` | `"auto"` | Whether to read [in Chromium](reading.md#two-ways-to-read): as the page needs it, `"always"` or `"never"` |
+| `wait_for` | | In Chromium, wait for an element that matches this selector |
+| `wait` | | In Chromium, wait this long once the page is ready, up to `"1m"` |
+| `mobile` | `false` | In Chromium, show the page as a phone does |
+| `viewport` | | The size of Chromium's window, as in `{"width": 1280, "height": 800}` |
+| `full_page` | `false` | Take the screenshot of the whole page and not of the window |
+| `inline_images` | `false` | Keep in the Markdown the images whose data the page itself holds |
+| `pdf_pages` | all | Read only so many pages of a PDF, from the first |
+| `headers` | | Headers to send with the page's request |
+| `languages` | | The languages to ask for, the best first, as in `["de-DE", "en"]` |
+| `insecure` | `false` | Take the site's certificate as it is |
+| `timeout` | `"1m"` | Give up after this time: `"1s"` to `"5m"` |
+
+| Field | Contents |
 |---|---|
-| `formats` | `markdown`, `html`, `rawHtml`, `links`, `screenshot` (with `fullPage`, `viewport`) |
-| `onlyMainContent`, `includeTags`, `excludeTags` | [Main content](reading.md#main-content) |
-| `waitFor`, `mobile`, `viewport` | in Chromium |
-| `headers`, `timeout`, `location.languages`, `skipTlsVerification`, `removeBase64Images` | as described in v2 |
-| `parsers` | `pdf` with `maxPages`, the first pages to read. [Documents](documents.md) are always read as text, and images never |
-| `browser` | webb's own: `auto` (the default), `always` or `never` read the page [in Chromium](reading.md#two-ways-to-read) |
-| `maxAge`, `storeInCache`, `blockAds`, `proxy` (`basic`, `auto`), `origin`, `integration` | accepted without effect: webb always reads the page itself, and what they change cannot be seen in the result |
-| anything else | refused with 400 and the option's name, unless it is `false`, which asks for nothing |
+| `url`, `final_url` | The address asked for, and the one the page was read from after redirects |
+| `status`, `content_type` | Of the page's answer |
+| `read_at` | When it was read |
+| `title`, `description`, `language`, `author`, `site_name`, `image`, `canonical_url` | What the page says about itself, if it does |
+| `published`, `modified` | When the page says it was, in the page's own writing |
+| `pdf_pages` | How many pages of a PDF were read |
+| `markdown`, `html`, `raw`, `links`, `screenshot` | The formats asked for. A screenshot is a PNG as a `data:` address |
+| `warning` | What a reader should know, such as that a part may be missing |
 
-## Options of a crawl and a map
+## Listing a site's addresses
 
-`url`, `limit`, `maxDiscoveryDepth`, `includePaths`, `excludePaths`, `regexOnFullURL`, `crawlEntireDomain`, `allowSubdomains`, `allowExternalLinks`, `sitemap`, `ignoreQueryParameters`, `ignoreRobotsTxt`, `delay`, `maxConcurrency` and `scrapeOptions` for a crawl; `url`, `search`, `sitemap`, `includeSubdomains`, `ignoreQueryParameters`, `limit` and `timeout` for a map. `ignoreCache` and `deduplicateSimilarURLs` are accepted without effect: webb reads [each page once](crawling.md#each-page-once) in any case.
+`POST /v1/map` takes `url` and
 
-## Options of a batch
+- [which addresses belong](crawling.md#which-addresses-belong), as a crawl does: `scope`, `external_links`, `include_paths`, `exclude_paths`, `match_full_url`, `sitemap`, `ignore_query`;
+- `search`, words of which an address or its title holds at least one;
+- `limit`, 5,000 unless said otherwise, and `timeout`, a minute unless said otherwise and at most five.
 
-`urls`, at most 10,000, `maxConcurrency`, `ignoreInvalidURLs`, and the options of a page beside them. With `ignoreInvalidURLs`, what is no address is listed under `invalidURLs` and the rest is read. Without it, the whole request is refused.
+It answers `{"links": [{"url": "…", "title": "…"}], "left": 0}`. `left` is how many more addresses were found than the limit allows.
 
-## Answers
+## Reading many pages
 
-- Success: `{"success": true, "data": …}`, in v2's shapes.
-- Failure: `{"success": false, "code": "refused", "error": "example.com refused the request: status 403"}`. For a page's failure, `code` is one of [the failures](reading.md#failures), and `statusCode` is the page's status when it gave one.
+A crawl follows a site from `url`, or reads the pages listed in `urls`, at most 10,000.
 
-| Status | When |
-|---|---|
-| 400 | The request is not valid (`invalid_request`, `address_not_allowed`) |
-| 401 | The token is missing or wrong |
-| 403 | The request came from another site's page, or by a name that is not the server's |
-| 404 | No such job or route |
-| 408 | The page took longer than allowed |
-| 409 | The job to cancel has ended |
-| 422 | The page could not be read, with its failure's code |
-| 429 | The server has as many requests or jobs as it takes: 100 pages and maps being read, 1,000 unfinished jobs. `Retry-After` says when to ask again |
+```json
+{
+  "url": "https://docs.example.com/guide",
+  "limit": 500,
+  "exclude_paths": ["/archive/"],
+  "page": {"formats": ["markdown", "links"]}
+}
+```
 
-**Different from Firecrawl:** a page that answers 404 or 403, or with a challenge, is a failure and not a result whose content is the error page. In a crawl it is listed under `errors`.
+| Option | Default | Meaning |
+|---|---|---|
+| `scope` | `"path"` | The start address and what is below it; `"host"`, everything on its host; `"domain"`, on its domain's other hosts too |
+| `external_links` | `false` | Also read the pages of other sites that these link to |
+| `include_paths`, `exclude_paths` | | Regular expressions of the paths to take, and of those to leave out |
+| `match_full_url` | `false` | Compare these with the whole address |
+| `sitemap` | `"include"` | Use the sitemap beside the links, `"only"` it, or `"skip"` it |
+| `ignore_query` | `false` | Take addresses that differ in their query for one page |
+| `ignore_robots` | `false` | Do not follow `robots.txt`, on a site you are responsible for |
+| `limit` | `100` | Read at most so many pages, up to 100,000 |
+| `max_depth` | any | Follow links so many steps from the start |
+| `delay` | `"0s"` | Wait between pages, up to `"1h"` |
+| `concurrency` | `4` | Read so many pages at a time, up to 50 |
+| `page` | | The options of each page, as in [reading a page](#reading-a-page) without `url` |
 
-- A job is `scraping`, `completed`, `failed` or `cancelled`. `total` counts the pages it has found so far within its limit, and `completed` those it has read. A failed job says why in `code` and `error`.
-- A job's answer holds up to 10 MB of pages, in the order they were read. `next` leads to those after them, and is there as long as the job runs or more are left.
-- Cancelling a job that has ended answers 409.
-- `errors` lists each page that could not be read with its `url`, `code`, `error`, `statusCode` and `timestamp`, and `robotsBlocked` the addresses that `robots.txt` asks not to read.
-- `creditsUsed` is always 0.
-- A request's body is at most 1 MB.
+[crawling.md](crawling.md) says what each does. With `urls`, only the last three apply.
+
+### A crawl
+
+Starting one answers 201 with the crawl, and so does each question after it:
+
+```json
+{
+  "id": "01990a2e-7c1b-7d3a-9a53-0c4e8a7f1b20",
+  "url": "https://docs.example.com/guide",
+  "state": "running",
+  "read": 120, "failed": 2, "disallowed": 1, "left": 214,
+  "created_at": "2026-12-01T08:00:00Z"
+}
+```
+
+- `state` is `running`, `completed`, `failed` or `cancelled`. A crawl that waits for its turn is `running`. A failed one says why in `error`.
+- `read` counts its pages, `failed` those that could not be read, and `disallowed` those that `robots.txt` asks not to read.
+- `left` counts the pages it has found and not read. While it runs they are still to come, as far as `limit` allows. When it has ended, they are those that the limit or its cancelling left out.
+- `ended_at` says when it ended. `expires_at` is 24 hours later, when it is deleted with its pages.
+- A cancelled crawl keeps what it has read. Cancelling one that has ended answers 409.
+
+`GET /v1/crawls` gives the crawls the server holds under `crawls`, the newest first, 100 at a time.
+
+### Its pages
+
+```json
+{
+  "pages": [
+    {"url": "https://docs.example.com/guide", "final_url": "https://docs.example.com/guide", "status": 200, "markdown": "…"},
+    {"url": "https://docs.example.com/guide/old", "read_at": "2026-12-01T08:00:02Z", "error": {"code": "not_found", "message": "the page does not exist: status 404", "status": 404}}
+  ],
+  "next_cursor": "512"
+}
+```
+
+- The list holds every page in the order they were read: as `POST /v1/scrape` answers it, or with the `error` that kept it from being read.
+- One answer holds up to 10 MB. `next_cursor` is there as long as the crawl runs or more pages are left, so a program that asks until there is none has read all of them. An answer without pages means that no others have been read yet.
+
+## Errors
+
+```json
+{"error": {"code": "refused", "message": "example.com refused the request: status 403", "status": 403}}
+```
+
+`code` is for programs and `message` for people. `status` is the page's own, when it gave one, and `retry_at` the time the site asks to be left alone until.
+
+| Status | `code` | When |
+|---|---|---|
+| 400 | `invalid_request`, `address_not_allowed` | The request asks for something webb cannot do, or an address it may not reach |
+| 401 | `unauthorized` | The token is missing or wrong |
+| 403 | `forbidden` | The request came from another site's page, or by a name that is not the server's |
+| 404 | `unknown_route`, `unknown_crawl` | There is none; for a route, the message names those there are |
+| 409 | `ended` | The crawl to cancel has ended |
+| 422 | [the failure's](reading.md#failures) | The page could not be read |
+| 429 | `busy` | The server has as much to do as it takes: 100 pages and maps being read, 1,000 unfinished crawls. `Retry-After` says when to ask again |
+| 500 | `internal` | webb itself failed, and its log says why |
+
+A page that could not be read answers 422 whatever the reason, and not with the page's status or one of the 5xx: those speak of the server, and clients and proxies ask again by themselves when they see one.

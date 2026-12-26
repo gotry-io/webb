@@ -12,15 +12,15 @@
 
 Pages and sites, from the command line and over the API.
 
-- [x] Scrape a page over HTTP: Markdown, HTML, raw HTML, links, metadata; main content; include and exclude selectors
+- [x] Scrape a page: Markdown, HTML, the page as it was sent, links, metadata; main content; include and exclude selectors
 - [x] Named failures: refusals, challenge pages, error pages, empty shells
 - [x] Map a site from its sitemaps and links; crawl it with limits, path rules and `robots.txt`
 - [x] Pages with scripts read both plainly and in Chromium, the fuller answer given; waiting, screenshots, mobile and viewport
-- [x] The v2 API for scrape, map, crawl and batch; jobs that outlive a restart
+- [x] The [HTTP API](design/api.md) for pages, maps and crawls of a site or a list; crawls that outlive a restart
 - [x] PDF, Word, Excel and PowerPoint documents as Markdown
 - [x] Feeds (RSS, Atom, JSON Feed) as Markdown and links
 
-Done when the official Firecrawl SDKs for Python and Node run their scrape, crawl, map and batch calls against webb, and a crawl of 1,000 pages survives a restart in the middle.
+Done when everything the command line reads can be read over the API, and a crawl of 1,000 pages survives a restart in the middle.
 
 ## M2 Keep reading
 
@@ -38,6 +38,7 @@ Done when a monitor of 100 pages runs for a week without a false alarm on pages 
 ## M3 Easy to start
 
 - [ ] MCP server with every operation
+- [ ] A description of the API in OpenAPI, checked against the server
 - [ ] Install script, Homebrew, container image, signed release archives
 - [ ] Website with a guide, the API reference and recipes
 - [ ] First public release

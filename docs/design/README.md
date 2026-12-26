@@ -7,7 +7,7 @@
 | [extraction.md](extraction.md) | Values and lists of entries by rules |
 | [crawling.md](crawling.md) | Reading a site: sitemaps, links, `robots.txt`, limits |
 | [monitoring.md](monitoring.md) | Schedules, changes, confirmation, notifications |
-| [api.md](api.md) | The HTTP API and how it relates to Firecrawl v2 |
+| [api.md](api.md) | The HTTP API: operations, options, answers, errors |
 | [cli.md](cli.md) | The command line |
 
 A design is written before its code. What is built already is in the [roadmap](../roadmap.md).

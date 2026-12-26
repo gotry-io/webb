@@ -1,0 +1,85 @@
+package wire
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gotry-io/webb/internal/failure"
+)
+
+type page struct {
+	Formats []string          `json:"formats"`
+	Timeout time.Duration     `json:"timeout"`
+	Mobile  bool              `json:"mobile"`
+	Headers map[string]string `json:"headers"`
+}
+
+type request struct {
+	URL   string `json:"url"`
+	Limit int    `json:"limit"`
+	Page  page   `json:"page"`
+}
+
+func defaults() request {
+	return request{Limit: 7, Page: page{Formats: []string{"markdown"}, Timeout: time.Minute}}
+}
+
+func TestRead(t *testing.T) {
+	r := defaults()
+	if err := Read([]byte(`{"url": "a", "page": {"timeout": "1h30m", "headers": {"X-A": "1"}}}`), &r); err != nil {
+		t.Fatal(err)
+	}
+	if r.URL != "a" || r.Limit != 7 || r.Page.Timeout != 90*time.Minute || len(r.Page.Formats) != 1 || r.Page.Headers["X-A"] != "1" {
+		t.Errorf("%+v", r)
+	}
+}
+
+func TestWhatIsWrongIsNamed(t *testing.T) {
+	for text, want := range map[string]string{
+		`{"limt": 1}`:                           `webb has no option "limt"`,
+		`{"Limit": 1}`:                          `webb has no option "Limit"`,
+		`{"page": {"actions": []}}`:             `webb has no option "page.actions"`,
+		`{"limit": "7"}`:                        "limit: this option takes a whole number",
+		`{"limit": 1.5}`:                        "limit: this option takes a whole number",
+		`{"page": {"mobile": 1}}`:               "page.mobile: this option takes true or false",
+		`{"page": {"timeout": 30}}`:             `page.timeout: this option takes a duration such as "30s"`,
+		`{"page": {"timeout": "30"}}`:           `page.timeout: this option takes a duration such as "30s"`,
+		`{"page": {"formats": "html"}}`:         "page.formats: this option takes a list",
+		`{"page": {"formats": ["html", 1]}}`:    "page.formats.1: this option takes a text",
+		`{"page": []}`:                          "page: this option takes an object",
+		`{"page": {"headers": {"X-A": ["b"]}}}`: "page.headers.X-A: this option takes a text",
+		`{"page": {"headers": {"X-A": "secret}`: "not valid JSON",
+		`[]`:                                    "the request is not a JSON object",
+		``:                                      "not valid JSON",
+		`{"url": "a", "url": "b"}`:              `"url"`,
+		`{"url": "a"} {}`:                       "not valid JSON",
+	} {
+		r := defaults()
+		err := Read([]byte(text), &r)
+		if !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "secret") {
+			t.Errorf("%s: %v, want invalid_request that says %s", text, err, want)
+		}
+	}
+}
+
+func TestWhatIsWrittenIsRead(t *testing.T) {
+	in := defaults()
+	in.Page.Timeout = 1500 * time.Millisecond
+	text, err := Write(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out request
+	if err := Read(text, &out); err != nil || out.Page.Timeout != in.Page.Timeout || out.Limit != in.Limit {
+		t.Errorf("%s: %+v, %v", text, out, err)
+	}
+}
+
+func TestDuration(t *testing.T) {
+	for d, want := range map[time.Duration]string{0: "0s", 500 * time.Millisecond: "500ms", 30 * time.Second: "30s", 5 * time.Minute: "5m", time.Hour: "1h", 90 * time.Minute: "1h30m", 10 * time.Minute: "10m", 70 * time.Second: "1m10s"} {
+		if got := Duration(d); got != want {
+			t.Errorf("%s, want %s", got, want)
+		}
+	}
+}

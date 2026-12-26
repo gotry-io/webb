@@ -9,7 +9,7 @@ One record per decision with a lasting effect on the design: context, decision, 
 | [0001](0001-read-once-and-keep-reading.md) | Reading once and monitoring are one program | Accepted |
 | [0002](0002-go-sqlite-one-binary.md) | Go, SQLite, one executable | Accepted |
 | [0003](0003-no-web-console.md) | No web console: command line, API and MCP | Accepted |
-| [0004](0004-firecrawl-v2-api.md) | One API, compatible with Firecrawl v2 | Accepted |
+| [0004](0004-one-api-of-its-own.md) | One API of webb's own | Accepted |
 | [0005](0005-honest-client.md) | webb says who it is and evades nothing | Accepted |
 | [0006](0006-addresses-it-may-reach.md) | A server reaches the public internet only | Accepted |
 | [0007](0007-optional-language-models.md) | Language models are optional and the user's own | Accepted |

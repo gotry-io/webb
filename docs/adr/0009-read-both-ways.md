@@ -13,7 +13,7 @@ A program or a model that is given a part of a page takes it for the whole. That
 
 In the automatic mode, a page that holds scripts is read twice: with a plain request, then in Chromium. The answer is Chromium's, unless Chromium failed or shows much less than the server sent.
 
-A crawl or a batch learns while it runs. When a site's pages have been the same both ways several times in a row, its next ones are read plainly, and one in ten still both ways.
+A crawl learns while it runs. When a site's pages have been the same both ways several times in a row, its next ones are read plainly, and one in ten still both ways.
 
 ## Rationale
 
