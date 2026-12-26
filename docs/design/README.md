@@ -8,6 +8,7 @@
 | [documents.md](documents.md) | PDF and Office documents, CSV files and feeds as pages |
 | [extraction.md](extraction.md) | Values and lists of entries by rules |
 | [crawling.md](crawling.md) | Sitemaps, links, `robots.txt`, limits |
+| [screenshots.md](screenshots.md) | Pictures that hold still, comparing two by place, what is shown of the difference |
 | [monitoring.md](monitoring.md) | Schedules, changes, confirmation, history |
 | [language-models.md](language-models.md) | A model of the user's own: questions about a page, summaries, which changes matter, what it may cost |
 | [notifications.md](notifications.md) | Destinations, messages, signed webhooks, attempts |

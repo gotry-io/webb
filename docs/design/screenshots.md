@@ -1,0 +1,144 @@
+# Screenshots
+
+What a page looks like: how webb takes a picture of it, how a [monitor](monitoring.md) finds out that it looks different, and what people and programs are shown.
+
+```json
+{
+  "name": "pricing-page",
+  "urls": ["https://example.com/pricing"],
+  "page": {"formats": ["screenshot"], "full_page": true, "exclude": [".testimonials"]},
+  "schedule": "every 1h",
+  "notify": ["team"]
+}
+```
+
+It is for what a text does not say: a chart, a map, a price that is an image, a banner, a design that broke. Where the words are what matters, comparing the Markdown or [fields](extraction.md#fields) is cheaper and says more.
+
+## Taking one
+
+| Option | The picture is of |
+|---|---|
+| none | the window, 1280 by 800 pixels or as `viewport` and `mobile` say |
+| `full_page` | the whole page |
+| `include` | the part of the page that holds all the elements its selectors match, whether the window shows them or not |
+| `exclude` | the same without these elements: they are not to be seen, and their room stays empty, so that nothing else moves |
+
+- The [browser](reading.md#chromium) looks for these selectors. One that only webb [knows](extraction.md#selectors) is refused beside a screenshot.
+- `content` is about text. A picture of the main content is one with `include`.
+- When no element matches `include`, or none that is shown, the page is `empty`.
+- **At most 20,000 pixels high and 7,680 wide.** What is beyond is left out, and the page's `warning` says so. Chromium takes the page again from its top after 8,192 or 16,384 rows, depending on what draws for it. So webb takes a tall page in parts of 8,000 rows and puts them together.
+
+### A picture that holds still
+
+The same page has to give the same picture, to the pixel. So for each screenshot:
+
+- **The page is asked for less motion** (`prefers-reduced-motion`) before it loads.
+- **It is passed through** for `full_page` and `include`, window by window down to its end and back, since much is loaded or faded in once it is scrolled to. Images that wait for that (`loading="lazy"`) are told to load at once.
+- **Fonts, images and videos** have up to 3 seconds more to be ready. Videos stand at their beginning. What had not loaded then is counted in the page's `warning`.
+- **Animations and transitions** are at their end, and those without an end at their beginning. The text cursor is not shown.
+
+What a script moves by itself, such as a carousel, stands where it stands. Comparing takes [care](#what-does-not-count) of it.
+
+## Comparing
+
+A monitor compares pictures when its `formats` name `screenshot`, alone or beside `markdown`, `fields` and `entries`. All that [monitoring.md](monitoring.md) says holds: what the page looked like when it was last told of is what it is compared with, a page that looks different is read a second time, and what both reads show is the change. Whatever is not told is listed. A picture of one single color is `empty`, and never a change.
+
+### What moved is not different
+
+A line at the top of a page moves everything below it, and compared pixel by pixel the whole page would be another one. So webb first finds out which rows are which, and only then looks at pixels.
+
+- The page is taken in strips of 16 pixels across. In each, the rows of both pictures are compared like the lines of two texts, by a shortest difference. Rows that came in, and rows that went, are then known, and the others are compared where they belong.
+- Strips next to each other take one alignment where it explains both. So a table's new row is new in all of its columns, a tick in one of them included, and a sidebar stays where it is while the column beside it grows.
+- **More room between two things is no difference,** and neither is less of it.
+
+### What looks different
+
+A pixel does when its color is another one by more than half of what sets things off from each other around it, and by more than 8 of 255 in red, green or blue, which nobody sees. So light gray print on white is judged by its own contrast, and a `5` is told from a `6` in the smallest print.
+
+A photograph is harder. Chromium makes it smaller in one of several ways, depending on what it drew before, and then has other pixels each time that nobody can tell from the first. There, where nothing around a pixel is of one color, none next to it may have had its color either, and the place as a whole has to be darker or lighter.
+
+Pixels that differ make **areas**: rectangles, with what is less than about 50 pixels apart in one.
+
+### What does not count
+
+What is set aside is listed under `set_aside` with the page, with the `reason` that [texts](monitoring.md#what-does-not-count) have and the `areas` of the picture the monitor holds:
+
+| `reason` | What differs |
+|---|---|
+| `unstable` | The two reads disagree there: a carousel, an advertisement, an image that did not load. The page is taken to look as two of three show it, the two reads and what is held |
+| `waiting` | What is shown here comes and goes: the page twice went back to what it showed before within 7 days, or two reads each showed something of their own in this place. It is told once it has stayed for a day |
+| `clock` | A line of text that names the same moment as before: "3 hours ago", and two hours later "5 hours ago" |
+| `counter` | A line in which only whole numbers grew, once it was told of three times within 7 days. From then on it is told once a day |
+
+- **By place, and not by page.** A price beside a carousel is told while the carousel is set aside.
+- **A line of text is known as one.** The browser says which text stands where. So a clock or a counter in a picture is judged by the same rules as in Markdown, and only when nothing but that line differs in its place.
+- **Order counts.** Two sections that change places look different.
+
+### What is held
+
+After a change, the monitor holds what the page looks like now, but for what was set aside: there it shows what it showed before. So a change that only one of two reads had is found by the next check. Where that cannot be put together, since the place has another height now, it is told with the rest. It is a rule that nothing is held that nobody was told of.
+
+## The difference
+
+```json
+{
+  "areas": [
+    {"before": {"x": 0, "y": 0, "width": 1280, "height": 0}, "after": {"x": 0, "y": 0, "width": 1280, "height": 64}},
+    {"before": {"x": 420, "y": 310, "width": 96, "height": 28}, "after": {"x": 420, "y": 374, "width": 96, "height": 28}}
+  ]
+}
+```
+
+- `areas` are the places that look different, from the top of the page down: where they are in the picture `before` and in the one `after`, in pixels. What came in has no height before, and what is gone none after. Here a banner of 64 pixels came in at the top, and something below it changed, which nothing else did.
+- A difference holds at most 100 of them, and `cut` counts the others.
+- Beside them stand `parts`, `fields` and `entries` when the monitor compares these too.
+- [Conditions](monitoring.md#conditions) are about texts and values. A monitor that has some and compares pictures alone is refused; with fields beside the picture, a change of the picture alone meets none and is held back.
+
+The pictures themselves are not in the JSON, which stays small enough to be sent. `GET /v1/changes/{id}/screenshots/before`, `…/after` and `…/difference` give [them](api.md#changes) as files.
+
+As text, for people, areas are listed by where they are and how large:
+
+```text
+The page looks different in 2 places:
++ 1280 × 64, at the top
+~ 96 × 28, 374 pixels down
+```
+
+## What a person is shown
+
+One picture, with what the page looked like above what it looks like now, cut to where it differs:
+
+- **Below each other, and not side by side.** A telephone is narrow. Each part is as wide as what differs and a little of what is around it, so that it can be read without enlarging it.
+- **`Before` and `After` stand above the parts as words,** and a line runs around what differs. Where something came in, or went, a line with two arrowheads marks the spot in the other part. Nobody has to tell one color from another.
+- **The first three places,** from the top of the page down. Those near each other are shown as one. The text of the message counts all of them.
+- A PNG, and a JPEG where that would be over 1 MB: photographs.
+
+Which destinations take it is in [notifications.md](notifications.md#pictures). A page that is new, gone or failing is told of without one.
+
+## What is kept
+
+The PNG as it was taken, once for all that point to it: what the monitor holds, and the changes. With the last change that needs it, it is gone. A picture of a window is some 100 KB, and one of a long page with photographs up to 7 MB. A page that looks the same costs nothing more to keep.
+
+## What it takes
+
+Measured on a laptop in December 2026, for 1280 by 20,000 pixels: 0.2 seconds to read a picture, and a second or less to compare it with another one, or up to 3 where hundreds of rows moved in many places. Uncompressed, it would be 100 MB. webb unpacks it row by row and keeps it compressed, in 5 to 20 MB.
+
+When both pictures have the same bytes, which is the usual case, nothing of this is done.
+
+## Why this form
+
+What comparable tools do, by their documentation in December 2026:
+
+| | What is compared | What counts | What is shown |
+|---|---|---|---|
+| [changedetection.io](https://github.com/dgtlmoon/changedetection.io) | The window or the page, or an element or a box within it; pixel by pixel after a light blur | A share of the pixels, 0.1 % by default, that differ by more than 30 of 255 | Before, now, and the difference in red |
+| [Visualping](https://visualping.io) | The page, or a box drawn by hand | A share of the area, from 1 % ("tiny") to 50 % | The picture with what differs marked |
+| [Playwright](https://playwright.dev/docs/test-snapshots), for tests | The window, the page or an element, pixel by pixel | Any pixel over a threshold, or as many as the test allows | Expected, actual and difference |
+
+- **No share of the page as a threshold.** A changed price is a hundredth of a percent of a long page, and a new background is all of it. A share would have to be set for each page, and be wrong for one of the two.
+- **Rows first.** All of these compare pixels where they stand. One line more at the top is then a new page.
+- **From two reads what they agree on,** as with texts. Playwright takes pictures until two are the same, which a page with a carousel never gives it.
+- **webb's own comparison, in some hundred lines of Go.** Libraries for this need cgo, or compare pictures of one size pixel by pixel, which is the smaller part. Structural similarity (SSIM), the measure from which changedetection.io's kind has its name, was left out: it says how alike two pictures are, and not where and what differs.
+- **No judgment by a language model** of whether a change matters ([ADR 0007](../adr/0007-optional-language-models.md)).
+
+Left out until somebody needs it: pictures of a page that is new, pictures between [actions](actions.md), several widths in one monitor, for which two monitors do, and a page of webb's own to look at them.
