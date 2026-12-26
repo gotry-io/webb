@@ -41,6 +41,17 @@ type Request struct {
 	Header    http.Header // the user's own, sent to the URL's host only
 	Languages []string    // for Accept-Language, the preferred first
 	Insecure  bool        // take the certificate as it is
+	Session   Session     // nil for none
+}
+
+// A Session is a login that is sent to some hosts, and that these renew.
+type Session interface {
+	// For reports whether it is for an address.
+	For(u *url.URL) bool
+	// Cookie is the header a request to such an address carries, empty for none.
+	Cookie(u *url.URL) string
+	// Answered is told what such an address answered.
+	Answered(u *url.URL, h http.Header)
 }
 
 // A Response is what a request returned.
@@ -217,8 +228,15 @@ func (c *Client) send(ctx context.Context, u *url.URL, r Request, jar *cookiejar
 	if u.Host == r.URL.Host && u.Scheme == r.URL.Scheme {
 		maps.Copy(req.Header, r.Header)
 	}
-	for _, cookie := range jar.Cookies(u) {
-		req.AddCookie(cookie)
+	known := r.Session != nil && r.Session.For(u)
+	if known {
+		if cookie := r.Session.Cookie(u); cookie != "" {
+			req.Header.Set("Cookie", cookie)
+		}
+	} else {
+		for _, cookie := range jar.Cookies(u) {
+			req.AddCookie(cookie)
+		}
 	}
 	transport := c.strict
 	if r.Insecure {
@@ -229,7 +247,11 @@ func (c *Client) send(ctx context.Context, u *url.URL, r Request, jar *cookiejar
 		return nil, Broken(ctx, u.Hostname(), err)
 	}
 	defer resp.Body.Close()
-	jar.SetCookies(u, resp.Cookies())
+	if known {
+		r.Session.Answered(u, resp.Header)
+	} else {
+		jar.SetCookies(u, resp.Cookies())
+	}
 	out := &Response{URL: u.String(), Status: resp.StatusCode, Type: resp.Header.Get("Content-Type"), Header: resp.Header, At: c.clock.Now()}
 	out.Body, err = io.ReadAll(io.LimitReader(resp.Body, MaxBody+1))
 	if err != nil {

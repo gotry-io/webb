@@ -8,7 +8,9 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -392,5 +394,64 @@ func TestThroughAProxy(t *testing.T) {
 	}
 	if _, err := c.Get(t.Context(), Request{URL: at(t, "http://127.0.0.1:1/")}); !failure.Is(err, failure.AddressNotAllowed) {
 		t.Errorf("a private address through the proxy: %v", err)
+	}
+}
+
+// A login is a session of one host.
+type login struct {
+	host    string
+	mu      sync.Mutex
+	value   string
+	answers []string
+}
+
+func (l *login) For(u *url.URL) bool { return u.Scheme+"://"+u.Host == l.host }
+
+func (l *login) Cookie(*url.URL) string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return "sid=" + l.value
+}
+
+func (l *login) Answered(u *url.URL, h http.Header) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.answers = append(l.answers, u.Path)
+	if _, value, ok := strings.Cut(h.Get("Set-Cookie"), "="); ok {
+		l.value = value
+	}
+}
+
+func TestASessionGoesToItsHostOnly(t *testing.T) {
+	var mu sync.Mutex
+	var seen []string
+	var s *httptest.Server
+	answer := func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		seen = append(seen, strings.Split(r.Host, ":")[0]+r.URL.Path+" "+r.Header.Get("Cookie"))
+		mu.Unlock()
+		elsewhere := strings.Replace(s.URL, "127.0.0.1", "localhost", 1)
+		switch r.URL.Path {
+		case "/":
+			w.Header().Set("Set-Cookie", "sid=2")
+			http.Redirect(w, r, elsewhere+"/other", http.StatusFound)
+		case "/other":
+			w.Header().Set("Set-Cookie", "sid=anybody")
+			http.Redirect(w, r, elsewhere+"/again", http.StatusFound)
+		case "/again":
+			http.Redirect(w, r, s.URL+"/back", http.StatusFound)
+		}
+	}
+	s = serve(t, answer)
+	c, _ := client()
+	l := &login{host: s.URL, value: "1"}
+	if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL+"/"), Session: l}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"127.0.0.1/ sid=1", "localhost/other ", "localhost/again sid=anybody", "127.0.0.1/back sid=2"}; !slices.Equal(seen, want) {
+		t.Errorf("sent %q, want %q", seen, want)
+	}
+	if want := []string{"/", "/back"}; !slices.Equal(l.answers, want) {
+		t.Errorf("the session was told of %q, want %q", l.answers, want)
 	}
 }
