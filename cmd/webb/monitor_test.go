@@ -47,13 +47,13 @@ func TestMonitors(t *testing.T) {
 	add := []string{"monitor", "add", "plans", p.URL + "/pro", "--schedule", "every 720h", "--fields", "price=p", "--formats", "markdown", "--headers", "X-Key: hush", "--notify-when", "price falls by 5%", "--notify-when", "page has 'gone, sold'"}
 	is("a dry run", `created    plans
   http://site/pro  Plans
-  not so now: price falls by 5%: $20 a month, read as 20
+  not so now: price falls by 5%: $20 a month (read as 20)
   not so now: page has 'gone, sold'
 `, "", done, append(add, "--dry-run")...)
 	is("still none", "", "There are no monitors. \"webb monitor add\" makes one.\n", done, "monitor", "list")
 	is("adding", `created    plans
   http://site/pro  Plans
-  not so now: price falls by 5%: $20 a month, read as 20
+  not so now: price falls by 5%: $20 a month (read as 20)
   not so now: page has 'gone, sold'
 plans: 1 page: 1 new
 `, "", done, add...)
@@ -68,7 +68,7 @@ plans  active  1      <then>  <then>
 	p.Write("$18 <b>a month</b>\x1b[2J")
 	is("a check", `<then>  plans  changed  Plans
   http://site/pro
-  met: price falls by 5%: $20 a month → $18 a month[2J, read as 18
+  met: price falls by 5%: $20 a month → $18 a month[2J (read as 18)
   not met: page has 'gone, sold'
   price: $20 a month → $18 a month[2J
 
@@ -83,7 +83,7 @@ plans: 1 page: 1 changed
 	is("the changes", `<then>  plans  1 page of its first check
 <then>  plans  changed  Plans
   http://site/pro
-  met: price falls by 5%: $20 a month → $18 a month[2J, read as 18
+  met: price falls by 5%: $20 a month → $18 a month[2J (read as 18)
   not met: page has 'gone, sold'
   price: $20 a month → $18 a month[2J
 
@@ -93,7 +93,7 @@ plans: 1 page: 1 changed
 
 <then>  plans  changed, held back  Plans
   http://site/pro
-  not met: price falls by 5%: $18 a month[2J → $19, read as 19
+  not met: price falls by 5%: $18 a month[2J → $19 (read as 19)
   not met: page has 'gone, sold'
   price: $18 a month[2J → $19
 

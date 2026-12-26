@@ -190,17 +190,7 @@ func judged(f condition.Finding, met, unmet string) string {
 	case f.Met:
 		is = met
 	}
-	var numbers []string
-	for _, v := range f.Values {
-		if v.Number != nil {
-			numbers = append(numbers, fmt.Sprint(*v.Number))
-		}
-	}
-	out := is + ": " + oneLine(f.String())
-	if numbers != nil {
-		out += ", read as " + strings.Join(numbers, " and ")
-	}
-	return out
+	return is + ": " + oneLine(f.WithNumbers())
 }
 
 // colors reports whether a person sees the output in a terminal that shows them.

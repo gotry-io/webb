@@ -340,8 +340,8 @@ func (r *reading) change(k *client.Change) {
 		}
 		line := is + oneLine(f.Condition)
 		for _, v := range f.Values {
-			if v.Number != nil {
-				line += fmt.Sprintf("; %s is read as %v", v.Name, *v.Number)
+			if number := v.ReadAs(); number != "" {
+				line += "; " + v.Name + " is read as " + number
 			}
 		}
 		own = append(own, line)

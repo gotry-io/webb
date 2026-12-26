@@ -155,7 +155,7 @@ func TestWhatMustBeSoTogether(t *testing.T) {
 	w := watching(t, shop, "price below 500 and stock has 'In stock'")
 	w.says(fields("$520; stock=In stock"))
 	w.says(fields("$480; stock=Sold out"))
-	w.says(fields("$480; stock=In stock"), "price below 500 and stock has 'In stock': price $480 → $480, stock Sold out → In stock")
+	w.says(fields("$480; stock=In stock"), "price below 500 and stock has 'In stock': price $480, stock Sold out → In stock")
 	w.says(fields("$470; stock=In stock"))
 	// It does not matter that there is no price for what is sold out.
 	w.says(fields("; stock=Sold out"))
@@ -247,5 +247,34 @@ func TestWhatIsSaidOfAFinding(t *testing.T) {
 	j = w.says(fields("stock="+strings.Repeat("ä", 5000)+" end"), "stock has 'end': "+strings.Repeat("ä", 199)+"…")
 	if len(j.Findings[0].Values[0].New) > 500 || j.Findings[0].Values[0].Old != nil {
 		t.Errorf("%.600s", j.Findings[0].Values[0].New)
+	}
+}
+
+func TestAFindingInWords(t *testing.T) {
+	number := func(n float64) *float64 { return &n }
+	value := func(name, old, is string, n *float64) Value {
+		v := Value{Name: name, New: jsontext.Value(is), Number: n}
+		if old != "" {
+			v.Old = jsontext.Value(old)
+		}
+		return v
+	}
+	for _, test := range []struct {
+		values       []Value
+		text, beside string
+	}{
+		{[]Value{value("price", "", `"¥1,234,567"`, number(1234567))}, "a: ¥1,234,567", "a: ¥1,234,567 (read as 1234567)"},
+		{[]Value{value("price", `"$59"`, `"$1,049"`, number(1049)), value("stock", `"In stock"`, `"In stock"`, nil)},
+			"a: price $59 → $1,049, stock In stock", "a: price $59 → $1,049 (read as 1049), stock In stock"},
+		{[]Value{value("price", `59`, `"59"`, number(59)), value("old", "null", "null", nil)}, "a: price 59, old nothing", "a: price 59 (read as 59), old nothing"},
+		{nil, "a", "a"},
+	} {
+		f := Finding{Condition: "a", Values: test.values}
+		if f.String() != test.text || f.WithNumbers() != test.beside {
+			t.Errorf("%q and %q, want %q and %q", f.String(), f.WithNumbers(), test.text, test.beside)
+		}
+	}
+	if f := (Finding{Condition: "a", Unclear: "there is no number", Values: []Value{value("price", "", `"b"`, nil)}}); f.WithNumbers() != "a: there is no number" {
+		t.Errorf("%q", f.WithNumbers())
 	}
 }

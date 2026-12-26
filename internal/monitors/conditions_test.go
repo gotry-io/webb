@@ -58,7 +58,7 @@ func TestConditions(t *testing.T) {
 		b.show(product(price, "Sold out"))
 		b.want(price, b.comes("m"), "(changed /a)")
 	}
-	b.want("why", b.judged("m"), "price falls by 5%: $100 → $96; stock has 'In stock': Sold out → Sold out")
+	b.want("why", b.judged("m"), "price falls by 5%: $100 → $96; stock has 'In stock': Sold out")
 	b.want("it stands", b.stands("m"), "/a changed")
 	b.want("nobody is told", b.tells(), "")
 	b.show(product("$95", "Sold out"))
@@ -78,7 +78,7 @@ func TestConditions(t *testing.T) {
 	b.want("it cannot be read", b.comes("m"), "failed /a http_error")
 	b.show(product("$90", "In stock"))
 	b.want("it can be read", b.comes("m"), "changed /a, recovered /a")
-	b.want("it has fallen since it was told", b.judged("m"), "price falls by 5%: $95 → $90, met; stock has 'In stock': In stock → In stock")
+	b.want("it has fallen since it was told", b.judged("m"), "price falls by 5%: $95 → $90, met; stock has 'In stock': In stock")
 	b.tells()
 
 	// Only what both reads say is judged.

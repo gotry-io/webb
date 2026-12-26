@@ -26,7 +26,7 @@ webb monitor add lamp https://shop.example.com/lamp \
 ```text
 created    lamp
   https://shop.example.com/lamp  Desk lamp Arc
-  not so now: price below 50 and stock has 'In stock': price €64.00, stock In stock, read as 64
+  not so now: price below 50 and stock has 'In stock': price €64.00 (read as 64), stock In stock
 lamp: 1 page: 1 new
 ```
 
@@ -36,7 +36,7 @@ webb has read the page once, and says how things stand and which number it takes
 lamp: Desk lamp Arc changed
 
 https://shop.example.com/lamp · 26 Dec 2026, 09:44 UTC
-price below 50 and stock has 'In stock': price €59.00 → €49.00, stock In stock → In stock
+price below 50 and stock has 'In stock': price €59.00 → €49.00, stock In stock
 ```
 
 - What is so already is not told: you hear of it when it comes to be so anew. With `--dry-run` webb says how things stand and writes nothing.
@@ -205,7 +205,7 @@ webb monitor apply monitors.yaml --dry-run
 ```text
 changed    lamp: schedule (every 1h, now every 30m)
   https://shop.example.com/lamp  Desk lamp Arc
-  so already: price below 50 and stock has 'In stock': price €49.00, stock In stock, read as 49
+  so already: price below 50 and stock has 'In stock': price €49.00 (read as 49), stock In stock
 unchanged  terms
 unchanged  docs
 In none of the files, and left as they are: caddy, jobs, pricing

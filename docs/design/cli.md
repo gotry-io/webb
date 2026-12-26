@@ -105,7 +105,7 @@ A monitor with [conditions](monitoring.md#conditions) shows what became of each,
 ```
 2026-12-01 10:00  laptop  changed, held back  Example Laptop
   https://example.com/laptop
-  not met: price falls by 5%: $1,299.00 → $1,249.00, read as 1249
+  not met: price falls by 5%: $1,299.00 → $1,249.00 (read as 1249)
   price: $1,259.00 → $1,249.00
 ```
 

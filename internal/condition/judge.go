@@ -7,6 +7,7 @@ import (
 	"io"
 	"math/big"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/gotry-io/webb/internal/compare"
@@ -57,8 +58,22 @@ type Value struct {
 	Number *float64       `json:"number,omitzero"` // taken from New, where the condition is about one
 }
 
-// String is a finding on one line for a person: the condition, and what was and is.
-func (f Finding) String() string {
+// ReadAs is the number that was taken from a value, "" for none.
+func (v Value) ReadAs() string {
+	if v.Number == nil {
+		return ""
+	}
+	return strconv.FormatFloat(*v.Number, 'f', -1, 64)
+}
+
+// String is a finding on one line for a person: the condition, and each value as it is,
+// with what it was where that was another.
+func (f Finding) String() string { return f.line(false) }
+
+// WithNumbers is String with the number that was taken from a value beside it.
+func (f Finding) WithNumbers() string { return f.line(true) }
+
+func (f Finding) line(numbers bool) string {
 	if f.Unclear != "" {
 		return f.Condition + ": " + f.Unclear
 	}
@@ -66,7 +81,12 @@ func (f Finding) String() string {
 	for _, v := range f.Values {
 		text := compare.ValueText(v.New)
 		if v.Old != nil {
-			text = compare.ValueText(v.Old) + " → " + text
+			if old := compare.ValueText(v.Old); old != text {
+				text = old + " → " + text
+			}
+		}
+		if number := v.ReadAs(); numbers && number != "" {
+			text += " (read as " + number + ")"
 		}
 		if len(f.Values) > 1 {
 			text = v.Name + " " + text
