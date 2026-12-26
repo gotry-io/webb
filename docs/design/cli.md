@@ -228,7 +228,7 @@ A failure is one line on standard error: `webb: https://example.com/a: refused: 
 
 Options have the API's names, defaults and [meaning](api.md), in the form of the command line: `include_paths` is `--include-paths`. Lists are given by repeating the option, and lists of plain words with commas too: `--formats markdown,links`.
 
-- of a page: `--formats`, `--content main|all`, `--include`, `--exclude`, `--browser auto|always|never`, [`--actions`](actions.md), `--wait-for`, `--wait`, `--mobile`, `--viewport 1280x800`, `--full-page`, `--inline-images`, `--pdf-pages`, `--headers "Name: value"`, `--session`, `--languages`, `--insecure`, `--timeout`.
+- of a page: `--formats`, `--content main|all`, `--include`, `--exclude`, `--browser auto|always|never`, [`--actions`](actions.md), `--wait-for`, `--wait`, `--mobile`, `--viewport 1280x800`, `--full-page`, `--inline-images`, `--pdf-pages`, [`--headers "Name: value"`](#secrets), `--session`, `--languages`, `--insecure`, `--timeout`.
 - of a page's [values and entries](extraction.md): `--fields`, `--entries`.
 - of what a [language model](language-models.md) makes of a page: `--ask`, `--summary`.
 - which addresses belong: `--scope path|host|domain`, `--external-links`, `--include-paths`, `--exclude-paths`, `--match-full-url`, `--sitemap include|only|skip`, `--ignore-query`.
@@ -273,4 +273,17 @@ webb scrape https://example.com/pricing --include .plans --ask "The plans, with 
 webb scrape https://example.com/pricing --ask "{\"schema\": $(cat plans.schema.json)}"
 ```
 
-`WEBB_TOKEN`, `WEBB_SERVER`, `WEBB_PROXY`, `WEBB_BROWSER_PATH`, `WEBB_BROWSER_URL`, `WEBB_MODEL_URL`, `WEBB_MODEL`, `WEBB_MODEL_KEY` and `WEBB_MODEL_INPUT` can be set in the environment. `NO_COLOR` keeps differences without color in a terminal. The token and the model's key are read from there only, since a command line can be seen by other users of the machine.
+`WEBB_TOKEN`, `WEBB_SERVER`, `WEBB_PROXY`, `WEBB_BROWSER_PATH`, `WEBB_BROWSER_URL`, `WEBB_MODEL_URL`, `WEBB_MODEL`, `WEBB_MODEL_KEY` and `WEBB_MODEL_INPUT` can be set in the environment. `NO_COLOR` keeps differences without color in a terminal.
+
+### Secrets
+
+A command line stays in the shell's history, and other users of the machine can see it. So an option that may hold a secret takes it from a file, too: with `@` and a file's name in place of its value, it is given once for each line of the file. With `@-` the lines come from standard input, as a password manager prints them. curl's `--header` takes both in this way.
+
+```bash
+webb scrape https://api.example.com/orders --headers @headers.txt
+pass show example-key | webb scrape https://api.example.com/orders --headers @-
+```
+
+- These are `--headers`, with a `Name: value` on each line, and `--actions`, for the password that `fill` types.
+- The token is read from `WEBB_TOKEN` only, and a language model's key from `WEBB_MODEL_KEY`.
+- A proxy with a password is given in `WEBB_PROXY`, a login as [a file or a name](#a-login), and a destination by [its name](notifications.md#secrets).

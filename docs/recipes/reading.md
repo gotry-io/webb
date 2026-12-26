@@ -127,7 +127,7 @@ webb monitor add orders https://members.example.com/orders --session members \
   webb session import cookies.txt https://members.example.com --output members.json
   ```
 
-- An API's key is no session: `--headers "Authorization: Bearer …"`. A monitor keeps it in the server's data directory and shows it as `…`.
+- An API's key is no session. Put it in a file, as the line `Authorization: Bearer …`, and give that with `--headers @key.txt`, so that the key stands in no shell history. A monitor keeps it in the server's data directory and shows it as `…`.
 
 [More about sessions](../design/sessions.md): where a login is sent, and what else a page may need.
 

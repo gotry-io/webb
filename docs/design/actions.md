@@ -36,7 +36,7 @@ webb scrape https://example.com/shop --actions '{"fill": "input[name=q]", "with"
 
 - **An action does one thing,** and its name says which. One that names two, or none, is refused, and so is a word that does not belong to it.
 - **Elements** are named by the selectors of CSS, as the browser knows them. `:contains` is [webb's own](extraction.md#selectors) and is refused. Of several that match, the first that can be seen is taken. Those within a page's components (open shadow trees) are found too, and those within its frames are not.
-- **`fill`** and **`press`** type as a keyboard does. A line break in `with` is the Enter key.
+- **`fill`** and **`press`** type as a keyboard does. A line break in `with` is the Enter key. On the command line a password comes [from a file](cli.md#secrets).
 - **Keys** are `Enter`, `Tab`, `Escape`, `Backspace`, `Delete`, `ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight`, `PageUp`, `PageDown`, `Home`, `End`, `Space`, or a single character.
 - **"Load more"** is `click` with `times`. It ends without a failure when the button has gone, is hidden or is disabled. A selector that a clicked element ceases to match goes through all of them: `{"click": ".faq button[aria-expanded=false]", "times": 50}` opens each answer.
 - **A page that goes on by itself** is `scroll`. It stops at each window until what that brought is there, and goes on when the page has grown at its end. Where the window's middle lies in an area with a scroll bar of its own, half as high as the window or more, that area is scrolled first.

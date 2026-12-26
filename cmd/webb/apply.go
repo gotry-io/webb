@@ -3,9 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json/v2"
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"slices"
 	"strings"
@@ -97,10 +95,7 @@ func inFiles(names []string) (all []*file.Monitor, wrong []*file.Mistake) {
 	for _, name := range names {
 		text, err := os.ReadFile(name)
 		if err != nil {
-			if why, ok := errors.AsType[*fs.PathError](err); ok {
-				err = why.Err
-			}
-			wrong = append(wrong, &file.Mistake{File: name, What: err.Error()})
+			wrong = append(wrong, &file.Mistake{File: name, What: plainly(err).Error()})
 			continue
 		}
 		monitors, mistakes := file.Read(name, text)

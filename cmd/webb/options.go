@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 
@@ -42,6 +45,43 @@ func (r *repeated) String() string { return strings.Join(*r, " ") }
 func (r *repeated) Set(text string) error {
 	*r = append(*r, text)
 	return nil
+}
+
+// A secret is an option that is given several times and may hold a password or a key.
+// With "@" and a file's name it is given for each line of the file, and with "@-" for each
+// of standard input, so that no command line shows it (docs/design/cli.md, Secrets).
+type secret []string
+
+func (s *secret) String() string { return "" }
+
+func (s *secret) Set(text string) error {
+	name, ok := strings.CutPrefix(text, "@")
+	if !ok {
+		*s = append(*s, text)
+		return nil
+	}
+	read := func() ([]byte, error) { return os.ReadFile(name) }
+	if name == "-" {
+		read = func() ([]byte, error) { return io.ReadAll(os.Stdin) }
+	}
+	all, err := read()
+	if err != nil {
+		return plainly(err)
+	}
+	for line := range strings.Lines(string(all)) {
+		if line = strings.TrimRight(line, "\r\n"); strings.TrimSpace(line) != "" {
+			*s = append(*s, line)
+		}
+	}
+	return nil
+}
+
+// plainly is why a file could not be read, without its name.
+func plainly(err error) error {
+	if why, ok := errors.AsType[*fs.PathError](err); ok {
+		return why.Err
+	}
+	return err
 }
 
 // tools are what reads pages for a command.
@@ -221,12 +261,12 @@ func actions(given []string) ([]scrape.Action, error) {
 	var request struct {
 		Actions []any `json:"actions"`
 	}
-	for _, text := range given {
+	for i, text := range given {
 		name, about, ok := strings.Cut(text, "=")
 		windows, wrong := strconv.Atoi(about)
 		switch {
 		case strings.HasPrefix(text, "{") && !json.Valid([]byte(text)):
-			return nil, usageError{"--actions: " + strconv.Quote(text) + " is not valid JSON"}
+			return nil, usageError{fmt.Sprintf("--actions: actions.%d is not valid JSON", i)}
 		case strings.HasPrefix(text, "{"):
 			request.Actions = append(request.Actions, json.RawMessage(text))
 		case !ok:
@@ -251,7 +291,8 @@ func actions(given []string) ([]scrape.Action, error) {
 // what more adds to them.
 func (c *call) page(more ...func(*scrape.Options) error) func() (scrape.Options, error) {
 	var formats, languages list
-	var headers, fields, acts repeated
+	var headers, acts secret
+	var fields repeated
 	var entries *string
 	o := scrape.Defaults()
 	f := c.flags
@@ -265,7 +306,7 @@ func (c *call) page(more ...func(*scrape.Options) error) func() (scrape.Options,
 	f.Var((*repeated)(&o.Include), "include", "take only the elements this `selector` matches; may be repeated")
 	f.Var((*repeated)(&o.Exclude), "exclude", "leave out the elements this `selector` matches; may be repeated")
 	f.StringVar((*string)(&o.Browser), "browser", string(o.Browser), "use the browser `when` a page needs it (auto), always or never")
-	f.Var(&acts, "actions", "in the browser, do something first, `name=value`: click=.more, press=Enter, scroll=10, or the API's JSON; may be repeated")
+	f.Var(&acts, "actions", "in the browser, do something first, `name=value`: click=.more, press=Enter, scroll=10, or the API's JSON; may be repeated, and @file gives one a line")
 	f.StringVar(&o.WaitFor, "wait-for", "", "in the browser, wait for an element that matches this `selector`")
 	f.DurationVar(&o.Wait, "wait", 0, "in the browser, wait this `time` once the page is ready")
 	f.BoolVar(&o.Mobile, "mobile", false, "in the browser, show the page as a phone does")
@@ -273,7 +314,7 @@ func (c *call) page(more ...func(*scrape.Options) error) func() (scrape.Options,
 	f.BoolVar(&o.FullPage, "full-page", false, "take the screenshot of the whole page, not of the window")
 	f.BoolVar(&o.InlineImages, "inline-images", false, "keep in the Markdown the images whose data the page itself holds")
 	f.IntVar(&o.PDFPages, "pdf-pages", 0, "read only this `number` of pages of a PDF")
-	f.Var(&headers, "headers", "send a `\"Name: value\"`; may be repeated")
+	f.Var(&headers, "headers", "send a `\"Name: value\"`; may be repeated, and @file gives one a line")
 	f.StringVar(&o.Session, "session", "", "read as who is logged in by this `session`: its file, or the name the server has for it with monitor add")
 	f.Var(&languages, "languages", "ask for the page in this `language`, such as de-DE; several with commas")
 	f.BoolVar(&o.Insecure, "insecure", false, "take the site's certificate as it is")

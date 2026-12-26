@@ -192,6 +192,44 @@ func TestActions(t *testing.T) {
 	}
 }
 
+// What may be secret stands in a file or on standard input, a value a line.
+func TestSecretsFromAFile(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, "%s, %s, %s", r.Header.Get("X-Key"), r.Header.Get("X-Other"), r.Header.Get("X-Last"))
+	}))
+	t.Cleanup(s.Close)
+	file := filepath.Join(t.TempDir(), "secrets")
+	write := func(text string) {
+		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("X-Key: hush\r\n\nX-Other: a:b")
+	if out, errs, _ := webb(t, "scrape", s.URL, "--headers", "@"+file, "--headers", "X-Last: c"); out != "hush, a:b, c\n" {
+		t.Errorf("from a file: %q, %q", out, errs)
+	}
+	stdin := os.Stdin
+	defer func() { os.Stdin = stdin }()
+	var err error
+	if os.Stdin, err = os.Open(file); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Stdin.Close()
+	if out, errs, _ := webb(t, "scrape", s.URL, "--headers", "@-"); out != "hush, a:b,\n" {
+		t.Errorf("from standard input: %q, %q", out, errs)
+	}
+	for text, want := range map[string]string{
+		`{"fill": "#q", "with": hush}`:               "actions.1 is not valid JSON",
+		`{"fill": "#q", "with": "hush", "times": 5}`: "actions.1",
+		"hush": "name=value",
+	} {
+		write("press=Tab\n" + text)
+		if _, errs, status := webb(t, "scrape", s.URL, "--actions", "@"+file); status != mistaken || !strings.Contains(errs, want) || strings.Contains(errs, "hush") {
+			t.Errorf("%s: %q, %d; want %q and nothing secret", text, errs, status, want)
+		}
+	}
+}
+
 func TestMap(t *testing.T) {
 	at := origin(t)
 	out, _, status := webb(t, "map", at, "--search", "docs")
@@ -226,6 +264,7 @@ func TestCommandsThatAreNotUnderstood(t *testing.T) {
 		{[]string{"scrape", "example.com", "--full-page"}, "content: all"},
 		{[]string{"scrape", "example.com", "--viewport", "wide"}, "1280x800"},
 		{[]string{"scrape", "example.com", "--headers", "Cookie"}, "Name: value"},
+		{[]string{"scrape", "example.com", "--headers", "@none.txt"}, "--headers: no such file"},
 		{[]string{"scrape", "example.com", "--fields", ".price"}, "name=selector"},
 		{[]string{"scrape", "example.com", "--fields", "a=b", "--fields", "a=i"}, `two rules for "a"`},
 		{[]string{"scrape", "example.com", "--fields", "a={selector: b}"}, `"a" is not valid JSON`},
@@ -236,7 +275,7 @@ func TestCommandsThatAreNotUnderstood(t *testing.T) {
 		{[]string{"crawl", "example.com", "--entries", `{"selector": ".post"}`}, "name the fields"},
 		{[]string{"scrape", "example.com", "--actions", ".more"}, "name=value"},
 		{[]string{"scrape", "example.com", "--actions", "press=Enter", "--actions", "clik=.more"}, `no option "actions.1.clik"`},
-		{[]string{"scrape", "example.com", "--actions", "{click: .more}"}, "is not valid JSON"},
+		{[]string{"scrape", "example.com", "--actions", "{click: .more}"}, "--actions: actions.0 is not valid JSON"},
 		{[]string{"scrape", "example.com", "--actions", "scroll=down"}, "actions.0.scroll: this option takes a whole number"},
 		{[]string{"scrape", "example.com", "--actions", "fill=#q"}, "actions.0.with"},
 		{[]string{"crawl", "example.com", "--actions", `{"fill": "#q", "with": "a"}`}, "actions.0.fill"},
