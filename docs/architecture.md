@@ -89,5 +89,6 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/monitors` | Monitors: checking their pages when they are due, keeping what changed, telling it |
 | `internal/crawls` | Crawls that run on a server: starting, going on after a restart, cancelling, expiring |
 | `internal/api` | The HTTP API |
+| `internal/mcp` | The MCP server: the protocol, the tools, and long answers in parts |
 
 `internal/lint` checks the boundaries: only `internal/clock` reads the time, only `internal/fetch` makes requests and opens connections, but for the one to a browser, only `internal/store` opens the database, and only `cmd/webb` puts the parts together.

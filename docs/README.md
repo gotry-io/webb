@@ -5,6 +5,7 @@
 | [vision.md](vision.md) | The problem, who webb is for, what sets it apart, scope and constraints |
 | [architecture.md](architecture.md) | How webb is built: its parts, how a page is read, storage, security, technology, packages |
 | [roadmap.md](roadmap.md) | Milestones, what each contains and when it is done |
+| [mcp.md](mcp.md) | How to add webb to an AI assistant |
 | [design/](design/README.md) | Detailed design by topic; details are authoritative there |
 | [adr/](adr/README.md) | Decision records: context, rationale and rejected alternatives |
 

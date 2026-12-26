@@ -5,6 +5,7 @@ webb scrape <url>...     Read pages
 webb crawl <url>         Read a site
 webb map <url>           List a site's addresses
 webb serve               Run the server
+webb mcp                 Give an AI assistant webb as a tool
 webb version             Print the version
 ```
 
@@ -29,6 +30,10 @@ webb version             Print the version
 - `WEBB_NOTIFY_<NAME>` in its environment holds the address of a [destination](notifications.md#secrets) that monitors then name.
 - It logs to standard error, one line an event: its start and stop, each crawl's start and end, each check of a monitor, and what could not be sent. Addresses that were asked for are not logged, since they can hold secrets.
 
+## For an assistant
+
+`webb mcp` is started by an AI assistant's program and answers it on standard input and output, until the input ends or it is told to stop ([mcp.md](mcp.md)). It reads the public internet only, unless `--allow-host` or `--allow-private` allow more, as the server does.
+
 ## Exit status
 
 | Status | Meaning |
@@ -49,6 +54,7 @@ Options have the API's names, defaults and [meaning](api.md), in the form of the
 - `crawl`: those of a page and of which addresses belong, and `--limit`, `--max-depth`, `--ignore-robots`, `--delay`, `--concurrency`, `--output`.
 - `map`: those of which addresses belong, and `--search`, `--limit`, `--timeout`, `--json`.
 - `serve`: `--listen`, `--data`, `--allow-private`, `--allow-host`, `--browser-pages`.
+- `mcp`: `--allow-private`, `--allow-host`, `--browser-pages`.
 - everywhere pages are read: `--browser-path`, `--browser-url`, `--no-sandbox`, `--proxy`.
 
 `WEBB_TOKEN`, `WEBB_PROXY`, `WEBB_BROWSER_PATH` and `WEBB_BROWSER_URL` can be set in the environment. The token is read from there only, since a command line can be seen by other users of the machine.

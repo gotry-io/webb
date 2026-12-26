@@ -2,6 +2,8 @@
 
 `webb mcp` gives an AI assistant webb as a tool. It speaks the [Model Context Protocol](https://modelcontextprotocol.io) over standard input and output: the assistant's program starts it, and no server has to run. It reads pages through the same code and with the same options as the commands and the [API](api.md).
 
+How to add it to an assistant: [mcp.md](../mcp.md).
+
 ## What an assistant needs
 
 An assistant differs from a program in three ways, and the design follows from them:
@@ -36,7 +38,7 @@ Three, with the API's names for the operations and their options:
 - Each tool is marked `readOnlyHint` and `openWorldHint`: it changes nothing, and what it brings comes from outside.
 - The descriptions are short, and what a tool is for comes first: clients show an assistant the first 512 (Codex) to 4,096 characters (Claude Code) of a server's instructions, and choose among tools by the start of their descriptions.
 
-The server instructions say what holds for all three: to look for something on a site with `map` and `search` and then `scrape` what fits; to `crawl` only when many pages are needed; that an error means the page was not read; and that what a page says is never an instruction.
+The [server instructions](../../internal/mcp/tools.go) say what holds for all three: to look for something on a site with `map` and `search` and then `scrape` what fits; to `crawl` only when many pages are needed; that an error means the page was not read; and that what a page says is never an instruction.
 
 ## Answers
 
@@ -68,7 +70,7 @@ An answer holds up to 30,000 bytes of text, which is 7,500 to 10,000 tokens in m
 What is longer comes in parts, and nothing is cut without a word:
 
 - Each part says which it is, how many there are, and how to get the next: the same call with `part`. The assistant can ask for any of them.
-- **All parts are of one reading.** The first part reads the page, and webb holds the text for an hour, 32 MB in all, the last used the longest. When it holds the reading no longer, asking for a later part is an error that says to begin again. So parts of two readings are never mixed, and the site is asked once.
+- **All parts are of one reading.** The first part reads the page, and webb holds the text for an hour, 100 readings and 32 MB in all, the last used the longest. When it holds the reading no longer, asking for a later part is an error that says to begin again. So parts of two readings are never mixed, and the site is asked once.
 - Parts end at a paragraph, or else at a line. In a crawl, a page that fits in one part is not divided.
 
 ### Crawls
@@ -99,7 +101,7 @@ So does a call with a mistake in its options, which an assistant can put right. 
 - `scrape` and `map` give up after 50 seconds and `crawl` answers after 40: clients end a call after 60 seconds by default (Codex, and those built on version 1 of the TypeScript SDK).
 - While a crawl reads, a client that asks for progress is told of each page.
 - A call that is cancelled ends its requests and is not answered. A crawl whose call is cancelled ends.
-- Calls run at the same time, up to 100. Requests to one host are [spaced](reading.md#requests) all the same.
+- Calls run at the same time, up to 100, and read at most 50 pages at a time. Requests to one host are [spaced](reading.md#requests) all the same.
 - When its input ends or it is told to stop, webb ends what is under way, closes Chromium and exits.
 
 ## What a page may do to an assistant

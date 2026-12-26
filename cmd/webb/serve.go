@@ -22,7 +22,7 @@ import (
 const (
 	// goodbye is how long the requests under way have when the server stops.
 	goodbye = 10 * time.Second
-	// maxPages are read at a time by all crawls and monitors together.
+	// maxPages are read at a time by all crawls and monitors together, and by an assistant.
 	maxPages = 50
 )
 

@@ -39,6 +39,7 @@ var commands = []command{
 	{"crawl", "<url>", "Read a site", crawlSite},
 	{"map", "<url>", "List a site's addresses", mapSite},
 	{"serve", "", "Run the server", serve},
+	{"mcp", "", "Give an AI assistant webb as a tool", answerAssistant},
 	{"version", "", "Print the version", func(_ context.Context, c *call) error {
 		if _, err := c.parse(0, 0); err != nil {
 			return err

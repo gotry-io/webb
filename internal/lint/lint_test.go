@@ -37,6 +37,7 @@ var boundaries = []boundary{
 	{"os", []string{"Getenv", "LookupEnv", "Environ"}, []string{"cmd/webb"}, "the environment is read in one place"},
 	{"database/sql", nil, []string{"internal/store"}, "only the store touches the database"},
 	{module + "internal/api", nil, []string{"cmd/webb"}, "the command puts the parts together"},
+	{module + "internal/mcp", nil, []string{"cmd/webb"}, "the command puts the parts together"},
 	{module + "internal/browser", nil, []string{"cmd/webb"}, "the command puts the parts together"},
 }
 
