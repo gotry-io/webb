@@ -100,4 +100,6 @@ With them comes [what the page says about itself](api.md#reading-a-page): its ti
 | `robots` | In a crawl: the site's `robots.txt` asks not to read it | no |
 | `internal` | webb itself failed on this page, which is a mistake to [report](../../CONTRIBUTING.md) | no |
 
+A failure's message can repeat what the site sent, such as the address a redirect names, on the same line and up to 500 characters of it. An AI assistant is given that part [apart from webb's words](mcp.md#failures). In a page's `warning`, `…` stands in its place.
+
 A challenge is recognized by marks only challenge pages carry (Cloudflare, AWS WAF, Imperva, DataDome, HUMAN and others), never by words an article could contain.

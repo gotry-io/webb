@@ -77,7 +77,7 @@ func Of(ctx context.Context, body []byte, contentType, address string, s Selecti
 		return ofHTML(ctx, body, contentType, address, s, keepImages)
 	}
 	if len(s.Include) > 0 {
-		return nil, failure.New(failure.UnsupportedType, "a response of type %s has no elements to include", kind)
+		return nil, failure.New(failure.UnsupportedType, "a response of type %s has no elements to include", failure.Said(kind))
 	}
 	var fence string
 	switch {
@@ -89,7 +89,7 @@ func Of(ctx context.Context, body []byte, contentType, address string, s Selecti
 	case strings.HasPrefix(kind, "text/"):
 		fence = strings.TrimPrefix(kind, "text/")
 	default:
-		return nil, failure.New(failure.UnsupportedType, "webb cannot read a response of type %s", kind)
+		return nil, failure.New(failure.UnsupportedType, "webb cannot read a response of type %s", failure.Said(kind))
 	}
 	text := plain(Decode(body, contentType))
 	c := &Content{Markdown: text, Empty: text == ""}
@@ -158,7 +158,7 @@ func fenced(text, language string) string {
 // images have their addresses in full.
 func Parse(body []byte, contentType, address string) (*html.Node, *url.URL, error) {
 	if kind := TypeOf(body, contentType); !isHTML(kind) {
-		return nil, nil, failure.New(failure.UnsupportedType, "a response of type %s has no elements to select", kind)
+		return nil, nil, failure.New(failure.UnsupportedType, "a response of type %s has no elements to select", failure.Said(kind))
 	}
 	body = utf8(body, contentType)
 	if len(body) > MaxHTML {

@@ -74,17 +74,17 @@ func Parse(raw string) (*url.URL, error) {
 	}
 	u, err := url.Parse(text)
 	if err != nil || u.Hostname() == "" {
-		return nil, failure.New(failure.InvalidRequest, "%q is not an address", raw)
+		return nil, failure.New(failure.InvalidRequest, "%q is not an address", failure.Said(raw))
 	}
 	if u.Scheme = strings.ToLower(u.Scheme); u.Scheme != "http" && u.Scheme != "https" {
-		return nil, failure.New(failure.InvalidRequest, "%q is not an http or https address", u.Redacted())
+		return nil, failure.New(failure.InvalidRequest, "%q is not an http or https address", failure.Said(u.Redacted()))
 	}
 	if u.User != nil {
-		return nil, failure.New(failure.InvalidRequest, "the address of %s holds a user name; send an Authorization header instead", u.Hostname())
+		return nil, failure.New(failure.InvalidRequest, "the address of %s holds a user name; send an Authorization header instead", failure.Said(u.Hostname()))
 	}
 	host, err := ascii(u.Hostname())
 	if err != nil {
-		return nil, failure.New(failure.InvalidRequest, "%q is not a host's name", u.Hostname())
+		return nil, failure.New(failure.InvalidRequest, "%q is not a host's name", failure.Said(u.Hostname()))
 	}
 	setHost(u, host)
 	return u, nil

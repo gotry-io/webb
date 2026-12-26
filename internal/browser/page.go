@@ -333,7 +333,7 @@ func (p *page) capture() (*scrape.Rendering, error) {
 	}
 	out := &scrape.Rendering{Response: fetch.Response{URL: now.URL, Status: int(document.Status), Type: "text/html; charset=utf-8", Body: []byte(now.HTML), At: p.clock.Now()}}
 	if now.Type != "text/html" && now.Type != "application/xhtml+xml" {
-		return nil, failure.New(failure.UnsupportedType, "the browser shows web pages, and this one is of type %s", document.MimeType).WithStatus(out.Status)
+		return nil, failure.New(failure.UnsupportedType, "the browser shows web pages, and this one is of type %s", failure.Said(document.MimeType)).WithStatus(out.Status)
 	}
 	if now.HTML == "" {
 		return nil, failure.New(failure.TooLarge, "the page's HTML is larger than %d MB", content.MaxHTML>>20).WithStatus(out.Status)

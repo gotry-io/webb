@@ -96,6 +96,21 @@ The site does not give this page to webb, and asking again seldom helps. Look fo
 
 So does a call with a mistake in its options, which an assistant can put right. Only a message that breaks the protocol, or names a tool there is not, is answered with an error of the protocol, which many clients keep from the assistant.
 
+Where the site's own words, or a library's about what the site sent, are part of the reason, `…` stands for them, and the whole message follows between marked lines:
+
+```
+Not read: https://example.com/old
+http_error: example.com redirects to "…", which is not an address
+Trying again later may help.
+The whole message, in which the site's words may stand, is between the lines marked 7f3a9c1e.
+
+<message 7f3a9c1e>
+example.com redirects to "http://[a b]/", which is not an address
+</message 7f3a9c1e>
+```
+
+Whose words they are is known where a failure is made ([`internal/failure`](../../internal/failure/failure.go)): what a site sent is handed over as that, and what any other package says of it counts as the site's too. Of a failure that comes from a server, everything does.
+
 ## Time
 
 - `scrape` and `map` give up after 50 seconds and `crawl` answers after 40: clients end a call after 60 seconds by default (Codex, and those built on version 1 of the TypeScript SDK).
@@ -108,7 +123,7 @@ So does a call with a mistake in its options, which an assistant can put right. 
 
 A page can hold text written for an assistant: to change its task, or to send what it knows to someone's address. Whether that works is decided by the assistant and its client. What webb does:
 
-- **It says whose words are whose.** The marked lines carry a random number made for this reading, so a page cannot close them and go on in webb's name. A page's title stands inside them too.
+- **It says whose words are whose.** The marked lines carry a random number made for this reading, so a page cannot close them and go on in webb's name. A page's title stands inside them too, and so does what a site says in a header, a certificate or a broken document, when it is part of [why a page could not be read](#failures). Only addresses stand outside, each in one piece.
 - **It changes nothing in the text,** and does not claim to have found or removed such instructions. A filter that misses some is worse than none, for being trusted.
 - **It cannot reach what the page's author cannot reach** ([ADR 0006](../adr/0006-addresses-it-may-reach.md)): private networks and this machine are refused, after redirects and in Chromium too.
 - **It sends nothing but the requests for the pages asked for,** without the user's cookies or logins. An address can still carry a secret away, when an assistant is led to put one into it. A client that asks before each call to a new site is the protection against that.

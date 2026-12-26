@@ -181,7 +181,7 @@ func (p *page) ready(q ask, optional bool) (*element, error) {
 			if why == "" {
 				why = "the element does not stand still"
 			}
-			return nil, failure.New(failure.Action, "%s: %s", p.doing, why)
+			return nil, failure.New(failure.Action, "%s: %s", p.doing, failure.Said(why))
 		}
 		last = e
 		if err := p.clock.Sleep(p.ctx, poll); err != nil {

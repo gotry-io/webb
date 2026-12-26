@@ -5,6 +5,7 @@ package scrape
 import (
 	"context"
 	"encoding/base64"
+	"fmt"
 	"net/url"
 	"reflect"
 	"strconv"
@@ -126,7 +127,7 @@ func (r *Reader) Remake(ctx context.Context, resp *fetch.Response, o Options) (p
 // ends with it.
 func broken(page **Page, err *error) {
 	if p := recover(); p != nil {
-		*page, *err = nil, failure.New(failure.Internal, "webb failed on this page: %v", p)
+		*page, *err = nil, failure.New(failure.Internal, "webb failed on this page: %s", failure.Said(fmt.Sprint(p)))
 	}
 }
 
@@ -164,7 +165,7 @@ func (r *Reader) read(all context.Context, u *url.URL, o Options) (page *Page, e
 			page.warn("the page seems to need a browser to show its content, and " + noBrowser)
 		}
 		if f := failure.Of(err); f != nil && f.Code == failure.Empty {
-			f.Message += "; its scripts may add what is missing, and " + noBrowser
+			f.Add("; its scripts may add what is missing, and " + noBrowser)
 		}
 		return page, err
 	}
@@ -188,7 +189,7 @@ func (r *Reader) fuller(ctx context.Context, u *url.URL, page *Page, plain held,
 	if err != nil {
 		if f := failure.Of(err); useful && f != nil {
 			page.Missing = f
-			page.warn("what the page's scripts add may be missing: " + f.Message)
+			page.warn("what the page's scripts add may be missing: " + f.Own())
 			return page, nil
 		}
 		return nil, err

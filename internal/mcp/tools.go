@@ -396,7 +396,12 @@ func (p *pages) next(ctx context.Context, tell func(string)) error {
 			return nil
 		case r.Err != nil:
 			p.failed++
-			p.say(fmt.Sprintf("Not read: %s: %v", written(r.URL), r.Err))
+			own, whole := why(r.Err)
+			if not := "Not read: " + written(r.URL) + ": " + own; whole == "" {
+				p.say(not)
+			} else {
+				p.add(not, "message", whole)
+			}
 		case !r.Silent:
 			p.read++
 			from := written(r.Page.FinalURL)
@@ -426,7 +431,8 @@ func (p *pages) over() error {
 	}
 	last := "The crawl has ended: "
 	if p.err != nil {
-		last = fmt.Sprintf("The crawl has ended early: %v. ", p.err)
+		own, _ := why(p.err)
+		last = fmt.Sprintf("The crawl has ended early: %s. ", own)
 	}
 	last += count(p.read, "page was", "pages were") + fmt.Sprintf(" read, %d could not be, robots.txt asks not to read %d, and %d more were found.", p.failed, p.disallowed, p.left)
 	if p.left > 0 && p.err == nil {
@@ -455,19 +461,41 @@ var advice = map[failure.Code]string{
 	failure.Internal:          "This is a mistake in webb. Trying again seldom helps.",
 }
 
+// failed is the failure an error stands for, webb's own when it is of no page.
+func failed(err error) *failure.Error {
+	if f := failure.Of(err); f != nil {
+		return f
+	}
+	return failure.New(failure.Internal, "webb failed; its log says why")
+}
+
+// why is a failure's code and what webb says of it. whole is the message with what others
+// said too, which is given between marked lines only, and empty when that is no more.
+func why(err error) (own, whole string) {
+	f := failed(err)
+	own = strings.TrimSuffix(string(f.Code)+": "+f.Own(), ": ")
+	if f.Own() != f.Message {
+		whole = f.Message
+	}
+	return own, whole
+}
+
 // sorry says why a call brought nothing, and what may help.
 func sorry(about string, err error) string {
-	f := failure.Of(err)
-	if f == nil {
-		f = failure.New(failure.Internal, "webb failed; its log says why")
+	f := failed(err)
+	if f.Code == failure.InvalidRequest {
+		// What is wrong with a call is said in the words of the call.
+		return strings.Join([]string{"The call is not one webb can do.", f.Error(), advice[f.Code]}, "\n")
 	}
-	first := "The call is not one webb can do."
-	if f.Code != failure.InvalidRequest {
-		first = "Not read: " + written(about)
-	}
+	own, whole := why(f)
 	help := advice[f.Code]
 	if f.Code == failure.RateLimited && !f.RetryAt.IsZero() {
 		help = "Leave the site alone until " + when(f.RetryAt) + "."
 	}
-	return strings.Join([]string{first, f.Error(), help}, "\n")
+	lines := []string{"Not read: " + written(about), own, help}
+	if whole != "" {
+		mark := newMark()
+		lines = append(lines, "The whole message, in which the site's words may stand, is between the lines marked "+mark+".", "", between("message", mark, whole))
+	}
+	return strings.Join(lines, "\n")
 }

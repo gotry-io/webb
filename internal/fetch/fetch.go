@@ -174,7 +174,7 @@ func redirect(from *url.URL, r *Response) (*url.URL, error) {
 	}
 	to, err := from.Parse(location)
 	if err != nil {
-		return nil, failure.New(failure.HTTPError, "%s redirects to %q, which is not an address", from.Hostname(), location).WithStatus(r.Status)
+		return nil, failure.New(failure.HTTPError, "%s redirects to %q, which is not an address", from.Hostname(), failure.Said(location)).WithStatus(r.Status)
 	}
 	to, err = address.Parse(to.String())
 	if err != nil {

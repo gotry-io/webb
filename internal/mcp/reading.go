@@ -40,10 +40,18 @@ type reading struct {
 	last   string          // what is said above the last part
 }
 
-func newReading() *reading {
+func newReading() *reading { return &reading{mark: newMark(), stop: func() {}} }
+
+// newMark is a number that nobody outside can know.
+func newMark() string {
 	random := make([]byte, 4)
 	rand.Read(random)
-	return &reading{mark: hex.EncodeToString(random), stop: func() {}}
+	return hex.EncodeToString(random)
+}
+
+// between puts a text that is not webb's between lines with a mark.
+func between(label, mark, text string) string {
+	return fmt.Sprintf("<%s %s>\n%s\n</%s %s>", label, mark, text, label, mark)
 }
 
 // say adds webb's own words.
@@ -64,7 +72,7 @@ func (r *reading) add(about, label, text string) {
 		if about != "" {
 			r.filled.WriteString(about + "\n")
 		}
-		fmt.Fprintf(&r.filled, "<%s %s>\n%s\n</%s %s>\n", label, r.mark, text, label, r.mark)
+		r.filled.WriteString(between(label, r.mark, text) + "\n")
 		if rest == "" {
 			return
 		}

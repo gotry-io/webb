@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -55,7 +56,7 @@ func (c *check) run() (err error) {
 	// What a page breaks ends with its check.
 	defer func() {
 		if p := recover(); p != nil {
-			err = failure.New(failure.Internal, "webb failed on this monitor: %v", p)
+			err = failure.New(failure.Internal, "webb failed on this monitor: %s", failure.Said(fmt.Sprint(p)))
 		}
 	}()
 	if c.def, err = read(c.monitor.Definition); err != nil {
@@ -213,7 +214,7 @@ func (c *check) page(r *site.Result) (*store.Watched, error) {
 		case final == key:
 		case c.direct[key]:
 			if c.seen[final] {
-				r.Page, r.Err = nil, failure.New(failure.NotFound, "the page leads to %s now", r.Page.FinalURL)
+				r.Page, r.Err = nil, failure.New(failure.NotFound, "the page leads to %s now", failure.Said(r.Page.FinalURL))
 			}
 		default:
 			c.seen[final] = true
@@ -420,7 +421,7 @@ func (c *check) offline(at string, why *failure.Error) bool {
 	if root.Code != failure.Network || err != nil || c.crawler.Client.Online(c.ctx, u) {
 		return false
 	}
-	why.Message += "; neither do the sites that answered last, so this machine seems to be offline"
+	why.Add("; neither do the sites that answered last, so this machine seems to be offline")
 	return true
 }
 

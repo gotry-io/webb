@@ -5,6 +5,7 @@ package crawls
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -169,7 +170,7 @@ func (r *Runner) read(ctx context.Context, c *store.Crawl) (err error) {
 	// What a site breaks ends with its crawl.
 	defer func() {
 		if p := recover(); p != nil {
-			err = failure.New(failure.Internal, "webb failed on this site: %v", p)
+			err = failure.New(failure.Internal, "webb failed on this site: %s", failure.Said(fmt.Sprint(p)))
 		}
 	}()
 	from, err := r.store.Progress(ctx, c)
