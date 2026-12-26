@@ -1,0 +1,301 @@
+// Package fetch makes every request webb sends (docs/design/reading.md, Requests). It
+// spaces the requests to a host, keeps to what the host asks, refuses addresses that may
+// not be reached, and tells a page from a refusal.
+package fetch
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"io"
+	"maps"
+	"net"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"golang.org/x/net/publicsuffix"
+
+	"github.com/gotry-io/webb/internal/address"
+	"github.com/gotry-io/webb/internal/clock"
+	"github.com/gotry-io/webb/internal/failure"
+)
+
+const (
+	maxRedirects = 10
+	// MaxBody is the largest body a request takes.
+	MaxBody = 32 << 20
+	// DefaultSpacing is the time between the starts of two requests to a host.
+	DefaultSpacing = 250 * time.Millisecond
+)
+
+// A Request asks for one page.
+type Request struct {
+	URL       *url.URL
+	Header    http.Header // the user's own, sent to the URL's host only
+	Languages []string    // for Accept-Language, the preferred first
+	Insecure  bool        // take the certificate as it is
+}
+
+// A Response is what a request returned.
+type Response struct {
+	URL    string // the final address, after redirects
+	Status int
+	Type   string // the Content-Type header
+	Header http.Header
+	Body   []byte
+	At     time.Time // when the answer came
+}
+
+// Options are what a Client works with.
+type Options struct {
+	Version string
+	Guard   *address.Guard
+	Proxy   *url.URL      // the way out, nil for none
+	Spacing time.Duration // DefaultSpacing when 0
+	Clock   clock.Clock   // the system's when nil
+}
+
+// A Client makes requests. It is safe for concurrent use.
+type Client struct {
+	agent    string
+	product  string
+	guard    *address.Guard
+	proxy    *url.URL
+	clock    clock.Clock
+	turns    *turns
+	strict   *http.Transport
+	insecure *http.Transport
+}
+
+// New returns a Client.
+func New(o Options) *Client {
+	if o.Clock == nil {
+		o.Clock = clock.System{}
+	}
+	if o.Guard == nil {
+		o.Guard = &address.Guard{}
+	}
+	if o.Spacing == 0 {
+		o.Spacing = DefaultSpacing
+	}
+	c := &Client{
+		product: "webb/" + o.Version,
+		agent:   "Mozilla/5.0 (compatible; webb/" + o.Version + "; +https://github.com/gotry-io/webb)",
+		guard:   o.Guard,
+		proxy:   o.Proxy,
+		clock:   o.Clock,
+		turns:   &turns{clock: o.Clock, spacing: o.Spacing, hosts: map[string]*turn{}},
+	}
+	c.strict, c.insecure = c.transport(false), c.transport(true)
+	return c
+}
+
+// Product is webb's name and version, as a User-Agent holds it.
+func (c *Client) Product() string { return c.product }
+
+func (c *Client) transport(insecure bool) *http.Transport {
+	t := &http.Transport{
+		DialContext:           c.guard.Dial,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          100,
+		MaxIdleConnsPerHost:   4,
+		IdleConnTimeout:       60 * time.Second,
+		TLSHandshakeTimeout:   15 * time.Second,
+		ExpectContinueTimeout: time.Second,
+		TLSClientConfig:       &tls.Config{InsecureSkipVerify: insecure},
+	}
+	if c.proxy != nil {
+		// The proxy is the user's own, wherever it is; where it leads is checked first.
+		t.DialContext = (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}).DialContext
+		t.Proxy = func(r *http.Request) (*url.URL, error) {
+			return c.proxy, c.guard.Resolves(r.Context(), r.URL.Hostname())
+		}
+	}
+	return t
+}
+
+// Close ends the connections no request uses.
+func (c *Client) Close() {
+	c.strict.CloseIdleConnections()
+	c.insecure.CloseIdleConnections()
+}
+
+// Get reads a page. A page that refuses, does not exist or is not what was asked for
+// comes back with its failure (Check), so that a caller can look at what was served.
+func (c *Client) Get(ctx context.Context, r Request) (*Response, error) {
+	jar, err := cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List})
+	if err != nil {
+		return nil, err
+	}
+	to := *r.URL
+	to.Fragment = ""
+	at := &to
+	for range maxRedirects + 1 {
+		resp, err := c.once(ctx, at, r, jar)
+		if err != nil {
+			return nil, err
+		}
+		next, err := redirect(at, resp)
+		if err != nil {
+			return nil, err
+		}
+		if next == nil {
+			if hold := c.turns.hold(at.Hostname(), resp); hold != nil {
+				return resp, hold
+			}
+			return resp, Check(resp)
+		}
+		at = next
+	}
+	return nil, failure.New(failure.HTTPError, "%s redirects more than %d times", r.URL.Hostname(), maxRedirects)
+}
+
+// redirect is where a response sends the request, nil when it does not.
+func redirect(from *url.URL, r *Response) (*url.URL, error) {
+	switch r.Status {
+	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+	default:
+		return nil, nil
+	}
+	location := r.Header.Get("Location")
+	if location == "" {
+		return nil, nil
+	}
+	to, err := from.Parse(location)
+	if err != nil {
+		return nil, failure.New(failure.HTTPError, "%s redirects to %q, which is not an address", from.Hostname(), location).WithStatus(r.Status)
+	}
+	to, err = address.Parse(to.String())
+	if err != nil {
+		return nil, failure.New(failure.HTTPError, "%s redirects to an address webb does not read: %w", from.Hostname(), err).WithStatus(r.Status)
+	}
+	to.Fragment = ""
+	return to, nil
+}
+
+// once sends one request, and once more when the connection fails before an answer.
+func (c *Client) once(ctx context.Context, u *url.URL, r Request, jar *cookiejar.Jar) (*Response, error) {
+	if err := c.guard.Check(u); err != nil {
+		return nil, err
+	}
+	resp, err := c.send(ctx, u, r, jar)
+	if failure.Is(err, failure.Network) && failure.Of(err).Status == 0 && ctx.Err() == nil {
+		resp, err = c.send(ctx, u, r, jar)
+	}
+	return resp, err
+}
+
+func (c *Client) send(ctx context.Context, u *url.URL, r Request, jar *cookiejar.Jar) (*Response, error) {
+	if err := c.Wait(ctx, u.Hostname()); err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, failure.New(failure.InvalidRequest, "%q is not an address", u)
+	}
+	req.Header.Set("User-Agent", c.agent)
+	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+	req.Header.Set("Accept-Language", AcceptLanguage(r.Languages))
+	if u.Host == r.URL.Host && u.Scheme == r.URL.Scheme {
+		maps.Copy(req.Header, r.Header)
+	}
+	for _, cookie := range jar.Cookies(u) {
+		req.AddCookie(cookie)
+	}
+	transport := c.strict
+	if r.Insecure {
+		transport = c.insecure
+	}
+	resp, err := transport.RoundTrip(req)
+	if err != nil {
+		return nil, connection(ctx, u.Hostname(), err)
+	}
+	defer resp.Body.Close()
+	jar.SetCookies(u, resp.Cookies())
+	out := &Response{URL: u.String(), Status: resp.StatusCode, Type: resp.Header.Get("Content-Type"), Header: resp.Header, At: c.clock.Now()}
+	out.Body, err = io.ReadAll(io.LimitReader(resp.Body, MaxBody+1))
+	if err != nil {
+		return nil, broken(ctx, u.Hostname(), out.Status, err)
+	}
+	if len(out.Body) > MaxBody {
+		return nil, failure.New(failure.TooLarge, "%s sent more than %d MB", u.Hostname(), MaxBody>>20).WithStatus(out.Status)
+	}
+	return out, nil
+}
+
+// Wait waits for a turn to ask a host.
+func (c *Client) Wait(ctx context.Context, host string) error { return c.turns.wait(ctx, host) }
+
+// Space sets the least time between two requests to a host, when it is longer than the
+// client's own.
+func (c *Client) Space(host string, d time.Duration) { c.turns.space(host, d) }
+
+func tlsDialer(d *net.Dialer, name string) func(context.Context, string, string) (net.Conn, error) {
+	return (&tls.Dialer{NetDialer: d, Config: &tls.Config{ServerName: name}}).DialContext
+}
+
+// AcceptLanguage is the header for the languages, each after the first liked a little less.
+func AcceptLanguage(languages []string) string {
+	if len(languages) == 0 {
+		return "en;q=0.9,*;q=0.8"
+	}
+	var parts []string
+	for i, l := range languages {
+		if q := 10 - i; i == 0 {
+			parts = append(parts, l)
+		} else if q > 0 {
+			parts = append(parts, l+";q=0."+strconv.Itoa(q))
+		}
+	}
+	return strings.Join(parts, ",")
+}
+
+// connection is why no answer came, in words that name the host and no address of this
+// machine's own.
+func connection(ctx context.Context, host string, err error) error {
+	if f := failure.Of(err); f != nil {
+		return f
+	}
+	if f := ended(ctx, host); f != nil {
+		return f
+	}
+	if dns, ok := errors.AsType[*net.DNSError](err); ok {
+		if dns.IsNotFound {
+			return failure.New(failure.Network, "no host is named %s", host)
+		}
+		return failure.New(failure.Network, "looking up %s failed: %s", host, dns.Err)
+	}
+	if cert, ok := errors.AsType[*tls.CertificateVerificationError](err); ok {
+		return failure.New(failure.Network, "%s has a certificate that cannot be trusted: %w", host, cert.Err)
+	}
+	if timeout, ok := errors.AsType[net.Error](err); ok && timeout.Timeout() {
+		return failure.New(failure.Network, "%s does not answer", host)
+	}
+	if op, ok := errors.AsType[*net.OpError](err); ok {
+		return failure.New(failure.Network, "connecting to %s failed: %w", host, op.Err)
+	}
+	return failure.New(failure.Network, "%s gave no answer: %w", host, err)
+}
+
+// broken is why a body did not come whole.
+func broken(ctx context.Context, host string, status int, err error) error {
+	if f := ended(ctx, host); f != nil {
+		return f
+	}
+	// Its status tells once that an answer came, which is not asked for again.
+	return failure.New(failure.Network, "%s ended the page early: %w", host, err).WithStatus(status)
+}
+
+func ended(ctx context.Context, host string) error {
+	switch {
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return failure.New(failure.Timeout, "%s took longer than allowed", host)
+	case ctx.Err() != nil:
+		return ctx.Err()
+	}
+	return nil
+}

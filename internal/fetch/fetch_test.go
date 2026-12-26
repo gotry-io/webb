@@ -1,0 +1,319 @@
+package fetch
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/gotry-io/webb/internal/address"
+	"github.com/gotry-io/webb/internal/clock"
+	"github.com/gotry-io/webb/internal/failure"
+)
+
+var start = time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+
+// client reaches this machine, where the tests' servers are, on a clock of its own.
+func client() (*Client, *clock.Fake) {
+	c := clock.NewFake(start)
+	return New(Options{Version: "1.0", Guard: &address.Guard{Private: true}, Clock: c}), c
+}
+
+func at(t *testing.T, raw string) *url.URL {
+	t.Helper()
+	u, err := address.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
+}
+
+func serve(t *testing.T, h http.HandlerFunc) *httptest.Server {
+	t.Helper()
+	s := httptest.NewServer(h)
+	t.Cleanup(s.Close)
+	return s
+}
+
+func TestGetSaysWhoAsks(t *testing.T) {
+	var got http.Header
+	s := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, "<p>hello")
+	})
+	c, _ := client()
+	resp, err := c.Get(t.Context(), Request{URL: at(t, s.URL+"/a#part"), Languages: []string{"de-DE", "de"}, Header: http.Header{"X-Mine": {"1"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(resp.Body) != "<p>hello" || resp.URL != s.URL+"/a" || resp.Status != 200 || resp.Type != "text/html" || !resp.At.Equal(start) {
+		t.Errorf("got %+v", resp)
+	}
+	if want := "Mozilla/5.0 (compatible; webb/1.0; +https://github.com/gotry-io/webb)"; got.Get("User-Agent") != want {
+		t.Errorf("sent as %q, want %q", got.Get("User-Agent"), want)
+	}
+	if got.Get("Accept-Language") != "de-DE,de;q=0.9" || got.Get("X-Mine") != "1" {
+		t.Errorf("sent %v", got)
+	}
+}
+
+func TestStatusesAreFailures(t *testing.T) {
+	s := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		var status int
+		fmt.Sscanf(r.URL.Path, "/%d", &status)
+		w.Header().Set("Content-Type", "text/html")
+		w.WriteHeader(status)
+		fmt.Fprint(w, "<h1>Something about this page</h1>")
+	})
+	for status, want := range map[int]failure.Code{
+		401: failure.Refused, 403: failure.Refused, 451: failure.Refused, 404: failure.NotFound, 410: failure.NotFound,
+		400: failure.HTTPError, 500: failure.HTTPError, 503: failure.HTTPError, 429: failure.RateLimited,
+	} {
+		c, _ := client()
+		resp, err := c.Get(t.Context(), Request{URL: at(t, fmt.Sprintf("%s/%d", s.URL, status))})
+		if !failure.Is(err, want) || failure.Of(err).Status != status {
+			t.Errorf("status %d: %v, want %s", status, err, want)
+		}
+		if resp == nil || len(resp.Body) == 0 {
+			t.Errorf("status %d came without what was served", status)
+		}
+	}
+}
+
+func TestChallengesAreNotPages(t *testing.T) {
+	page, kind := "", "text/html; charset=utf-8"
+	s := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", kind)
+		fmt.Fprint(w, page)
+	})
+	c, _ := client()
+	page = "<html><head><title>Just a moment...</title></head></html>"
+	if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL)}); !failure.Is(err, failure.Challenge) || !strings.Contains(err.Error(), "Cloudflare") {
+		t.Errorf("a challenge page with status 200: %v", err)
+	}
+	page = "<html><p>Just a moment... was all the page said.</html>"
+	if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL)}); err != nil {
+		t.Errorf("an article about challenges: %v", err)
+	}
+	page, kind = "<title>Just a moment...</title>", "text/plain"
+	if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL)}); err != nil {
+		t.Errorf("a text that quotes a challenge: %v", err)
+	}
+}
+
+func TestRedirects(t *testing.T) {
+	var secret atomic.Value
+	secret.Store("")
+	other := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		secret.Store(r.Header.Get("Authorization"))
+		fmt.Fprint(w, "elsewhere")
+	})
+	elsewhere := strings.Replace(other.URL, "127.0.0.1", "localhost", 1)
+	s := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/set":
+			http.SetCookie(w, &http.Cookie{Name: "seen", Value: "1", Path: "/"})
+			http.Redirect(w, r, "/check", http.StatusFound)
+		case "/check":
+			if _, err := r.Cookie("seen"); err != nil {
+				http.Redirect(w, r, "/set", http.StatusFound)
+				return
+			}
+			fmt.Fprint(w, "welcome "+r.Header.Get("Authorization"))
+		case "/loop":
+			http.Redirect(w, r, "/loop", http.StatusFound)
+		case "/away":
+			http.Redirect(w, r, elsewhere+"/", http.StatusMovedPermanently)
+		case "/file":
+			w.Header().Set("Location", "file:///etc/passwd")
+			w.WriteHeader(http.StatusFound)
+		}
+	})
+	c, _ := client()
+	header := http.Header{"Authorization": {"Bearer mine"}}
+	resp, err := c.Get(t.Context(), Request{URL: at(t, s.URL+"/check"), Header: header})
+	if err != nil || string(resp.Body) != "welcome Bearer mine" || resp.URL != s.URL+"/check" {
+		t.Errorf("a page that wants its cookie back: %v, %v", resp, err)
+	}
+	if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL+"/loop")}); !failure.Is(err, failure.HTTPError) {
+		t.Errorf("a loop: %v", err)
+	}
+	if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL+"/file")}); !failure.Is(err, failure.HTTPError) {
+		t.Errorf("a redirect to a file: %v", err)
+	}
+	resp, err = c.Get(t.Context(), Request{URL: at(t, s.URL+"/away"), Header: header})
+	if err != nil || resp.URL != elsewhere+"/" {
+		t.Errorf("a redirect to another host: %v, %v", resp, err)
+	}
+	if got := secret.Load(); got != "" {
+		t.Errorf("the user's header went on to another host: %q", got)
+	}
+}
+
+func TestARedirectDoesNotReachAPrivateAddress(t *testing.T) {
+	inside := serve(t, func(w http.ResponseWriter, r *http.Request) { t.Error("the private address was asked") })
+	front := serve(t, func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, inside.URL, http.StatusFound) })
+	u := at(t, front.URL)
+	name := "localhost"
+	c := New(Options{Guard: &address.Guard{Hosts: []string{name}}, Clock: clock.NewFake(start)})
+	u.Host = name + ":" + u.Port()
+	if _, err := c.Get(t.Context(), Request{URL: u}); !failure.Is(err, failure.AddressNotAllowed) {
+		t.Errorf("%v, want address_not_allowed", err)
+	}
+}
+
+func TestSpacing(t *testing.T) {
+	s := serve(t, func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "ok") })
+	c, now := client()
+	for range 3 {
+		if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := now.Now().Sub(start); got != 2*DefaultSpacing {
+		t.Errorf("3 requests took %v, want %v", got, 2*DefaultSpacing)
+	}
+	c.Space("127.0.0.1", 5*time.Second)
+	before := now.Now()
+	for range 2 {
+		if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := now.Now().Sub(before); got != 5*time.Second+DefaultSpacing {
+		t.Errorf("2 requests spaced by the host's own delay took %v", got)
+	}
+}
+
+func TestRetryAfterIsKept(t *testing.T) {
+	var asked atomic.Int32
+	s := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if asked.Add(1) == 1 {
+			w.Header().Set("Retry-After", "120")
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	})
+	c, now := client()
+	_, err := c.Get(t.Context(), Request{URL: at(t, s.URL)})
+	if f := failure.Of(err); f == nil || f.Code != failure.RateLimited || !f.RetryAt.Equal(start.Add(2*time.Minute)) {
+		t.Fatalf("%v, want rate_limited until 12:02", err)
+	}
+	if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL)}); err != nil {
+		t.Fatal(err)
+	}
+	if now.Now().Before(start.Add(2 * time.Minute)) {
+		t.Errorf("the host was asked again at %v", now.Now())
+	}
+}
+
+func TestAWaitThatOutlastsTheRequestEndsIt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ts := &turns{clock: clock.System{}, spacing: time.Second, hosts: map[string]*turn{}}
+		ts.of("example.com").held = time.Now().Add(time.Hour)
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		defer cancel()
+		before := time.Now()
+		if err := ts.wait(ctx, "example.com"); !failure.Is(err, failure.RateLimited) {
+			t.Errorf("a held host: %v", err)
+		}
+		ts.of("busy.example").next = time.Now().Add(time.Hour)
+		if err := ts.wait(ctx, "busy.example"); !failure.Is(err, failure.Timeout) {
+			t.Errorf("a busy host: %v", err)
+		}
+		if time.Since(before) != 0 {
+			t.Errorf("waited %v for nothing", time.Since(before))
+		}
+	})
+}
+
+func TestAConnectionThatFailsIsTriedOnceMore(t *testing.T) {
+	var asked atomic.Int32
+	s := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if asked.Add(1) == 1 {
+			panic(http.ErrAbortHandler)
+		}
+		fmt.Fprint(w, "ok")
+	})
+	c, _ := client()
+	if resp, err := c.Get(t.Context(), Request{URL: at(t, s.URL)}); err != nil || string(resp.Body) != "ok" {
+		t.Errorf("%v, %v", resp, err)
+	}
+	s.Close()
+	if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL)}); !failure.Is(err, failure.Network) {
+		t.Errorf("a host that is down: %v", err)
+	}
+}
+
+func TestAPageCutShortIsAFailure(t *testing.T) {
+	var asked atomic.Int32
+	s := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		w.Header().Set("Content-Length", "100")
+		fmt.Fprint(w, "half")
+	})
+	c, _ := client()
+	if resp, err := c.Get(t.Context(), Request{URL: at(t, s.URL)}); !failure.Is(err, failure.Network) || resp != nil || asked.Load() != 1 {
+		t.Errorf("%v, %v after %d requests; want a network failure after one", resp, err, asked.Load())
+	}
+}
+
+func TestLimits(t *testing.T) {
+	s := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/slow" {
+			<-r.Context().Done()
+			return
+		}
+		chunk := make([]byte, 1<<20)
+		for range MaxBody>>20 + 1 {
+			w.Write(chunk)
+		}
+	})
+	c, _ := client()
+	if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL)}); !failure.Is(err, failure.TooLarge) {
+		t.Errorf("a body over the limit: %v", err)
+	}
+	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(50*time.Millisecond))
+	defer cancel()
+	c = New(Options{Guard: &address.Guard{Private: true}})
+	if _, err := c.Get(ctx, Request{URL: at(t, s.URL+"/slow")}); !failure.Is(err, failure.Timeout) {
+		t.Errorf("a page that takes too long: %v", err)
+	}
+}
+
+func TestCertificates(t *testing.T) {
+	s := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "ok") }))
+	s.Config.ErrorLog = nil
+	s.StartTLS()
+	defer s.Close()
+	c, _ := client()
+	if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL)}); !failure.Is(err, failure.Network) || !strings.Contains(err.Error(), "certificate") {
+		t.Errorf("a certificate nobody signed: %v", err)
+	}
+	if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL), Insecure: true}); err != nil {
+		t.Errorf("taken as it is: %v", err)
+	}
+}
+
+func TestThroughAProxy(t *testing.T) {
+	var asked atomic.Value
+	proxy := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		asked.Store(r.URL.String())
+		fmt.Fprint(w, "by proxy")
+	})
+	p, _ := url.Parse(proxy.URL)
+	c := New(Options{Guard: &address.Guard{}, Proxy: p, Clock: clock.NewFake(start)})
+	resp, err := c.Get(t.Context(), Request{URL: at(t, "http://unknown.example/a")})
+	if err != nil || string(resp.Body) != "by proxy" || asked.Load() != "http://unknown.example/a" {
+		t.Errorf("%v, %v; the proxy was asked for %v", resp, err, asked.Load())
+	}
+	if _, err := c.Get(t.Context(), Request{URL: at(t, "http://127.0.0.1:1/")}); !failure.Is(err, failure.AddressNotAllowed) {
+		t.Errorf("a private address through the proxy: %v", err)
+	}
+}
