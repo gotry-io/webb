@@ -59,4 +59,5 @@ Done when a new user has a page's Markdown a minute after finding the project, a
 
 - [x] [Answers about a page](design/language-models.md#a-page-once) by schema or prompt, and summaries, with the user's own key
 - [x] [Changes](design/language-models.md#a-monitor) summarized, and judged by what the user wrote
-- [ ] A trial with a key at Anthropic and at OpenAI, and with Ollama and llama.cpp
+- [x] A trial with Ollama and with llama.cpp's server
+- [ ] A trial with a key at Anthropic and at OpenAI
