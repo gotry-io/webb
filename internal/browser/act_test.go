@@ -197,6 +197,9 @@ func TestActionsThatCannotBeDone(t *testing.T) {
 func TestAnActionThatTakesTooLong(t *testing.T) {
 	t.Parallel()
 	b, s := local(t, &address.Guard{Private: true}), workshop(t)
+	if _, err := acted(t, b, s.URL+"/login", ""); err != nil { // which starts the browser, on no page's time
+		t.Fatal(err)
+	}
 	o := scrape.Defaults()
 	o.Actions = []scrape.Action{{Press: "Tab"}, {Wait: 20 * time.Second}}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
