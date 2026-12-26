@@ -92,7 +92,7 @@ func (b *bench) fresh() site.Crawler {
 }
 
 // files are the types of what is served as it is, by the ends of the paths.
-var files = map[string]string{".json": "application/json"}
+var files = map[string]string{".json": "application/json", ".zip": "application/zip", ".pdf": "application/pdf"}
 
 func (b *bench) serve(w http.ResponseWriter, r *http.Request) {
 	b.mu.Lock()

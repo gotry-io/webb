@@ -116,7 +116,7 @@ Scores and lists of names find more of the frame on the pages they were made wit
 | `links` | The addresses the content links to, each once, in order |
 | `screenshot` | A PNG of the window, of the whole page with `full_page`, or of the elements in `include` ([screenshots.md](screenshots.md#taking-one)) |
 
-[How Markdown is written](#markdown) is said below. A response that is Markdown or plain text is its own Markdown. JSON and XML become a fenced block, as they are served. A monitor [writes JSON in lines](monitoring.md#json). PDF and Office documents, CSV files and feeds become pages ([documents.md](documents.md)).
+[How Markdown is written](#markdown) is said below. A response that is Markdown or plain text is its own Markdown. JSON and XML become a fenced block, as they are served. A monitor [writes JSON in lines](monitoring.md#json). PDF and Office documents, CSV files and feeds become pages ([documents.md](documents.md)). Any other file is `unsupported_type`, and a monitor [compares it](monitoring.md#files) by its checksum.
 
 With them comes [what the page says about itself](api.md#reading-a-page): its title, description, language, author, the site's name, an image. When it was `published` and `modified` is given as the page writes it, in Open Graph, in JSON-LD or under one of the names libraries and news sites use.
 

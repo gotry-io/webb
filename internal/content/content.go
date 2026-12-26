@@ -33,6 +33,7 @@ type Selection struct {
 	Include []*Selector
 	Exclude []*Selector
 	Lines   bool // JSON is given in lines, for a comparison
+	Files   bool // a file that is none of a page's types is described
 }
 
 // Select compiles a selection. It fails on a selector that is none.
@@ -66,6 +67,7 @@ type Content struct {
 	Letters  int      // of the content's text, spaces not counted
 	Scripts  bool     // the page holds scripts, which may change it
 	Shell    bool     // it holds scripts and next to no text: they are to build it
+	File     bool     // it is a file that is only described
 }
 
 // An Anchor is a link of a page and what it says.
@@ -95,6 +97,8 @@ func Of(ctx context.Context, body []byte, contentType, address string, s Selecti
 		fence = "xml"
 	case strings.HasPrefix(kind, "text/"):
 		fence = strings.TrimPrefix(kind, "text/")
+	case s.Files:
+		return ofFile(body), nil
 	default:
 		return nil, failure.New(failure.UnsupportedType, "webb cannot read a response of type %s", failure.Said(kind))
 	}

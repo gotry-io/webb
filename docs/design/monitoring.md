@@ -44,7 +44,7 @@ A monitor reads pages on a schedule and tells what changed. What it reads is ask
 
 ## What is compared
 
-- **Markdown**, by default: the content as the options of the page select it, line by line. [JSON](#json) gets lines for that.
+- **Markdown**, by default: the content as the options of the page select it, line by line. [JSON](#json) gets lines for that, and a [file](#files) that webb cannot read is known by its size and checksum.
 - **Fields**, when there are rules for them: each [value](extraction.md#fields) on its own, so a price is compared as a price and nothing around it matters.
 - **What the page looks like**, when `formats` names `screenshot`: two pictures are compared by their places, whatever has moved, as [screenshots.md](screenshots.md#comparing) says.
 - **Entries**, when there is a rule for them: a list, such as posts, releases or a sitemap's addresses, by the [keys](extraction.md#entries) of its entries. A change is an entry whose key the monitor has not held before, and what somebody [waits for](#entries-of-a-list) of the others.
@@ -78,6 +78,26 @@ What a service answers with is mostly JSON on one line, and a change of that lin
 To watch one value of it, take it with a [path](extraction.md#json): what changes beside it is not told then.
 
 changedetection.io formats JSON before it compares it, and urlwatch has the filter `format-json` for that, which its user has to know of (December 2026, from their documentation).
+
+### Files
+
+Firmware, an archive or a picture says nothing that webb could read, and yet somebody waits for the next one. Of a file named in `urls` whose type is none that webb [reads](reading.md#formats), a monitor compares what tells one file from another:
+
+```text
+Size: 1048576 bytes
+
+SHA-256: 5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef
+```
+
+- **It says so.** `webb monitor add` and each check carry the warning that this is all that is compared, since someone who watches a picture of a price list may expect more.
+- **The whole file is read at each check,** within the [32 MB](reading.md#requests) that a response may have, so an interval of hours suits it better than one of minutes. A larger file is `too_large`. A server's `ETag` or `Last-Modified` would cost less and say less: many change with each server that answers or each time the site is published, and others are not sent at all.
+- **A file that is made anew for each request,** such as an archive with the time in it, differs in both reads. It is no change then, and is listed as [`unstable`](#what-does-not-count).
+- **What webb should be able to read and cannot,** such as a damaged PDF, is an `error` as ever. So is a file for which there are rules, or `include`: it holds nothing to select.
+- **Of a site,** files are not compared. A crawl [leaves out](crawling.md#which-addresses-belong) the links whose address says that they lead to one, and any other is an `error`: nobody asked for these, and each would be kept in full.
+
+A picture on a page is compared as part of what the [page looks like](screenshots.md#comparing).
+
+changedetection.io shows the checksum and the size of a PDF beside its text, and has an open wish for other files, #2529. urlwatch has the filter `sha1sum` (December 2026, from their documentation).
 
 ### Entries of a list
 

@@ -90,6 +90,7 @@ type Options struct {
 	Found bool   `json:"-"` // a crawl came upon the page, and its user did not name it
 	Whole bool   `json:"-"` // its main content is all but its frame, whatever it calls main
 	Lines bool   `json:"-"` // JSON is written in lines, for a comparison
+	Files bool   `json:"-"` // a file that webb cannot read is described, for a comparison
 
 	visit      *session.Visit // the session as the page uses it, nil when it uses none
 	selection  content.Selection

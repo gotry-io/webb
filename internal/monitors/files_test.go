@@ -27,3 +27,42 @@ func TestJSON(t *testing.T) {
 	b.show(map[string]string{"/v1.json": strings.Replace(served, `"eu","us"`, `"us","eu"`, 1)})
 	b.want("a list in another order", b.comes("m"), "changed /v1.json")
 }
+
+// A file that is no page is known by its checksum, and whoever watches it is told so.
+func TestFiles(t *testing.T) {
+	b := newBench(t, map[string]string{"/fw.zip": "PK one", "/bad.pdf": "%PDF-1.7 nothing", "/": `<a href="/fw">Firmware</a>`, "/fw": ">/fw.zip"})
+	b.put("m", `{"urls": ["@/fw.zip"], "schedule": "every 12h", "notify": ["`+chat+`"]}`)
+	b.want("the first check", b.comes("m"), "new /fw.zip*")
+	warned := func() string {
+		p, err := b.store.WatchedPage(t.Context(), "m", b.site+"/fw.zip")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.Warning
+	}
+	const warning = "webb cannot read a file of this type, and compares only its size and checksum"
+	b.want("what is compared", warned(), warning)
+	b.want("the same file", b.comes("m"), "")
+	b.want("it is said each time", warned(), warning)
+	b.show(map[string]string{"/fw.zip": "PK two"})
+	b.want("another one", b.comes("m"), "changed /fw.zip")
+	b.tells()
+	if got := b.reads(); !strings.Contains(got, "+ SHA-256: ") || strings.Contains(got, "+ Size: ") {
+		t.Errorf("a person reads %s", got)
+	}
+	if c, err := b.store.Change(t.Context(), b.seen); err != nil || string(c.Original) != "PK two" {
+		t.Errorf("what is kept: %q, %v", c.Original, err)
+	}
+	b.show(map[string]string{"/fw.zip": "PK three|PK four|PK five|PK six"})
+	b.want("one that is made for each request", b.comes("m"), "")
+
+	b.put("n", `{"urls": ["@/bad.pdf"], "schedule": "every 1h"}`)
+	b.comes("n")
+	b.want("a document that is damaged", b.stands("n"), "/bad.pdf error")
+	b.put("r", `{"urls": ["@/fw.zip"], "schedule": "every 1h", "page": {"fields": {"a": "h1"}}}`)
+	b.comes("r")
+	b.want("rules for a file", b.stands("r"), "/fw.zip error")
+	b.put("s", `{"url": "@/", "schedule": "every 1h"}`)
+	b.comes("s")
+	b.want("a file of a site", b.stands("s"), "/ new, /fw error")
+}

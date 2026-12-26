@@ -175,6 +175,23 @@ tickets: Tickets for 2027 is new
 
 After three checks without the page you are told once that it cannot be read, in case the address is wrong. webb goes on looking at every time of the schedule. Where the site shows a page already, with a word such as "soon" on it, wait for the word to go: `--notify-when "page lacks 'soon'"`.
 
+## A new firmware, or any other file
+
+A file that webb cannot read is known by its size and its checksum:
+
+```bash
+webb monitor add firmware https://example.com/router/latest.bin --schedule "every 12h" --notify phone
+```
+
+```text
+created    firmware
+  https://example.com/router/latest.bin
+firmware: 1 page: 1 new
+webb: https://example.com/router/latest.bin: webb cannot read a file of this type, and compares only its size and checksum
+```
+
+The file is read whole at each check, and may have up to 32 MB. Where a page beside it names the version, watch that instead: it says more, and costs less.
+
 ## What a service answers in JSON
 
 An address that answers with JSON is watched like any page:

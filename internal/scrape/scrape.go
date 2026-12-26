@@ -405,7 +405,7 @@ func (r *Reader) document(ctx context.Context, resp *fetch.Response, picture *Pi
 	}
 	c, err := &content.Content{}, unmade
 	if unmade == nil {
-		o.selection.Whole, o.selection.Lines = o.Whole, o.Lines
+		o.selection.Whole, o.selection.Lines, o.selection.Files = o.Whole, o.Lines, o.Files && o.wants(Markdown)
 		c, err = content.Of(ctx, body, contentType, resp.URL, o.selection, o.InlineImages)
 	}
 	switch {
@@ -428,6 +428,9 @@ func (r *Reader) document(ctx context.Context, resp *fetch.Response, picture *Pi
 			what = "no element of the page matches include, or those that do hold nothing"
 		}
 		return nil, h, failure.New(failure.Empty, "%s", what).WithStatus(resp.Status)
+	}
+	if c.File {
+		page.warn("webb cannot read a file of this type, and compares only its size and checksum")
 	}
 	if o.wants(Markdown) {
 		page.Markdown = c.Markdown

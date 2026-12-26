@@ -246,6 +246,31 @@ func TestJSONInLines(t *testing.T) {
 	}
 }
 
+// For a comparison a file is known by its size and its checksum.
+func TestFiles(t *testing.T) {
+	s := Selection{Files: true}
+	for _, test := range []struct {
+		kind, body, want string
+		file             bool
+	}{
+		{"application/zip", "abc", "Size: 3 bytes\n\nSHA-256: ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", true},
+		{"", "\x89PNG\x00", "Size: 5 bytes\n\nSHA-256: ad91235e882292469812e16da0b8fc77075a7c6d6f8760c24be14a5c792508cf", true},
+		{"application/zip", "", "", true},
+		{"text/plain", "abc", "abc", false},
+		{"text/html", "<p>abc", "abc", false},
+	} {
+		c, err := Of(t.Context(), []byte(test.body), test.kind, address, s, false)
+		if err != nil || c.Markdown != test.want || c.File != test.file || c.Empty != (test.want == "") {
+			t.Errorf("%s %q: %+v, %v", test.kind, test.body, c, err)
+		}
+	}
+	s, _ = Select(true, []string{"p"}, nil)
+	s.Files = true
+	if _, err := Of(t.Context(), []byte("abc"), "application/zip", address, s, false); !failure.Is(err, failure.UnsupportedType) {
+		t.Errorf("elements of a file: %v", err)
+	}
+}
+
 func TestEncodings(t *testing.T) {
 	c, err := Of(t.Context(), []byte("<meta charset=gbk><p>\xc4\xe3\xba\xc3"), "text/html", address, selection(t, true, nil, nil), false)
 	if err != nil || c.Markdown != "你好" {

@@ -65,7 +65,7 @@ func read(text []byte) (*Definition, error) {
 	if err := d.Request.Compile(); err != nil {
 		return nil, err
 	}
-	d.Page.Lines = true
+	d.Page.Lines, d.Page.Files = true, d.Start == nil
 	for _, f := range d.Page.Formats {
 		if f != scrape.Markdown && f != scrape.Screenshot {
 			return nil, invalid("page.formats: a monitor compares markdown, screenshot, fields and entries, and has no use for %s", f)
