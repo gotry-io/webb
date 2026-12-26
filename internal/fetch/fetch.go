@@ -69,6 +69,7 @@ type Client struct {
 	turns    *turns
 	strict   *http.Transport
 	insecure *http.Transport
+	line     line
 }
 
 // New returns a Client.
@@ -191,6 +192,9 @@ func (c *Client) once(ctx context.Context, u *url.URL, r Request, jar *cookiejar
 	resp, err := c.send(ctx, u, r, jar)
 	if failure.Is(err, failure.Network) && failure.Of(err).Status == 0 && ctx.Err() == nil {
 		resp, err = c.send(ctx, u, r, jar)
+	}
+	if err == nil {
+		c.line.answers(u, c.clock.Now())
 	}
 	return resp, err
 }
