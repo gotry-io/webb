@@ -21,6 +21,11 @@ import (
 func markdown(b *Budget, doc *html.Node, roots []*html.Node, keepImages bool) (string, error) {
 	readyCode(b, doc)
 	readyFormulas(b, doc)
+	dropIcons(doc)
+	sayOnce(b, doc)
+	linkLines(doc)
+	raiseNumbers(doc)
+	spaceApart(doc)
 	if len(roots) != 1 || roots[0].Type != html.DocumentNode {
 		roots = standing(roots)
 	}
@@ -61,10 +66,52 @@ type own struct{}
 // Name makes it a plugin of the library.
 func (own) Name() string { return "own" }
 
-// Init registers what is to write formulas.
+// Init registers what is to write formulas and angle brackets.
 func (own) Init(conv *converter.Converter) error {
 	conv.Register.RendererFor("math", converter.TagTypeInline, formula, converter.PriorityStandard)
+	conv.Register.TextTransformer(markAngles, converter.PriorityEarly)
+	conv.Register.PostRenderer(writeAngles, converter.PriorityLate)
 	return nil
+}
+
+// The library writes each < and > as an entity. Here they are marked in a text and written
+// at the end, with characters that no text holds (chars.Clean): as they are, but for a <
+// that could begin a tag and a > that could begin a quotation, which are escaped.
+const (
+	less, more               = '\x01', '\x02'
+	lessEscaped, moreEscaped = '\x03', '\x04'
+)
+
+func markAngles(_ converter.Context, text string) string {
+	if !strings.ContainsAny(text, "<>") {
+		return text
+	}
+	out := []byte(text)
+	for i, c := range out {
+		switch {
+		case c == '<' && (i+1 == len(out) || tagBegins.Match(out[i+1:i+2])):
+			out[i] = lessEscaped
+		case c == '<':
+			out[i] = less
+		case c == '>' && len(bytes.TrimSpace(out[:i])) == 0:
+			out[i] = moreEscaped
+		case c == '>':
+			out[i] = more
+		}
+	}
+	return string(out)
+}
+
+var (
+	tagBegins = regexp.MustCompile(`[A-Za-z/!?]`)
+	angles    = strings.NewReplacer(string(less), "<", string(more), ">", string(lessEscaped), `\<`, string(moreEscaped), `\>`)
+)
+
+func writeAngles(_ converter.Context, out []byte) []byte {
+	if !bytes.ContainsAny(out, "\x01\x02\x03\x04") {
+		return out
+	}
+	return []byte(angles.Replace(string(out)))
 }
 
 // convert is what the library writes for a tree, within a budget.

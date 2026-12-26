@@ -306,6 +306,7 @@ func codeOf(pre *html.Node) string {
 		}
 		return true
 	}
+	numbered := false // whether what is looked at is in a gutter that holds more than numbers
 	var walk func(n *html.Node, code bool)
 	walk = func(n *html.Node, code bool) {
 		line := slices.ContainsFunc(classes(n), func(c string) bool { return slices.Contains(lines, c) })
@@ -317,9 +318,14 @@ func codeOf(pre *html.Node) string {
 		case n.DataAtom == atom.Br:
 			write("\n")
 			return
-		case unseen[n.DataAtom], isGutter(n) && !strings.ContainsFunc(TextOf(n), unicode.IsLetter),
-			isControl(n) && !code && (marked || begun && !due || last(n)):
+		case unseen[n.DataAtom], isControl(n) && !code && (marked || begun && !due || last(n)):
 			return
+		case !numbered && isGutter(n):
+			if !strings.ContainsFunc(TextOf(n), unicode.IsLetter) {
+				return
+			}
+			numbered = true
+			defer func() { numbered = false }()
 		}
 		if n == pre || !line && !blocks[n.DataAtom] {
 			for c := range n.ChildNodes() {

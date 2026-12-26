@@ -45,8 +45,9 @@ func cellsOf(row *html.Node) []*html.Node {
 }
 
 // tabular reports whether a table holds rows of values, and is not there to lay out a
-// page: it has a row of more than one cell, no table within it and no formula that stands
-// on lines of its own, and does not say itself that it is for presentation.
+// page: it has a row in which more than one cell holds something, no table within it and
+// no formula that stands on lines of its own, and does not say itself that it is for
+// presentation.
 func tabular(table *html.Node) bool {
 	for _, a := range table.Attr {
 		if a.Key == "role" && (a.Val == "presentation" || a.Val == "none") {
@@ -63,7 +64,13 @@ func tabular(table *html.Node) bool {
 				return false
 			}
 		case atom.Tr:
-			columns = max(columns, len(cellsOf(n)))
+			held := 0
+			for _, c := range cellsOf(n) {
+				if shows(c) {
+					held++
+				}
+			}
+			columns = max(columns, held)
 		}
 	}
 	return columns > 1
@@ -103,12 +110,72 @@ func readyTables(b *Budget, doc *html.Node) {
 		if !holdSpans(b, t) {
 			return
 		}
+		dropEmpty(t)
 		for _, n := range partsOf(t) {
 			if isCell(n) {
 				readyCell(b, n)
 			}
 		}
 	}
+}
+
+// dropEmpty takes the rows and the columns out of a table that hold nothing in any cell:
+// they are there for the distance. In a table whose cells span rows they stay.
+func dropEmpty(table *html.Node) {
+	var rows [][]*html.Node
+	var empty []*html.Node
+	wide := 0
+	for _, n := range partsOf(table) {
+		if n.DataAtom != atom.Tr {
+			continue
+		}
+		row, across, held := cellsOf(n), 0, false
+		for _, c := range row {
+			if has(c, "rowspan") {
+				return
+			}
+			across += span(c, "colspan", maxSpanned)
+			held = held || shows(c)
+		}
+		if !held && !within(n, atom.Thead) {
+			empty = append(empty, n)
+			continue
+		}
+		rows, wide = append(rows, row), max(wide, across)
+	}
+	remove(empty)
+	// each goes through the cells with the columns each stands in.
+	each := func(do func(c *html.Node, from, to int)) {
+		for _, row := range rows {
+			at := 0
+			for _, c := range row {
+				to := at + span(c, "colspan", maxSpanned)
+				do(c, at, to)
+				at = to
+			}
+		}
+	}
+	held := make([]bool, wide)
+	for _, spans := range []bool{false, true} { // what spans several is held by one of them
+		each(func(c *html.Node, from, to int) {
+			if to-from > 1 == spans && shows(c) && !slices.Contains(held[from:to], true) {
+				held[from] = true
+			}
+		})
+	}
+	each(func(c *html.Node, from, to int) {
+		left := 0
+		for _, is := range held[from:to] {
+			if is {
+				left++
+			}
+		}
+		if left == 0 {
+			remove([]*html.Node{c})
+			return
+		}
+		setSpan(c, left, 1)
+	})
 }
 
 func becomes(n *html.Node, a atom.Atom) { n.DataAtom, n.Data, n.Attr = a, a.String(), nil }

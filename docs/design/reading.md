@@ -131,6 +131,13 @@ The Markdown says what a reader of the page sees, as a person would write it dow
 | A block of code | A fence with the language that the block or an element around it alone names, in `data-lang` or in the class names that highlighters use (`language-go`, `highlight-source-shell`, `brush: js`). Its lines are those seen, also when each is an element. The buttons beside it, such as one that copies it, are left out, and so are the numbers of its lines and a label that repeats the language |
 | A text field that is only to be read | A block of code, in the `html` too. Pages that show files have the whole of one in it, and a picture of it for the eye (`aria-hidden`), which is left out |
 | A formula in MathML | TeX, as `$…$`, or `$$…$$` on lines of its own: what the page gives with it (`annotation`, `alttext`), else made from the MathML. The picture of it for the eye (`aria-hidden`) is left out |
+| A link around several blocks, such as a card with a picture, a title and a price | The link on its heading, else on the first of its lines that has words; the others stand below it |
+| Links and buttons that touch, and words that are only heard (`sr-only`, `visually-hidden`) | A space between them: the page has the distance in its style. Not between words in a script without spaces, such as Chinese |
+| An image that says it adds nothing (`alt=""`) and is smaller than 64 pixels or in a line with words; one without a word about it that is hidden from assistive technology; one a pixel wide or high | Nothing. It is in the `html`. A larger one that stands alone or in a `figure` stays, since many pages leave out what they should say of it |
+| Something said twice, once to be seen (`aria-hidden`) and once to be heard beside it; a `title` that repeats the text of its link or image | It once |
+| Numbers that are raised or lowered | The characters for them, as in x², 10⁻³ and H₂O. As plain digits, 10⁶ would be 106 |
+| A table | A table, without the columns and the rows that hold nothing in any cell. One that says it is for presentation, holds a table or a displayed formula, or has one column then, lays out the page: its cells become blocks |
+| `<` and `>` in a text | Themselves, escaped where Markdown would take them for a tag or a quotation |
 
 Formulas are written with dollar signs because GitHub, notebooks and most programs that show Markdown read them so, and language models write them so.
 

@@ -72,6 +72,20 @@ func TestPagesThatAskForMuch(t *testing.T) {
 		{"brackets that one closes", "<p>" + r("[", 200_000) + "]", nil},
 		{"comments between texts", r("a<!---->", 50_000), nil},
 		{"lines of spaces", "<pre>" + r(" ", 200_000) + "a" + r("\n ", 200_000), nil},
+		{"titles in one another", "<title>a b</title><main>" + r("<h2><div>", 200) + r("a ", 400_000) + "</main>" + r("<h1>a</h1>", 50_000), nil},
+		{"links to other languages in one another", r("<div><a href=/a hreflang=de>a</a><a href=/b hreflang=fr>b</a>", 400) + "<p>" + r("<a href=/c hreflang=es>c</a> ", 100_000), nil},
+		{"links to edit the page", r("<p><b><a href='?action=edit'>a</a></b> ", 100_000), nil},
+		{"hidden elements behind one another", r("<p hidden>a</p><button aria-expanded>b</button>", 100_000) + r("a ", 400_000), nil},
+		{"hidden texts beside long ones", r("<div><i aria-hidden=true>a</i><div>", 200) + r("a ", 1_000_000), nil},
+		{"links around blocks", r("<a href=/a><div><h2>a</h2><p>b</div></a>", 50_000), nil},
+		{"links that touch", "<p>" + r("<a href=/a title=a>a</a>", 100_000), nil},
+		{"icons on one line", "<p>" + r("<img src=a alt=''>", 100_000) + "a", nil},
+		{"blocks of code in one element", "<div class=language-go>" + r("<i></i>", 100_000) + r("<pre>a</pre>", 50_000), nil},
+		{"lines of code that are elements", "<pre>" + r("<div class=gutter>", 200) + r("<span class=line>a</span>", 100_000), nil},
+		{"text fields before what may be their picture", r("<textarea readonly>a b c</textarea><p aria-hidden=true>abd</p>", 50_000), nil},
+		{"formulas in one another", "<p><math>" + r("<msup><mrow><mi>a</mi>", 200) + r("<mfrac><mi>a</mi><mi>b</mi></mfrac>", 50_000), nil},
+		{"formulas beside pictures", "<p>" + r("<b><math><mi>a</mi></math></b><i aria-hidden=true>a</i>", 50_000), nil},
+		{"a table with an empty column", "<table>" + r("<tr><td><td>a<td>b", 50_000) + "</table>", nil},
 		{"JSON of many things", `<script type="application/ld+json">[` + r("{},", 200_000) + "{}]</script>a", nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -84,7 +98,7 @@ func TestPagesThatAskForMuch(t *testing.T) {
 			start := time.Now()
 			var err error
 			most := heap(func() {
-				_, err = Of(ctx, []byte(c.page), "text/html", "https://example.com/", Selection{}, false)
+				_, err = Of(ctx, []byte(c.page), "text/html", "https://example.com/", Selection{Main: true}, false)
 			})
 			took := time.Since(start)
 			code := failure.Code("")
