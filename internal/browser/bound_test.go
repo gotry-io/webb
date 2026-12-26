@@ -2,6 +2,8 @@ package browser
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"image/png"
 	"io"
@@ -10,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	devpage "github.com/chromedp/cdproto/page"
 
@@ -122,13 +125,40 @@ func TestPartsOfAPicture(t *testing.T) {
 			t.Errorf("%v: %v rows in %v parts, %v", size, down, count, err)
 		}
 	}
-	taken := 0
-	_, err := inParts(part{Width: 2000, Height: 20_000}, func(*devpage.Viewport) ([]byte, error) {
-		taken++
-		return make([]byte, heavy/2+1), nil
-	})
-	if !failure.Is(err, failure.TooLarge) || !strings.Contains(err.Error(), "50 MB") || taken != 2 {
+	of := func(size int) (taken int, err error) {
+		_, err = inParts(part{Width: 2000, Height: 20_000}, func(*devpage.Viewport) ([]byte, error) {
+			taken++
+			return make([]byte, size), nil
+		})
+		return taken, err
+	}
+	if taken, err := of(loose/2 + 1); !failure.Is(err, failure.TooLarge) || !strings.Contains(err.Error(), "50 MB") || taken != 2 {
 		t.Errorf("after %d parts: %v", taken, err)
+	}
+	// Photographs that webb packs in just what there may be.
+	if _, err := of(heavy / 4 * 9 / 8); err != nil {
+		t.Error(err)
+	}
+}
+
+// A page that moves is taken for as long as its time lasts, and the next large picture has
+// its turn right after.
+func TestALargePictureEndsWithItsPage(t *testing.T) {
+	t.Parallel()
+	b := local(t, &address.Guard{Private: true})
+	o := scrape.Defaults()
+	o.Formats, o.FullPage = []string{scrape.Screenshot}, true
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go func() {
+		for len(b.large) == 0 && ctx.Err() == nil {
+			time.Sleep(time.Millisecond)
+		}
+		cancel()
+	}()
+	_, err := b.Show(ctx, view(t, written(t, `<body style="margin:0"><div style="width:2000px;height:20000px">Text</div>`), o))
+	if !errors.Is(err, context.Canceled) || len(b.large) != 0 {
+		t.Errorf("%v, and %d pictures are being taken", err, len(b.large))
 	}
 }
 

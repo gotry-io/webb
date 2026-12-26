@@ -2,6 +2,7 @@ package picture
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"hash/fnv"
 	"image"
@@ -458,6 +459,47 @@ func TestRead(t *testing.T) {
 			t.Errorf("%s was read", name)
 		}
 	}
+}
+
+// A photograph with grain in it has little that comes twice, and is still smaller packed.
+func TestStacked(t *testing.T) {
+	grain := blank(400, 300)
+	from := random("grain")
+	for i := range grain.Pix {
+		if i%4 < 3 {
+			grain.Pix[i] = byte(120 + from.IntN(16))
+		}
+	}
+	got, err := Stacked(t.Context(), [][]byte{grain.png(t), blank(400, 100).png(t)})
+	if err != nil || len(got) > 400*300*3*2/3 {
+		t.Fatalf("%d bytes, %v", len(got), err)
+	}
+	if p, err := Read(got); err != nil || p.Height != 400 || !bytes.Equal(p.at(7, 299), grain.Pix[grain.PixOffset(7, 299):][:4]) || !bytes.Equal(p.at(7, 300), white) {
+		t.Errorf("%+v, %v", p, err)
+	}
+	for name, parts := range map[string][][]byte{"none": nil, "of two widths": {blank(400, 1).png(t), blank(401, 1).png(t)}} {
+		if _, err := Stacked(t.Context(), parts); err == nil {
+			t.Errorf("parts %s were stacked", name)
+		}
+	}
+	for looks := range 5 { // before it is read, and while it is written
+		if _, err := Stacked(&hurried{t.Context(), looks}, [][]byte{grain.png(t)}); err != context.DeadlineExceeded {
+			t.Errorf("after %d looks at the time: %v", looks, err)
+		}
+	}
+}
+
+// hurried is a context that ends once it was looked at so many times.
+type hurried struct {
+	context.Context
+	looks int
+}
+
+func (h *hurried) Err() error {
+	if h.looks--; h.looks < 0 {
+		return context.DeadlineExceeded
+	}
+	return nil
 }
 
 // A person sees both, one below the other, where they differ and with some of the page

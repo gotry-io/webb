@@ -27,7 +27,7 @@ It is for what a text does not say: a chart, a map, a price that is an image, a 
 - `content` is about text. A picture of the main content is one with `include`.
 - When no element matches `include`, or none that is shown, the page is `empty`.
 - **At most 20,000 pixels high, 7,680 wide, and 40 million in all,** which is 20,000 rows of a page up to 2,000 wide. A page says itself how large it is. What is beyond is left out, and the page's `warning` says so. Chromium takes the page again from its top after 8,192 or 16,384 rows, depending on what draws for it, and needs memory for all that it draws at once. So webb takes a tall page in parts of 8,000 rows, or fewer where it is wide, and puts them together. Large pictures are taken one after the other.
-- **A picture of more than 50 MB is `too_large`.** A long page that is nothing but photographs has 20 to 40.
+- **A picture of more than 50 MB is `too_large`.** A long page that is nothing but photographs has 20 to 40, and one 2,000 pixels wide may have more. Chromium packs the parts quickly and webb packs them again. Those of photographs lose a tenth by that, so the parts together may have 60 MB. No more of them are taken after that.
 
 ### A picture that holds still
 
@@ -143,6 +143,8 @@ When both pictures have the same bytes, which is the usual case, nothing of this
 
 The largest picture takes 10 seconds then, on the same laptop, and a check that compares three of them 30.
 
+**To take the largest** and to pack it takes 7 seconds, and 15 when all of it keeps moving. The page's `timeout` goes on meanwhile, also while another large one is taken, and ends it.
+
 ## Why this form
 
 What comparable tools do, by their documentation in December 2026:
@@ -157,6 +159,7 @@ What comparable tools do, by their documentation in December 2026:
 - **Rows first.** All of these compare pixels where they stand. One line more at the top is then a new page.
 - **From two reads what they agree on,** as with texts. That two pictures in a row are the same, which is all that Playwright asks for, says that the browser is done, and nothing of what the site answers the next time. A page with a carousel never gets there.
 - **Two pictures in a row, and no option of Chromium,** see to it that nothing is missing. On a page that lacked something each time, one picture of six still did with `--run-all-compositor-stages-before-draw`, and all did when the page was shown at the picture's size beforehand. With `--disable-threaded-compositing` Chromium took none. The second picture was whole each time, also on a busy machine, and the third one where a tile takes seconds. Two that are the same could lack the same only if Chromium drew none of it in between, which never happened. Chromium packs them quickly (`optimizeForSpeed`) and webb packs the last one better, so two take about as long as one that Chromium packs well: half a second for 8,000 rows, and a second for the five of a page that moves.
+- **webb packs a picture at Go's usual level, and not at its fastest,** which leaves a photograph with grain in it as large as it is unpacked. Long pages take a third more time, and are up to a quarter smaller.
 - **A page's first picture is the only one of its first check.** To read each new page twice would double the load of that check. Of 21 public pages that were checked twice within minutes, two looked different: a counter had grown, and a number was there that another site had refused before. Each time the two reads of the second check agreed, so a second read in the first one would have found nothing.
 - **webb's own comparison, in some hundred lines of Go.** Libraries for this need cgo, or compare pictures of one size pixel by pixel, which is the smaller part. Structural similarity (SSIM), the measure from which changedetection.io's kind has its name, was left out: it says how alike two pictures are, and not where and what differs.
 - **No judgment by a language model** of whether a change matters ([ADR 0007](../adr/0007-optional-language-models.md)).

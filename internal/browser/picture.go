@@ -29,9 +29,12 @@ const (
 	// The most that is taken at once. A browser that draws with a graphics chip, or as if it
 	// had one, begins again from the top of the page after 8,192 or 16,384 rows, and any of
 	// them needs memory for all of what it draws.
-	partly  = 8_000 // rows
-	atOnce  = 10_240_000
-	heavy   = 50 << 20        // bytes that a screenshot may have
+	partly = 8_000 // rows
+	atOnce = 10_240_000
+	// The bytes that a screenshot may have, and its parts before webb packs them again. The
+	// browser packs in little time, and photographs then have an eighth more.
+	heavy   = 50 << 20
+	loose   = 60 << 20
 	resting = 3 * time.Second // fonts, images and videos are given to be ready for one
 	takes   = 5               // at most, until two in a row are the same
 
@@ -103,9 +106,9 @@ func (p *page) picture() (*scrape.Picture, error) {
 	if !q.Whole {
 		window, err := p.shoot(nil)
 		if err == nil {
-			out.PNG, err = picture.Stacked([][]byte{window})
+			out.PNG, err = picture.Stacked(p.ctx, [][]byte{window})
 		}
-		return out, cmp.Or(err, light(out.PNG))
+		return out, cmp.Or(err, light(len(out.PNG), heavy))
 	}
 	width := min(of.Width, widest)
 	height := min(of.Height, tallest, math.Floor(mostPixels/width))
@@ -129,35 +132,32 @@ func (p *page) picture() (*scrape.Picture, error) {
 	if err != nil {
 		return nil, err
 	}
-	if out.PNG, err = picture.Stacked(parts); err != nil {
+	if out.PNG, err = picture.Stacked(p.ctx, parts); err != nil {
 		return nil, err
 	}
-	return out, light(out.PNG)
+	return out, light(len(out.PNG), heavy)
 }
 
 // inParts takes the parts of a picture, from the top down.
 func inParts(of part, shoot func(*devpage.Viewport) ([]byte, error)) (parts [][]byte, err error) {
 	rows := min(partly, math.Floor(atOnce/of.Width))
+	size := 0
 	for y := 0.0; y < of.Height; y += rows {
 		data, err := shoot(&devpage.Viewport{X: of.X, Y: of.Y + y, Width: of.Width, Height: min(of.Height-y, rows), Scale: 1})
 		if err != nil {
 			return nil, err
 		}
-		parts = append(parts, data)
-		if err := light(parts...); err != nil {
+		parts, size = append(parts, data), size+len(data)
+		if err := light(size, loose); err != nil {
 			return nil, err
 		}
 	}
 	return parts, nil
 }
 
-// light refuses a picture that is too large.
-func light(parts ...[]byte) error {
-	size := 0
-	for _, data := range parts {
-		size += len(data)
-	}
-	if size > heavy {
+// light refuses a picture of more bytes than there may be.
+func light(size, most int) error {
+	if size > most {
 		return failure.New(failure.TooLarge, "the page's screenshot is larger than %d MB", heavy>>20)
 	}
 	return nil
