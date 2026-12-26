@@ -118,6 +118,9 @@ func (c *Client) transport(insecure bool) *http.Transport {
 	return t
 }
 
+// Clock is the clock the client waits by.
+func (c *Client) Clock() clock.Clock { return c.clock }
+
 // Close ends the connections no request uses.
 func (c *Client) Close() {
 	c.strict.CloseIdleConnections()

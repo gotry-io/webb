@@ -290,6 +290,108 @@ func TestCrawlGoesOnWhereItStopped(t *testing.T) {
 	}
 }
 
+func TestCrawlGoesOnFromItsStart(t *testing.T) {
+	f := newFake(t, map[string]string{"/robots.txt": "404", "/": links(), "/sitemap.xml": `<urlset><url><loc>@/listed</loc></url></urlset>`, "/listed": links()})
+	o := Defaults()
+	if err := o.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := crawler()
+	m := &memory{}
+	// It was interrupted before the sitemap was read.
+	if err := c.Crawl(t.Context(), parse(t, f.URL+"/"), o, &Progress{Waiting: []Target{{URL: f.URL + "/"}}}, m); err != nil {
+		t.Fatal(err)
+	}
+	read, _ := m.read(f)
+	same(t, "the pages", read, "/ /listed")
+}
+
+// busy answers 429 as often as it is told to, and then its page.
+func busy(t *testing.T, times int, after string) (*httptest.Server, *int) {
+	asked := 0
+	var mu sync.Mutex
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.URL.Path {
+		case "/robots.txt", "/sitemap.xml":
+			http.NotFound(w, r)
+			return
+		case "/":
+		default:
+			if asked++; asked <= times {
+				w.Header().Set("Retry-After", after)
+				w.WriteHeader(http.StatusTooManyRequests)
+				return
+			}
+		}
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, links("/a", "/b"))
+	}))
+	t.Cleanup(s.Close)
+	return s, &asked
+}
+
+func TestCrawlWaitsForASiteThatIsAskedTooOften(t *testing.T) {
+	for name, test := range map[string]struct {
+		times       int
+		after       string
+		read, asked int
+		wait        time.Duration
+	}{
+		"until it says":              {2, "50", 3, 4, 100 * time.Second},
+		"when it does not say":       {1, "", 3, 3, 30 * time.Second},
+		"not for hours":              {1, "7200", 1, 1, 0},
+		"not when it goes on saying": {100, "50", 1, maxPauses + 1, maxPauses * 50 * time.Second},
+	} {
+		s, asked := busy(t, test.times, test.after)
+		o := Defaults()
+		o.Concurrency = 1
+		o.Page.Timeout = 5 * time.Minute // by the wall clock, which the fake one starts at
+		if err := o.Compile(); err != nil {
+			t.Fatal(err)
+		}
+		c, now := crawler()
+		now.Advance(time.Since(now.Now()))
+		before := now.Now()
+		m := &memory{}
+		if err := c.Crawl(t.Context(), parse(t, s.URL), o, nil, m); err != nil {
+			t.Fatal(err)
+		}
+		read, failed := 0, 0
+		for _, r := range m.results {
+			if r.Err != nil {
+				failed++
+			} else {
+				read++
+			}
+		}
+		took := now.Now().Sub(before)
+		if read != test.read || read+failed != 3 || *asked != test.asked || took < test.wait || took > test.wait+10*time.Second {
+			t.Errorf("%s: %d pages read, %d not, %d requests, %v", name, read, failed, *asked, took)
+		}
+	}
+}
+
+func TestList(t *testing.T) {
+	f := newFake(t, map[string]string{"/robots.txt": "User-agent: *\nDisallow: /", "/a": links("/c"), "/b": ">@/a"})
+	o := Defaults()
+	o.Concurrency = 1
+	if err := o.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := crawler()
+	m := &memory{}
+	if err := c.List(t.Context(), []Target{{URL: f.URL + "/a"}, {URL: f.URL + "/missing"}, {URL: f.URL + "/b"}}, o, m); err != nil {
+		t.Fatal(err)
+	}
+	read, failed := m.read(f)
+	same(t, "the pages", read, "/a /b")
+	if len(failed) != 1 || failed["/missing"] != failure.NotFound || len(m.found) != 0 {
+		t.Errorf("failed %v, found %v", failed, m.found)
+	}
+}
+
 func TestCrawlEndsWhenItIsCancelled(t *testing.T) {
 	f := newFake(t, map[string]string{"/robots.txt": "404", "/": links("/a", "/b"), "/a": links(), "/b": links()})
 	o := Defaults()

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/failure"
@@ -42,7 +43,11 @@ type Progress struct {
 	Waiting []Target // found and not read
 	Read    []string // the addresses read, those the pages ended on among them
 	Pages   int      // how many results there are
+	Start   string   // where the start page ended, empty when it was not read
 }
+
+// begun reports whether a crawl got past its start: what the sitemaps list was found.
+func (p *Progress) begun() bool { return p != nil && len(p.Waiting)+len(p.Read) > 1 }
 
 // Agent is the name webb goes by in a robots.txt.
 const Agent = "webb"
@@ -57,20 +62,34 @@ type Crawler struct {
 type crawl struct {
 	Crawler
 	Options
-	start  *url.URL
+	start  *url.URL // nil when the pages were listed, and links are not followed
 	hosts  []string // the hosts of the start page, without www
 	log    Log
 	robots map[string]*Robots
 	seen   map[string]bool
 	queue  []Target
 	pages  int
+	pauses map[string]*pause // by host
 }
+
+// A pause is a host's that answered that it is asked too often.
+type pause struct {
+	until time.Time
+	times int // in a row, without a page between them
+}
+
+const (
+	maxPause  = time.Hour
+	maxPauses = 5
+	// aPause is for a host that does not say how long.
+	aPause = 30 * time.Second
+)
 
 // Crawl reads a site from its start address with options that were compiled. from is nil
 // for a new crawl. It returns an error when the site could not be read at all, or the
 // log failed; what happened to each page is in the log.
 func (c Crawler) Crawl(ctx context.Context, start *url.URL, o Options, from *Progress, log Log) error {
-	r := &crawl{Crawler: c, Options: o, start: start, hosts: []string{bare(start.Host)}, log: log, robots: map[string]*Robots{}, seen: map[string]bool{}}
+	r := &crawl{Crawler: c, Options: o, start: start, hosts: []string{bare(start.Host)}, log: log, robots: map[string]*Robots{}, seen: map[string]bool{}, pauses: map[string]*pause{}}
 	if !o.IgnoreRobots {
 		robots, err := c.robotsOf(ctx, start)
 		if err != nil {
@@ -79,11 +98,12 @@ func (c Crawler) Crawl(ctx context.Context, start *url.URL, o Options, from *Pro
 		r.robots[start.Host] = robots
 	}
 	r.space(start.Host)
-	if from == nil {
+	if !from.begun() {
 		if err := r.begin(ctx); err != nil {
 			return err
 		}
 	} else {
+		r.moved(from.Start)
 		r.queue, r.pages = slices.Clone(from.Waiting), from.Pages
 		for _, t := range from.Waiting {
 			r.mark(t.URL)
@@ -92,6 +112,14 @@ func (c Crawler) Crawl(ctx context.Context, start *url.URL, o Options, from *Pro
 			r.mark(text)
 		}
 	}
+	return r.run(ctx)
+}
+
+// List reads the pages named and nothing else, with options that were compiled. After
+// an interruption it is given those that wait.
+func (c Crawler) List(ctx context.Context, pages []Target, o Options, log Log) error {
+	o.Limit = max(len(pages), 1)
+	r := &crawl{Crawler: c, Options: o, log: log, queue: slices.Clone(pages), pauses: map[string]*pause{}}
 	return r.run(ctx)
 }
 
@@ -150,16 +178,21 @@ func (r *crawl) begin(ctx context.Context) error {
 			return ctx.Err()
 		}
 	}
-	// The site may have moved to another host as a whole.
 	if page != nil {
-		if to, err := address.Parse(page.Metadata.URL); err == nil && !slices.Contains(r.hosts, bare(to.Host)) {
-			r.hosts = append(r.hosts, bare(to.Host))
-		}
+		r.moved(page.Metadata.URL)
 	}
 	if err := r.add(ctx, listed); err != nil {
 		return err
 	}
-	return r.took(ctx, Result{Target: first, Page: page, Err: err, Silent: !r.chosen(r.start)})
+	return r.took(ctx, Result{Target: first, Page: page, Err: err})
+}
+
+// moved takes the host the start page ended on for the site's: it may have moved to
+// another as a whole.
+func (r *crawl) moved(to string) {
+	if u, err := address.Parse(to); err == nil && !slices.Contains(r.hosts, bare(u.Host)) {
+		r.hosts = append(r.hosts, bare(u.Host))
+	}
 }
 
 // sitemaps are where a site's sitemaps are said to be, or usually are.
@@ -179,13 +212,17 @@ func (r *crawl) run(ctx context.Context) error {
 	defer cancel()
 	underWay := 0
 	for {
-		for underWay < r.Concurrency && len(r.queue) > 0 && r.pages+underWay < r.Limit {
-			t := r.queue[0]
-			r.queue = r.queue[1:]
+		var ready time.Time
+		for underWay < r.Concurrency && r.pages+underWay < r.Limit {
+			var t Target
+			var ok bool
+			if t, ready, ok = r.next(); !ok {
+				break
+			}
 			underWay++
 			u, err := address.Parse(t.URL)
 			o := r.Page
-			if err == nil && bare(u.Host) != bare(r.start.Host) {
+			if err == nil && r.start != nil && bare(u.Host) != bare(r.start.Host) {
 				o.Headers = nil // they may be secret, and are for the site the user named
 			}
 			reading.Go(func() {
@@ -200,7 +237,13 @@ func (r *crawl) run(ctx context.Context) error {
 			})
 		}
 		if underWay == 0 {
-			return nil
+			if ready.IsZero() {
+				return nil
+			}
+			if err := r.Client.Clock().Sleep(ctx, ready.Sub(r.Client.Clock().Now())); err != nil {
+				return err
+			}
+			continue
 		}
 		select {
 		case result := <-results:
@@ -217,8 +260,76 @@ func (r *crawl) run(ctx context.Context) error {
 	}
 }
 
+// next takes the first page that waits and whose host does not ask to be left alone.
+// Without one, it says when there will be, or the zero time when nothing waits.
+func (r *crawl) next() (t Target, ready time.Time, ok bool) {
+	now := r.Client.Clock().Now()
+	for i, t := range r.queue {
+		p := r.pauses[host(t.URL)]
+		if p == nil || !p.until.After(now) {
+			if i == 0 {
+				r.queue = r.queue[1:]
+			} else {
+				r.queue = slices.Delete(r.queue, i, i+1)
+			}
+			return t, time.Time{}, true
+		}
+		if ready.IsZero() || p.until.Before(ready) {
+			ready = p.until
+		}
+	}
+	return Target{}, ready, false
+}
+
+func host(text string) string {
+	u, err := address.Parse(text)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
+}
+
+// later puts a page off whose host answered that it is asked too often, unless the host
+// does so again and again, or for long.
+func (r *crawl) later(result Result) bool {
+	name := host(result.URL)
+	p := r.pauses[name]
+	if !failure.Is(result.Err, failure.RateLimited) {
+		if p != nil && result.Err == nil {
+			p.times = 0
+		}
+		return false
+	}
+	now := r.Client.Clock().Now()
+	until := failure.Of(result.Err).RetryAt
+	if until.IsZero() {
+		until = now.Add(aPause)
+	}
+	if p == nil {
+		p = &pause{}
+		r.pauses[name] = p
+	}
+	if !p.until.After(now) {
+		p.times++
+	}
+	if p.times > maxPauses || until.Sub(now) > maxPause {
+		return false
+	}
+	p.until = until
+	r.queue = slices.Insert(r.queue, 0, result.Target)
+	return true
+}
+
 // took keeps a result and follows the page's links.
 func (r *crawl) took(ctx context.Context, result Result) error {
+	if r.later(result) {
+		return nil
+	}
+	if r.start == nil {
+		r.pages++
+		return r.log.Read(result)
+	}
+	result.Silent = result.Page != nil && result.URL == r.start.String() && !r.chosen(r.start)
 	if result.Page != nil && !result.Silent {
 		asked, _ := address.Parse(result.URL)
 		final, err := address.Parse(result.Page.Metadata.URL)

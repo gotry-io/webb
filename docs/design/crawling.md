@@ -33,6 +33,7 @@ A page whose redirect ends on a page already read is not counted again.
 - `limit` pages are read at most: 10,000 over the API, as in v2, and 100 from the command line unless asked for more. `maxDiscoveryDepth` limits the depth.
 - `maxConcurrency` pages are read at a time, 4 by default. [Spacing](reading.md#requests) applies whatever the number.
 - `delay` seconds between pages sets concurrency to 1.
+- When a site answers that it is asked too often (`rate_limited`), the crawl leaves it alone for as long as it says, up to an hour, or for 30 seconds when it does not say, and then reads the page again. After five such pauses without a page between them, its pages are listed as failed.
 
 ## robots.txt
 
@@ -48,6 +49,15 @@ A page whose redirect ends on a page already read is not counted again.
 - A crawl whose start page could not be read has failed.
 - `map` returns addresses with the title where a link gives one, the start address first, then the sitemap's order, then links. `search` keeps the addresses that contain the words, best match first.
 
+## A list of pages
+
+A batch reads the pages it is given, each address once, and follows no links. `maxConcurrency`, 4 by default, and the pauses are those of a crawl.
+
 ## On a server
 
 A crawl or batch is a job. Its options, the addresses it knows and the pages it has read are stored as it goes, so after a restart it goes on with what is left. A page being read when the server stopped is read again.
+
+- Ten jobs run at a time, and others wait their turn in the order they came. At most 1,000 unfinished jobs are taken.
+- Jobs together read at most 50 pages at a time.
+- A finished job can be read for 24 hours, and is then deleted.
+- The `headers` of a job may hold a secret. They are stored for as long as it runs, and deleted when it ends.
