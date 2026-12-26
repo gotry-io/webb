@@ -52,10 +52,15 @@ func (p *Progress) begun() bool { return p != nil && len(p.Waiting)+len(p.Read) 
 // Agent is the name webb goes by in a robots.txt.
 const Agent = "webb"
 
+// A Reader reads one page, as a scrape.Reader does.
+type Reader interface {
+	Read(ctx context.Context, u *url.URL, o scrape.Options) (*scrape.Page, error)
+}
+
 // A Crawler reads sites.
 type Crawler struct {
 	Client *fetch.Client
-	Reader *scrape.Reader
+	Reader Reader
 }
 
 // A crawl is one site being read.

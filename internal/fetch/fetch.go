@@ -118,6 +118,9 @@ func (c *Client) transport(insecure bool) *http.Transport {
 	return t
 }
 
+// Allowed refuses, before anything is sent, an address the client may not ask.
+func (c *Client) Allowed(u *url.URL) error { return c.guard.Check(u) }
+
 // Clock is the clock the client waits by.
 func (c *Client) Clock() clock.Clock { return c.clock }
 
