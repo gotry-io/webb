@@ -75,8 +75,8 @@ type page struct {
 	shown    *document                       // what the browser shows
 	coming   *document                       // what is to take its place, nil when nothing is
 	acted    time.Time                       // when the last action was done, zero when none was
-	underWay map[network.RequestID]time.Time // and when each last brought something
-	quietAt  time.Time
+	underWay map[network.RequestID]time.Time // requests that the page is not ready without, and when each last brought something
+	quietAt  time.Time                       // when the last of them ended
 }
 
 // A document is what the main frame shows, or is about to.
@@ -296,7 +296,7 @@ func (p *page) listen(ev any) {
 			}
 			p.known[e.LoaderID] = p.coming
 		}
-		if e.Type != network.ResourceTypePing && e.Type != network.ResourceTypeEventSource && e.Type != network.ResourceTypeWebSocket {
+		if p.awaits(e) {
 			p.underWay[e.RequestID] = p.clock.Now()
 		}
 	case *network.EventResponseReceived:
@@ -339,9 +339,24 @@ func (p *page) shows(f *cdp.Frame, how devpage.NavigationType) {
 	}
 }
 
+// awaits reports whether a request can add to what is read of the page. What a frame within
+// it asks for cannot, unless a picture is taken; and the end of a frame of another site is
+// told to nobody here.
+func (p *page) awaits(e *network.EventRequestWillBeSent) bool {
+	switch e.Type {
+	case network.ResourceTypeDocument, network.ResourceTypeScript, network.ResourceTypeStylesheet, network.ResourceTypeXHR, network.ResourceTypeFetch:
+		return p.Image || e.FrameID == "" || e.FrameID == p.frame
+	case network.ResourceTypeImage, network.ResourceTypeFont, network.ResourceTypeMedia:
+		return p.Image
+	}
+	return false
+}
+
 func (p *page) done(id network.RequestID) {
-	delete(p.underWay, id)
-	p.quietAt = p.clock.Now()
+	if _, ok := p.underWay[id]; ok {
+		delete(p.underWay, id)
+		p.quietAt = p.clock.Now()
+	}
 }
 
 // mine reports whether a request gets the user's headers: one to the host that they named,
@@ -394,9 +409,9 @@ func (p *page) passed(e *devfetch.EventRequestPaused, mine bool) {
 	chromedp.Call(p.ctx, devfetch.ContinueRequest, on)
 }
 
-// settle waits until the page's document is complete, and it has made no request for a
-// time, which is counted from the last action. A request that brings nothing, as those do
-// that a page keeps open to be told news, does not hold it up.
+// settle waits until the page's document is complete, and no request that can add to it
+// was under way for a time, which is counted from the last action. One that brings nothing,
+// as those do that a page keeps open to be told news, does not hold it up.
 func (p *page) settle(still time.Duration) error {
 	for {
 		if err := p.failed(); err != nil {
@@ -404,12 +419,15 @@ func (p *page) settle(still time.Duration) error {
 		}
 		p.mu.Lock()
 		now, complete := p.clock.Now(), p.coming == nil && !p.shown.complete.IsZero()
-		maps.DeleteFunc(p.underWay, func(_ network.RequestID, last time.Time) bool { return now.Sub(last) >= stuck })
+		waits := false
+		for _, last := range p.underWay {
+			waits = waits || now.Sub(last) < stuck
+		}
 		since := now.Sub(p.shown.complete)
 		if !p.acted.IsZero() {
 			since = min(since, now.Sub(p.acted))
 		}
-		settled := len(p.underWay) == 0 && now.Sub(p.quietAt) >= still && since >= still
+		settled := !waits && now.Sub(p.quietAt) >= still && since >= still
 		p.mu.Unlock()
 		if complete && (settled || since >= settling) {
 			return nil
