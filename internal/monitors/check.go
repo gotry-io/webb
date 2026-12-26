@@ -2,12 +2,14 @@ package monitors
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"slices"
 	"time"
 
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/compare"
+	"github.com/gotry-io/webb/internal/condition"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/scrape"
 	"github.com/gotry-io/webb/internal/site"
@@ -230,7 +232,7 @@ func (c *check) took(r site.Result) error {
 		}
 		return c.holds(p, r.Page, compare.Result{Held: compare.Hold(now)})
 	}
-	result, err := compared(p, before, now)
+	result, err := c.compared(p, before, now)
 	if err != nil {
 		return err
 	}
@@ -270,6 +272,18 @@ func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) err
 	if err != nil {
 		return err
 	}
+	var before *compare.Content
+	if p.Held != nil && (c.def.when != nil || r.Difference != nil) {
+		was, err := content(p.Held)
+		if err != nil {
+			return err
+		}
+		before = &was
+	}
+	judged, err := c.judge(p, before, &r)
+	if err != nil {
+		return err
+	}
 	var changes []*store.Change
 	if c.told(p) {
 		changes = append(changes, &store.Change{URL: p.URL, At: page.ReadAt, Kind: store.PageRecovered, Title: page.Title})
@@ -283,12 +297,25 @@ func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) err
 		}
 		if p.Held != nil {
 			p.Status, p.Changed, change.Kind, change.First = store.Changed, page.ReadAt, store.PageChanged, false
-			if change.Before, err = content(p.Held); err != nil {
+			if change.Before, err = written(before); err != nil {
 				return err
 			}
 			if change.Difference, err = written(r.Difference); err != nil {
 				return err
 			}
+		}
+		if c.def.when != nil {
+			change.HeldBack = !change.First && !judged.Told
+			if change.Conditions, err = written(judged.Findings); err != nil {
+				return err
+			}
+		}
+		changes = append(changes, change)
+	}
+	if judged.Unclear != nil {
+		change := &store.Change{URL: p.URL, At: page.ReadAt, Kind: store.PageUnclear, Title: page.Title}
+		if change.Conditions, err = written(judged.Unclear); err != nil {
+			return err
 		}
 		changes = append(changes, change)
 	}
@@ -303,6 +330,35 @@ func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) err
 	c.counts[p.Status]++
 	c.await(p.Due)
 	return c.keep(p, changes)
+}
+
+// judge has the monitor's conditions look at a page, whether it changed or not: what a
+// condition cannot judge is to be told in any case. It puts the new entries that meet one
+// first in the difference.
+func (c *check) judge(p *store.Watched, before *compare.Content, r *compare.Result) (condition.Judgment, error) {
+	if c.def.when == nil {
+		p.Judged = nil
+		return condition.Judgment{}, nil
+	}
+	reading := condition.Reading{Before: before, Now: r.Held.Content, New: r.New, Named: c.list()}
+	if before == nil || p.Options != c.way { // it is held for the first time, or anew
+		reading.Before, reading.New = nil, r.Held.Entries
+	} else if p.Judged != nil {
+		if err := json.Unmarshal(p.Judged, &reading.Memory); err != nil {
+			return condition.Judgment{}, err
+		}
+	}
+	judged := c.def.when.Judge(reading)
+	if judged.Wanted != nil {
+		r.Want(judged.Wanted)
+	}
+	if p.Judged = nil; len(judged.Memory) > 0 {
+		var err error
+		if p.Judged, err = written(judged.Memory); err != nil {
+			return judged, err
+		}
+	}
+	return judged, nil
 }
 
 // offline reports whether a page could not be read because this machine is offline, which
@@ -344,13 +400,17 @@ func (c *check) failed(p *store.Watched, err error) error {
 	case was == store.Removed && c.list():
 	case p.Held != nil && gone:
 		p.Status, p.Changed = store.Removed, now
-		before, err := content(p.Held)
+		held, err := content(p.Held)
+		if err != nil {
+			return err
+		}
+		before, err := written(held)
 		if err != nil {
 			return err
 		}
 		changes = append(changes, &store.Change{URL: p.URL, At: now, Kind: store.PageRemoved, Title: p.Title, Failure: why, Before: before})
 		if !c.list() {
-			p.Held, p.First = nil, false // a page that comes back to a site is a new one
+			p.Held, p.Judged, p.First = nil, nil, false // a page that comes back to a site is a new one
 		}
 	case counts && p.Failures == patience && (p.Held != nil || c.list()):
 		changes = append(changes, &store.Change{URL: p.URL, At: now, Kind: store.PageFailed, Title: p.Title, Failure: why})

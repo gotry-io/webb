@@ -16,7 +16,7 @@ A monitor reads pages on a schedule and tells what changed. What it reads is ask
 1. The pages named are read, or those a crawl of the site finds.
 2. Each page is compared with what the monitor holds of it.
 3. A page that differs is read a second time once the others were read. It counts as changed only in what both reads say ([ADR 0008](../adr/0008-a-change-is-confirmed.md)).
-4. What changed is stored, in order, and sent.
+4. What changed is stored, in order, and sent, or of it only what meets one of the monitor's [conditions](#conditions).
 
 | Status | Meaning |
 |---|---|
@@ -61,7 +61,7 @@ A message about nothing teaches its reader to ignore the next one, and a change 
 | `reason` | What differs |
 |---|---|
 | `unstable` | The two reads disagree about it: a counter, a test with variants, a block that did not load, a random choice. The page is taken to say what two of three say, the two reads and what is held |
-| `waiting` | What is new here comes and goes: within 7 days the page has twice stopped saying it, or two reads each had something of their own in this place. It is told once it has stayed for a day, and `since` says from when |
+| `waiting` | What is new here comes and goes: within 7 days the page has twice stopped saying it, or two reads each had something of their own in this place. It is told once it has stayed for a day, and `since` says from when. What a [condition](#conditions) is about does not wait |
 | `order` | A line stands elsewhere and says the same there: below the same headings, in the same table or list |
 | `clock` | The line names the same moment as before: "3 hours ago", and two hours later "5 hours ago" |
 
@@ -92,7 +92,7 @@ Of values, what comes and goes and what names the same moment is left out in the
 ```
 
 - **`parts`** are the places in the Markdown that changed, with the headings they stand under and up to two lines around them. A line that took the place of one much like it comes right behind it, and `words` mark what differs.
-- **`fields`** are the values that changed, with `name`, `old` and `new`. **`entries`** are the new ones, with `key` and `fields`.
+- **`fields`** are the values that changed, with `name`, `old` and `new`. **`entries`** are the new ones, with `key` and `fields`. Those that meet no [condition](#conditions) come last, with `held_back`.
 - **`added` and `removed`** count the lines, all of them. A difference holds at most 300 lines and about 60 KB, and `cut` says how many changes it leaves out. A long line or value is shortened around what changed, with `…` and a `cut` of its own. The whole is in the page's content before and after.
 
 People get the same as text, and `… and 12 more changes` at its end where it is shortened:
@@ -105,6 +105,97 @@ Pricing > Pro
 ```
 
 The difference is a shortest one (Myers, 1986), as `diff` shows it, found with a bound on the work, so that a page of 10 MB takes seconds at most. Where two texts have too little in common for that, a stretch is told as replaced whole: more than needed, and never less.
+
+## Conditions
+
+A monitor tells of every change. With `notify_when` it tells only of those that meet a condition:
+
+```json
+{
+  "name": "laptop",
+  "urls": ["https://example.com/laptop"],
+  "page": {"fields": {"price": ".price", "stock": ".availability"}},
+  "schedule": "every 1h",
+  "notify": ["team"],
+  "notify_when": ["price falls by 5%", "stock has 'In stock'"]
+}
+```
+
+| Written | It is so when |
+|---|---|
+| `price below 500`, `price above 499.90` | The value is a number below this one, or above it |
+| `price falls`, `price rises` | The number is lower than it was, or higher |
+| `price falls by 5%`, `price rises by 10` | It is so by this much or more, a share or an amount |
+| `stock has 'In stock'`, `stock lacks 'Sold out'` | The value holds this text, in any case, or does not |
+| `version matches '^v2\.'` | The value matches this [regular expression](https://github.com/google/re2/wiki/Syntax) |
+
+- **One of the conditions is enough.** What must be so together is one condition: `price below 500 and stock has 'In stock'`.
+- **It begins with the name** of a [field](extraction.md#fields), or of a field of the [entries](extraction.md#entries). `page` is the text of the whole page, for a monitor that compares its Markdown. A name with a space in it stands in quotation marks.
+- **A text is looked for** in the value, or in each line of the page, as a reader sees it: without the marks of the Markdown and the addresses of its links. It stands in quotation marks of either kind, and one that belongs to the text is written twice.
+- A condition that cannot be meant, such as one about a field the monitor does not have, is refused when the monitor is written, and the message names it. There are at most 20, each of up to 1,000 characters.
+
+### When one is met
+
+- **When it comes to be so,** and again only after it was not. `price below 500` is met when the price comes below, and not by each change that follows. `price falls and price below 500` is met by each fall that ends there. A text that appears is `has`, one that goes is `lacks`, and a product that is back is `stock has 'In stock'`.
+- **`falls` and `rises` count from the highest or the lowest number since the condition was last met,** and not from the last check. A price that falls by 1 % every day meets `falls by 5%` on the sixth day. One that rises from 100 to 120 and then falls to 113 meets it too.
+- **By what both reads say.** Conditions look at a change once it is [confirmed](../adr/0008-a-change-is-confirmed.md). What a condition is about does not [wait](#what-does-not-count) for coming and going: a product that sells out and is back for the third time in a week is what its user waits for.
+- **An entry or a page that is new** meets what is so of it. Of an entry nothing falls or rises, so that is refused there. When some of the new entries meet a condition, these are told, and the others stand behind them with `held_back`.
+- **What is so from the beginning** is not told, as nobody is told of a monitor's first check. The first change of each page says how its conditions stand. A condition that is added later begins with what the monitor holds then.
+- A page that is gone, that cannot be read, or that can be read again is told of whatever the conditions say. While it cannot be read, nothing is judged, and the next comparison goes on from before.
+
+### What is held back
+
+A change that meets no condition is recorded like any other, with the page's content before and after and the response as it was served. It has `held_back`, and is sent nowhere. So the history has no gap, a program that reads along sees the change and why it was not sent, and a condition that turns out to be too narrow has cost messages and no evidence.
+
+Every change of a monitor with conditions says under `conditions` what became of each:
+
+```json
+{
+  "kind": "changed",
+  "held_back": true,
+  "conditions": [
+    {"condition": "price falls by 5%", "met": false, "values": [{"name": "price", "old": "$1,299.00", "new": "$1,249.00", "number": 1249}]},
+    {"condition": "stock has 'In stock'", "met": false, "values": [{"name": "stock", "old": "Sold out", "new": "Sold out"}]}
+  ],
+  "difference": {"fields": [{"name": "price", "old": "$1,259.00", "new": "$1,249.00"}]}
+}
+```
+
+`old` is what the condition compares with, for `falls` and `rises` the highest or the lowest, and `number` what was taken from the new value. The `difference` is that to the change before, held back or not.
+
+### Numbers
+
+A number is taken from a value as people write it. `$1,299.00`, `1.299,00 €`, `CHF 1'299.–` and `1 299 kr` are all 1299.
+
+- **Of a dot and a comma,** the last one begins the decimals, and the other groups the thousands. One that stands alone groups them when exactly three digits follow: `1.299` and `1,299` are 1299, while `12.5`, `0.299` and `1299.500` have decimals.
+- **What a program wrote is taken as it is:** in an attribute or in JSON, `1.299` is 1.299.
+- **There has to be one number.** Of several, the one beside a currency sign counts, as in `$20 for 12 months`, and one that is there twice is one.
+- **Anything else is no number:** `Contact us`, `$20 – $30`, and what is shortened, such as `1.2k` or `2 million`.
+
+A condition that needs a number and finds none cannot be judged, and webb says so: with a change of the kind `unclear`, whose `conditions` give the reason. It is told once, from the first check on, and again only after the condition could be judged in between. So it is when a value is not there any more. The number from before stays, and the next one is compared with it. Two cases are none:
+
+- Another part of the condition is not so. `price below 500 and stock has 'In stock'` needs no price while the product is sold out.
+- A page of a site, or an entry, never had such a value. An entry whose value is there and is no number is told of with the others, since it may be one that was asked for.
+
+### Why this form
+
+Compared in December 2026, from their documentation:
+
+| | A condition is | A fall is counted from | A change that meets none |
+|---|---|---|---|
+| changedetection.io | an object of a field, an operator and a value, all or any of them; for shops, separate settings for a lower and an upper price and a percentage | the check before, by its help; the original price, by its API's description | is skipped |
+| Distill | a row of about 20 kinds, joined by and, or | the version before | is in the history, marked as not sent |
+| Firecrawl | a sentence that a language model judges | | is `changed`, with the judgment beside it; no email is sent when all are judged to be noise |
+| Visualping | a list of words, or a sentence that a language model judges | | |
+| Huginn | an object of a path, a type of comparison and a value; all, or at least so many | | is dropped |
+| Prometheus, for its alerts | an expression, `latency > 0.5` | what the expression says | is no alert; one is active for as long as the expression holds |
+
+- **A text, as a [schedule](#schedules) is,** and the same on the command line, in a file and in a message, which quotes it. Objects could be checked by any JSON tool, but would need a second form wherever people write or read them.
+- **Told when it comes to be so,** as Prometheus does, and not at each change for which it is so, as changedetection.io's conditions do. With those, a page that holds "In stock" is told of whenever anything else on it changes.
+- **Not from the last check:** a value that moves in small steps would never meet a condition, and nobody would know. Nor from the first one: after a price has settled at 120, nobody waits for it to fall below 95.
+- **Recorded and not told,** as Distill has it. Hiding the change would make "nothing was sent" and "nothing changed" look the same to whoever reads the history.
+- **Any of the list, all within one.** That covers both without an option that says which.
+- **Half a number is worse than none.** changedetection.io asks its user to pick the right element, and Distill for the number format. webb takes what can be read in one way only, but for one rule that has to choose: three digits after a lone dot or comma. Prices from a thousand on are common there, and numbers with three decimals rare. Every change shows the `number` that was taken.
 
 ## Schedules
 
@@ -129,14 +220,14 @@ The forms are few on purpose. When the clocks change, webb does what the `cron` 
 
 ## Telling a program
 
-- **Webhook:** one [signed](notifications.md#webhooks) delivery for each change. Those of a monitor arrive in order: one that is not answered with 2xx is tried again with [growing pauses](notifications.md#an-attempt) for three days, and those after it wait.
-- **Reading along:** all changes have a number that only grows. A program asks for those after the last it has seen, and misses none.
+- **Webhook:** one [signed](notifications.md#webhooks) delivery for each change that is not [held back](#what-is-held-back). Those of a monitor arrive in order: one that is not answered with 2xx is tried again with [growing pauses](notifications.md#an-attempt) for three days, and those after it wait.
+- **Reading along:** all changes have a number that only grows. A program asks for those after the last it has seen, and misses none. Those held back are among them, and say so.
 
 ## Telling a person
 
 By email, Slack, Telegram, Discord or ntfy. One check sends one [message](notifications.md#messages), however many pages changed. It holds the pages, the time and the differences themselves, shortened when long.
 
-A monitor also says, once, that a page cannot be read any more, with the reason, and that it can be read again.
+A monitor also says, once, that a page cannot be read any more, with the reason, and that it can be read again. So it does when a condition [cannot be judged](#numbers).
 
 [notifications.md](notifications.md) says how a destination is named and what each gets.
 

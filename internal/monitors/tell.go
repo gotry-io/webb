@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/gotry-io/webb/internal/compare"
+	"github.com/gotry-io/webb/internal/condition"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/notify"
 	"github.com/gotry-io/webb/internal/store"
@@ -99,18 +101,47 @@ func (r *Runner) attempt(ctx context.Context, d *store.Destination) (last int64,
 	}
 	message := notify.Message{Monitor: d.Monitor}
 	for _, c := range changes {
-		out := notify.Change{ID: c.ID, URL: c.URL, Title: c.Title, Kind: string(c.Kind), At: c.At.In(def.zone), Difference: []byte(c.Difference), Failure: c.Failure}
-		if c.Difference != nil && !to.Program() {
-			var difference compare.Difference
-			if err := json.Unmarshal(c.Difference, &difference); err != nil {
+		out := notify.Change{ID: c.ID, URL: c.URL, Title: c.Title, Kind: string(c.Kind), At: c.At.In(def.zone), Conditions: []byte(c.Conditions), Difference: []byte(c.Difference), Failure: c.Failure}
+		if !to.Program() {
+			if err := inWords(&out); err != nil {
 				return 0, err
 			}
-			out.Text = difference.Text(maxText)
 		}
 		message.Changes = append(message.Changes, out)
 		last = c.ID
 	}
 	return last, r.sender.Send(ctx, to, message)
+}
+
+// inWords gives a change the texts that a person reads: the conditions it meets, or that
+// cannot be judged, and the difference without the values these have named.
+func inWords(c *notify.Change) error {
+	var findings []condition.Finding
+	if c.Conditions != nil {
+		if err := json.Unmarshal(c.Conditions, &findings); err != nil {
+			return err
+		}
+	}
+	said := map[string]bool{}
+	for _, f := range findings {
+		if !f.Met && f.Unclear == "" {
+			continue
+		}
+		c.Why = append(c.Why, f.String())
+		for _, v := range f.Values {
+			said[v.Name] = said[v.Name] || f.Met
+		}
+	}
+	if c.Difference == nil {
+		return nil
+	}
+	var difference compare.Difference
+	if err := json.Unmarshal(c.Difference, &difference); err != nil {
+		return err
+	}
+	difference.Fields = slices.DeleteFunc(difference.Fields, func(f compare.Field) bool { return said[f.Name] })
+	c.Text = difference.Text(maxText)
+	return nil
 }
 
 // find returns the destination of a definition that has an identity.

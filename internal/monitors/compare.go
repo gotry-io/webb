@@ -23,11 +23,12 @@ func said(page *scrape.Page) compare.Content {
 
 // compared compares what a page says with what is held of it. before is what it said when
 // it was read for the first time in this check, nil when it was not.
-func compared(p *store.Watched, before jsontext.Value, now compare.Content) (compare.Result, error) {
+func (c *check) compared(p *store.Watched, before jsontext.Value, now compare.Content) (compare.Result, error) {
 	var held compare.Held
 	if err := json.Unmarshal(p.Held, &held); err != nil {
 		return compare.Result{}, err
 	}
+	held.Awaited = c.def.when.Awaited()
 	if before == nil {
 		return compare.Check(held, now), nil
 	}
@@ -39,12 +40,10 @@ func compared(p *store.Watched, before jsontext.Value, now compare.Content) (com
 }
 
 // content is what a page said, of what is held of it.
-func content(held []byte) ([]byte, error) {
+func content(held []byte) (compare.Content, error) {
 	var h compare.Held
-	if err := json.Unmarshal(held, &h); err != nil {
-		return nil, err
-	}
-	return written(h.Content)
+	err := json.Unmarshal(held, &h)
+	return h.Content, err
 }
 
 // written is JSON that is stored, and shown as it is: the same for the same value.

@@ -84,6 +84,7 @@ CREATE TABLE pages (
 	held     BLOB,                       -- what it said, as comparing keeps it, compressed; null until it was read
 	doubt    BLOB,                       -- what it said when it was found to differ, until it is read again
 	aside    TEXT,                       -- what differed the last time and was not told, as JSON
+	judged   TEXT,                       -- what the monitor's conditions know of it, as JSON
 	failures INTEGER NOT NULL DEFAULT 0, -- in a row
 	error    TEXT,                       -- why it could not be read the last time, as JSON
 	read     INTEGER,
@@ -98,9 +99,11 @@ CREATE TABLE changes (
 	monitor    TEXT NOT NULL REFERENCES monitors ON DELETE CASCADE,
 	url        TEXT NOT NULL,
 	at         INTEGER NOT NULL,
-	kind       TEXT NOT NULL,    -- new, changed, removed, failed or recovered
+	kind       TEXT NOT NULL,    -- new, changed, removed, failed, recovered or unclear
 	first      INTEGER NOT NULL, -- 1 for a page of the monitor's first check
+	held_back  INTEGER NOT NULL, -- 1 when it meets none of the monitor's conditions
 	title      TEXT NOT NULL,
+	conditions TEXT,             -- what became of each, as JSON
 	difference TEXT,             -- as JSON
 	error      TEXT,             -- as JSON
 	before     BLOB,             -- the contents, as JSON, and the response as it was served, compressed
@@ -109,7 +112,7 @@ CREATE TABLE changes (
 	type       TEXT              -- the response's
 ) STRICT;
 CREATE INDEX changes_by_monitor ON changes (monitor, id);
-CREATE INDEX changes_to_tell ON changes (monitor, id) WHERE first = 0;
+CREATE INDEX changes_to_tell ON changes (monitor, id) WHERE first = 0 AND held_back = 0;
 
 -- Where a monitor's changes are sent, and how far each destination was told.
 CREATE TABLE destinations (

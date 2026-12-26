@@ -449,6 +449,16 @@
                     "notify": ["team"]
                   }
                 },
+                "product": {
+                  "summary": "A product, told of when it becomes cheaper or is back",
+                  "value": {
+                    "urls": ["https://example.com/laptop"],
+                    "page": {"fields": {"price": ".price", "stock": ".stock"}},
+                    "schedule": "every 1h",
+                    "notify": ["team"],
+                    "notify_when": ["price falls by 5%", "stock has 'In stock'"]
+                  }
+                },
                 "site": {
                   "summary": "A site, on weekdays",
                   "value": {"url": "https://docs.example.com/guide", "limit": 1000, "schedule": "weekdays at 9:00", "timezone": "Europe/Berlin", "keep_days": 90}
@@ -829,6 +839,28 @@
                       "difference": {"fields": [{"name": "price", "old": "$20", "new": "$25"}]},
                       "before": {"at": "2026-12-01T08:00:00Z", "fields": {"price": "$20", "buy": "https://example.com/buy/pro"}},
                       "after": {"at": "2026-12-01T08:30:00Z", "fields": {"price": "$25", "buy": "https://example.com/buy/pro"}}
+                    }
+                  },
+                  "held back": {
+                    "summary": "A change that meets none of the monitor's conditions",
+                    "value": {
+                      "id": "1030",
+                      "monitor": "laptop",
+                      "url": "https://example.com/laptop",
+                      "at": "2026-12-01T10:00:00Z",
+                      "kind": "changed",
+                      "held_back": true,
+                      "title": "Example Laptop",
+                      "conditions": [
+                        {
+                          "condition": "price falls by 5%",
+                          "met": false,
+                          "values": [{"name": "price", "old": "$1,299.00", "new": "$1,249.00", "number": 1249}]
+                        }
+                      ],
+                      "difference": {"fields": [{"name": "price", "old": "$1,259.00", "new": "$1,249.00"}]},
+                      "before": {"at": "2026-12-01T09:00:00Z", "fields": {"price": "$1,259.00"}},
+                      "after": {"at": "2026-12-01T10:00:00Z", "fields": {"price": "$1,249.00"}}
                     }
                   }
                 }
@@ -1639,6 +1671,12 @@
                 "description": "[Where](https://github.com/gotry-io/webb/blob/main/docs/design/notifications.md) to send changes: names the server has, or addresses",
                 "examples": [["team"]]
               },
+              "notify_when": {
+                "type": "array",
+                "items": {"type": "string", "examples": ["page has 'In stock'"]},
+                "maxItems": 20,
+                "description": "[Conditions](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#conditions), at most 20. A change has to meet one of them to be sent, and the others are recorded with `held_back`. One is written as in `price falls by 5%`, `price below 500 and stock has 'In stock'` or `page lacks 'Sold out'`, and begins with the name of a field, or with `page` for the text of the page"
+              },
               "keep_days": {
                 "type": "integer",
                 "minimum": 1,
@@ -1772,17 +1810,49 @@
           "at": {"type": "string", "format": "date-time", "description": "When it was found"},
           "kind": {
             "type": "string",
-            "enum": ["new", "changed", "removed", "failed", "recovered"],
-            "description": "`failed` when a page cannot be read any more, and `recovered` when it can again"
+            "enum": ["new", "changed", "removed", "failed", "recovered", "unclear"],
+            "description": "`failed` when a page cannot be read any more, `recovered` when it can again, and `unclear` when a condition [cannot be judged](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#numbers) on it"
           },
           "first": {"type": "boolean", "description": "The page is `new` because it is of the monitor's first check. It is not sent anywhere"},
+          "held_back": {"type": "boolean", "description": "It meets none of the monitor's conditions. It is not sent anywhere"},
           "title": {"type": "string", "description": "The page's title"},
+          "conditions": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/ConditionResult"},
+            "description": "What became of each of the monitor's conditions; for the kind `unclear`, those that cannot be judged"
+          },
           "difference": {"$ref": "#/components/schemas/Difference", "description": "What changed, for the kind `changed`"},
           "error": {"$ref": "#/components/schemas/Failure", "description": "Why the page cannot be read, or that it does not exist"},
           "before": {"$ref": "#/components/schemas/Content", "description": "What the page said before. It is only in the answer for one change"},
           "after": {"$ref": "#/components/schemas/Content", "description": "What the page says now. It is only in the answer for one change"}
         },
         "required": ["id", "monitor", "url", "at", "kind"]
+      },
+      "ConditionResult": {
+        "type": "object",
+        "description": "What became of one of the monitor's [conditions](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#conditions)",
+        "properties": {
+          "condition": {"type": "string", "description": "The condition as it was written"},
+          "met": {"type": "boolean", "description": "It came to be so with this change"},
+          "unclear": {"type": "string", "description": "Why it cannot be judged, when a value holds no number"},
+          "values": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/ComparedValue"},
+            "description": "The fields it is about. One about the text of the page or about entries has none"
+          }
+        },
+        "required": ["condition", "met"]
+      },
+      "ComparedValue": {
+        "type": "object",
+        "description": "A value that a condition looked at",
+        "properties": {
+          "name": {"type": "string"},
+          "old": {"description": "What it is compared with, any JSON value: what it was, or for `falls` and `rises` the highest or the lowest since the condition was last met. It is left out for a page that is new"},
+          "new": {"description": "What it is, any JSON value"},
+          "number": {"type": "number", "description": "The number that was taken from it, where the condition is about one"}
+        },
+        "required": ["name", "new"]
       },
       "Difference": {
         "type": "object",
@@ -1865,7 +1935,8 @@
         "description": "An entry of a list",
         "properties": {
           "key": {"type": "string", "description": "What tells it from the others"},
-          "fields": {"type": "object", "additionalProperties": {"description": "Any JSON value"}, "description": "Its values by name, each any JSON value"}
+          "fields": {"type": "object", "additionalProperties": {"description": "Any JSON value"}, "description": "Its values by name, each any JSON value"},
+          "held_back": {"type": "boolean", "description": "It is new and meets none of the monitor's conditions. Such entries stand behind the others of a difference"}
         },
         "required": ["key", "fields"]
       },

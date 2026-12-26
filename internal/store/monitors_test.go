@@ -49,12 +49,12 @@ func TestAMonitorIsWrittenAgain(t *testing.T) {
 func TestWhatAMonitorHoldsOfAPage(t *testing.T) {
 	s, _ := open(t, t.TempDir())
 	put(t, s, "a", start)
-	want := Watched{Key: "example.com", URL: "https://example.com/", First: true, Status: CouldNot, Title: "T", Options: "o", Held: json.RawMessage(`{"text":"x"}`), Doubt: json.RawMessage(`{"text":"y"}`), Aside: json.RawMessage(`[]`), Failures: 2,
+	want := Watched{Key: "example.com", URL: "https://example.com/", First: true, Status: CouldNot, Title: "T", Options: "o", Held: json.RawMessage(`{"text":"x"}`), Doubt: json.RawMessage(`{"text":"y"}`), Aside: json.RawMessage(`[]`), Judged: json.RawMessage(`{}`), Failures: 2,
 		Failure: failure.New(failure.Refused, "no").WithStatus(403), Read: start, Changed: start.Add(time.Second), Due: start.Add(time.Hour)}
 	check(t, s.Watch(t.Context(), "a", &want))
 	got, err := s.WatchedPage(t.Context(), "a", want.Key)
 	check(t, err)
-	if got.URL != want.URL || !got.First || string(got.Doubt) != string(want.Doubt) || string(got.Aside) != "[]" || got.Status != want.Status || got.Title != "T" || got.Options != "o" || string(got.Held) != string(want.Held) || got.Failures != 2 ||
+	if got.URL != want.URL || !got.First || string(got.Doubt) != string(want.Doubt) || string(got.Aside) != "[]" || string(got.Judged) != "{}" || got.Status != want.Status || got.Title != "T" || got.Options != "o" || string(got.Held) != string(want.Held) || got.Failures != 2 ||
 		got.Failure.Status != 403 || !got.Read.Equal(want.Read) || !got.Changed.Equal(want.Changed) || !got.Due.Equal(want.Due) {
 		t.Errorf("%+v, want %+v", got, want)
 	}
@@ -87,12 +87,12 @@ func TestChanges(t *testing.T) {
 	first := add("a", Change{Kind: PageNew, First: true, Title: "T", After: json.RawMessage(`"x"`), Original: []byte("<p>x"), Type: "text/html"})
 	now.Advance(time.Hour)
 	other := add("b", Change{Kind: PageFailed, Failure: failure.New(failure.Refused, "no")})
-	last := add("a", Change{Kind: PageChanged, Difference: json.RawMessage(`{"lines":1}`), Before: json.RawMessage(`"x"`), After: json.RawMessage(`"y"`)})
+	last := add("a", Change{Kind: PageChanged, HeldBack: true, Conditions: json.RawMessage(`[]`), Difference: json.RawMessage(`{"lines":1}`), Before: json.RawMessage(`"x"`), After: json.RawMessage(`"y"`)})
 	if first >= other || other >= last {
 		t.Errorf("numbers %d, %d, %d do not grow", first, other, last)
 	}
 	all, err := s.Changes(t.Context(), "", 0, 1<<20)
-	if err != nil || len(all) != 3 || !all[0].First || all[0].After != nil || all[1].Failure.Code != failure.Refused || string(all[2].Difference) != `{"lines":1}` {
+	if err != nil || len(all) != 3 || !all[0].First || all[0].After != nil || all[1].Failure.Code != failure.Refused || string(all[2].Difference) != `{"lines":1}` || !all[2].HeldBack || string(all[2].Conditions) != "[]" || all[1].HeldBack || all[1].Conditions != nil {
 		t.Errorf("%+v, %v", all, err)
 	}
 	if some, err := s.Changes(t.Context(), "a", first, 1<<20); err != nil || len(some) != 1 || some[0].ID != last {

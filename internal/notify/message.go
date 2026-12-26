@@ -31,8 +31,10 @@ type Change struct {
 	ID         int64 // its number, by which a receiver knows a delivery that comes twice
 	URL        string
 	Title      string         // the page's, "" when it has none
-	Kind       string         // new, changed, removed, failed or recovered
+	Kind       string         // new, changed, removed, failed, recovered or unclear
 	At         time.Time      // shown to a person in its own time zone
+	Conditions jsontext.Value // for a program: what became of the monitor's; nil when it has none
+	Why        []string       // the same for a person: those that are met or cannot be judged, a line each
 	Difference jsontext.Value // for a program; nil when there is none
 	Text       string         // the same for a person: lines that begin with +, - or a space
 	Failure    *failure.Error // why the page cannot be read, nil when it can
@@ -54,6 +56,7 @@ var words = []struct{ kind, one, several string }{
 	{"removed", "is gone", "gone"},
 	{"failed", "cannot be read", "cannot be read"},
 	{"recovered", "can be read again", "can be read again"},
+	{"unclear", "cannot be judged", "cannot be judged"},
 }
 
 func (c Change) says() string {
@@ -86,7 +89,10 @@ func (m Message) title() string {
 	return line(m.Monitor+": "+strings.Join(counts, ", "), maxTitle)
 }
 
-const maxTitle = 200
+const (
+	maxTitle = 200
+	maxWhy   = 1000 // of a condition with its values
+)
 
 // A piece is a part of a message that has one form. Whatever its text holds is only text:
 // every destination's form is made of pieces, and escapes each.
@@ -108,6 +114,9 @@ func (c Change) pieces(alone bool) []piece {
 	}
 	if c.Failure != nil {
 		out = append(out, piece{text: "\n" + tidy(c.Failure.Message)})
+	}
+	for _, why := range c.Why {
+		out = append(out, piece{text: "\n" + line(why, maxWhy)})
 	}
 	if text := strings.Trim(tidy(c.Text), "\n"); text != "" {
 		out = append(out, piece{text: "\n"}, piece{text: text, block: true})

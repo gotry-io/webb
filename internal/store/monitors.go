@@ -50,6 +50,7 @@ const (
 	PageRemoved   Kind = "removed"
 	PageFailed    Kind = "failed"
 	PageRecovered Kind = "recovered"
+	PageUnclear   Kind = "unclear" // a condition of its monitor cannot be judged on it
 )
 
 // A Watched is what a monitor holds of a page.
@@ -63,6 +64,7 @@ type Watched struct {
 	Held     json.RawMessage // what it said, as comparing keeps it; nil until it was read
 	Doubt    json.RawMessage // what it said when it was found to differ, until it is read again
 	Aside    json.RawMessage // what differed the last time and was not told
+	Judged   json.RawMessage // what the monitor's conditions know of it
 	Failures int             // in a row
 	Failure  *failure.Error  // why it could not be read the last time
 	Read     time.Time       // zero until it was
@@ -78,7 +80,9 @@ type Change struct {
 	At         time.Time
 	Kind       Kind
 	First      bool // it is of the monitor's first check
+	HeldBack   bool // it meets none of the monitor's conditions, and is not told
 	Title      string
+	Conditions json.RawMessage // what became of each
 	Difference json.RawMessage
 	Failure    *failure.Error
 
@@ -297,20 +301,20 @@ func (s *Store) WatchedPage(ctx context.Context, monitor, key string) (*Watched,
 	return p, err
 }
 
-const watchedColumns = "key, url, first, status, title, options, aside, failures, error, coalesce(read, 0), coalesce(changed, 0), due"
+const watchedColumns = "key, url, first, status, title, options, aside, judged, failures, error, coalesce(read, 0), coalesce(changed, 0), due"
 
 func (s *Store) scanWatched(row interface{ Scan(...any) error }, id *int64) (*Watched, error) {
 	var (
 		p                  Watched
-		aside, why         sql.NullString
+		aside, judged, why sql.NullString
 		read, changed, due int64
 		held, doubt        []byte
 	)
-	if err := row.Scan(id, &p.Key, &p.URL, &p.First, &p.Status, &p.Title, &p.Options, &aside, &p.Failures, &why, &read, &changed, &due, &held, &doubt); err != nil {
+	if err := row.Scan(id, &p.Key, &p.URL, &p.First, &p.Status, &p.Title, &p.Options, &aside, &judged, &p.Failures, &why, &read, &changed, &due, &held, &doubt); err != nil {
 		return nil, err
 	}
 	p.Read, p.Changed, p.Due = timeOf(read), timeOf(changed), timeOf(due)
-	p.Aside = raw(aside)
+	p.Aside, p.Judged = raw(aside), raw(judged)
 	var err error
 	if p.Failure, err = kept(why); err != nil {
 		return nil, err
@@ -330,11 +334,11 @@ func (s *Store) Watch(ctx context.Context, monitor string, p *Watched, changes .
 		return err
 	}
 	return s.change(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO pages (monitor, key, url, first, status, title, options, held, doubt, aside, failures, error, read, changed, due)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), nullif(?, 0), ?)
+		_, err := tx.Exec(`INSERT INTO pages (monitor, key, url, first, status, title, options, held, doubt, aside, judged, failures, error, read, changed, due)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), nullif(?, 0), ?)
 			ON CONFLICT (monitor, key) DO UPDATE SET url = excluded.url, first = excluded.first, status = excluded.status, title = excluded.title, options = excluded.options,
-				held = excluded.held, doubt = excluded.doubt, aside = excluded.aside, failures = excluded.failures, error = excluded.error, read = excluded.read, changed = excluded.changed, due = excluded.due`,
-			monitor, p.Key, p.URL, p.First, p.Status, p.Title, p.Options, s.pack(p.Held), s.pack(p.Doubt), text(p.Aside), p.Failures, why, millis(p.Read), millis(p.Changed), millis(p.Due))
+				held = excluded.held, doubt = excluded.doubt, aside = excluded.aside, judged = excluded.judged, failures = excluded.failures, error = excluded.error, read = excluded.read, changed = excluded.changed, due = excluded.due`,
+			monitor, p.Key, p.URL, p.First, p.Status, p.Title, p.Options, s.pack(p.Held), s.pack(p.Doubt), text(p.Aside), text(p.Judged), p.Failures, why, millis(p.Read), millis(p.Changed), millis(p.Due))
 		if err != nil {
 			return err
 		}
@@ -352,8 +356,8 @@ func (s *Store) add(tx *sql.Tx, monitor string, c *Change) error {
 	if err != nil {
 		return err
 	}
-	done, err := tx.Exec(`INSERT INTO changes (monitor, url, at, kind, first, title, difference, error, before, after, original, type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		monitor, c.URL, c.At.UnixMilli(), c.Kind, c.First, c.Title, text(c.Difference), why, s.pack(c.Before), s.pack(c.After), s.pack(c.Original), c.Type)
+	done, err := tx.Exec(`INSERT INTO changes (monitor, url, at, kind, first, held_back, title, conditions, difference, error, before, after, original, type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		monitor, c.URL, c.At.UnixMilli(), c.Kind, c.First, c.HeldBack, c.Title, text(c.Conditions), text(c.Difference), why, s.pack(c.Before), s.pack(c.After), s.pack(c.Original), c.Type)
 	if err != nil {
 		return err
 	}
@@ -445,17 +449,17 @@ func (s *Store) Checks(ctx context.Context, monitor string) ([]Check, error) {
 	return out, rows.Err()
 }
 
-const changeColumns = "id, monitor, url, at, kind, first, title, difference, error"
+const changeColumns = "id, monitor, url, at, kind, first, held_back, title, conditions, difference, error"
 
 func scanChange(row interface{ Scan(...any) error }, more ...any) (*Change, error) {
 	var c Change
 	var at int64
-	var difference, why sql.NullString
-	if err := row.Scan(append([]any{&c.ID, &c.Monitor, &c.URL, &at, &c.Kind, &c.First, &c.Title, &difference, &why}, more...)...); err != nil {
+	var conditions, difference, why sql.NullString
+	if err := row.Scan(append([]any{&c.ID, &c.Monitor, &c.URL, &at, &c.Kind, &c.First, &c.HeldBack, &c.Title, &conditions, &difference, &why}, more...)...); err != nil {
 		return nil, err
 	}
 	c.At = timeOf(at)
-	c.Difference = raw(difference)
+	c.Conditions, c.Difference = raw(conditions), raw(difference)
 	var err error
 	c.Failure, err = kept(why)
 	return &c, err
@@ -480,7 +484,7 @@ func (s *Store) changes(ctx context.Context, most int, where string, args ...any
 		if err != nil {
 			return nil, err
 		}
-		if total += len(c.Difference) + len(c.URL) + len(c.Title) + 200; total > most && len(out) > 0 {
+		if total += len(c.Difference) + len(c.Conditions) + len(c.URL) + len(c.Title) + 200; total > most && len(out) > 0 {
 			break
 		}
 		out = append(out, c)

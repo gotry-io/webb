@@ -6,9 +6,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/gotry-io/webb/internal/address"
+	"github.com/gotry-io/webb/internal/condition"
+	"github.com/gotry-io/webb/internal/extract"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/schedule"
 	"github.com/gotry-io/webb/internal/scrape"
@@ -29,14 +32,16 @@ func invalid(format string, args ...any) error {
 // and when they are checked. Its JSON is the API's (docs/design/api.md, Monitoring).
 type Definition struct {
 	site.Request
-	Schedule string   `json:"schedule"`
-	Timezone string   `json:"timezone"`
-	Notify   []string `json:"notify"`
-	KeepDays int      `json:"keep_days"`
+	Schedule   string   `json:"schedule"`
+	Timezone   string   `json:"timezone"`
+	Notify     []string `json:"notify"`
+	NotifyWhen []string `json:"notify_when"`
+	KeepDays   int      `json:"keep_days"`
 
 	times *schedule.Schedule
 	zone  *time.Location
-	asks  string // a digest of the request
+	when  condition.Conditions // nil when every change is told
+	asks  string               // a digest of the request
 }
 
 // Defaults are a definition that says nothing.
@@ -63,6 +68,9 @@ func read(text []byte) (*Definition, error) {
 		return nil, invalid("keep_days: %d is not between 1 and %d", d.KeepDays, maxKeepDays)
 	}
 	var err error
+	if d.when, err = condition.Parse(d.NotifyWhen, d.names()); err != nil {
+		return nil, err
+	}
 	if d.times, err = schedule.Parse(d.Schedule, d.Timezone); err != nil {
 		return nil, err
 	}
@@ -71,6 +79,28 @@ func read(text []byte) (*Definition, error) {
 	}
 	d.asks, err = digest(d.Request)
 	return d, err
+}
+
+// names are what a condition can be about. A program wrote what is in an attribute or in
+// JSON.
+func (d *Definition) names() condition.Names {
+	written := func(rules map[string]extract.Field) map[string]bool {
+		out := map[string]bool{}
+		for name, f := range rules {
+			out[name] = f.Attribute != "" || f.Path != nil
+		}
+		return out
+	}
+	n := condition.Names{Page: slices.Contains(d.Page.Formats, scrape.Markdown), Fields: written(d.Page.Fields)}
+	if e := d.Page.Entries; e != nil {
+		n.Entries = written(e.Fields)
+		if e.Fields == nil {
+			for _, name := range extract.Listed {
+				n.Entries[name] = false
+			}
+		}
+	}
+	return n
 }
 
 // allowed checks that all addresses are some and may be reached.

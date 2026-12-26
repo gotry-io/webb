@@ -41,7 +41,8 @@ type bench struct {
 	pages map[string]string
 	asked []string
 	sent  []string // messages, as in "example.com: changed /a, new /b"
-	down  error    // why none can be sent
+	last  notify.Message
+	down  error // why none can be sent
 }
 
 // Allowed lets every destination be.
@@ -59,6 +60,7 @@ func (b *bench) Send(_ context.Context, to notify.Destination, m notify.Message)
 		what = append(what, c.Kind+" "+strings.TrimPrefix(c.URL, b.site))
 	}
 	slices.Sort(what)
+	b.last = m
 	b.sent = append(b.sent, fmt.Sprintf("%s: %s", strings.Split(to.String(), "/")[2], strings.Join(what, ", ")))
 	return nil
 }
@@ -145,7 +147,7 @@ func (b *bench) comes(name string) string {
 }
 
 // found are the changes since they were last looked at, as in "changed /a, new /b". Those
-// that are not sent have an asterisk.
+// that are not sent have an asterisk, and are in brackets when they are held back.
 func (b *bench) found(name string) string {
 	b.t.Helper()
 	changes, err := b.store.Changes(b.t.Context(), name, b.seen, 1<<20)
@@ -161,6 +163,9 @@ func (b *bench) found(name string) string {
 		}
 		if c.First {
 			what += "*"
+		}
+		if c.HeldBack {
+			what = "(" + what + ")"
 		}
 		out = append(out, what)
 	}
@@ -538,6 +543,8 @@ func TestWhatIsNoDefinition(t *testing.T) {
 		`{"urls": ["@/a"], "schedule": "every 1h", "page": {"timeout": "9h"}}`:         "timeout",
 		`{"urls": ["@/a"], "schedule": "every 1h", "page": {"formats": ["links"]}}`:    "links",
 		`{"urls": ["@/a"], "schedule": "every 1h", "colour": 1}`:                       "colour",
+		`{"urls": ["@/a"], "schedule": "every 1h", "notify_when": ["price falls"]}`:    "price",
+		`{"urls": ["@/a"], "schedule": "every 1h", "notify_when": "page has 'a'"}`:     "notify_when",
 		`{"urls": ["@/a"], "schedule": "every 1h", "page": {"headers": {"a b": "x"}}}`: "a b",
 	} {
 		_, err := b.Put(t.Context(), "m", []byte(strings.ReplaceAll(definition, "@", b.site)))

@@ -45,7 +45,17 @@ One address is the only form that fits an option, a line in a file and a field o
 
 ## Messages
 
-When a check has ended, a person is sent one message with every change they have not been told of. Its title says the monitor and what happened: `pricing: Plans and prices changed`, or `pricing: 2 changed, 1 cannot be read`. For each change follow the page, with its address, the time in the monitor's time zone, and the difference or the reason why it cannot be read.
+When a check has ended, a person is sent one message with every change they have not been told of. Its title says the monitor and what happened: `pricing: Plans and prices changed`, or `pricing: 2 changed, 1 cannot be read`. For each change follow the page, with its address, the time in the monitor's time zone, and the difference or the reason why it cannot be read. Where the monitor has [conditions](monitoring.md#conditions), those that were met come before the difference, each with the value before and now, and a value told there is not told again below:
+
+```text
+laptop: Example Laptop changed
+
+https://example.com/laptop · 1 Dec 2026, 09:00 CET
+price falls by 5%: $1,299.00 → $1,199.00
+stock: In stock → Only 3 left
+```
+
+What [cannot be judged](monitoring.md#numbers) is told in the same way: `price falls by 5%: there is no number in “Contact us”`. A change that is [held back](monitoring.md#what-is-held-back) is in no message.
 
 | | Form | At most |
 |---|---|---|
@@ -70,7 +80,7 @@ Telegram and mail programs make links of addresses they find in a text. These sh
 
 ## Webhooks
 
-A program is sent one change at a time, in order. A webhook follows [Standard Webhooks](https://www.standardwebhooks.com), so that a receiver checks it with a library that exists for its language:
+A program is sent one change at a time, in order, and none that is [held back](monitoring.md#what-is-held-back). A webhook follows [Standard Webhooks](https://www.standardwebhooks.com), so that a receiver checks it with a library that exists for its language:
 
 ```
 POST /hook

@@ -29,6 +29,7 @@ func TestTitles(t *testing.T) {
 		"pricing: Plans is gone":                                           one(Change{Title: " Plans\r\n", Kind: "removed"}),
 		"pricing: Plans cannot be read":                                    one(Change{Title: "Pl\x00ans", Kind: "failed"}),
 		"pricing: Plans can be read again":                                 one(Change{Title: "Plans", Kind: "recovered"}),
+		"pricing: Plans cannot be judged":                                  one(Change{Title: "Plans", Kind: "unclear"}),
 		"pricing: " + strings.Repeat("ä", 119) + "… changed":               one(Change{Title: strings.Repeat("ä", 300), Kind: "changed"}),
 		"pricing: 2 changed, 1 new, 1 cannot be read, 1 can be read again": several(),
 	} {
@@ -57,6 +58,17 @@ E (https://example.com/e) can be read again · 1 Dec 2026, 08:59 UTC`
 	}
 	if m.id() != "change-7-11" {
 		t.Errorf("its identity is %s", m.id())
+	}
+}
+
+func TestWhyAChangeIsTold(t *testing.T) {
+	m := Message{Monitor: "laptop", Changes: []Change{{ID: 1, URL: "https://example.com/a", Title: "A", Kind: "changed", At: now, Why: []string{"price falls by 5%: $100 → $95", "stock has '<b>\r\nB': none → <b> B"}, Text: "- a\n+ b"}}}
+	want := "https://example.com/a · 1 Dec 2026, 09:00 UTC\nprice falls by 5%: $100 → $95\nstock has '<b> B': none → <b> B\n- a\n+ b"
+	if got := write(m.body(bytes(asPlain), ntfyLimit), asPlain); got != want {
+		t.Errorf("%s\n\nwant\n\n%s", got, want)
+	}
+	if got := write(m.body(bytes(asHTML), ntfyLimit), asHTML); strings.Contains(got, "<b>") || !strings.Contains(got, "95\nstock has") {
+		t.Errorf("as HTML: %s", got)
 	}
 }
 

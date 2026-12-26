@@ -35,6 +35,12 @@ func TestHowFarADestinationWasTold(t *testing.T) {
 	if d := untold(); len(d) != 0 {
 		t.Errorf("the first pages are to be told: %+v", d)
 	}
+	c := Change{URL: "https://example.com/", Kind: PageChanged, HeldBack: true, At: now.Now()}
+	check(t, s.Watch(t.Context(), "a", &Watched{Key: "k", URL: c.URL, Status: Same}, &c))
+	end()
+	if d := untold(); len(d) != 0 {
+		t.Errorf("what is held back is to be told: %+v", d)
+	}
 	first := find(PageChanged, false)
 	if d := untold(); len(d) != 0 {
 		t.Errorf("a change is to be told before its check has ended: %+v", d)

@@ -43,13 +43,13 @@ func (s *Store) Destinations(ctx context.Context, monitor string) ([]*Destinatio
 // first at the front, at most so many.
 func (s *Store) Untold(ctx context.Context, most int) ([]*Destination, error) {
 	return s.destinations(ctx, `WHERE EXISTS (SELECT 1 FROM changes AS c JOIN monitors AS m ON m.name = c.monitor
-		WHERE c.monitor = d.monitor AND c.first = 0 AND c.id > d.change AND c.id <= m.found) ORDER BY due, monitor, id LIMIT ?`, most)
+		WHERE c.monitor = d.monitor AND c.first = 0 AND c.held_back = 0 AND c.id > d.change AND c.id <= m.found) ORDER BY due, monitor, id LIMIT ?`, most)
 }
 
 // ToTell are the changes a destination has not been told of, in order: those of checks
 // that have ended, up to so many bytes together but at least one.
 func (s *Store) ToTell(ctx context.Context, d *Destination, most int) ([]*Change, error) {
-	return s.changes(ctx, most, "monitor = ?1 AND first = 0 AND id > ?2 AND id <= (SELECT found FROM monitors WHERE name = ?1)", d.Monitor, d.Change)
+	return s.changes(ctx, most, "monitor = ?1 AND first = 0 AND held_back = 0 AND id > ?2 AND id <= (SELECT found FROM monitors WHERE name = ?1)", d.Monitor, d.Change)
 }
 
 // Told keeps how far a destination was told, and how the last attempt went.

@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/gotry-io/webb/internal/compare"
+	"github.com/gotry-io/webb/internal/condition"
 	"github.com/gotry-io/webb/internal/crawls"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/monitors"
@@ -107,6 +108,7 @@ func mapRequest() mapOf       { return mapOf{MapOptions: site.MapDefaults()} }
 var kept = map[string]reflect.Type{
 	"watching.Definition": reflect.TypeFor[monitors.Definition](),
 	"watched.SetAside":    reflect.TypeFor[[]compare.Aside](),
+	"change.Conditions":   reflect.TypeFor[[]condition.Finding](),
 	"change.Difference":   reflect.TypeFor[compare.Difference](),
 	"change.Before":       reflect.TypeFor[compare.Content](),
 	"change.After":        reflect.TypeFor[compare.Content](),
@@ -202,6 +204,8 @@ func agree(t *testing.T, at string, s *schema, typ reflect.Type, asked bool) {
 		is("boolean")
 	case typ.Kind() == reflect.Int:
 		is("integer")
+	case typ.Kind() == reflect.Float64:
+		is("number")
 	case typ.Kind() == reflect.String:
 		is("string")
 	case typ.Kind() == reflect.Slice:
@@ -614,6 +618,8 @@ func edges(t *testing.T, at string, s *schema) (taken, refused []any) {
 // least is a value that a schema allows and that says little.
 func least(s *schema) any {
 	switch {
+	case s.Examples != nil && s.Type == "string":
+		return s.Examples[0]
 	case s.OneOf != nil:
 		return least(s.OneOf[0])
 	case s.Enum != nil:

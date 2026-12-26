@@ -214,6 +214,7 @@ It takes the options of a [crawl](#reading-many-pages), and:
 | `schedule` | | [When](monitoring.md#schedules) to check |
 | `timezone` | `"UTC"` | The time zone the schedule's times of day are in, as in `"Europe/Berlin"` |
 | `notify` | | [Where](notifications.md) to send changes |
+| `notify_when` | | [Conditions](monitoring.md#conditions), at most 20. A change has to meet one of them to be sent |
 | `keep_days` | `30` | How long the history is kept, up to 3,650 days |
 
 The answer, and that of `GET`, is the monitor as it was written, without the values that may be secret, and how it stands:
@@ -267,7 +268,8 @@ The names of headers are shown with `…` for their values, and so is what [acti
 }
 ```
 
-- `kind` is `new`, `changed`, `removed`, `failed` when a page cannot be read any more, or `recovered` when it can again. The pages of a monitor's first check are `new` with `"first": true`, and are not sent anywhere.
+- `kind` is `new`, `changed`, `removed`, `failed` when a page cannot be read any more, `recovered` when it can again, or `unclear` when a condition [cannot be judged](monitoring.md#numbers) on it. The pages of a monitor's first check are `new` with `"first": true`, and are not sent anywhere.
+- `conditions` says what became of each of the monitor's [conditions](monitoring.md#what-is-held-back). A change that meets none has `"held_back": true`, and is not sent anywhere either.
 - `difference` is [what changed](monitoring.md#what-is-compared), and `error` why a page cannot be read.
 - `next_cursor` is always there. A program keeps it and asks again with it later: it gets every change once, in order, and misses none that is still kept. `?last=20` starts with the newest 20.
 - `?wait=30s`, up to a minute, has the server answer when there is something new, or with an empty list when nothing came in that time.

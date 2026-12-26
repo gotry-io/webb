@@ -174,6 +174,49 @@ func TestAMonitor(t *testing.T) {
 	}
 }
 
+func TestAChangeThatIsHeldBack(t *testing.T) {
+	s, p := server(t, ""), newPage(t, "<b>$100</b>")
+	at := s.URL + "/v1/monitors/plans"
+	status, body := ask(t, "PUT", at, fmt.Sprintf(`{"urls": ["%s/"], "page": {"fields": {"price": "b"}}, "schedule": "every 720h", "notify": ["%s/hook#%s"], "notify_when": ["price falls by 5%%"]}`, p.URL, p.URL, secret))
+	if status != http.StatusCreated || fmt.Sprint(body["notify_when"]) != "[price falls by 5%]" {
+		t.Fatalf("%d %v", status, body)
+	}
+	until(t, at, func(m object) bool { return m["checked_at"] != nil && m["state"] == "active" })
+	cursor := ""
+	changes := func(price string) object {
+		p.write("<b>" + price + "</b>")
+		ask(t, "POST", at+"/check", "")
+		body := until(t, s.URL+"/v1/changes?monitor=plans&cursor="+cursor, func(b object) bool { return len(list(b, "changes")) > 0 })
+		cursor = body["next_cursor"].(string)
+		until(t, at, func(m object) bool { return m["state"] == "active" })
+		all := list(body, "changes")
+		return all[len(all)-1].(object)
+	}
+	cursor = "1"
+	held := changes("$96")
+	result := list(held, "conditions")[0].(object)
+	if held["held_back"] != true || held["kind"] != "changed" || held["difference"] == nil || result["met"] != false || fmt.Sprint(result["values"]) != "[map[name:price new:$96 number:96 old:$100]]" {
+		t.Errorf("%v", held)
+	}
+	told := changes("$95")
+	if told["held_back"] != nil || list(told, "conditions")[0].(object)["met"] != true {
+		t.Errorf("%v", told)
+	}
+	for range 1000 {
+		p.mu.Lock()
+		hooks := p.hooks
+		p.mu.Unlock()
+		if len(hooks) > 0 {
+			if len(hooks) != 1 || !reflect.DeepEqual(hooks[0]["data"], any(told)) {
+				t.Errorf("sent %v, want only %v", hooks, told)
+			}
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Error("the change that meets the condition was not sent")
+}
+
 func TestADestinationThatCannotBeTold(t *testing.T) {
 	s, p := server(t, ""), newPage(t, "one")
 	at := s.URL + "/v1/monitors/plans"
