@@ -67,6 +67,8 @@ type Options struct {
 	Content      string            `json:"content"`
 	Include      []string          `json:"include"`
 	Exclude      []string          `json:"exclude"`
+	IncludeLines []string          `json:"include_lines"`
+	ExcludeLines []string          `json:"exclude_lines"`
 	Browser      Mode              `json:"browser"`
 	Actions      []Action          `json:"actions,omitzero"` // done before the page is read
 	WaitFor      string            `json:"wait_for"`
@@ -96,6 +98,7 @@ type Options struct {
 
 	visit      *session.Visit // the session as the page uses it, nil when it uses none
 	selection  content.Selection
+	choice     *content.Choice     // of lines, nil for all
 	extraction *extract.Extraction // nil when there are no rules
 }
 
@@ -164,8 +167,8 @@ func (o *Options) Compile() error {
 	case o.Asks() && o.Formats == nil: // a model is given the Markdown, whatever else there is
 	case o.Formats == nil && o.extraction == nil:
 		o.Formats = []string{Markdown}
-	case o.Formats == nil && (o.Content != Main || len(o.Include)+len(o.Exclude) > 0 || o.InlineImages):
-		return invalid("content, include, exclude and inline_images: these are for formats, and none is named; product, fields and entries look at the whole page")
+	case o.Formats == nil && (o.Content != Main || len(o.Include)+len(o.Exclude)+len(o.IncludeLines)+len(o.ExcludeLines) > 0 || o.InlineImages):
+		return invalid("content, include, exclude, include_lines, exclude_lines and inline_images: these are for formats, and none is named; product, fields and entries look at the whole page")
 	case o.Formats != nil && len(o.Formats) == 0:
 		return invalid("formats: name at least one of %s", strings.Join(formats, ", "))
 	}
@@ -217,6 +220,12 @@ func (o *Options) Compile() error {
 	}
 	if o.selection, err = content.Select(o.Content == Main, o.Include, o.Exclude); err != nil {
 		return err
+	}
+	if o.choice, err = content.ChooseLines(o.IncludeLines, o.ExcludeLines); err != nil {
+		return err
+	}
+	if o.choice != nil && !o.wants(Markdown) && !o.Asks() {
+		return invalid("include_lines and exclude_lines: these are lines of the markdown, which formats does not name")
 	}
 	if o.wants(Screenshot) {
 		// The browser looks for these, too.

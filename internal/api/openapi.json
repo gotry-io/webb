@@ -1682,6 +1682,18 @@
             "description": "CSS selectors of the elements to leave out, also of a screenshot",
             "examples": [[".banner"]]
           },
+          "include_lines": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/Pattern"},
+            "description": "The only [lines](https://github.com/gotry-io/webb/blob/main/docs/design/reading.md#lines) of the Markdown to take: those that have one of these. When no line has, the Markdown is empty, and `warning` says so. Together with `exclude_lines` at most 100",
+            "examples": [["Frankfurt", "/eu-(west|central)-\\d/"]]
+          },
+          "exclude_lines": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/Pattern"},
+            "description": "The [lines](https://github.com/gotry-io/webb/blob/main/docs/design/reading.md#lines) of the Markdown to leave out: those that have one of these. When nothing is left, the page fails as `empty`",
+            "examples": [["Last updated", "/\\d+ people are looking/"]]
+          },
           "product": {
             "type": "boolean",
             "default": false,
@@ -1692,7 +1704,7 @@
             "additionalProperties": {"$ref": "#/components/schemas/FieldRule"},
             "minProperties": 1,
             "maxProperties": 100,
-            "description": "Values to take from the page, each a name with [its rule](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#fields): `{\"price\": \".price\", \"buy\": \"a.buy@href\"}`. They are looked for in the whole page: `content`, `include` and `exclude` are for the formats and for a language model",
+            "description": "Values to take from the page, each a name with [its rule](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#fields): `{\"price\": \".price\", \"buy\": \"a.buy@href\", \"version\": \"h1 /v([\\\\d.]+)/\"}`. They are looked for in the whole page: `content`, `include`, `exclude` and the lines are for the formats and for a language model",
             "examples": [{"price": ".plan-pro .price", "buy": ".plan-pro a@href"}]
           },
           "entries": {
@@ -1701,7 +1713,7 @@
           },
           "ask": {
             "$ref": "#/components/schemas/Question",
-            "description": "A question about the page for [your language model](https://github.com/gotry-io/webb/blob/main/docs/design/language-models.md#a-page-once): in words, or an object with a `prompt`, a JSON `schema` of the answer, or both. It is given the page's Markdown, as `content`, `include` and `exclude` select it. Refused when the server has no model"
+            "description": "A question about the page for [your language model](https://github.com/gotry-io/webb/blob/main/docs/design/language-models.md#a-page-once): in words, or an object with a `prompt`, a JSON `schema` of the answer, or both. It is given the page's Markdown, as `content`, `include`, `exclude` and the lines select it. Refused when the server has no model"
           },
           "summary": {
             "type": "boolean",
@@ -1830,6 +1842,11 @@
         "minProperties": 1,
         "examples": [{"click": ".load-more", "times": 5}],
         "unevaluatedProperties": false
+      },
+      "Pattern": {
+        "type": "string",
+        "maxLength": 1000,
+        "description": "What to look for in a line or a value, as a reader sees it: a [text](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#texts-and-patterns), found in capital and small letters alike, or a regular expression in the syntax of RE2 between slashes, as in `/\\d+ people/`, with an `i` behind it for either letters"
       },
       "Viewport": {
         "type": "object",
@@ -2359,6 +2376,11 @@
           "url": {"type": "string"},
           "title": {"type": "string", "description": "The page's title"},
           "content": {"$ref": "#/components/schemas/Content", "description": "What the monitor takes from the page and would compare"},
+          "lines": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/FoundLines"},
+            "description": "What each text and pattern of `include_lines` and `exclude_lines` finds. `content` is without the lines that do not count"
+          },
           "conditions": {
             "type": "array",
             "items": {"$ref": "#/components/schemas/ConditionResult"},
@@ -2368,6 +2390,17 @@
           "error": {"$ref": "#/components/schemas/Failure", "description": "Why the page could not be read"}
         },
         "required": ["url"]
+      },
+      "FoundLines": {
+        "type": "object",
+        "description": "Which lines of a page have a text or a pattern",
+        "properties": {
+          "option": {"type": "string", "enum": ["include_lines", "exclude_lines"]},
+          "text": {"type": "string", "description": "The text or the pattern"},
+          "found": {"type": "integer", "description": "How many lines have it"},
+          "first": {"type": "array", "items": {"type": "string"}, "description": "Up to three of them, shortened to 200 characters"}
+        },
+        "required": ["option", "text", "found"]
       },
       "Outcome": {
         "type": "string",

@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -75,10 +76,11 @@ func (p *PNG) UnmarshalText(text []byte) (err error) {
 type Page struct {
 	Document
 	Anchors  []content.Anchor
-	Keys     []string // what tells each of the entries from the others, in their order
-	Original []byte   // the response as it was served, or as Chromium rendered it
-	Whole    bool     // its main content is all but its frame
-	Picture  *Picture // nil when none was asked for
+	Keys     []string        // what tells each of the entries from the others, in their order
+	Original []byte          // the response as it was served, or as Chromium rendered it
+	Whole    bool            // its main content is all but its frame
+	Picture  *Picture        // nil when none was asked for
+	Lines    []content.Found // what each text and pattern of a choice of lines finds
 
 	// Missing is why Chromium could not add what the page's scripts do, nil when it could
 	// or when there is none.
@@ -416,7 +418,7 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 	}
 	c, err := &content.Content{}, unmade
 	if unmade == nil {
-		o.selection.Whole, o.selection.Lines, o.selection.Files = o.Whole, o.Lines, o.Files && o.wants(Markdown)
+		o.selection.Whole, o.selection.Lines, o.selection.Files = o.Whole, o.Lines || o.choice != nil, o.Files && o.wants(Markdown)
 		c, err = content.Of(ctx, body, contentType, resp.URL, o.selection, o.InlineImages)
 	}
 	switch {
@@ -444,11 +446,16 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 		}
 		return nil, h, lacking(f.WithStatus(resp.Status), at, resp.URL)
 	}
+	if c.File && o.choice.Includes() {
+		return nil, h, failure.New(failure.UnsupportedType, "webb cannot read a file of this type, and it has no lines to include").WithStatus(resp.Status)
+	}
 	if c.File {
 		page.warn("webb cannot read a file of this type, and compares only its size and checksum")
 	}
 	if o.wants(Markdown) {
-		page.Markdown = c.Markdown
+		if err := page.choose(ctx, c.Markdown, o.choice); err != nil {
+			return nil, h, err
+		}
 	}
 	if o.wants(HTML) {
 		page.HTML = c.HTML
@@ -504,6 +511,26 @@ func lacking(f *failure.Error, asked, at string) *failure.Error {
 // place is an address without what sites add to one of theirs, or take from it.
 func place(u *url.URL) string {
 	return strings.TrimPrefix(u.Hostname(), "www.") + strings.TrimRight(u.EscapedPath(), "/")
+}
+
+// choose gives the page those lines of its Markdown that count. That no line has what is to be
+// included is an answer, and that nothing is left of a page is none.
+func (p *Page) choose(ctx context.Context, markdown string, lines *content.Choice) (err error) {
+	if p.Markdown = markdown; lines == nil {
+		return nil
+	}
+	if p.Markdown, p.Lines, err = lines.Of(ctx, markdown); err != nil || p.Markdown != "" {
+		return err
+	}
+	if !lines.Includes() {
+		return failure.New(failure.Empty, "exclude_lines leaves out every line of the page").WithStatus(p.Status)
+	}
+	if slices.ContainsFunc(p.Lines, func(f content.Found) bool { return f.Option == content.IncludeLines && f.Found > 0 }) {
+		p.warn("exclude_lines leaves out every line that include_lines names")
+	} else {
+		p.warn("no line of the page has what include_lines names")
+	}
+	return nil
 }
 
 // ranges writes page numbers that ascend, as in "pages 1, 3-5".

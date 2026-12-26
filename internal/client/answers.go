@@ -8,6 +8,7 @@ import (
 
 	"github.com/gotry-io/webb/internal/compare"
 	"github.com/gotry-io/webb/internal/condition"
+	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/model"
 )
@@ -79,6 +80,7 @@ type Reading struct {
 	URL        string              `json:"url"`
 	Title      string              `json:"title"`
 	Content    *compare.Content    `json:"content"`
+	Lines      []content.Found     `json:"lines"`
 	Conditions []condition.Finding `json:"conditions"`
 	Warning    string              `json:"warning"`
 	Error      *failure.Error      `json:"error"`

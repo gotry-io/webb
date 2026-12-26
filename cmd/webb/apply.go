@@ -62,7 +62,7 @@ func applyFiles(ctx context.Context, c *call) error {
 			if shown, err = s.Write(ctx, m.Name, m.Definition); err != nil {
 				return fmt.Errorf("%s: %w", m.Name, err)
 			}
-		case hasConditions(m):
+		case tries(m):
 			if shown, err = s.Try(ctx, m.Name, m.Definition, true); err != nil {
 				return fmt.Errorf("%s: %w", m.Name, err)
 			}
@@ -121,11 +121,15 @@ func (c *call) mistakes(all []*file.Mistake) error {
 	return errMistaken
 }
 
-// hasConditions reports whether a monitor waits for something, whose reading a dry run
-// shows.
-func hasConditions(m *file.Monitor) bool {
+// tries reports whether a monitor looks for texts, or waits for something, so that a dry run
+// shows what it finds.
+func tries(m *file.Monitor) bool {
 	var d struct {
 		NotifyWhen []string `json:"notify_when"`
+		Page       struct {
+			IncludeLines []string `json:"include_lines"`
+			ExcludeLines []string `json:"exclude_lines"`
+		} `json:"page"`
 	}
-	return json.Unmarshal(m.Definition, &d) == nil && d.NotifyWhen != nil
+	return json.Unmarshal(m.Definition, &d) == nil && (d.NotifyWhen != nil || d.Page.IncludeLines != nil || d.Page.ExcludeLines != nil)
 }

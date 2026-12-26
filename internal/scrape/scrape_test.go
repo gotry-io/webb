@@ -689,6 +689,36 @@ func TestSelectorsThatMatchNothing(t *testing.T) {
 	}
 }
 
+func TestLinesAreChosen(t *testing.T) {
+	s := origin(t)
+	for name, test := range map[string]struct {
+		include, exclude []string
+		markdown, warns  string
+	}{
+		"left out":  {nil, []string{"x"}, "# Title", ""},
+		"only":      {[]string{"/^X$/"}, nil, "[X](" + s.URL + "/x)", ""},
+		"none":      {[]string{"/^x$/"}, nil, "", "no line of the page has what include_lines names"},
+		"none left": {[]string{"title"}, []string{"title"}, "", "exclude_lines leaves out every line that include_lines names"},
+	} {
+		page, err := read(t, nil, s.URL+"/page", func(o *Options) {
+			o.Formats, o.IncludeLines, o.ExcludeLines = []string{Markdown, HTML, Links}, test.include, test.exclude
+		})
+		if err != nil || page.Markdown != test.markdown || page.Warning != test.warns {
+			t.Errorf("%s: %q, %q, %v, want %q and %q", name, page.Markdown, page.Warning, err, test.markdown, test.warns)
+		} else if !strings.Contains(page.HTML, "Title") || len(page.Links) != 1 {
+			t.Errorf("%s: more than the Markdown is without them: %s, %v", name, page.HTML, page.Links)
+		}
+	}
+	if _, err := read(t, nil, s.URL+"/page", func(o *Options) { o.ExcludeLines = []string{"title", "x"} }); !failure.Is(err, failure.Empty) || !strings.Contains(err.Error(), "exclude_lines leaves out every line") {
+		t.Errorf("%v, want empty that names exclude_lines", err)
+	}
+	// Its scripts may add what is left of a page.
+	b := &stub{page: "<main><h1>Prices</h1><p>From $20</p></main>"}
+	if page, err := read(t, b, s.URL+"/part", func(o *Options) { o.ExcludeLines = []string{"Prices", "plan costs"} }); err != nil || page.Markdown != "From $20" {
+		t.Errorf("%+v, %v", page, err)
+	}
+}
+
 func options(text string) (Options, error) {
 	o := Defaults()
 	err := wire.Read([]byte(text), &o)
@@ -700,12 +730,12 @@ func options(text string) (Options, error) {
 
 func TestOptions(t *testing.T) {
 	o, err := options(`{"formats": ["markdown", "screenshot"], "full_page": true, "viewport": {"width": 800, "height": 600}, "content": "all",
-		"include": ["main"], "exclude": [".ad"], "wait_for": "#content", "wait": "1.5s", "mobile": true, "headers": {"X-A": "1"}, "timeout": "30s",
+		"include": ["main"], "exclude": [".ad"], "include_lines": ["a"], "exclude_lines": ["/b/i"], "wait_for": "#content", "wait": "1.5s", "mobile": true, "headers": {"X-A": "1"}, "timeout": "30s",
 		"languages": ["de"], "insecure": true, "inline_images": true, "pdf_pages": 3, "browser": "always"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(o.Formats, " ") != "markdown screenshot" || !o.FullPage || o.Viewport.Width != 800 || o.Content != All || o.WaitFor != "#content" || o.Wait != 1500*time.Millisecond ||
+	if strings.Join(o.Formats, " ") != "markdown screenshot" || !o.FullPage || o.Viewport.Width != 800 || o.Content != All || o.IncludeLines[0] != "a" || o.ExcludeLines[0] != "/b/i" || o.WaitFor != "#content" || o.Wait != 1500*time.Millisecond ||
 		!o.Mobile || o.Headers["X-A"] != "1" || o.Timeout != 30*time.Second || o.Languages[0] != "de" || !o.Insecure || !o.InlineImages || o.PDFPages != 3 || o.Browser != Always {
 		t.Errorf("%+v", o)
 	}
@@ -722,39 +752,45 @@ func TestOptions(t *testing.T) {
 	} else if u := o.Unasked(); u.Asks() || strings.Join(u.Formats, " ") != Markdown || o.Formats != nil {
 		t.Errorf("the page that a model is given is read with %+v, and the question became %+v", u, o)
 	}
+	if _, err := options(`{"ask": "The price", "formats": ["links"], "exclude_lines": ["Sponsored"]}`); err != nil {
+		t.Errorf("lines of what a model is given: %v", err)
+	}
 	if o, err := options(`{"summary": true, "formats": ["links"], "fields": {"a": "h1"}, "ask": {"prompt": "The price", "schema": {"type": "object"}}}`); err != nil || strings.Join(o.Formats, " ") != Links {
 		t.Errorf("a model beside all else: %+v, %v", o, err)
 	} else if text, err := wire.Write(o); err != nil || !strings.Contains(string(text), `"ask":{"prompt":"The price","schema":{"type":"object"}}`) || !strings.Contains(string(text), `"summary":true`) {
 		t.Errorf("a question is written as %s, %v", text, err)
 	}
 	for text, names := range map[string]string{
-		`{"ask": ""}`:                          "ask",
-		`{"ask": 3}`:                           "ask: this option takes a question in words or an object",
-		`{"ask": {}}`:                          "ask",
-		`{"ask": {"schemas": {}}}`:             `"ask.schemas"`,
-		`{"ask": {"schema": {"type": "no"}}}`:  "ask: schema",
-		`{"summary": "short"}`:                 "summary",
-		`{"format": ["markdown"]}`:             `"format"`,
-		`{"fields": {"a": "div["}}`:            "fields.a",
-		`{"fields": {"a": {"b": 1}}}`:          `"fields.a.b"`,
-		`{"formats": [], "entries": {}}`:       "formats",
-		`{"include": ["p"], "entries": {}}`:    "include",
-		`{"content": "all", "entries": {}}`:    "content",
-		`{"wait_for": "p:contains('a')"}`:      "wait_for",
-		`{"formats": ["pdf"]}`:                 `"pdf"`,
-		`{"formats": []}`:                      "formats",
-		`{"content": "page"}`:                  "content",
-		`{"timeout": "10ms"}`:                  "timeout: 10ms is not between 1s and 5m",
-		`{"wait": "90s"}`:                      "wait",
-		`{"wait_for": "div["}`:                 "wait_for",
-		`{"include": ["div["]}`:                "include",
-		`{"exclude": ["div["]}`:                "exclude",
-		`{"viewport": {"width": 1}}`:           "viewport",
-		`{"full_page": true}`:                  "full_page",
-		`{"headers": {"a b": "secret-value"}}`: "headers",
-		`{"pdf_pages": -1}`:                    "pdf_pages",
-		`{"browser": "sometimes"}`:             "browser",
-		`{"browser": "never", "mobile": true}`: "browser",
+		`{"ask": ""}`:                                                 "ask",
+		`{"ask": 3}`:                                                  "ask: this option takes a question in words or an object",
+		`{"ask": {}}`:                                                 "ask",
+		`{"ask": {"schemas": {}}}`:                                    `"ask.schemas"`,
+		`{"ask": {"schema": {"type": "no"}}}`:                         "ask: schema",
+		`{"summary": "short"}`:                                        "summary",
+		`{"format": ["markdown"]}`:                                    `"format"`,
+		`{"fields": {"a": "div["}}`:                                   "fields.a",
+		`{"fields": {"a": {"b": 1}}}`:                                 `"fields.a.b"`,
+		`{"formats": [], "entries": {}}`:                              "formats",
+		`{"include": ["p"], "entries": {}}`:                           "include",
+		`{"content": "all", "entries": {}}`:                           "content",
+		`{"wait_for": "p:contains('a')"}`:                             "wait_for",
+		`{"include_lines": ["a"], "product": true}`:                   "include_lines",
+		`{"exclude_lines": ["a"], "formats": ["html", "screenshot"]}`: "include_lines and exclude_lines: these are lines of the markdown",
+		`{"exclude_lines": ["/a"], "include_lines": ["/(/"]}`:         `include_lines: "/(/": `,
+		`{"formats": ["pdf"]}`:                                        `"pdf"`,
+		`{"formats": []}`:                                             "formats",
+		`{"content": "page"}`:                                         "content",
+		`{"timeout": "10ms"}`:                                         "timeout: 10ms is not between 1s and 5m",
+		`{"wait": "90s"}`:                                             "wait",
+		`{"wait_for": "div["}`:                                        "wait_for",
+		`{"include": ["div["]}`:                                       "include",
+		`{"exclude": ["div["]}`:                                       "exclude",
+		`{"viewport": {"width": 1}}`:                                  "viewport",
+		`{"full_page": true}`:                                         "full_page",
+		`{"headers": {"a b": "secret-value"}}`:                        "headers",
+		`{"pdf_pages": -1}`:                                           "pdf_pages",
+		`{"browser": "sometimes"}`:                                    "browser",
+		`{"browser": "never", "mobile": true}`:                        "browser",
 
 		`{"browser": "never", "actions": [{"click": "a"}]}`:                         "browser",
 		`{"actions": [{"click": "a"}, {}]}`:                                         "actions.1: say what to do",

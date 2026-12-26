@@ -261,7 +261,7 @@ func (c *check) took(r site.Result) error {
 			return err
 		}
 	}
-	if p.Held != nil && p.Asked == c.asked && p.Whole && !r.Page.Whole && r.Page.Markdown != "" {
+	if p.Held != nil && p.Asked == c.asked && p.Whole && !r.Page.Whole && slices.Contains(c.def.Page.Formats, scrape.Markdown) {
 		if err := c.whole(r.Page); err != nil {
 			return err
 		}
@@ -344,6 +344,9 @@ func (c *check) whole(page *scrape.Page) error {
 	all, err := c.crawler.Reader.Remake(c.ctx, page.URL, &fetch.Response{URL: page.FinalURL, Status: page.Status, Type: page.ContentType, Body: page.Original, At: page.ReadAt}, o)
 	if err != nil {
 		return c.ctx.Err()
+	}
+	if page.Markdown == "" {
+		page.Warning = all.Warning // which said that there is none
 	}
 	page.Markdown, page.Whole = all.Markdown, all.Whole
 	return nil

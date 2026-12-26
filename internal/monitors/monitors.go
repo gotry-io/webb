@@ -16,6 +16,7 @@ import (
 	"github.com/gotry-io/webb/internal/clock"
 	"github.com/gotry-io/webb/internal/compare"
 	"github.com/gotry-io/webb/internal/condition"
+	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/model"
 	"github.com/gotry-io/webb/internal/notify"
@@ -237,6 +238,7 @@ type Reading struct {
 	URL        string              `json:"url"`
 	Title      string              `json:"title,omitzero"`
 	Content    *compare.Content    `json:"content,omitzero"` // what is compared from then on
+	Lines      []content.Found     `json:"lines,omitzero"`   // what a choice of lines finds
 	Conditions []condition.Finding `json:"conditions,omitzero"`
 	Warning    string              `json:"warning,omitzero"`
 	Error      *failure.Error      `json:"error,omitzero"` // why it could not be read
@@ -266,7 +268,7 @@ func (r *Runner) Read(ctx context.Context, text []byte) (*Reading, error) {
 		}
 		return out, nil
 	}
-	out.Title, out.Warning, out.Content = page.Title, page.Warning, &now
+	out.Title, out.Warning, out.Content, out.Lines = page.Title, page.Warning, &now, page.Lines
 	out.Conditions = d.when.Judge(ctx, condition.Reading{Now: now, Entries: now.Entries, Named: d.Start == nil}).Findings
 	return out, nil
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/gotry-io/webb/internal/client"
 	"github.com/gotry-io/webb/internal/compare"
 	"github.com/gotry-io/webb/internal/condition"
+	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/file"
 	"github.com/gotry-io/webb/internal/monitors"
@@ -187,26 +188,54 @@ func (c *call) firstCheck(ctx context.Context, s *client.Client, name string, la
 		if err != nil {
 			return err
 		}
-		c.stands(one.URL, one.Title, one.After, one.Conditions)
+		c.stands(one.URL, one.Title, one.After, nil, one.Conditions)
 	}
 	return c.checked(ctx, s, name, k, changes[first:])
 }
 
-// stands says how a page stands: what the rules take from it, and what the conditions make
-// of that.
-func (c *call) stands(url, title string, content *compare.Content, conditions []condition.Finding) {
+// stands says how a page stands: what the rules take from it, which lines were chosen, where
+// that is known, and what the conditions make of what is left.
+func (c *call) stands(url, title string, says *compare.Content, lines []content.Found, conditions []condition.Finding) {
 	fmt.Fprintf(c.out, "  %s\n", strings.TrimSpace(oneLine(url)+"  "+oneLine(title)))
-	if content != nil {
-		for _, line := range content.Taken() {
+	if says != nil {
+		for _, line := range says.Taken() {
 			fmt.Fprintf(c.out, "  %s\n", plain(line))
 		}
-		if content.Entries != nil && conditions == nil {
+		if says.Entries != nil && conditions == nil {
 			fmt.Fprintln(c.out, "  new entries are told, and nothing else until conditions (notify_when) name it")
+		}
+		if lines != nil {
+			c.chosen(lines, says.Markdown)
 		}
 	}
 	for _, f := range conditions {
 		fmt.Fprintf(c.out, "  %s\n", judged(f, "so already", "not so now"))
 	}
+}
+
+// chosen says which lines of a page each text and pattern finds, and how many are left to be
+// compared.
+func (c *call) chosen(lines []content.Found, left string) {
+	for _, f := range lines {
+		of := ""
+		if f.Found > len(f.First) {
+			of = ", the first"
+		}
+		if f.Found > 0 {
+			of += ":"
+		}
+		fmt.Fprintf(c.out, "  %s %s: %s%s\n", f.Option, plain(oneLine(f.Text)), count(f.Found, "line"), of)
+		for _, line := range f.First {
+			fmt.Fprintf(c.out, "    %s\n", plain(line))
+		}
+	}
+	n := 0
+	for line := range content.Lines(left) {
+		if line.Seen != "" {
+			n++
+		}
+	}
+	fmt.Fprintf(c.out, "  compared: %s\n", count(n, "line"))
 }
 
 // given is what a value says that another does not, as JSON in its order: of a monitor
@@ -285,7 +314,7 @@ func (c *call) wrote(m, old *client.Monitor, dry bool) error {
 		c.tell(oneLine(r.URL), errors.New(oneLine(r.Error.Error())))
 		return errReported
 	}
-	c.stands(r.URL, r.Title, r.Content, r.Conditions)
+	c.stands(r.URL, r.Title, r.Content, r.Lines, r.Conditions)
 	if r.Warning != "" {
 		c.tell(oneLine(r.URL), errors.New(oneLine(r.Warning)))
 	}

@@ -319,6 +319,22 @@ func TestADryRunOfRules(t *testing.T) {
 	}
 }
 
+func TestADryRunOfLines(t *testing.T) {
+	p, webb := watching(t, "text")
+	out, errs, status := webb("monitor", "add", "plans", p.URL+"/", "--schedule", "daily at 9:00", "--exclude-lines", "text", "--exclude-lines", "/^plan$/", "--notify-when", "page has 'text'", "--dry-run")
+	if want := "created    plans (dry run)\n  " + p.URL + "/  Plans\n  exclude_lines text: 1 line:\n    text\n  exclude_lines /^plan$/: 0 lines\n  compared: 1 line\n  not so now: page has 'text'\n"; out != want || errs != "" || status != done {
+		t.Errorf("%d %s\n%s\nand not\n%s", status, errs, out, want)
+	}
+	file := filepath.Join(t.TempDir(), "monitors.yaml")
+	if err := os.WriteFile(file, []byte("monitors:\n  plans:\n    urls: ["+p.URL+"/]\n    schedule: daily at 9:00\n    page: {include_lines: [/t/i]}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, errs, status = webb("monitor", "apply", file, "--dry-run")
+	if want := "created    plans (dry run)\n  " + p.URL + "/  Plans\n  include_lines /t/i: 1 line:\n    text\n  compared: 1 line\n"; out != want || errs != "" || status != done {
+		t.Errorf("%d %s\n%s\nand not\n%s", status, errs, out, want)
+	}
+}
+
 func TestASiteIsWatched(t *testing.T) {
 	p, webb := watching(t, "text")
 	if out, errs, status := webb("monitor", "add", "--site", "docs", p.URL+"/docs/", "--limit", "5", "--notify", "team", "--schedule", "daily at 9:00", "--include-paths", "^/docs/a{1,2}"); status != done {

@@ -333,6 +333,8 @@ func (c *call) page(more ...func(*scrape.Options) error) func() (scrape.Options,
 	f.StringVar(&o.Content, "content", o.Content, "take the page's `part` without header, navigation and footer (main), or all")
 	f.Var((*repeated)(&o.Include), "include", "take only the elements this `selector` matches; may be repeated")
 	f.Var((*repeated)(&o.Exclude), "exclude", "leave out the elements this `selector` matches; may be repeated")
+	f.Var((*repeated)(&o.IncludeLines), "include-lines", "take only the lines of the Markdown that have this `text`, or this /pattern/; may be repeated")
+	f.Var((*repeated)(&o.ExcludeLines), "exclude-lines", "leave out the lines of the Markdown that have this `text`, or this /pattern/; may be repeated")
 	f.StringVar((*string)(&o.Browser), "browser", string(o.Browser), "use the browser `when` a page needs it (auto), always or never")
 	f.Var(&acts, "actions", "in the browser, do something first, `name=value`: click=.more, press=Enter, scroll=10, or the API's JSON; may be repeated, and @file gives one a line")
 	f.StringVar(&o.WaitFor, "wait-for", "", "in the browser, wait for an element that matches this `selector`")

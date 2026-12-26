@@ -204,7 +204,7 @@ Under each name stands what the [API](api.md#monitoring) takes, under the same n
 
 - **Nothing is written unless everything can be.** The server first checks every monitor of the files, as `--dry-run` has it do, and only when it would take them all is one written. A mistake names the file, the line and the monitor: `monitors.yaml:8: pricing: schedule: …`.
 - **A monitor that is in no file stays,** and is named at the end. `--delete-others` deletes these, with their history. Several files are applied in one command, so that a server's monitors can be spread over them and still be compared as one: `webb monitor apply monitors/*.yaml`.
-- `--dry-run` says what would be written and deleted, and does neither. What may be secret is not shown; that it changed is said. Of a monitor with conditions that would be written it also says what they make of its first page, as `webb monitor add --dry-run` does.
+- `--dry-run` says what would be written and deleted, and does neither. What may be secret is not shown; that it changed is said. Of a monitor that would be written and has conditions, or lines that are chosen, it also says what they make of its first page, as `webb monitor add --dry-run` does.
 - A monitor that says the same is not touched. One that is paused stays paused.
 - `apply` does not wait for the checks that follow. `webb monitor list` says how they went.
 - A file without monitors is a mistake, and so is a name that comes twice.
