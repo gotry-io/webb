@@ -174,7 +174,7 @@ curl -X PUT http://127.0.0.1:9322/v1/monitors/pricing -d '{
   "urls": ["https://example.com/pricing"],
   "page": {"include": [".plans"]},
   "schedule": "every 30m",
-  "notify": ["…"]
+  "notify": ["team"]
 }'
 ```
 
@@ -195,19 +195,27 @@ The answer, and that of `GET`, is the monitor as it was written, without the val
   "urls": ["https://example.com/pricing"],
   "page": {"include": [".plans"]},
   "schedule": "every 30m",
+  "notify": ["team"],
   "state": "active",
   "pages": 1, "failing": 0,
+  "created_at": "2026-11-20T10:12:00Z",
   "checked_at": "2026-12-01T08:00:00Z",
   "next_check_at": "2026-12-01T08:30:00Z"
 }
 ```
 
-`state` is `active`, `checking` or `paused`. `pages` counts those it holds, and `failing` those of them that could not be read the last time.
+- `state` is `active`, `checking` or `paused`.
+- `pages` counts those it holds, and `failing` those of them that could not be read the last time. `error` is why a site could not be read at all.
+- `undelivered` lists the destinations that could not be told the last time, each with `to`, the `error`, and `next_try_at`.
+
+The names of headers are shown with `…` for their values, and destinations [without their secrets](notifications.md#secrets).
+
+`POST /v1/monitors/{name}/check` has it checked now, with the pages that wait after failures; `pause` ends a check under way and `resume` takes the schedule up again. All three answer with the monitor, and `DELETE` with nothing (204): its history is gone too.
 
 ### Pages and checks
 
-- `GET /v1/monitors/{name}/pages` lists each page under `pages`, with its `url`, `title`, `status` ([as in its last check](monitoring.md#a-check)), `read_at`, `changed_at` and, when it could not be read, the `error`.
-- `GET /v1/monitors/{name}/checks` lists the checks under `checks`, the newest first, with `started_at`, `ended_at`, how many pages had each status, and the `error` that kept a site from being read at all.
+- `GET /v1/monitors/{name}/pages` lists each page under `pages`, with its `url`, `title`, `status` ([as in its last check](monitoring.md#a-check)), `read_at`, `changed_at`, the `error` when it could not be read, and `set_aside`: [what differed and was not told](monitoring.md#what-is-compared), with the reason.
+- `GET /v1/monitors/{name}/checks` lists the last hundred checks under `checks`, the newest first, with `started_at`, `ended_at`, under `pages` how many had each status, how many the limit `left` out, and the `error` that kept a site from being read at all.
 
 ### Changes
 
@@ -233,7 +241,7 @@ The answer, and that of `GET`, is the monitor as it was written, without the val
 - `kind` is `new`, `changed`, `removed`, `failed` when a page cannot be read any more, or `recovered` when it can again. The pages of a monitor's first check are `new` with `"first": true`, and are not sent anywhere.
 - `difference` is [what changed](monitoring.md#what-is-compared), and `error` why a page cannot be read.
 - `next_cursor` is always there. A program keeps it and asks again with it later: it gets every change once, in order, and misses none that is still kept. `?last=20` starts with the newest 20.
-- `GET /v1/changes/{id}` adds the page's content `before` and `after`. `GET /v1/changes/{id}/original` is the response as the site served it, with its type.
+- `GET /v1/changes/{id}` adds the page's content `before` and `after`. `GET /v1/changes/{id}/original` is the response it was found in, as the site served it and with its type; it comes as a file to be saved, so that a browser does not run it as a page of the server's.
 
 ## Errors
 
@@ -249,7 +257,7 @@ The answer, and that of `GET`, is the monitor as it was written, without the val
 | 401 | `unauthorized` | The token is missing or wrong |
 | 403 | `forbidden` | The request came from another site's page, or by a name that is not the server's |
 | 404 | `unknown_route`, `unknown_crawl`, `unknown_monitor`, `unknown_change` | There is none; for a route, the message names those there are |
-| 409 | `ended` | The crawl to cancel has ended |
+| 409 | `ended`, `paused` | The crawl to cancel has ended; the monitor to check is paused |
 | 422 | [the failure's](reading.md#failures) | The page could not be read |
 | 429 | `busy` | The server has as much to do as it takes: 100 pages and maps being read, 1,000 unfinished crawls. `Retry-After` says when to ask again |
 | 500 | `internal` | webb itself failed, and its log says why |

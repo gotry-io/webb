@@ -15,18 +15,29 @@ A monitor reads pages on a schedule and tells what changed. What it reads is ask
 
 1. The pages named are read, or those a crawl of the site finds.
 2. Each page is compared with what the monitor holds of it.
-3. A page that differs is read a second time, and counts as changed only if both reads agree ([ADR 0008](../adr/0008-a-change-is-confirmed.md)).
+3. A page that differs is read a second time once the others were read, and counts as changed only if both reads agree ([ADR 0008](../adr/0008-a-change-is-confirmed.md)).
 4. What changed is stored, in order, and sent.
 
 | Status | Meaning |
 |---|---|
 | `same` | The page says what it said |
 | `changed` | It says something else, and a second read agrees |
-| `new` | A crawl found a page it did not hold. Pages of the first check are `new` and are not sent |
-| `removed` | The page is gone (`not_found`) on two checks in a row, or two crawls in a row did not find it |
+| `new` | The monitor did not hold the page |
+| `removed` | The page is gone: `not_found` on two checks in a row |
 | `error` | The page could not be read. What the monitor holds stays |
 
-A check that is still running when the next is due takes its place, and the next one is listed as `skipped`.
+- **From the beginning:** the pages of a monitor's first check are `new`, and nobody is told of them. Neither is anybody of a page that is added to a list.
+- **A page that loads in parts** is asked for with `wait_for`, which names an element it must hold. Without that element it is an `error` and never a change.
+- **After failures:** a page that could not be read three times in a row is told of, once, and again when it can be read. From then on its checks [move apart](#schedules). So it is with a site whose start page cannot be read, the pages below it standing as they are.
+- A check that is still running when the next is due takes its place.
+
+### Of a site
+
+- **A page that the crawl no longer finds** is read by its address: it may be gone, or only no longer be linked. It stays among the monitor's pages for as long as it is there.
+- A page that leads to another one the site has is `removed`.
+- A page that was removed and comes back is `new`.
+- **The `limit`** is on the pages of a check. When a site has more, the check says how many it left out, and since webb cannot tell a new page from one that was left out before, nobody is told of new ones. The limit is to be raised then, or the sitemap to be watched by its [entries](extraction.md#entries).
+- A broken link is listed as an `error`, and nobody is told of it.
 
 ## What is compared
 
@@ -35,8 +46,6 @@ A check that is still running when the next is due takes its place, and the next
 - **Entries**, when there is a rule for them: the [keys](extraction.md#entries) of a list, such as posts, releases or a sitemap's addresses. A change is an entry whose key the monitor has not held before, and it carries the new entries. One that leaves the list, or says something else under the same key, is no change.
 
 A rule that finds nothing is an `error`, not a change.
-
-Changing a monitor's options is not a change of its pages. Pages are compared from the next read on.
 
 ## Schedules
 
@@ -78,8 +87,8 @@ What a page said is stored with each change, as the response the site served and
 
 ## On a server
 
-- A monitor's checks do not overlap, and four monitors are checked at a time. Their pages are read under the same bounds as those of [crawls](crawling.md#on-a-server).
-- A page that differs is read again once the check has gone through the others, or after twenty such pages, so that the two reads lie as far apart as they can without holding the check up.
-- What a check finds is stored page by page, each change together with what is to be sent about it. A check that the server's end interrupted is made again at the next start, and finds only what it had not stored.
-- A page of a site is missing when a crawl that was not cut short by its limit did not find it.
-- When the options that say what is read of a page change, its next read is held without a change being told.
+- Ten monitors are checked at a time, and one never twice at once. Their pages are read under the same bound as those of [crawls](crawling.md#on-a-server).
+- Second reads, and those of pages that were not found, are part of the check's crawl: they keep its spacing, its headers and what it knows of `robots.txt`.
+- What a check finds is stored page by page, a page's state together with what changed. A check that the server's end interrupted is made again at the next start, and finds only what was not stored.
+- When the options that say how a page is read change, its next read is held without a change being told. When those change that say which pages belong to a site, the pages that no longer do are forgotten.
+- For each destination the server keeps [the last change it was told of](notifications.md#what-is-still-to-be-told).

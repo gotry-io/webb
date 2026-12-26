@@ -58,6 +58,6 @@ A crawl that is given a list reads those pages, each address once, and follows n
 A crawl's options, the addresses it knows and the pages it has read are stored as it goes, so after a restart it goes on with what is left. A page being read when the server stopped is read again.
 
 - Ten crawls run at a time, and others wait their turn in the order they came. At most 1,000 unfinished ones are taken.
-- Together they read at most 50 pages at a time.
+- Together with [monitors](monitoring.md#on-a-server), they read at most 50 pages at a time.
 - A crawl can be read for 24 hours after it ended, and is then deleted.
 - The `headers` among its options may hold a secret. The options are stored for as long as it runs, and deleted when it ends.
