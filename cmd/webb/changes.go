@@ -250,7 +250,7 @@ func judged(f condition.Finding, met, unmet string) string {
 
 // colors reports whether a person sees the output in a terminal that shows them.
 func (c *call) colors() bool {
-	f, ok := c.out.(*os.File)
+	f, ok := c.out.(outlet)
 	if !ok || c.env("NO_COLOR") != "" || cmp.Or(c.env("TERM"), "dumb") == "dumb" {
 		return false
 	}

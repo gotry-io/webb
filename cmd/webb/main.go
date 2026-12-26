@@ -102,9 +102,30 @@ var (
 )
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr, os.Environ()))
+	ends := []os.Signal{os.Interrupt, syscall.SIGTERM}
+	if !signal.Ignored(syscall.SIGHUP) { // as nohup has it
+		ends = append(ends, syscall.SIGHUP)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), ends...)
+	context.AfterFunc(ctx, stop) // a second one ends webb there and then
+	// Whoever reads the output may leave, as head does. That ends a command too, and not in the
+	// middle, where the browser's files would stay.
+	signal.Ignore(syscall.SIGPIPE)
+	os.Exit(run(ctx, os.Args[1:], outlet{os.Stdout, stop}, outlet{os.Stderr, stop}, os.Environ()))
+}
+
+// An outlet is an output that ends the command when nobody reads it any more.
+type outlet struct {
+	*os.File
+	left func()
+}
+
+func (o outlet) Write(b []byte) (int, error) {
+	n, err := o.File.Write(b)
+	if errors.Is(err, syscall.EPIPE) {
+		o.left()
+	}
+	return n, err
 }
 
 func run(ctx context.Context, args []string, out, errs io.Writer, environ []string) int {
@@ -136,7 +157,7 @@ func run(ctx context.Context, args []string, out, errs io.Writer, environ []stri
 		case errors.Is(err, flag.ErrHelp):
 			c.help(out)
 			return done
-		case errors.Is(err, errReported):
+		case errors.Is(err, errReported), ctx.Err() != nil: // whoever ended it knows
 			return failed
 		case errors.Is(err, errMistaken):
 			return mistaken

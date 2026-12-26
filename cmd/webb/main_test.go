@@ -1,16 +1,32 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+
+	"github.com/gotry-io/webb/internal/browser"
 )
+
+// itself is set for a test's own program that is to be webb.
+const itself = "WEBB_TEST_ITSELF"
+
+func TestMain(m *testing.M) {
+	if os.Getenv(itself) != "" {
+		main()
+	}
+	os.Exit(m.Run())
+}
 
 // webb runs a command without a browser.
 func webb(t *testing.T, args ...string) (out, errs string, status int) {
@@ -56,6 +72,51 @@ func TestScrape(t *testing.T) {
 	out, errs, status = webb(t, "scrape", at+"/missing", at+"/docs/a")
 	if !strings.Contains(out, "# /docs/a") || errs != "webb: "+at+"/missing: not_found: the page does not exist: status 404\n" || status != failed {
 		t.Errorf("a page of two that is missing: %q, %q, %d", out, errs, status)
+	}
+}
+
+// Whoever ran a command may end it, or its terminal, and whoever reads what it prints may
+// leave. It ends then, and the browser's files with it.
+func TestACommandThatIsEndedEarly(t *testing.T) {
+	at := origin(t)
+	for name, end := range map[string]func(*exec.Cmd, io.Closer){
+		"by the reader":     func(_ *exec.Cmd, out io.Closer) { out.Close() },
+		"by Ctrl-C":         func(webb *exec.Cmd, _ io.Closer) { webb.Process.Signal(os.Interrupt) },
+		"with its terminal": func(webb *exec.Cmd, _ io.Closer) { webb.Process.Signal(syscall.SIGHUP) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			files := t.TempDir()
+			args := []string{"crawl", at, "--delay", "1s", "--limit", "4"}
+			if browser.Find() != "" {
+				args = append(args, "--browser", "always")
+			}
+			if os.Getenv("CI") != "" {
+				args = append(args, "--no-sandbox") // its runners have no user namespace for one
+			}
+			webb := exec.Command(os.Args[0], args...)
+			webb.Env = append(os.Environ(), itself+"=1", "TMPDIR="+files)
+			out, err := webb.StdoutPipe()
+			var errs bytes.Buffer
+			webb.Stderr = &errs
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := webb.Start(); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := bufio.NewReader(out).ReadString('\n'); err != nil {
+				t.Errorf("no page was read: %v", err)
+			}
+			end(webb, out)
+			webb.Wait()
+			if status := webb.ProcessState; status.ExitCode() != failed || errs.Len() > 0 {
+				t.Errorf("%v, %q; want exit status 1 and not a word", status, errs.String())
+			}
+			if left, err := os.ReadDir(files); len(left) > 0 || err != nil {
+				t.Errorf("files are left: %v, %v", left, err)
+			}
+		})
 	}
 }
 
