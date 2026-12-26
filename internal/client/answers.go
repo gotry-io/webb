@@ -105,6 +105,11 @@ type Page struct {
 	Raw jsontext.Value `json:"-"`
 }
 
+// Expected reports whether the page was never there: that it is, will be told as new.
+func (p *Page) Expected() bool {
+	return p.Error != nil && p.Error.Code == failure.NotFound && p.ReadAt.IsZero()
+}
+
 // A Check is one that ended: how many pages had each status.
 type Check struct {
 	StartedAt time.Time      `json:"started_at"`

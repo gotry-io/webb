@@ -47,6 +47,7 @@ type check struct {
 	left    int       // that the limit left out
 	soonest time.Time // when the first of its pages may be read again
 	start   *site.Result
+	begun   bool // the site's start page, which was not there, is there now
 
 	seen   map[string]bool // the keys of the pages that were read
 	looked bool            // the pages found were all read
@@ -386,8 +387,10 @@ func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) err
 	if err != nil {
 		return err
 	}
+	appears := p.Held == nil && !p.First && p.Status == store.CouldNot
+	c.begun = c.begun || appears && !c.list() && p.Key == c.def.of(c.def.URL)
 	var changes []*store.Change
-	if c.told(p) {
+	if c.told(p) && !appears {
 		changes = append(changes, &store.Change{URL: p.URL, At: page.ReadAt, Kind: store.PageRecovered, Title: page.Title})
 	}
 	p.Status = store.Same
@@ -508,6 +511,9 @@ func (c *check) failed(p *store.Watched, err error) error {
 		return nil // a page that is not to be read is none of the monitor's
 	}
 	now := c.clock.Now()
+	if why.Code == failure.NotFound && p.Held == nil {
+		p.First = false // it is new when it comes to be there
+	}
 	gone := why.Code == failure.NotFound && p.Failure != nil && p.Failure.Code == failure.NotFound
 	counts := !c.offline(p.URL, why)
 	if counts {
@@ -549,6 +555,19 @@ func (c *check) failed(p *store.Watched, err error) error {
 	return c.keep(p, changes)
 }
 
+// absent keeps that a site's start page is not there, when it never was, though there is
+// nothing else to read.
+func (c *check) absent() error {
+	if c.start == nil || !failure.Is(c.start.Err, failure.NotFound) {
+		return nil
+	}
+	p, err := c.page(c.start)
+	if err != nil || p.Held != nil {
+		return err
+	}
+	return c.failed(p, c.start.Err)
+}
+
 // end keeps what the check came to, and says when the next one is due. why is the
 // failure of the site as a whole.
 func (c *check) end(why *failure.Error) error {
@@ -558,6 +577,11 @@ func (c *check) end(why *failure.Error) error {
 		// Its definition was written by another version, which knows more.
 		m.Due = now.Add(24 * time.Hour)
 		return c.store.EndCheck(c.ctx, m, came)
+	}
+	if why != nil {
+		if err := c.absent(); err != nil {
+			return err
+		}
 	}
 	var changes []*store.Change
 	tell := func(kind store.Kind) {
@@ -570,7 +594,7 @@ func (c *check) end(why *failure.Error) error {
 			tell(store.PageFailed)
 		}
 	default:
-		if m.Failures >= patience {
+		if m.Failures >= patience && !c.begun {
 			tell(store.PageRecovered)
 		}
 		m.Failures, m.Settled = 0, c.left == 0

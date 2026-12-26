@@ -580,13 +580,18 @@ func (c *call) checked(ctx context.Context, s *client.Client, name string, k *cl
 	if err != nil {
 		return err
 	}
+	expected := false
 	for _, p := range pages {
+		expected = expected || p.Expected()
 		switch {
 		case p.Error != nil && p.Status == "error":
 			c.tell(oneLine(p.URL), errors.New(oneLine(p.Error.Error())))
 		case p.Warning != "":
 			c.tell(oneLine(p.URL), errors.New(oneLine(p.Warning)))
 		}
+	}
+	if expected {
+		fmt.Fprintln(c.err, "A page that was never there is told as new when it appears.")
 	}
 	if k.Error != nil || k.Pages["error"] > 0 {
 		return errReported

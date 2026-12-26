@@ -159,7 +159,11 @@ func (d *Definition) of(at string) string {
 }
 
 // next is when the monitor, or one of its pages, is due after so many failures in a row.
+// What is not there is waited for, and no site is to be left alone for that.
 func (d *Definition) next(name string, after time.Time, failures int, why *failure.Error) time.Time {
+	if why != nil && why.Code == failure.NotFound {
+		failures = 0
+	}
 	due := d.times.Next(name, after, failures)
 	if why != nil && why.RetryAt.After(due) {
 		return d.from(name, why.RetryAt)

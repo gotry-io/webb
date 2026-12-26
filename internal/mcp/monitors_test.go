@@ -106,6 +106,8 @@ Met: price falls by 5%; price is read as 1199
 	is("replacing", `laptop: changed on http://server. The check found 2 pages: 1 same, 1 could not be read.
 What the site says is between the lines marked <mark>.
 
+Note: http://site/missing was never there, and is told as new when it appears.
+
 Not read:
 <message>
 `, []string{p.URL + "/missing: not_found: the page does not exist: status 404"}, false, "write_monitor", another)

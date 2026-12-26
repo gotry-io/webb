@@ -556,6 +556,9 @@ func (c *call) aside(ctx context.Context, r *reading, name string, k *client.Che
 		if p.Status == "error" && p.Error != nil && len(lines) < maxFound {
 			lines = append(lines, written(p.URL)+": "+said(p.Error))
 		}
+		if p.Expected() && len(notes) < maxFound {
+			notes = append(notes, "Note: "+written(p.URL)+" was never there, and is told as new when it appears.")
+		}
 		if p.Warning != "" && len(notes) < maxFound {
 			notes = append(notes, "Note: "+written(p.URL)+": "+p.Warning+".")
 		}

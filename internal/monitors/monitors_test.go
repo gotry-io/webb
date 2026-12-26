@@ -497,6 +497,38 @@ func TestAListedPageThatIsGone(t *testing.T) {
 	b.want("it is back", b.comes("m"), "recovered /a")
 }
 
+func TestAPageThatAppears(t *testing.T) {
+	b := newBench(t, map[string]string{"/b": "one"})
+	b.put("m", `{"urls": ["@/a", "@/b", "@/c"], "schedule": "every 30m", "notify": ["`+hook+`"]}`)
+	b.show(map[string]string{"/c": "500"})
+	b.want("the first check", b.comes("m"), "new /b*")
+	b.want("they stand", b.stands("m"), "/a error, /b new, /c error")
+	b.show(map[string]string{"/a": "one", "/c": "one"})
+	b.want("one was not there, and of the other nobody knows", b.comes("m"), "new /a, new /c*")
+	b.want("it is told", b.tells(), "hook.example: new /a")
+
+	// It is looked for at each time of the schedule, however long that takes.
+	b.put("n", `{"urls": ["@/d"], "schedule": "every 30m", "notify_when": ["page has 'open'"]}`)
+	b.want("twice", b.comes("n")+b.comes("n"), "")
+	b.want("the third time", b.comes("n"), "failed /d not_found")
+	for range 5 {
+		last := b.now.Now()
+		b.want("nothing yet", b.comes("n"), "")
+		if waited := b.now.Now().Sub(last); waited > 31*time.Minute {
+			t.Errorf("the next check came after %s", waited)
+		}
+	}
+	b.show(map[string]string{"/d": "We are open"})
+	b.want("it is there", b.comes("n"), "new /d")
+
+	b.put("s", `{"url": "@/site/", "schedule": "every 1h"}`)
+	b.want("no site yet", b.comes("s")+b.comes("s")+b.comes("s"), "failed /site/ not_found")
+	b.show(map[string]string{"/site/": `<p>Start</p><a href="/site/a">a</a> <a href="/site/b">b</a>`, "/site/a": "one"})
+	b.want("a site appears", b.comes("s"), "new /site/, new /site/a*")
+	b.show(map[string]string{"/site/b": "one"})
+	b.want("what a link led to", b.comes("s"), "new /site/b")
+}
+
 func TestASite(t *testing.T) {
 	b := newBench(t, map[string]string{
 		"/":  `<p>Start</p><a href="/a">a</a> <a href="/b">b</a> <a href="/gone">gone</a>`,

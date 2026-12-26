@@ -154,6 +154,27 @@ price falls by 5%
 - `price changes` tells of every other price, `entry leaves` of what is not offered any more, and `entry appears` of what is new. With conditions, a new entry is told when it meets one of them.
 - What else moves, such as stars or the number of reviews, is not told of until a condition names it.
 
+## A page that is not there yet
+
+Tickets, a new model or the results of an exam often have an address before they have a page:
+
+```bash
+webb monitor add tickets https://example.com/2027/tickets --schedule "every 15m" --notify phone
+```
+
+```text
+created    tickets
+tickets: 1 page: 1 could not be read
+webb: https://example.com/2027/tickets: not_found: the page does not exist: status 404
+A page that was never there is told as new when it appears.
+```
+
+```text
+tickets: Tickets for 2027 is new
+```
+
+After three checks without the page you are told once that it cannot be read, in case the address is wrong. webb goes on looking at every time of the schedule. Where the site shows a page already, with a word such as "soon" on it, wait for the word to go: `--notify-when "page lacks 'soon'"`.
+
 ## What a service answers in JSON
 
 An address that answers with JSON is watched like any page:

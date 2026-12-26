@@ -237,12 +237,13 @@ func TestChangesOfWhatAPageLooksLike(t *testing.T) {
 func TestAMonitorThatCannotRead(t *testing.T) {
 	p, webb := watching(t, "text")
 	missing := "webb: " + p.URL + "/missing: not_found: the page does not exist: status 404\n"
+	const waited = "A page that was never there is told as new when it appears.\n"
 	out, errs, status := webb("monitor", "add", "terms", p.URL+"/missing", p.URL+"/", "--schedule", "daily at 9:00")
-	if out != "created    terms\n  "+p.URL+"/  Plans\nterms: 2 pages: 1 new, 1 could not be read\n" || errs != missing || status != failed {
+	if out != "created    terms\n  "+p.URL+"/  Plans\nterms: 2 pages: 1 new, 1 could not be read\n" || errs != missing+waited || status != failed {
 		t.Errorf("adding it: %d %s\n%s", status, errs, out)
 	}
 	out, errs, status = webb("monitor", "check", "terms")
-	if out != "terms: 2 pages: 1 same, 1 could not be read\n" || errs != missing || status != failed {
+	if out != "terms: 2 pages: 1 same, 1 could not be read\n" || errs != missing+waited || status != failed {
 		t.Errorf("%d %s\n%s", status, errs, out)
 	}
 	if out, _, _ := webb("monitor", "list"); !strings.HasSuffix(out, "  1 page could not be read\n") {
