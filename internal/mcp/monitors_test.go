@@ -150,6 +150,17 @@ Note: http://site/: 1 of the 2 entries has the key of another.
 <change>
 `, []string{"title: Plans\n2 entries, the first:\n  a: Plans $1,199.00"}, false, "write_monitor",
 		object{"name": "twice", "urls": []string{p.URL + "/"}, "schedule": "every 720h", "page": object{"entries": object{"selector": "body, main", "fields": object{"a": object{}}}}})
+	p.Write("Release v2.4.1 (stable)<p>7 people are looking")
+	is("lines and a part of a value", `release: created on http://server. The check found 1 page: 1 new.
+What the site says is between the lines marked <mark>.
+
+<then>, release: new http://site/
+Not met: page adds 'stable'
+Met: version has '2.4'
+<change>
+`, []string{"title: Plans\nversion: 2.4.1\nversion has '2.4': 2.4.1"}, false, "write_monitor",
+		object{"name": "release", "urls": []string{p.URL + "/"}, "schedule": "daily at 9:00", "notify_when": []string{"page adds 'stable'", "version has '2.4'"},
+			"page": object{"formats": []string{"markdown"}, "include_lines": []string{"release", "people"}, "exclude_lines": []string{`/^\d+ people/`}, "fields": object{"version": "p /v([0-9.]+)/"}}})
 	is("a selector that finds nothing", `news: created on http://server. The check found 1 page: 1 could not be read.
 What the site says is between the lines marked <mark>.
 
