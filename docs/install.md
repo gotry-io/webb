@@ -228,8 +228,9 @@ Pages with scripts run in Chromium, and Chromium keeps each of them in a sandbox
 | Option | Without it |
 |---|---|
 | `--disable-features=HttpsUpgrades,HttpsFirstBalancedModeAutoEnable` | Chrome asks for `https` in place of `http`, and a public site that does not speak it fails with `network` and `ERR_BLOCKED_BY_CLIENT` |
+| `--webrtc-ip-handling-policy=disable_non_proxied_udp`, and for a headless shell `--force-webrtc-ip-handling-policy=disable_non_proxied_udp` | A page can send UDP packets by WebRTC to any address the browser can reach, a private one among them, and learn the browser's own |
 
-webb gives them to the browser it starts itself. Google's `chrome-headless-shell` and Debian's `chromium-headless-shell`, which is in the image, behave like that by themselves.
+webb gives them to the browser it starts itself, and cannot check them in another one. Google's `chrome-headless-shell` and Debian's `chromium-headless-shell`, which is in the image, do without the first one.
 
 ## Behind a tunnel
 

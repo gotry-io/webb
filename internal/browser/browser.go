@@ -170,7 +170,9 @@ func (b *Browser) start() error {
 	} else {
 		options := append(chromedp.DefaultExecAllocatorOptions[:],
 			chromedp.ExecPath(b.o.Path),
-			// WebRTC would otherwise send UDP past the gate.
+			// WebRTC would otherwise send UDP past the gate. The first is for Chrome, the
+			// second for a headless shell.
+			chromedp.Flag("webrtc-ip-handling-policy", "disable_non_proxied_udp"),
 			chromedp.Flag("force-webrtc-ip-handling-policy", "disable_non_proxied_udp"),
 			chromedp.Flag("disable-features", strings.Join(unwanted, ",")),
 			chromedp.Flag("hide-scrollbars", true),

@@ -14,7 +14,7 @@ A program that fetches any address it is given can be used to reach what its cal
 | Commands (`webb scrape`, `crawl`, `map`) | allowed: the person at the keyboard can reach them anyway | refused |
 | `webb serve` and `webb mcp` | refused, unless started with `--allow-private` | refused |
 
-- The check is made on the address a connection is opened to, after the name is resolved, for every redirect and for every connection Chromium opens. Chromium's only way out is a proxy inside webb that makes this check.
+- The check is made on the address a connection is opened to, after the name is resolved, for every redirect and for every connection Chromium opens. Chromium's only way out is a proxy inside webb that makes this check, and WebRTC, whose UDP would pass it by, sends none.
 - **A made-up address is refused as a private one is.** A tunnel on the machine, such as Surge or Clash, can give every name an address of its own from 198.18.0.0/15 and look the name up itself later. webb then sees no difference between a public name and one that leads to this machine. `--allow-private` has it read them, if it may also reach this machine and its network, and `--allow-host` allows one host.
 - **Behind `--proxy` webb checks what it can see from here.** The proxy is the user's own and looks names up itself. webb refuses private addresses and names, and a name that this machine resolves to a private address; one that it does not resolve is left to the proxy. What the proxy reaches beyond that is for the proxy to refuse.
 - The API listens on loopback. To listen elsewhere it needs a token. Without a token it answers only requests whose `Host` is a loopback name, so a web page cannot reach it through a name of its own.
@@ -33,6 +33,7 @@ A program that fetches any address it is given can be used to reach what its cal
 
 ## Consequences
 
+- A browser named by `--browser-url` takes the same way for what its pages request. That its WebRTC sends no UDP past it is up to [how it was started](../install.md#a-browser-elsewhere), which webb cannot see.
 - Behind a tunnel that makes addresses up, a server and an assistant's webb read nothing until their user has decided with `--allow-private`. The failure says so.
 - A proxy inside a private network lets a server read whatever that proxy lets it: a name that is private only there passes. Such a proxy needs rules of its own when others may use the server.
 - Webhooks to a service on the same machine need `--allow-private`, or that service's host named with `--allow-host`.
