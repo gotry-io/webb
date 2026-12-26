@@ -5,7 +5,13 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
+	"io"
+	"regexp"
+	"regexp/syntax"
+	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -73,7 +79,17 @@ type form struct {
 	closed jsontext.Value // as providers hold a model to it
 	strict bool           // no part of it is optional, which some ask for
 	schema *jsonschema.Schema
+
+	mu   sync.Mutex // for a check
+	left int        // of the steps that one may take
 }
+
+// steps are those that checking an answer may take. Some lines of a schema can ask for more
+// than anybody has time for: each part of it applies the next one twice. An answer of
+// 10,000 values takes some 100,000.
+const steps = 1_000_000
+
+var errSteps = errors.New("checking it against the schema takes too long")
 
 // nowhere is asked for the schemas that another refers to. Checking an answer reads
 // nothing.
@@ -95,10 +111,13 @@ func newForm(text jsontext.Value) (*form, error) {
 	c := jsonschema.NewCompiler()
 	c.DefaultDraft(jsonschema.Draft2020)
 	c.UseLoader(nowhere{})
+	f := &form{text: text, strict: true}
+	c.RegisterVocabulary(&jsonschema.Vocabulary{URL: "steps", Compile: f.count})
+	c.AssertVocabs()
+	c.UseRegexpEngine(f.pattern)
 	if err := c.AddResource(at, v); err != nil {
 		return nil, err
 	}
-	f := &form{text: text, strict: true}
 	if f.schema, err = c.Compile(at); err != nil {
 		return nil, errors.New(brief(err))
 	}
@@ -119,21 +138,121 @@ func must(text string) *form {
 	return f
 }
 
+// count is asked for each part of a schema, and has it count what it is used for: a format
+// is looked at before anything that leads to another part.
+func (f *form) count(ctx *jsonschema.CompilerContext, keywords map[string]any) (jsonschema.SchemaExt, error) {
+	parts := 1
+	for _, k := range keywords {
+		parts += size(k)
+	}
+	ctx.Enqueue(nil).Format = &jsonschema.Format{Validate: func(v any) error {
+		f.take(parts * (1 + size(v)))
+		return nil
+	}}
+	return nil, nil
+}
+
+func (f *form) take(steps int) {
+	if f.left -= steps; f.left < 0 {
+		panic(errSteps)
+	}
+}
+
+// A pattern is a regular expression that takes steps: at each letter of a text it can be at
+// every place of its own, of which `(a?){1000}` has thousands.
+type pattern struct {
+	*regexp.Regexp
+	form   *form
+	places int
+}
+
+func (f *form) pattern(text string) (jsonschema.Regexp, error) {
+	compiled, err := regexp.Compile(text)
+	if err != nil {
+		return nil, err
+	}
+	parsed, err := syntax.Parse(text, syntax.Perl)
+	if err != nil {
+		return nil, err
+	}
+	program, err := syntax.Compile(parsed.Simplify())
+	if err != nil {
+		return nil, err
+	}
+	return &pattern{compiled, f, len(program.Inst)}, nil
+}
+
+func (p *pattern) MatchString(text string) bool {
+	p.form.take(len(text) * p.places / 100)
+	return p.Regexp.MatchString(text)
+}
+
+func size(v any) int {
+	switch v := v.(type) {
+	case []any:
+		return len(v)
+	case map[string]any:
+		return len(v)
+	}
+	return 0
+}
+
 // check says what of an answer is not as the form has it.
-func (f *form) check(answer jsontext.Value) error {
+func (f *form) check(answer jsontext.Value) (err error) {
+	if err := counted(answer); err != nil {
+		return err
+	}
 	v, err := jsonschema.UnmarshalJSON(bytes.NewReader(answer))
 	if err != nil {
 		return err
 	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.left = steps
+	defer func() {
+		if p := recover(); p == errSteps {
+			err = errSteps
+		} else if p != nil {
+			panic(p)
+		}
+	}()
 	if err := f.schema.Validate(v); err != nil {
 		return errors.New(brief(err))
 	}
 	return nil
 }
 
+// counted says that an answer holds no number beyond those that programs count with. The
+// library writes them out, with each of their zeros, or fails on them.
+func counted(answer jsontext.Value) error {
+	for d := jsontext.NewDecoder(bytes.NewReader(answer)); ; {
+		t, err := d.ReadToken()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if t.Kind() != '0' {
+			continue
+		}
+		digits, _, _ := strings.Cut(strings.ToLower(t.String()), "e")
+		if n, err := strconv.ParseFloat(t.String(), 64); err != nil || n == 0 && strings.Trim(digits, "-0.") != "" {
+			return fmt.Errorf("%s is no number a program can count with", t)
+		}
+	}
+}
+
 // brief is the first of what is wrong, in one line. The library's own errors are a tree
 // below a line that names the schema.
 func brief(err error) string {
+	// Of an answer there can be as many as it was checked in steps, which nobody reads.
+	if e, ok := errors.AsType[*jsonschema.ValidationError](err); ok {
+		for len(e.Causes) > 0 {
+			e = e.Causes[0]
+		}
+		err = e
+	}
 	lines := strings.Split(err.Error(), "\n")
 	last := strings.TrimLeft(lines[min(1, len(lines)-1)], " -")
 	for _, l := range lines[min(1, len(lines)-1):] {
