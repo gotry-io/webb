@@ -32,13 +32,23 @@ type Values = map[string]jsontext.Value
 type Entry struct {
 	Key    string `json:"key"`
 	Fields Values `json:"fields"`
+	// HeldBack is set in a difference, for an entry that nobody waits for.
+	HeldBack bool `json:"held_back,omitzero"`
 }
 
 // Held is what a monitor holds of a page: what the page said when it was last told of,
 // which is what a reader is shown, and what comparing has learned about the page.
 type Held struct {
 	Content
-	Memory Memory `json:"memory,omitzero"`
+	Memory  Memory  `json:"memory,omitzero"`
+	Awaited Awaited `json:"-"` // to be said before each comparison
+}
+
+// Awaited is what somebody said to wait for. When it comes and goes, that is no noise, and
+// it is told each time.
+type Awaited struct {
+	Page   bool // the Markdown
+	Fields []string
 }
 
 // Hold is what a monitor holds after its first reading of a page, or the first one with
@@ -66,8 +76,28 @@ type Result struct {
 	Held Held
 	// Difference is what changed, nil unless the verdict is Changed.
 	Difference *Difference
+	// New are the new entries, all of them and whole.
+	New []Entry
 	// Aside is what differs and is not told, with the reason, for whoever asks.
 	Aside []Aside
+}
+
+// Want puts the new entries that somebody waits for, by their places in New, first in the
+// difference, and marks the others.
+func (r *Result) Want(wanted []bool) {
+	if r.Difference == nil {
+		return
+	}
+	var first, others []Entry
+	for i, e := range r.New {
+		if wanted[i] {
+			first = append(first, e)
+			continue
+		}
+		e.HeldBack = true
+		others = append(others, e)
+	}
+	r.Difference.list(append(first, others...))
 }
 
 // Check compares a reading with what is held. The verdict is Same, or Unsure where the
@@ -96,6 +126,7 @@ type comparison struct {
 	markdown   string   // to hold if the page changed
 	clocks     []string // the fields in which only a clock differs
 	difference Difference
+	news       []Entry
 	aside      map[Reason]*Aside
 }
 
@@ -112,6 +143,7 @@ func newComparison(held Held, first Content, second *Content) *comparison {
 	if first.Entries != nil {
 		c.entries()
 	}
+	c.difference.list(c.news)
 	return c
 }
 
@@ -119,7 +151,7 @@ func (c *comparison) result() Result {
 	r := Result{Verdict: Same, Held: c.held, Aside: c.asides()}
 	r.Held.Memory = c.mind.result()
 	if c.changed {
-		r.Verdict, r.Difference = Changed, &c.difference
+		r.Verdict, r.Difference, r.New = Changed, &c.difference, c.news
 		// The time and what was read then go together: "3 hours ago" says something only
 		// with both.
 		r.Held.At, r.Held.Markdown = c.first.At, c.markdown
@@ -154,7 +186,7 @@ func (c *comparison) lines() {
 	if len(hunks) == 0 && first == nil {
 		return
 	}
-	j := &judge{c.mind, held, now, places(held), places(now), marks(held), marks(now), passed}
+	j := &judge{c.mind, held, now, places(held), places(now), marks(held), marks(now), passed, c.held.Awaited.Page}
 	if first != nil {
 		j.remember(first, second, said)
 		rest, _ := differences(now, second, 0)
@@ -251,7 +283,7 @@ func (c *comparison) fields() {
 		if c.knows(idOf(old)) && c.knows(idOf(now)) {
 			id := digest(idOf(now), "came")
 			since := c.since(id)
-			if !c.stood(since) {
+			if !c.stood(since) && !slices.Contains(c.held.Awaited.Fields, name) {
 				c.Waiting[id] = since
 				c.setAside(Waiting, fieldLine(Removed, name, old), fieldLine(Added, name, now)).since(since)
 				continue
@@ -305,7 +337,7 @@ func (c *comparison) entries() {
 		fresh[e.Key] = true
 		listed = append(listed, e)
 		c.changed = true
-		c.difference.entry(e)
+		c.news = append(c.news, e)
 	}
 	if c.second != nil {
 		for _, e := range c.second.Entries {

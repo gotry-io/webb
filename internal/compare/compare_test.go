@@ -39,11 +39,12 @@ func (w *watch) check(after time.Duration, readings ...Content) Result {
 		r = Confirm(w.held, first, second)
 		w.read++
 	}
+	awaited := w.held.Awaited
 	stored, err := json.Marshal(r.Held)
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	w.held = Held{}
+	w.held = Held{Awaited: awaited}
 	if err := json.Unmarshal(stored, &w.held); err != nil {
 		w.t.Fatal(err)
 	}
@@ -294,6 +295,38 @@ func TestBackAndForth(t *testing.T) {
 }
 
 // Something else that changes meanwhile is told, without the state the page is in.
+func TestWhatSomebodyWaitsFor(t *testing.T) {
+	says := func(price, stock string) Content {
+		c := page("# Lamp\n\n" + stock + "\n\nIt is a good lamp.")
+		c.Fields = Values{"price": value(price), "stock": value(stock)}
+		return c
+	}
+	for name, test := range map[string]struct {
+		awaited     Awaited
+		back, forth string
+	}{
+		"nothing":  {Awaited{}, "", ""},
+		"the page": {Awaited{Page: true}, "Lamp\n- Sold out\n+ In stock\n  It is a good lamp.", "Lamp\n- In stock\n+ Sold out\n  It is a good lamp."},
+		"a field":  {Awaited{Fields: []string{"price", "stock"}}, "stock: Sold out → In stock", "stock: In stock → Sold out"},
+	} {
+		w := watching(t, says("$20", "In stock"))
+		w.held.Awaited = test.awaited
+		for i := range 4 {
+			forth := w.check(time.Hour, says("$20", "Sold out"))
+			back := w.check(time.Hour, says("$20", "In stock"))
+			if i < 2 {
+				continue // both are told in any case
+			}
+			if got := textOf(forth); got != test.forth {
+				t.Errorf("%s, time %d: %q, want %q", name, i, got, test.forth)
+			}
+			if got := textOf(back); got != test.back {
+				t.Errorf("%s, time %d: %q, want %q", name, i, got, test.back)
+			}
+		}
+	}
+}
+
 func TestBackAndForthWithNews(t *testing.T) {
 	folded := strings.Replace(pricing, "Unlimited projects", "Show more", 1)
 	w := watching(t, page(pricing))

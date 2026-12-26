@@ -315,7 +315,7 @@ func sameTime(held, now jsontext.Value, passed time.Duration) bool {
 	if held.Kind() != '"' || now.Kind() != '"' {
 		return false
 	}
-	was, is := valueText(held), valueText(now)
+	was, is := ValueText(held), ValueText(now)
 	a, heldMoments := withoutClocks(was)
 	b, nowMoments := withoutClocks(is)
 	return was != is && a == b && len(heldMoments) > 0 &&

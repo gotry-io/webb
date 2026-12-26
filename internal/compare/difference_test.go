@@ -256,3 +256,27 @@ func TestLongDifferences(t *testing.T) {
 		t.Errorf("2,000 new entries: %d told and %d left out", len(d.Entries), d.Cut)
 	}
 }
+
+func TestEntriesThatSomebodyWaitsFor(t *testing.T) {
+	w := watching(t, entries("a"))
+	var many []string
+	for i := range 2000 {
+		many = append(many, fmt.Sprint("entry-", i))
+	}
+	r := w.check(time.Hour, entries(many...))
+	left := r.Difference.Cut
+	wanted := make([]bool, len(r.New))
+	wanted[1998], wanted[3] = true, true
+	for range 2 {
+		r.Want(wanted)
+		d := r.Difference
+		if len(r.New) != 2000 || d.Entries[0].Key != "entry-3" || d.Entries[1].Key != "entry-1998" || d.Entries[2].Key != "entry-0" || d.Entries[1].HeldBack || !d.Entries[2].HeldBack || d.Cut != left {
+			t.Fatalf("%d are new, %d left out, and the first are %+v", len(r.New), d.Cut, d.Entries[:3])
+		}
+	}
+	r = w.check(time.Hour, entries("x", "y", "z"))
+	r.Want([]bool{false, true, false})
+	if got, want := r.Difference.Text(4000), "+ About y\n  url: https://example.com/y\n  and 2 new entries that meet no condition"; got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+}

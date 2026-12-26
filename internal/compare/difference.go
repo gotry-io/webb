@@ -15,13 +15,15 @@ import (
 type Difference struct {
 	Parts   []Part  `json:"parts,omitzero"`   // of the Markdown
 	Fields  []Field `json:"fields,omitzero"`  // by name
-	Entries []Entry `json:"entries,omitzero"` // the new ones, in the page's order
+	Entries []Entry `json:"entries,omitzero"` // the new ones, in the page's order; those held back come last
 
 	Added   int `json:"added,omitzero"`   // lines of the Markdown that came
 	Removed int `json:"removed,omitzero"` // and that went
 	Cut     int `json:"cut,omitzero"`     // lines, fields and entries that changed and are left out here
 
 	size int // in bytes
+	// before are size and Cut without the entries, nil until these are listed.
+	before *[2]int
 }
 
 // A Part is a stretch of a page in which lines changed, with some that did not around
@@ -394,16 +396,27 @@ func shortValues(was, is jsontext.Value) (old, now jsontext.Value, cut bool) {
 	return old, now, cutOld || cutNow
 }
 
+// list puts the new entries into the difference, in place of any it has.
+func (d *Difference) list(entries []Entry) {
+	if d.before == nil {
+		d.before = &[2]int{d.size, d.Cut}
+	}
+	d.Entries, d.size, d.Cut = nil, d.before[0], d.before[1]
+	for _, e := range entries {
+		d.entry(e)
+	}
+}
+
 func (d *Difference) entry(e Entry) {
 	if d.size > mostText {
 		d.Cut++
 		return
 	}
-	short := Entry{Key: e.Key, Fields: Values{}}
+	short := Entry{Key: e.Key, Fields: Values{}, HeldBack: e.HeldBack}
 	size := len(e.Key)
 	for name, value := range e.Fields {
 		if len(value) > longLine {
-			text, _ := head(valueText(value), longLine)
+			text, _ := head(ValueText(value), longLine)
 			value, _ = json.Marshal(text)
 		}
 		short.Fields[name] = value
@@ -417,7 +430,7 @@ func (d *Difference) entry(e Entry) {
 // name is what a person knows an entry by.
 func (e Entry) name() string {
 	if title, ok := e.Fields["title"]; ok {
-		if text := valueText(title); text != nothing {
+		if text := ValueText(title); text != nothing {
 			return text
 		}
 	}
@@ -426,8 +439,8 @@ func (e Entry) name() string {
 
 const nothing = "nothing"
 
-// valueText is a value for a person to read, on one line.
-func valueText(v jsontext.Value) string {
+// ValueText is a value for a person to read, on one line.
+func ValueText(v jsontext.Value) string {
 	var text string
 	if len(v) == 0 || v.Kind() == 'n' {
 		return nothing
@@ -442,7 +455,7 @@ func valueText(v jsontext.Value) string {
 }
 
 func fieldLine(op Op, name, value string) Line {
-	return Line{Op: op, Text: name + ": " + valueText(jsontext.Value(value))}
+	return Line{Op: op, Text: name + ": " + ValueText(jsontext.Value(value))}
 }
 
 // Text shows the difference in at most so many characters, line by line as "diff" does:
@@ -450,16 +463,27 @@ func fieldLine(op Op, name, value string) Line {
 func (d *Difference) Text(limit int) string {
 	var t text
 	for _, f := range d.Fields {
-		t.add(1, f.Name+": "+valueText(f.Old)+" → "+valueText(f.New))
+		t.add(1, f.Name+": "+ValueText(f.Old)+" → "+ValueText(f.New))
 	}
+	heldBack := 0
 	for _, e := range d.Entries {
+		if e.HeldBack {
+			heldBack++
+			continue
+		}
 		name := e.name()
 		t.add(1, "+ "+name)
 		for _, field := range slices.Sorted(maps.Keys(e.Fields)) {
-			if value := valueText(e.Fields[field]); value != name && value != nothing {
+			if value := ValueText(e.Fields[field]); value != name && value != nothing {
 				t.add(0, "  "+field+": "+value)
 			}
 		}
+	}
+	switch {
+	case heldBack == 1:
+		t.add(0, "  and 1 new entry that meets no condition")
+	case heldBack > 1:
+		t.add(0, "  and "+strconv.Itoa(heldBack)+" new entries that meet no condition")
 	}
 	for _, p := range d.Parts {
 		if len(t) > 0 {

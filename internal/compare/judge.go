@@ -39,6 +39,7 @@ type judge struct {
 	heldAt, nowAt     []uint64 // their places
 	heldMark, nowMark []mark
 	passed            time.Duration // between the two
+	awaited           bool          // nothing of it waits
 }
 
 // differences finds where two texts differ, and the lines in which only a clock does.
@@ -117,7 +118,7 @@ func (j *judge) changes(hunks []hunk) []change {
 	}
 	// What waited for long enough is told, all of it.
 	for n := range out {
-		if g := first(n); fates[g] == waits && j.stayed(&out[n]) {
+		if g := first(n); fates[g] == waits && (j.awaited || j.stayed(&out[n])) {
 			fates[g] = told
 		}
 	}
