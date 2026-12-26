@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	devbrowser "github.com/chromedp/cdproto/browser"
@@ -48,6 +49,7 @@ const (
 type Browser struct {
 	o     Options
 	pages chan struct{}
+	heard atomic.Uint64 // how often it told of a page
 
 	mu     sync.Mutex
 	ctx    context.Context // the browser, nil when none runs
@@ -87,11 +89,14 @@ func (b *Browser) halt() {
 	}
 }
 
-// check stops a browser that answers no more, so that the next page has a new one.
+// check stops a browser that answers no more, so that the next page has a new one. One that
+// is only slow, and tells of another page meanwhile, is left to that page.
 func (b *Browser) check(ctx context.Context) {
 	asked, cancel := context.WithTimeout(ctx, silence)
 	defer cancel()
-	if _, err := chromedp.CallBrowser(asked, devbrowser.GetVersion, cdp.Empty{}); err == nil {
+	before := b.heard.Load()
+	_, err := chromedp.CallBrowser(asked, devbrowser.GetVersion, cdp.Empty{})
+	if err == nil || errors.Is(err, context.DeadlineExceeded) && b.heard.Load() != before {
 		return
 	}
 	b.mu.Lock()
@@ -290,7 +295,7 @@ func (b *Browser) show(ctx context.Context, v scrape.View) (out *scrape.Renderin
 	defer end()
 	stop := context.AfterFunc(ctx, end)
 	defer stop()
-	p := &page{View: v, ctx: alive, end: end, clock: b.o.Clock, client: b.o.Client, gate: gate}
+	p := &page{View: v, ctx: alive, end: end, heard: &b.heard, clock: b.o.Clock, client: b.o.Client, gate: gate}
 	var given []session.Cookie
 	if v.Session != nil {
 		if err = attach(alive, tab); err == nil {

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/chromedp/cdproto/cdp"
@@ -56,6 +57,7 @@ type page struct {
 	scrape.View
 	ctx    context.Context
 	end    context.CancelFunc // ends ctx
+	heard  *atomic.Uint64     // counts what the browser tells
 	clock  clock.Clock
 	client *fetch.Client
 	doing  string // the action under way, empty when none is
@@ -222,6 +224,7 @@ func (p *page) origin() string { return p.URL.Scheme + "://" + p.URL.Host }
 
 // listen is told each event of the page, and must not wait.
 func (p *page) listen(ev any) {
+	p.heard.Add(1)
 	switch e := ev.(type) {
 	case *devfetch.EventRequestPaused:
 		go p.passed(e)

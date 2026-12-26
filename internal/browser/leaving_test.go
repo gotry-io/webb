@@ -229,6 +229,14 @@ func TestABrowserThatAnswersNoMore(t *testing.T) {
 	if err := show(time.Minute); err != nil {
 		t.Errorf("the page after that: %v", err)
 	}
+	hang()
+	b.mu.Lock()
+	root := b.ctx
+	b.mu.Unlock()
+	time.AfterFunc(time.Second, func() { b.heard.Add(1) })
+	if b.check(root); root.Err() != nil {
+		t.Error("a browser that is only slow, and still tells of another page, was stopped")
+	}
 	process := hang()
 	time.AfterFunc(2*time.Second, func() { process.Kill() })
 	if err := show(time.Minute); err != nil {
