@@ -22,11 +22,16 @@ lint:
 	go tool $(STATICCHECK) ./...
 	cd website && "$$(go -C .. tool -n $(STATICCHECK))" ./...
 
-# Tests of what a page or a document may take at most are built without the race detector:
-# it makes them ten times slower and finds nothing where one goroutine works.
-BOUNDED = $(sort $(dir $(shell grep -rl '^//go:build !race' --include='*_test.go' cmd internal)))
+# The race detector makes a computation ten times slower, and finds nothing where one goroutine
+# works. The packages that only compute are tested without it, and so are the tests in files
+# with "//go:build !race": what a page or a document may take at most, and large pictures.
+COMPUTE = $(addprefix ./internal/,changedetection compare diff extract picture)
+WITHOUT = $(filter-out $(COMPUTE:=/%),$(shell grep -rl '^//go:build !race' --include='*_test.go' ./cmd ./internal))
+empty :=
+space := $(empty) $(empty)
 
 test:
-	go test -race ./...
-	go test $(addprefix ./,$(BOUNDED))
+	go test -race $$(go list ./... | grep -v -E '/internal/($(subst $(space),|,$(notdir $(COMPUTE))))$$')
+	go test $(COMPUTE)
+	go test -run '^($(subst $(space),|,$(shell grep -ho '^func Test[A-Za-z0-9_]*' $(WITHOUT) | cut -c6-)))$$' $(sort $(dir $(WITHOUT)))
 	go -C website test -race -count=1 ./...

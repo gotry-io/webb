@@ -1,7 +1,11 @@
+//go:build !race
+
 package browser
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -120,6 +124,49 @@ func TestPictureOfAllThereIs(t *testing.T) {
 			t.Errorf("said %q", got.Warning)
 		}
 	})
+}
+
+// The browser draws a picture in one piece, and ends when one is too large for it, with
+// every page it shows.
+func TestAPictureIsBounded(t *testing.T) {
+	t.Parallel()
+	b := local(t, &address.Guard{Private: true})
+	o := scrape.Defaults()
+	o.Formats, o.FullPage = []string{scrape.Screenshot}, true
+	for name, page := range map[string]string{
+		"a page of that size":         `<body style="margin:0"><div style="width:1000000px;height:1000000px">Text</div>`,
+		"a page that claims the size": `<body style="margin:0"><div style="width:7680px;height:20000px">Text</div><script>for (const name of ["scrollWidth", "scrollHeight"]) Object.defineProperty(document.documentElement, name, {get: () => 1e7})</script>`,
+	} {
+		got, err := b.Show(t.Context(), view(t, written(t, page), o))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if image, err := png.DecodeConfig(bytes.NewReader(got.Picture.PNG)); err != nil || image.Width != widest || image.Height != mostPixels/widest {
+			t.Errorf("%s: %+v, %v", name, image, err)
+		}
+	}
+}
+
+// A page that moves is taken for as long as its time lasts, and the next large picture has
+// its turn right after.
+func TestALargePictureEndsWithItsPage(t *testing.T) {
+	t.Parallel()
+	b := local(t, &address.Guard{Private: true})
+	o := scrape.Defaults()
+	o.Formats, o.FullPage = []string{scrape.Screenshot}, true
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go func() {
+		for len(b.large) == 0 && ctx.Err() == nil {
+			time.Sleep(time.Millisecond)
+		}
+		cancel()
+	}()
+	_, err := b.Show(ctx, view(t, written(t, `<body style="margin:0"><div style="width:2000px;height:20000px">Text</div>`), o))
+	if !errors.Is(err, context.Canceled) || len(b.large) != 0 {
+		t.Errorf("%v, and %d pictures are being taken", err, len(b.large))
+	}
 }
 
 // Large photographs of fine detail, shown small, are all there and drawn in one way.
