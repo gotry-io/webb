@@ -10,5 +10,7 @@ User-visible changes by version. Versions follow [Semantic Versioning](https://s
 - `--fields` and `--entries` take values and lists from pages, JSON, feeds, sitemaps and `llms.txt` by CSS selector or JSON path, the same way each time.
 - `webb map` lists a site's addresses.
 - `webb serve` offers the same over an HTTP API: pages, maps, and crawls of a site or of a list of addresses, which go on after a restart.
+- Monitors read pages or a site on a schedule and tell what changed, confirmed by a second reading: the text by line, values by name, and new entries of a list. A page that is gone, or cannot be read, is told as that.
+- Changes are sent as signed webhooks, by email, and to Slack, Telegram, Discord and ntfy, or are read in order over the API.
 - `webb mcp` gives AI assistants webb as a tool over the Model Context Protocol: `scrape`, `map` and `crawl`, with long answers in parts.
 - webb comes as programs for Linux and macOS with an install script, and as a container image that has Chromium and fonts in it and keeps Chromium's sandbox.

@@ -1,6 +1,6 @@
 # webb
 
-> webb reads the web for you, once or continuously. It turns pages and whole sites into clean Markdown, and is being built to keep watching them and tell you what changed. One program, on your own machine.
+> webb reads the web for you, once or continuously. It turns pages and whole sites into clean Markdown, watches them for you, and tells you what changed. One program, on your own machine.
 
 ```bash
 webb scrape https://example.com/pricing            # a page as Markdown
@@ -13,11 +13,12 @@ webb mcp                                           # the same for an AI assistan
 - **Reads the whole page.** A page with scripts is read twice, with a plain request and in your Chrome or Chromium, and you get the fuller answer. Many pages look finished without their scripts and are not.
 - **Reads documents as well.** PDF, Word, Excel and PowerPoint files, CSV and feeds become Markdown like any page.
 - **Says when it could not read.** A refusal, a challenge page or an error is a failure with a name, never passed off as content.
+- **Tells of changes, not of noise.** A page that differs is read a second time, and only what both readings say is told: to a webhook, by email, or to Slack, Telegram, Discord or ntfy.
 - **Polite by default.** webb names itself, follows `robots.txt` when it crawls, spaces its requests and keeps `Retry-After`.
 - **The same in a terminal and in a program.** The command line and the [HTTP API](docs/design/api.md) take the same options under the same names.
 - **Yours.** One executable without a database server, a queue or an account. It sends nothing to anyone but the sites you name.
 
-Status: **in development** ([roadmap](docs/roadmap.md)). What is above works today. Next are monitors: the same pages on a schedule, with confirmed changes sent to a webhook, by email or to a chat.
+Status: **in development** ([roadmap](docs/roadmap.md)). What is above works today.
 
 A [GoTry](https://gotry.io) project, licensed under [Apache-2.0](LICENSE).
 
@@ -110,6 +111,25 @@ curl http://127.0.0.1:9322/v1/crawls/<id>/pages
 ```
 
 A crawl goes on after the server is restarted. The server reads the public internet only, unless you allow more (`--allow-host`, `--allow-private`). [Everything the API has](docs/design/api.md).
+
+### Watch pages
+
+A server keeps reading what a monitor names, and tells what changed:
+
+```bash
+curl -X PUT http://127.0.0.1:9322/v1/monitors/pricing -d '{
+  "urls": ["https://example.com/pricing"],
+  "schedule": "every 30m",
+  "notify": ["ntfy://ntfy.sh/my-topic"]
+}'
+```
+
+- `url` in place of `urls` watches a whole site, and tells of new and removed pages too.
+- `"page": {"fields": {"price": ".price"}}` compares only that value, and [`entries`](docs/design/extraction.md#entries) tells of new posts, releases or jobs in a list.
+- `schedule` also takes `daily at 9:00`, `mondays at 9:00` or a cron expression, in the time zone you name.
+- A page that cannot be read is told of as that, never as a change.
+
+Programs get [signed webhooks](docs/design/notifications.md#webhooks), or read `GET /v1/changes`, which gives every change once and in order. [How monitoring works](docs/design/monitoring.md), and [where changes can be sent](docs/design/notifications.md).
 
 ### Give it to an AI assistant
 

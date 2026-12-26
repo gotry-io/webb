@@ -3,8 +3,8 @@
 | Milestone | Status |
 |---|---|
 | [M1 Read](#m1-read) | done |
-| [M2 Keep reading](#m2-keep-reading) | planned |
-| [M3 Easy to start](#m3-easy-to-start), first release | planned |
+| [M2 Keep reading](#m2-keep-reading) | in progress |
+| [M3 Easy to start](#m3-easy-to-start), first release | in progress |
 | [M4 Pages that need more](#m4-pages-that-need-more) | planned |
 | [M5 Language models](#m5-language-models) | planned |
 
@@ -25,12 +25,12 @@ Done when everything the command line reads can be read over the API, and a craw
 ## M2 Keep reading
 
 - [x] [Values and entries](design/extraction.md) by selector or JSON path, and those of feeds, sitemaps and `llms.txt`
-- [ ] Monitors on pages and sites, with cron or plain schedules in a time zone
-- [ ] Changes confirmed by a second read, with differences by line and by field, and new entries of a list
-- [ ] What a page must hold to count as read, for pages that load in parts
-- [ ] Signed webhooks in order, retried for three days; changes also readable in order over the API
-- [ ] Messages by email, Slack, Telegram, Discord and ntfy, holding the change itself
-- [ ] A message when a monitor cannot read its page, and when it can again
+- [x] Monitors on pages and sites, with cron or plain schedules in a time zone
+- [x] Changes confirmed by a second read, with differences by line and by field, and new entries of a list
+- [x] What a page must hold to count as read, for pages that load in parts
+- [x] Signed webhooks in order, retried for three days; changes also readable in order over the API
+- [x] Messages by email, Slack, Telegram, Discord and ntfy, holding the change itself
+- [x] A message when a monitor cannot read its page, and when it can again
 - [ ] Monitors as files, applied with one command
 
 Done when a monitor of 100 pages runs for a week without a false alarm on pages that did not change.
@@ -40,7 +40,7 @@ Done when a monitor of 100 pages runs for a week without a false alarm on pages 
 - [x] [MCP server](design/mcp.md) that reads pages, maps and crawls
 - [ ] Its tools for monitors
 - [ ] A description of the API in OpenAPI, checked against the server
-- [ ] Install script, Homebrew, container image, signed release archives
+- [x] Install script, Homebrew formula, container image, signed release archives, all made by [one workflow](design/release.md)
 - [ ] Website with a guide, the API reference and recipes
 - [ ] First public release
 
