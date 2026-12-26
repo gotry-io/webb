@@ -17,8 +17,8 @@ Pages and sites, from the command line and over the API.
 - [x] Map a site from its sitemaps and links; crawl it with limits, path rules and `robots.txt`
 - [x] Chromium for pages that need it: waiting, screenshots, mobile and viewport
 - [x] The v2 API for scrape, map, crawl and batch; jobs that outlive a restart
-- [ ] PDF, Word, Excel and PowerPoint documents as Markdown
-- [ ] Feeds (RSS, Atom, JSON Feed) as Markdown and links
+- [x] PDF, Word, Excel and PowerPoint documents as Markdown
+- [x] Feeds (RSS, Atom, JSON Feed) as Markdown and links
 
 Done when the official Firecrawl SDKs for Python and Node run their scrape, crawl, map and batch calls against webb, and a crawl of 1,000 pages survives a restart in the middle.
 

@@ -6,8 +6,10 @@ import (
 	"context"
 	"encoding/base64"
 	"net/url"
+	"strconv"
 
 	"github.com/gotry-io/webb/internal/content"
+	"github.com/gotry-io/webb/internal/document"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/fetch"
 )
@@ -29,6 +31,7 @@ type Metadata struct {
 	SourceURL   string `json:"sourceURL"`
 	URL         string `json:"url"`
 	StatusCode  int    `json:"statusCode"`
+	NumPages    int    `json:"numPages,omitempty"` // of a PDF
 	ContentType string `json:"contentType,omitempty"`
 }
 
@@ -59,12 +62,18 @@ type Browser interface {
 
 // A Reader reads pages.
 type Reader struct {
-	client  *fetch.Client
-	browser Browser
+	client    *fetch.Client
+	browser   Browser
+	documents document.Reader
 }
 
 // NewReader returns a Reader. browser is nil when there is no Chromium.
-func NewReader(c *fetch.Client, b Browser) *Reader { return &Reader{client: c, browser: b} }
+func NewReader(c *fetch.Client, b Browser) *Reader {
+	return &Reader{client: c, browser: b}
+}
+
+// Close lets go of what reading documents holds.
+func (r *Reader) Close() { r.documents.Close() }
 
 const noBrowser = "no Chrome or Chromium was found; install one, or name it with --browser-path"
 
@@ -93,7 +102,7 @@ func (r *Reader) Read(ctx context.Context, u *url.URL, o Options) (page *Page, e
 		}
 		return nil, err
 	}
-	page, shell, err := document(u, resp, nil, o)
+	page, shell, err := r.document(ctx, u, resp, nil, o)
 	if !shell || o.Browser == Never {
 		return page, err
 	}
@@ -111,21 +120,40 @@ func (r *Reader) show(ctx context.Context, u *url.URL, o Options) (*Page, error)
 	if err != nil {
 		return nil, err
 	}
-	page, _, err := document(u, &shown.Response, shown.Image, o)
+	page, _, err := r.document(ctx, u, &shown.Response, shown.Image, o)
 	return page, err
 }
 
 // document makes the formats of a response, and reports whether the page is a shell.
-func document(asked *url.URL, resp *fetch.Response, image []byte, o Options) (*Page, bool, error) {
-	c, err := content.Of(resp.Body, resp.Type, resp.URL, o.selection, o.KeepImages)
+func (r *Reader) document(ctx context.Context, asked *url.URL, resp *fetch.Response, image []byte, o Options) (*Page, bool, error) {
+	body, contentType, pages, warning := resp.Body, resp.Type, 0, ""
+	kind := document.KindOf(body, contentType)
+	if kind != "" {
+		p, err := r.documents.Read(ctx, body, kind, o.PDFPages)
+		if err != nil {
+			if f := failure.Of(err); f != nil {
+				f.Status = resp.Status
+			}
+			return nil, false, err
+		}
+		body, contentType, pages = p.HTML, "text/html; charset=utf-8", p.Pages
+		if len(p.Pictures) > 0 {
+			warning = "the PDF holds no text on " + ranges(p.Pictures) + "; what is an image is not read"
+		}
+	}
+	c, err := content.Of(body, contentType, resp.URL, o.selection, o.KeepImages)
 	if err != nil {
 		return nil, false, err
 	}
 	page := &Page{Anchors: c.Anchors, Document: Document{
-		Metadata: Metadata{Metadata: c.Metadata, SourceURL: asked.String(), URL: resp.URL, StatusCode: resp.Status, ContentType: resp.Type},
+		Metadata: Metadata{Metadata: c.Metadata, SourceURL: asked.String(), URL: resp.URL, StatusCode: resp.Status, NumPages: pages, ContentType: resp.Type},
+		Warning:  warning,
 	}}
 	if c.Empty && (o.wants(Markdown) || o.wants(HTML) || o.wants(Links)) {
 		what := "the page holds no content"
+		if kind == document.PDF {
+			what = "the PDF holds no text; its pages may be images, whose text webb does not recognize"
+		}
 		if len(o.IncludeTags) > 0 {
 			what = "no element of the page matches includeTags, or those that do hold nothing"
 		}
@@ -138,7 +166,11 @@ func document(asked *url.URL, resp *fetch.Response, image []byte, o Options) (*P
 		page.HTML = c.HTML
 	}
 	if o.wants(RawHTML) {
-		page.RawHTML = content.UTF8(resp.Body, resp.Type)
+		if kind != "" && !kind.Text() {
+			page.RawHTML = string(body)
+		} else {
+			page.RawHTML = content.UTF8(resp.Body, resp.Type)
+		}
 	}
 	if o.wants(Links) {
 		page.Links = c.Links
@@ -147,4 +179,27 @@ func document(asked *url.URL, resp *fetch.Response, image []byte, o Options) (*P
 		page.Screenshot = "data:image/png;base64," + base64.StdEncoding.EncodeToString(image)
 	}
 	return page, c.Shell, nil
+}
+
+// ranges writes page numbers that ascend, as in "pages 1, 3-5".
+func ranges(pages []int) string {
+	out := "page "
+	if len(pages) > 1 {
+		out = "pages "
+	}
+	for i := 0; i < len(pages); {
+		end := i
+		for end+1 < len(pages) && pages[end+1] == pages[end]+1 {
+			end++
+		}
+		if i > 0 {
+			out += ", "
+		}
+		out += strconv.Itoa(pages[i])
+		if end > i {
+			out += "-" + strconv.Itoa(pages[end])
+		}
+		i = end + 1
+	}
+	return out
 }

@@ -56,6 +56,17 @@ func origin(t *testing.T) *httptest.Server {
 
 func read(t *testing.T, b Browser, url string, set func(*Options)) (*Page, error) {
 	t.Helper()
+	r := reader(b)
+	defer r.Close()
+	return readWith(t, r, url, set)
+}
+
+func reader(b Browser) *Reader {
+	return NewReader(fetch.New(fetch.Options{Guard: &address.Guard{Private: true}, Spacing: time.Nanosecond}), b)
+}
+
+func readWith(t *testing.T, r *Reader, url string, set func(*Options)) (*Page, error) {
+	t.Helper()
 	o := Defaults()
 	if set != nil {
 		set(&o)
@@ -67,8 +78,7 @@ func read(t *testing.T, b Browser, url string, set func(*Options)) (*Page, error
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := fetch.New(fetch.Options{Guard: &address.Guard{Private: true}, Spacing: time.Nanosecond})
-	return NewReader(c, b).Read(t.Context(), u, o)
+	return r.Read(t.Context(), u, o)
 }
 
 func TestFormats(t *testing.T) {
@@ -86,6 +96,59 @@ func TestFormats(t *testing.T) {
 	page, err = read(t, nil, s.URL+"/page", func(o *Options) { o.Formats = []string{Links} })
 	if err != nil || page.Markdown != "" || len(page.Links) != 1 {
 		t.Errorf("one format alone: %+v, %v", page, err)
+	}
+}
+
+func TestDocuments(t *testing.T) {
+	answers := map[string]struct{ contentType, body string }{
+		"/prices.csv": {"text/csv", "Plan,Price\nFree,$0\n"},
+		"/feed":       {"text/html", `<rss><channel><title>News</title><item><title>One</title><link>/1</link><description>&lt;p&gt;Text&lt;/p&gt;</description></item></channel></rss>`},
+		"/images.pdf": {"application/pdf", "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 9 9]>>endobj\ntrailer<</Root 1 0 R>>"},
+		"/broken.pdf": {"application/pdf", "%PDF-1.4"},
+	}
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", answers[r.URL.Path].contentType)
+		fmt.Fprint(w, answers[r.URL.Path].body)
+	}))
+	defer s.Close()
+	r := reader(nil)
+	defer r.Close()
+	all := func(o *Options) { o.Formats = []string{Markdown, RawHTML, Links} }
+
+	page, err := readWith(t, r, s.URL+"/prices.csv", all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Markdown != "| Plan | Price |\n|---|---|\n| Free | $0 |" || page.RawHTML != answers["/prices.csv"].body || page.Metadata.ContentType != "text/csv" {
+		t.Errorf("CSV: got %+v", page)
+	}
+	page, err = readWith(t, r, s.URL+"/feed", all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Markdown != "# News\n\n## [One]("+s.URL+"/1)\n\nText" || page.RawHTML != answers["/feed"].body || page.Metadata.Title != "News" || len(page.Links) != 1 {
+		t.Errorf("feed: got %+v", page)
+	}
+	page, err = readWith(t, r, s.URL+"/images.pdf", func(o *Options) { o.Formats = []string{RawHTML} })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Metadata.NumPages != 1 || !strings.HasPrefix(page.RawHTML, "<!doctype html>") {
+		t.Errorf("PDF: got %+v", page)
+	}
+	for path, want := range map[string]failure.Code{"/images.pdf": failure.Empty, "/broken.pdf": failure.UnsupportedType} {
+		_, err := readWith(t, r, s.URL+path, nil)
+		if f := failure.Of(err); f == nil || f.Code != want || f.Status != 200 || !strings.Contains(err.Error(), "the PDF") {
+			t.Errorf("%s: got %v, want %s", path, err, want)
+		}
+	}
+}
+
+func TestRanges(t *testing.T) {
+	for want, pages := range map[string][]int{"page 4": {4}, "pages 1-2": {1, 2}, "pages 1, 3-5, 9": {1, 3, 4, 5, 9}} {
+		if got := ranges(pages); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
 	}
 }
 
@@ -183,6 +246,9 @@ func TestOptions(t *testing.T) {
 	if _, err := options(`{"fastMode": false, "lockdown": null}`); err != nil {
 		t.Errorf("options that ask for nothing: %v", err)
 	}
+	if o, err := options(`{"parsers": ["image", {"type": "pdf", "mode": "fast", "maxPages": 3, "pages": false}]}`); err != nil || o.PDFPages != 3 {
+		t.Errorf("parsers: %+v, %v", o, err)
+	}
 	if o, err := options(`{}`); err != nil || o.Formats[0] != Markdown || !o.OnlyMainContent || o.Timeout != time.Minute {
 		t.Errorf("the defaults: %+v, %v", o, err)
 	}
@@ -190,17 +256,21 @@ func TestOptions(t *testing.T) {
 		`[]`:                       "JSON object",
 		`{"format": ["markdown"]}`: `"format"`,
 		`{"formats": ["pdf"]}`:     `"pdf"`,
-		`{"formats": [{"type": "json", "schema": {}}]}`: "json",
-		`{"onlyMainContent": "yes"}`:                    "onlyMainContent",
-		`{"timeout": 10}`:                               "timeout",
-		`{"waitFor": 90000}`:                            "waitFor",
-		`{"waitFor": "div["}`:                           "waitFor",
-		`{"viewport": {"width": 1}}`:                    "viewport",
-		`{"proxy": "enhanced"}`:                         "proxy",
-		`{"headers": {"a b": "secret-value"}}`:          "headers",
-		`{"browser": "sometimes"}`:                      "browser",
-		`{"browser": "never", "mobile": true}`:          "browser",
-		`{"actions": [{"type": "click"}]}`:              `"actions"`,
+		`{"formats": [{"type": "json", "schema": {}}]}`:       "json",
+		`{"onlyMainContent": "yes"}`:                          "onlyMainContent",
+		`{"timeout": 10}`:                                     "timeout",
+		`{"waitFor": 90000}`:                                  "waitFor",
+		`{"waitFor": "div["}`:                                 "waitFor",
+		`{"viewport": {"width": 1}}`:                          "viewport",
+		`{"proxy": "enhanced"}`:                               "proxy",
+		`{"headers": {"a b": "secret-value"}}`:                "headers",
+		`{"parsers": []}`:                                     "parsers",
+		`{"parsers": [{"type": "pdf", "mode": "ocr"}]}`:       "ocr",
+		`{"parsers": [{"type": "pdf", "pageMarkers": true}]}`: "pageMarkers",
+		`{"parsers": [{"type": "pdf", "maxPages": -1}]}`:      "maxPages",
+		`{"browser": "sometimes"}`:                            "browser",
+		`{"browser": "never", "mobile": true}`:                "browser",
+		`{"actions": [{"type": "click"}]}`:                    `"actions"`,
 	} {
 		_, err := options(text)
 		if !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), names) || strings.Contains(err.Error(), "secret-value") {

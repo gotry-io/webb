@@ -60,7 +60,7 @@ The rule reads what the page itself declares. It does not score text, so the sam
 | `links` | The addresses the content links to, each once, in order |
 | `screenshot` | A PNG of the window, or of the whole page with `fullPage` |
 
-A response that is Markdown or plain text is its own Markdown. JSON and XML become a fenced block. Documents (PDF, Office) and feeds are converted.
+A response that is Markdown or plain text is its own Markdown. JSON and XML become a fenced block. PDF and Office documents, CSV files and feeds become pages ([documents.md](documents.md)).
 
 Every result carries metadata: title, description, language, the address asked for and the final one, status and content type, and the page's Open Graph fields.
 

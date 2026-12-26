@@ -48,6 +48,7 @@ func (t *tools) close() {
 	if t.shown != nil {
 		t.shown.Close()
 	}
+	t.reader.Close()
 	t.client.Close()
 }
 

@@ -68,6 +68,7 @@ type Options struct {
 	Timeout         time.Duration
 	Insecure        bool
 	KeepImages      bool // images held in the page itself stay in the Markdown
+	PDFPages        int  // how many pages of a PDF are read, all when 0
 	Browser         Mode
 
 	selection content.Selection
@@ -80,7 +81,7 @@ func Defaults() Options {
 
 // noEffect are options of the API that are taken and change nothing one could see in
 // the result: webb reads the page itself every time.
-var noEffect = map[string]bool{"maxAge": true, "storeInCache": true, "blockAds": true, "origin": true, "integration": true, "parsers": true}
+var noEffect = map[string]bool{"maxAge": true, "storeInCache": true, "blockAds": true, "origin": true, "integration": true}
 
 // A Fields is a JSON object whose fields are taken one by one, so that what is left is
 // what nobody knows.
@@ -132,6 +133,7 @@ func (f Fields) TakeOptions() (Options, error) {
 	o := Defaults()
 	var (
 		asked    []json.RawMessage
+		parsers  []json.RawMessage
 		wait     json.RawMessage
 		timeout  = int64(o.Timeout / time.Millisecond)
 		location struct {
@@ -144,7 +146,7 @@ func (f Fields) TakeOptions() (Options, error) {
 	for name, into := range map[string]any{
 		"formats": &asked, "onlyMainContent": &o.OnlyMainContent, "includeTags": &o.IncludeTags, "excludeTags": &o.ExcludeTags,
 		"waitFor": &wait, "mobile": &o.Mobile, "viewport": &window, "headers": &o.Headers, "location": &location, "timeout": &timeout,
-		"skipTlsVerification": &o.Insecure, "removeBase64Images": &keepImages, "browser": &o.Browser, "proxy": &proxy,
+		"skipTlsVerification": &o.Insecure, "removeBase64Images": &keepImages, "browser": &o.Browser, "proxy": &proxy, "parsers": &parsers,
 	} {
 		if err := f.Take(name, into); err != nil {
 			return o, err
@@ -157,6 +159,11 @@ func (f Fields) TakeOptions() (Options, error) {
 	o.Timeout = time.Duration(timeout) * time.Millisecond
 	if proxy != "" && proxy != "auto" && proxy != "basic" {
 		return o, failure.New(failure.InvalidRequest, "proxy: webb has no %q proxies; it goes out through the proxy it was started with", proxy)
+	}
+	if parsers != nil {
+		if err := o.parsers(parsers); err != nil {
+			return o, err
+		}
 	}
 	if len(asked) > 0 {
 		o.Formats = nil
@@ -209,6 +216,37 @@ func (o *Options) format(raw json.RawMessage) error {
 	return nil
 }
 
+// parsers takes the API's list of how files are read, each given as its name or as an
+// object with its type. webb always reads a PDF's text and never that of an image.
+func (o *Options) parsers(list []json.RawMessage) error {
+	pdf := false
+	for _, raw := range list {
+		var name, mode string
+		if json.Unmarshal(raw, &name) != nil {
+			f, err := ParseFields(raw)
+			if err != nil {
+				return failure.New(failure.InvalidRequest, "parsers: %s is not a parser", short(raw))
+			}
+			for field, into := range map[string]any{"type": &name, "mode": &mode, "maxPages": &o.PDFPages} {
+				if err := f.Take(field, into); err != nil {
+					return err
+				}
+			}
+			if err := f.Rest(nil); err != nil {
+				return err
+			}
+		}
+		if name != "pdf" && name != "image" || mode != "" && mode != "fast" && mode != "auto" {
+			return failure.New(failure.InvalidRequest, "parsers: webb does not have what %s asks for", short(raw))
+		}
+		pdf = pdf || name == "pdf"
+	}
+	if !pdf {
+		return failure.New(failure.InvalidRequest, "parsers: webb always reads a PDF as text; name \"pdf\" or leave the option out")
+	}
+	return nil
+}
+
 // Compile checks the options whole and readies them for use.
 func (o *Options) Compile() error {
 	invalid := func(format string, args ...any) error {
@@ -230,6 +268,9 @@ func (o *Options) Compile() error {
 	}
 	if v := o.Viewport; v != nil && (v.Width < 240 || v.Width > 7680 || v.Height < 240 || v.Height > 4320) {
 		return invalid("viewport: a window is 240 to 7680 pixels wide and 240 to 4320 high")
+	}
+	if o.PDFPages < 0 {
+		return invalid("maxPages: %d is no number of pages", o.PDFPages)
 	}
 	if o.Browser == "" {
 		o.Browser = Auto

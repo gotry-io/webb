@@ -32,8 +32,9 @@ Any other route answers 404 with a message that names what webb has.
 | `onlyMainContent`, `includeTags`, `excludeTags` | [Main content](reading.md#main-content) |
 | `waitFor`, `mobile`, `viewport` | in Chromium |
 | `headers`, `timeout`, `location.languages`, `skipTlsVerification`, `removeBase64Images` | as described in v2 |
+| `parsers` | `pdf` with `maxPages`, the first pages to read. [Documents](documents.md) are always read as text, and images never |
 | `browser` | webb's own: `auto` (the default), `always` or `never` read the page [in Chromium](reading.md#two-ways-to-read) |
-| `maxAge`, `storeInCache`, `blockAds`, `proxy` (`basic`, `auto`), `parsers`, `origin`, `integration` | accepted without effect: webb always reads the page itself, and what they change cannot be seen in the result |
+| `maxAge`, `storeInCache`, `blockAds`, `proxy` (`basic`, `auto`), `origin`, `integration` | accepted without effect: webb always reads the page itself, and what they change cannot be seen in the result |
 | anything else | refused with 400 and the option's name, unless it is `false`, which asks for nothing |
 
 ## Options of a crawl and a map

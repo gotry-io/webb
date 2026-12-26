@@ -192,6 +192,9 @@ func (p *printer) Read(r site.Result) error {
 	if p.directory == "" {
 		return writeJSON(p.out, r.Page.Document)
 	}
+	if w := r.Page.Warning; w != "" {
+		fmt.Fprintf(p.err, "webb: %s: %s\n", r.URL, w)
+	}
 	return p.save(r.Page.Document)
 }
 
