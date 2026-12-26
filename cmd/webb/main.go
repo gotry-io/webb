@@ -39,6 +39,8 @@ var commands = []command{
 	{"scrape", "<url>...", "Read pages", scrapePages},
 	{"crawl", "<url>", "Read a site", crawlSite},
 	{"map", "<url>", "List a site's addresses", mapSite},
+	{"session login", "<url>...", "Log in once, in a window, to read pages behind a login", logIn},
+	{"session import", "<file> <url>...", "Take a login from a file of a browser or another tool", importSession},
 	{"monitor add", "<name> <url>...", "Watch pages, or a site", addMonitor},
 	{"monitor list", "", "List the monitors", listMonitors},
 	{"monitor show", "<name>...", "Show monitors, their pages or their checks", showMonitors},

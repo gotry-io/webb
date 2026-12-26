@@ -58,7 +58,7 @@ prints the page's main content as Markdown, without its header, navigation and f
 | get something else | `--formats html`, `raw`, `links` or `screenshot`; several give JSON |
 | wait for something to appear | `--wait-for ".price"` |
 | do something first: close a banner, load more, search | `--actions click=.load-more` ([all of them](docs/design/actions.md)) |
-| read a page behind a login | `--headers "Cookie: session=…"` |
+| read a page behind a login | `--session work.json`, after `webb session login https://app.example.com --output work.json` ([how](docs/design/sessions.md)) |
 | take the page with its frame | `--content all` |
 
 Take the values a program needs, by selectors:

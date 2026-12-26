@@ -83,7 +83,7 @@ It gets five more tools: to list monitors, read what changed, write a monitor, h
 
 - **Where messages go is yours to say.** The server holds the address under a name, such as `WEBB_NOTIFY_TEAM`, and the assistant only uses that name ([destinations](design/notifications.md#destinations)).
 - A server that wants a token gets it from `WEBB_TOKEN` in the environment of `webb mcp`. A file has a place for it, `"env": {"WEBB_TOKEN": "…"}`.
-- Headers, such as the cookies for a page behind a login, are not for a conversation. Write such a monitor with [`webb monitor`](../README.md#watch-pages).
+- A login does not belong in a conversation, so the assistant cannot use one. Write a monitor of a page behind a login, or one with headers, with [`webb monitor`](../README.md#watch-pages) and a [session](design/sessions.md). The assistant can then read what it found.
 
 ## Your own machine and network
 
@@ -97,7 +97,7 @@ claude mcp add webb -- webb mcp --allow-host localhost
 
 In a file it is `"args": ["mcp", "--allow-host", "localhost"]`. `--allow-host` can be repeated, and `--allow-private` allows every private network and your machine.
 
-webb sends no cookies and is logged in nowhere. What a page tells your assistant to do is still for the assistant to refuse and for you to watch: [what webb does about it, and what it cannot do](design/mcp.md#what-a-page-may-do-to-an-assistant).
+For an assistant, webb is logged in nowhere. What a page tells your assistant to do is still for the assistant to refuse and for you to watch: [what webb does about it, and what it cannot do](design/mcp.md#what-a-page-may-do-to-an-assistant).
 
 ## When something is wrong
 

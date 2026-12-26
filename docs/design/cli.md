@@ -5,6 +5,9 @@ webb scrape <url>...               Read pages
 webb crawl <url>                   Read a site
 webb map <url>                     List a site's addresses
 
+webb session login <url>...        Log in once, in a window, to read pages behind a login
+webb session import <file> <url>... Take a login from a file of a browser or another tool
+
 webb monitor add <name> <url>...   Watch pages, or a site
 webb monitor list                  List the monitors
 webb monitor show <name>...        Show monitors, their pages or their checks
@@ -20,7 +23,7 @@ webb mcp                           Give an AI assistant webb as a tool
 webb version                       Print the version
 ```
 
-The first three read by themselves. Monitors live on a [server](#the-server), which the commands about them [talk to](#which-server).
+The first three read by themselves, and a [session](#a-login) is a file they take. Monitors live on a [server](#the-server), which the commands about them [talk to](#which-server).
 
 `webb help <command>` lists a command's options. `webb --help` and `webb --version` are understood, too.
 
@@ -32,6 +35,23 @@ The first three read by themselves. Monitors live on a [server](#the-server), wh
 - `webb map` prints one address per line.
 - When a limit leaves pages or addresses out, a line on standard error says how many.
 - `webb monitor list`, `show` and `webb changes` print for people: times are those of the machine's own time zone, and what a page said stands without control characters, so that a page cannot steer the terminal. With `--json` they print the API's JSON, one object a line: a monitor, a page, a check or a change.
+
+## A login
+
+What a session is and does: [sessions.md](sessions.md).
+
+```
+$ webb session login https://app.example.com --output work.json
+Log in in the window that has opened, and press Enter here when you are done.
+work.json holds a session for https://app.example.com: cookies: 3, local storage: 0, which ends on 2026-12-31 or before. Whoever has the file is logged in as you.
+The pages also asked https://api.example.com, where it is not sent. If something is missing on a page later, log in again and name these too.
+
+$ webb scrape https://app.example.com/reports --session work.json
+```
+
+- `login` needs a screen, and Chrome or Chromium on the same machine. `import` needs neither.
+- Both write the file as a whole, and readable by its user only. A file that is there is replaced.
+- What `scrape` and `crawl` read with it renews the file. With `webb monitor add`, `--session` is the name that the [server](sessions.md#on-a-server) has for one.
 
 ## Monitors
 
@@ -186,12 +206,13 @@ A failure is one line on standard error: `webb: https://example.com/a: refused: 
 
 Options have the API's names, defaults and [meaning](api.md), in the form of the command line: `include_paths` is `--include-paths`. Lists are given by repeating the option, and lists of plain words with commas too: `--formats markdown,links`.
 
-- of a page: `--formats`, `--content main|all`, `--include`, `--exclude`, `--browser auto|always|never`, [`--actions`](actions.md), `--wait-for`, `--wait`, `--mobile`, `--viewport 1280x800`, `--full-page`, `--inline-images`, `--pdf-pages`, `--headers "Name: value"`, `--languages`, `--insecure`, `--timeout`.
+- of a page: `--formats`, `--content main|all`, `--include`, `--exclude`, `--browser auto|always|never`, [`--actions`](actions.md), `--wait-for`, `--wait`, `--mobile`, `--viewport 1280x800`, `--full-page`, `--inline-images`, `--pdf-pages`, `--headers "Name: value"`, `--session`, `--languages`, `--insecure`, `--timeout`.
 - of a page's [values and entries](extraction.md): `--fields`, `--entries`.
 - which addresses belong: `--scope path|host|domain`, `--external-links`, `--include-paths`, `--exclude-paths`, `--match-full-url`, `--sitemap include|only|skip`, `--ignore-query`.
 - `scrape`: those of a page, and `--json`, `--output`.
 - `crawl`: those of a page and of which addresses belong, and `--limit`, `--max-depth`, `--ignore-robots`, `--delay`, `--concurrency`, `--output`.
 - `map`: those of which addresses belong, and `--search`, `--limit`, `--timeout`, `--json`.
+- `session login`: `--output`; `session import`: `--output`.
 - `monitor add`: those of a page and of `crawl` but `--output`, and `--site`, `--schedule`, `--timezone`, `--notify`, `--notify-when`, `--keep-days`, `--replace`, `--dry-run`. `--notify` and `--notify-when` are repeated for several, since commas belong to what they take.
 - `monitor show`: `--pages`, `--checks`, `--json`; `monitor list`: `--json`.
 - `monitor apply`: `--dry-run`, `--delete-others`.
