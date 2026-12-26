@@ -35,7 +35,7 @@ The first three read by themselves, and a [session](#a-login) is a file they tak
 ## Output
 
 - Results go to standard output, and everything else to standard error, so output can be piped.
-- `webb scrape` prints Markdown, or the one thing it was asked for instead: another format, the [`--fields`](extraction.md) as a line of JSON, or the `--entries` as a line of JSON each. Asked for several, or with `--json`, it prints JSON as the API gives it. With `--output <file>` it writes that to a file, which stays as it is when no page can be read.
+- `webb scrape` prints Markdown, or the one thing it was asked for instead: another format, the [`--fields`](extraction.md) as a line of JSON, the `--entries` as a line of JSON each, or what a [language model](language-models.md) made of the page, the answer to `--ask` as a line of JSON and the `--summary` as text. Asked for several, or with `--json`, it prints JSON as the API gives it. With `--output <file>` it writes that to a file, which stays as it is when no page can be read.
 - `webb crawl` prints one JSON object per line as pages are read. With `--output <directory>` it writes a file per page instead, in folders that follow the addresses: Markdown, or what `webb scrape` would print. It then prints the name of each file once it is written.
 - `webb map` prints one address per line.
 - When a limit leaves pages or addresses out, a line on standard error says how many.
@@ -78,7 +78,7 @@ Comparable tools, from their documentation in December 2026:
 
 They agree on the thing first and then what is done to it, and on nearly the same words. webb takes these, with the API's names where it has some: `check`, `pause`, `resume`.
 
-- **`add`** watches the pages named, or with `--site` the site at an address, as `webb crawl` reads it. It takes the [options](#options) of a crawl, and `--schedule`, which it needs, `--timezone`, `--notify`, `--notify-when` and `--keep-days`. What is as by default is not written. A name that is taken is refused, with what would change, because writing a monitor replaces it whole; `--replace` says that this is meant. It returns at once, and the first check goes on.
+- **`add`** watches the pages named, or with `--site` the site at an address, as `webb crawl` reads it. It takes the [options](#options) of a crawl, and `--schedule`, which it needs, `--timezone`, `--notify`, `--notify-when`, `--notify-about`, `--notify-summary` and `--keep-days`. What is as by default is not written. A name that is taken is refused, with what would change, because writing a monitor replaces it whole; `--replace` says that this is meant. It returns at once, and the first check goes on.
 - **`add --dry-run`** writes nothing. It says what writing would do and, when there are [conditions](monitoring.md#conditions), what they make of the page as it is, with the numbers they take from it.
 - **`list`** has a line for each: its state, how many pages it holds, when it was checked and will be, and what is wrong.
 - **`show`** prints a monitor as it stands [in a file](#monitors-in-a-file), with how it is doing as comments, so that `webb monitor show pricing > monitors.yaml` begins a file. The values of headers, what actions type and what is secret in a destination are `…` in it. A comment then names the options to be filled in, and a file that still holds the mark is refused. `--pages` lists its pages, with why one could not be read, what a reader should know of it, and what [differed and was not told](monitoring.md#what-is-compared), and `--checks` its last checks.
@@ -106,6 +106,17 @@ A monitor with [conditions](monitoring.md#conditions) shows what became of each,
   https://example.com/laptop
   not met: price falls by 5%: $1,299.00 → $1,249.00, read as 1249
   price: $1,259.00 → $1,249.00
+```
+
+What a [language model](language-models.md#a-monitor) said of a change stands there too:
+
+```
+2026-12-01 10:00  pricing  changed, held back  Plans and prices
+  https://example.com/pricing
+  Summary by claude-opus-5-6: A customer quote took the place of an older one.
+  It does not matter, says claude-opus-5-6: only a quote was replaced.
+  - “It just works.”
+  + “We would not go back.”
 ```
 
 - `--last 50` shows more of them.
@@ -196,6 +207,7 @@ The requests go through `internal/fetch`, as all do, to this server and to no ot
 - `--data` is the directory it keeps its [data](../architecture.md#storage) in: `~/.local/share/webb`, or `~/Library/Application Support/webb` on macOS, unless said otherwise.
 - Its pages come from the public internet only. `--allow-host` names a host of a private network it may read, and `--allow-private` allows all of them ([ADR 0006](../adr/0006-addresses-it-may-reach.md)).
 - `WEBB_NOTIFY_<NAME>` in its environment holds the address of a [destination](notifications.md#secrets) that monitors then name.
+- `WEBB_MODEL_URL`, `WEBB_MODEL` and `WEBB_MODEL_KEY` name a [language model](language-models.md#naming-a-model), for the requests and monitors that ask for one. `--model-daily-tokens` is what it may [use in a day](language-models.md#bounds), 1,000,000 unless said otherwise.
 - It logs to standard error, one line an event: its start and stop, each crawl's start and end, each check of a monitor, and what could not be sent. Addresses that were asked for are not logged, since they can hold secrets.
 
 ## For an assistant
@@ -218,20 +230,22 @@ Options have the API's names, defaults and [meaning](api.md), in the form of the
 
 - of a page: `--formats`, `--content main|all`, `--include`, `--exclude`, `--browser auto|always|never`, [`--actions`](actions.md), `--wait-for`, `--wait`, `--mobile`, `--viewport 1280x800`, `--full-page`, `--inline-images`, `--pdf-pages`, `--headers "Name: value"`, `--session`, `--languages`, `--insecure`, `--timeout`.
 - of a page's [values and entries](extraction.md): `--fields`, `--entries`.
+- of what a [language model](language-models.md) makes of a page: `--ask`, `--summary`.
 - which addresses belong: `--scope path|host|domain`, `--external-links`, `--include-paths`, `--exclude-paths`, `--match-full-url`, `--sitemap include|only|skip`, `--ignore-query`.
 - `scrape`: those of a page, and `--json`, `--output`.
 - `crawl`: those of a page and of which addresses belong, and `--limit`, `--max-depth`, `--ignore-robots`, `--delay`, `--concurrency`, `--output`.
 - `map`: those of which addresses belong, and `--search`, `--limit`, `--timeout`, `--json`.
 - `session login`: `--output`; `session import`: `--output`; `session list`: `--json`.
-- `monitor add`: those of a page and of `crawl` but `--output`, and `--site`, `--schedule`, `--timezone`, `--notify`, `--notify-when`, `--keep-days`, `--replace`, `--dry-run`. `--notify` and `--notify-when` are repeated for several, since commas belong to what they take.
+- `monitor add`: those of a page and of `crawl` but `--output`, and `--site`, `--schedule`, `--timezone`, `--notify`, `--notify-when`, `--notify-about`, `--notify-summary`, `--keep-days`, `--replace`, `--dry-run`. `--notify` and `--notify-when` are repeated for several, since commas belong to what they take.
 - `monitor show`: `--pages`, `--checks`, `--json`; `monitor list`: `--json`.
 - `monitor apply`: `--dry-run`, `--delete-others`.
 - `import changedetection`: none.
 - `changes`: `--last`, `--cursor`, `--follow`, `--json`.
 - all of `monitor`, `changes`, and `session set`, `list` and `delete`: `--server`.
-- `serve`: `--listen`, `--data`, `--allow-private`, `--allow-host`, `--browser-pages`.
+- `serve`: `--listen`, `--data`, `--allow-private`, `--allow-host`, `--browser-pages`, `--model-daily-tokens`.
 - `mcp`: `--allow-private`, `--allow-host`, `--browser-pages`, `--server`.
 - `scrape`, `crawl`, `map`, `serve` and `mcp`, which read pages: `--browser-path`, `--browser-url`, `--no-sandbox`, `--proxy`.
+- `scrape`, `crawl` and `serve`, which may ask a language model: [`--model-url`, `--model`, `--model-input`](language-models.md#naming-a-model).
 
 `--proxy` takes an `http`, `https` or `socks5` address, through which everything goes out. The proxy looks names up itself, so webb's check of where they lead covers [only what can be seen from here](../adr/0006-addresses-it-may-reach.md): a server whose proxy stands in a private network can be made to read what that proxy reaches.
 
@@ -252,4 +266,11 @@ webb scrape https://example.com/shop --actions click=.show-all --actions scroll=
 webb scrape https://example.com/shop --actions '{"fill": "[name=q]", "with": "desk lamp"}' --actions press=Enter
 ```
 
-`WEBB_TOKEN`, `WEBB_SERVER`, `WEBB_PROXY`, `WEBB_BROWSER_PATH` and `WEBB_BROWSER_URL` can be set in the environment. `NO_COLOR` keeps differences without color in a terminal. The token is read from there only, since a command line can be seen by other users of the machine.
+`--ask` takes a question in words, or the object the API has when it begins with `{`:
+
+```bash
+webb scrape https://example.com/pricing --include .plans --ask "The plans, with their monthly price in dollars"
+webb scrape https://example.com/pricing --ask "{\"schema\": $(cat plans.schema.json)}"
+```
+
+`WEBB_TOKEN`, `WEBB_SERVER`, `WEBB_PROXY`, `WEBB_BROWSER_PATH`, `WEBB_BROWSER_URL`, `WEBB_MODEL_URL`, `WEBB_MODEL`, `WEBB_MODEL_KEY` and `WEBB_MODEL_INPUT` can be set in the environment. `NO_COLOR` keeps differences without color in a terminal. The token and the model's key are read from there only, since a command line can be seen by other users of the machine.

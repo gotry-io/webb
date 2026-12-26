@@ -57,6 +57,13 @@ stock: In stock → Only 3 left
 
 What [cannot be judged](monitoring.md#numbers) is told in the same way: `price falls by 5%: there is no number in “Contact us”`. A change that is [held back](monitoring.md#what-is-held-back) is in no message.
 
+Where a [language model](language-models.md#a-monitor) was asked, its summary and its reason come next, each with the model's name, and the difference stands below them:
+
+```text
+Summary by claude-opus-5-6: The Pro plan costs $25 a month instead of $20.
+It matters, says claude-opus-5-6: a price has changed.
+```
+
 | | Form | At most |
 |---|---|---|
 | Slack | rich text blocks | 4,000 characters |
@@ -67,7 +74,7 @@ What [cannot be judged](monitoring.md#numbers) is told in the same way: `price f
 
 A message that is longer is cut, with `… (shortened)` where something is missing. The longest differences are cut first, at the end of a line, so that every change is told of as long as there is room. A title has at most 200 characters.
 
-**A page's text is only text.** It makes no format, no link, no mention and no header. A message is put together from pieces that each know what they are, and every destination's form escapes them:
+**A page's text is only text, and so is a model's.** It makes no format, no link, no mention and no header. A message is put together from pieces that each know what they are, and every destination's form escapes them:
 
 - Slack's rich text says of each piece what it is, so nothing in it is parsed. Its older format, `mrkdwn`, has no way to write a `*` or a `_` that is only itself.
 - For Telegram and email, `<`, `>`, `&` and quotes are escaped. Telegram takes `@name` for a mention by itself, so a character that is not seen stands behind such an `@`.

@@ -16,7 +16,7 @@ A monitor reads pages on a schedule and tells what changed. What it reads is ask
 1. The pages named are read, or those a crawl of the site finds.
 2. Each page is compared with what the monitor holds of it.
 3. A page that differs is read a second time once the others were read. It counts as changed only in what both reads say ([ADR 0008](../adr/0008-a-change-is-confirmed.md)).
-4. What changed is stored, in order, and sent, or of it only what meets one of the monitor's [conditions](#conditions).
+4. What changed is stored, in order, and sent, or of it only what meets one of the monitor's [conditions](#conditions), or [matters](#what-matters-in-words) to its user.
 
 | Status | Meaning |
 |---|---|
@@ -148,7 +148,7 @@ A monitor tells of every change. With `notify_when` it tells only of those that 
 
 ### What is held back
 
-A change that meets no condition is recorded like any other, with the page's content before and after and the response as it was served. It has `held_back`, and is sent nowhere. So the history has no gap, a program that reads along sees the change and why it was not sent, and a condition that turns out to be too narrow has cost messages and no evidence.
+A change that meets no condition, or that a language model judged [not to matter](#what-matters-in-words), is recorded like any other, with the page's content before and after and the response as it was served. It has `held_back`, and is sent nowhere. So the history has no gap, a program that reads along sees the change and why it was not sent, and a condition that turns out to be too narrow has cost messages and no evidence.
 
 Every change of a monitor with conditions says under `conditions` what became of each:
 
@@ -199,6 +199,12 @@ Compared in December 2026, from their documentation:
 - **Recorded and not told,** as Distill has it. Hiding the change would make "nothing was sent" and "nothing changed" look the same to whoever reads the history.
 - **Any of the list, all within one.** That covers both without an option that says which.
 - **Half a number is worse than none.** changedetection.io asks its user to pick the right element, and Distill for the number format. webb takes what can be read in one way only, but for one rule that has to choose: three digits after a lone dot or comma. Prices from a thousand on are common there, and numbers with three decimals rare. Every change shows the `number` that was taken.
+
+## What matters, in words
+
+Some wishes are no condition: "a price or what a plan includes changes; not new customer quotes". When the server has a [language model](language-models.md) of its user's, `notify_about` has it judge each change by such a sentence, and `notify_summary` has it put the change into a sentence or two for the message.
+
+It judges changes that were found and confirmed without it, and says why. One that does not matter is [held back](#what-is-held-back). One that it cannot judge is sent, and so is one that meets a condition in `notify_when`. [language-models.md](language-models.md#a-monitor) says how, and what it is not to be trusted with.
 
 ## Schedules
 

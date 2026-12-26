@@ -1,6 +1,6 @@
 # Values and entries
 
-A page's Markdown is for reading. A program often needs one price, or the list of posts, and a monitor needs to compare exactly that. Two [options of a page](api.md#reading-a-page), `fields` and `entries`, give them by rules, without a language model ([ADR 0007](../adr/0007-optional-language-models.md)), so the same page always gives the same answer. What they give stands in the answer under the same name, beside the formats, or alone when `formats` is left out.
+A page's Markdown is for reading. A program often needs one price, or the list of posts, and a monitor needs to compare exactly that. Two [options of a page](api.md#reading-a-page), `fields` and `entries`, give them by rules, so the same page always gives the same answer. To describe in words what is wanted, and have a language model find it, there is [`ask`](language-models.md#a-page-once). What they give stands in the answer under the same name, beside the formats, or alone when `formats` is left out.
 
 Rules look at the whole page, as it was sent or as Chromium rendered it: a rule names its element itself, and a price may well stand in the page's head. `content`, `include` and `exclude` choose for the formats only, and are refused where no format is asked for. [Documents and feeds](documents.md) are looked at as the pages they become.
 

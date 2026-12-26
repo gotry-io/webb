@@ -22,13 +22,14 @@ webb is one executable. It reads a page or a site when asked, and, as a server, 
 - **Reading a page** takes an address and options, and gives formats and values or a named failure. It holds no state. [design/reading.md](design/reading.md)
 - **Reading a site** finds addresses in the sitemap and in links, and reads each page. [design/crawling.md](design/crawling.md)
 - **Monitoring** repeats either on a schedule, compares with what it holds, confirms and notifies. [design/monitoring.md](design/monitoring.md)
+- **A language model** of the user's own is asked about a page or a change where a request or a monitor says so, and by nothing else. [design/language-models.md](design/language-models.md)
 - **The command line** runs reading in its own process, and talks to a server for monitors. [design/cli.md](design/cli.md)
 - **The server** offers all of it over HTTP and keeps crawls and monitors on disk. [design/api.md](design/api.md)
 
 ## Rules that hold everywhere
 
 1. **A failure is never content.** What could not be read is a failure with a [code](design/reading.md#failures): not an empty page, not the error page's text, not "nothing changed".
-2. **One way out.** Every request webb or its browser makes goes through one component, which spaces requests to a host, keeps `Retry-After`, and refuses addresses the process may not reach ([ADR 0006](adr/0006-addresses-it-may-reach.md)).
+2. **One way out.** Every request webb or its browser makes goes through one component, which spaces requests to a host, keeps `Retry-After`, and refuses addresses the process may not reach ([ADR 0006](adr/0006-addresses-it-may-reach.md)). A webb server that a command talks to, and a language model, are asked through it too, each by a client that reaches the one host its user named.
 3. **One way to read.** A command, an API request, a crawl and a monitor read a page through the same code with the same options.
 4. **webb does not hide.** It names itself and evades nothing ([ADR 0005](adr/0005-honest-client.md)).
 5. **Everything has a bound.** Bodies, pages, redirects, queues, time and stored history each have a limit. Reaching one is reported, never silent.
@@ -36,7 +37,7 @@ webb is one executable. It reads a page or a site when asked, and, as a server, 
 
 ## Storage
 
-A server keeps everything in one SQLite database, `webb.db` in its data directory: crawls, their pages, monitors, checks, changes and deliveries. What pages said is compressed with zstd.
+A server keeps everything in one SQLite database, `webb.db` in its data directory: crawls, their pages, monitors, checks, changes and deliveries, and how much a language model was used on each day. What pages said is compressed with zstd.
 
 - The directory can be read by its user only. One server uses it at a time.
 - Crawls continue after a restart where they stopped.
@@ -51,7 +52,7 @@ A server keeps everything in one SQLite database, `webb.db` in its data director
 - **The API** listens on loopback, or elsewhere with a token. Tokens are compared in constant time.
 - **A session** is sent to the hosts its user named and to no other, whatever its cookies allow ([ADR 0010](adr/0010-a-session-is-for-named-hosts.md)).
 - **Webhooks** are signed with their destination's secret. They and every other notification go only where a request may go.
-- **What webb sends out:** requests to the sites it is asked to read, and notifications to the destinations its user names. There is no telemetry and no update check. The browser it starts sends what its pages ask for and nothing of its own; for [one that runs elsewhere](install.md#a-browser-elsewhere), that is up to who starts it.
+- **What webb sends out:** requests to the sites it is asked to read, notifications to the destinations its user names, and what a page says or what changed on it to the language model its user named, for the requests and monitors that ask for one. There is no telemetry and no update check. The browser it starts sends what its pages ask for and nothing of its own; for [one that runs elsewhere](install.md#a-browser-elsewhere), that is up to who starts it.
 
 Reporting a problem: [SECURITY.md](../SECURITY.md).
 
@@ -67,7 +68,8 @@ Reporting a problem: [SECURITY.md](../SECURITY.md).
 | Browser | Chromium over the DevTools protocol, `github.com/chromedp/chromedp` |
 | Storage | SQLite through `modernc.org/sqlite`; `github.com/klauspost/compress` for zstd |
 | Monitors in files | YAML through `go.yaml.in/yaml` ([why](design/cli.md#monitors-in-a-file)) |
-| Checks | `gofmt`, `go vet`, `staticcheck`, `go test -race`; `github.com/santhosh-tekuri/jsonschema` in tests ([why](design/openapi.md#the-validator)) |
+| Language models | Two small HTTP APIs over the standard library; `github.com/santhosh-tekuri/jsonschema` for their answers ([why](design/language-models.md#how-it-is-asked)) |
+| Checks | `gofmt`, `go vet`, `staticcheck`, `go test -race`; `github.com/santhosh-tekuri/jsonschema` for the API's description ([why](design/openapi.md#the-validator)) |
 
 A dependency beyond this table needs a reason, a permissive license compatible with Apache-2.0 (MIT, BSD, ISC, Apache-2.0 or MPL-2.0), and a line here.
 
@@ -87,6 +89,7 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/document` | Turning PDF and Office documents, CSV files and feeds into HTML pages; the lists in feeds and sitemaps |
 | `internal/extract` | Values and lists of entries by rules |
 | `internal/session` | Logins as they are kept: their form, their files, which host gets what, and what a site changed in one |
+| `internal/model` | The user's language model: asking it, checking its answers, and what it may use; the questions about pages and changes |
 | `internal/scrape` | Reading one page: options, the choice between a request and Chromium, formats and values |
 | `internal/site` | Reading a site: `robots.txt`, sitemaps, links, order and limits |
 | `internal/compare` | Whether a page has changed, and the difference |

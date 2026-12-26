@@ -9,6 +9,7 @@
 | [extraction.md](extraction.md) | Values and lists of entries by rules |
 | [crawling.md](crawling.md) | Reading a site: sitemaps, links, `robots.txt`, limits |
 | [monitoring.md](monitoring.md) | Schedules, changes, confirmation, history |
+| [language-models.md](language-models.md) | A model of the user's own: questions about a page, summaries, which changes matter, what it may cost |
 | [notifications.md](notifications.md) | Destinations, messages, signed webhooks, attempts |
 | [api.md](api.md) | The HTTP API: operations, options, answers, errors |
 | [openapi.md](openapi.md) | The API's description in OpenAPI: how it is kept true, what tools make of it |

@@ -83,7 +83,7 @@ What they need of a description: names of parameters that no schema has, since b
 
 ## The validator
 
-The tests use [`github.com/santhosh-tekuri/jsonschema`](https://github.com/santhosh-tekuri/jsonschema) 6 (Apache-2.0), which is no part of the program. Compared:
+The tests use [`github.com/santhosh-tekuri/jsonschema`](https://github.com/santhosh-tekuri/jsonschema) 6 (Apache-2.0), which also checks [what a language model answers](language-models.md#how-it-is-asked). Compared:
 
 | | For | Against |
 |---|---|---|
