@@ -7,7 +7,8 @@ One API for everything webb does, designed for it ([ADR 0004](../adr/0004-one-ap
 `webb serve` listens on `127.0.0.1:9322`, which spells "webb" on a phone's keypad.
 
 - With a token (`WEBB_TOKEN`, of at least 16 characters), every request but `GET /health` needs `Authorization: Bearer <token>`.
-- Without one, the server listens on loopback only and answers only requests whose `Host` is a loopback name, so that no web page can reach it through a name of its own.
+- The [feed](#a-feed) also takes HTTP Basic with a token of its own, `WEBB_FEED_TOKEN`, since [readers know no other login](notifications.md#its-login).
+- Without `WEBB_TOKEN`, the server listens on loopback only and answers only requests whose `Host` is a loopback name, so that no web page can reach it through a name of its own.
 - A request a browser sends for another site's page is refused, with a token or without.
 
 ## Operations
@@ -28,6 +29,7 @@ One API for everything webb does, designed for it ([ADR 0004](../adr/0004-one-ap
 | See what a monitor holds of its pages | `GET /v1/monitors/{name}/pages` |
 | See its checks | `GET /v1/monitors/{name}/checks` |
 | Take the changes, of all monitors or one | `GET /v1/changes` |
+| Subscribe to them, of all monitors or one | `GET /v1/changes.atom` |
 | Take one change whole | `GET /v1/changes/{id}`, `/v1/changes/{id}/original`, `/v1/changes/{id}/screenshots/{which}` |
 | Give the server a login, see or delete it | `PUT`, `GET` and `DELETE /v1/sessions/{name}` |
 | List the logins it holds | `GET /v1/sessions` |
@@ -322,6 +324,17 @@ The answer to a `PUT` also says its `outcome`: `created`, `changed`, or `unchang
 - `?wait=30s`, up to a minute, has the server answer when there is something new, or with an empty list when nothing came in that time.
 - `GET /v1/changes/{id}` adds the page's content `before` and `after`. `GET /v1/changes/{id}/original` is the response it was found in, as the site served it and with its type; it comes as a file to be saved, so that a browser does not run it as a page of the server's.
 - `GET /v1/changes/{id}/screenshots/before` and `…/after` are what the page looked like, as PNG, where its monitor [compares that](screenshots.md#comparing). `…/screenshots/difference` is a small picture for people, PNG or JPEG: [both, one above the other](screenshots.md#what-a-person-is-shown), where they differ.
+
+### A feed
+
+`GET /v1/changes.atom` gives the newest changes that people are told of to a feed reader, those of all monitors or with `?monitor=` of one, as [Atom](notifications.md#a-feed). It is the one answer beside pictures and originals that is not JSON:
+
+```bash
+curl --user me:$WEBB_FEED_TOKEN "http://127.0.0.1:9322/v1/changes.atom?monitor=pricing"
+```
+
+- It has an entry for each change, the newest first and at most 500, without those of a monitor's first check and those that were held back.
+- With the `ETag` of the last answer in `If-None-Match`, it answers 304 when nothing is new.
 
 ## Sessions
 

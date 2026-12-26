@@ -239,7 +239,7 @@ The requests go through `internal/fetch`, as all do, to this server and to no ot
 
 `webb serve` runs until it is told to stop (`SIGINT`, `SIGTERM`), finishes the requests under way within 10 seconds, and leaves its crawls to go on at the next start.
 
-- `--listen` is `127.0.0.1:9322` unless said otherwise. An address that other machines can reach needs `WEBB_TOKEN`, which has at least 16 characters.
+- `--listen` is `127.0.0.1:9322` unless said otherwise. An address that other machines can reach needs `WEBB_TOKEN`, which has at least 16 characters. `WEBB_FEED_TOKEN`, with as many, lets feed readers in, to [the feed](notifications.md#its-login) alone.
 - `--data` is the directory it keeps its [data](../architecture.md#storage) in: `~/.local/share/webb`, or `~/Library/Application Support/webb` on macOS, unless said otherwise.
 - Its pages come from the public internet only. `--allow-host` names a host of a private network it may read, and `--allow-private` allows all of them ([ADR 0006](../adr/0006-addresses-it-may-reach.md)).
 - `WEBB_NOTIFY_<NAME>` in its environment holds the address of a [destination](notifications.md#secrets) that monitors then name.
@@ -324,7 +324,7 @@ webb scrape https://example.com/pricing --include .plans --ask "The plans, with 
 webb scrape https://example.com/pricing --ask "{\"schema\": $(cat plans.schema.json)}"
 ```
 
-`WEBB_TOKEN`, `WEBB_SERVER`, `WEBB_PROXY`, `WEBB_BROWSER_PATH`, `WEBB_BROWSER_URL`, `WEBB_MODEL_URL`, `WEBB_MODEL`, `WEBB_MODEL_KEY` and `WEBB_MODEL_INPUT` can be set in the environment. `NO_COLOR` keeps differences without color in a terminal.
+`WEBB_TOKEN`, `WEBB_FEED_TOKEN`, `WEBB_SERVER`, `WEBB_PROXY`, `WEBB_BROWSER_PATH`, `WEBB_BROWSER_URL`, `WEBB_MODEL_URL`, `WEBB_MODEL`, `WEBB_MODEL_KEY` and `WEBB_MODEL_INPUT` can be set in the environment. `NO_COLOR` keeps differences without color in a terminal.
 
 ### Secrets
 

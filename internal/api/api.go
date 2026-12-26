@@ -60,6 +60,7 @@ type Server struct {
 	Monitors *monitors.Runner
 	Store    *store.Store
 	Token    string // empty when the server is reached from this machine only
+	Readers  string // the token that opens the feed to its readers, empty for none
 	Log      *slog.Logger
 
 	slots chan struct{}
@@ -97,6 +98,7 @@ func (s *Server) routes() []route {
 		{"POST /v1/monitors/{name}/pause", s.pauseMonitor, nil},
 		{"POST /v1/monitors/{name}/resume", s.resumeMonitor, nil},
 		{"GET /v1/changes", s.changes, []string{"monitor", "cursor", "last", "wait"}},
+		{"GET " + feedPath, s.feed, []string{"monitor"}},
 		{"GET /v1/changes/{id}", s.change, nil},
 		{"GET /v1/changes/{id}/original", s.original, nil},
 		{"GET /v1/changes/{id}/screenshots/{which}", s.screenshot, nil},
@@ -157,9 +159,12 @@ func (s *Server) Handler() http.Handler {
 
 // known lets a request through that has the token, or that asks for this machine by its
 // own name when there is no token: a page in this machine's browser may have led it here
-// by a name of its own.
+// by a name of its own. A feed reader gets in with its own token, to the feed alone.
 func (s *Server) known(next http.Handler) http.Handler {
-	token := sha256.Sum256([]byte(s.Token))
+	same := func(given, token string) bool {
+		a, b := sha256.Sum256([]byte(given)), sha256.Sum256([]byte(token))
+		return subtle.ConstantTimeCompare(a[:], b[:]) == 1
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.Token == "" {
 			if !Loopback(r.Host) {
@@ -170,13 +175,18 @@ func (s *Server) known(next http.Handler) http.Handler {
 			return
 		}
 		scheme, given, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-		sum := sha256.Sum256([]byte(strings.TrimSpace(given)))
-		if !strings.EqualFold(scheme, "Bearer") || subtle.ConstantTimeCompare(sum[:], token[:]) != 1 {
+		_, password, basic := r.BasicAuth()
+		switch {
+		case strings.EqualFold(scheme, "Bearer") && same(strings.TrimSpace(given), s.Token),
+			basic && r.URL.Path == feedPath && s.Readers != "" && same(password, s.Readers):
+			next.ServeHTTP(w, r)
+		case r.URL.Path == feedPath:
+			w.Header().Set("WWW-Authenticate", `Basic realm="webb", charset="UTF-8"`)
+			refuse(w, http.StatusUnauthorized, unauthorized, "a feed reader logs in with any user name, and as the password the token that the server has in WEBB_FEED_TOKEN")
+		default:
 			w.Header().Set("WWW-Authenticate", "Bearer")
 			refuse(w, http.StatusUnauthorized, unauthorized, "the token is missing or wrong; send it as Authorization: Bearer <token>")
-			return
 		}
-		next.ServeHTTP(w, r)
 	})
 }
 

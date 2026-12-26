@@ -105,7 +105,7 @@ func (r *Runner) attempt(ctx context.Context, d *store.Destination) (last int64,
 	}
 	message := notify.Message{Monitor: d.Monitor}
 	for _, c := range changes {
-		out := notify.Change{ID: c.ID, Cursor: r.store.Cursor(c.ID), URL: c.URL, Title: c.Title, Kind: string(c.Kind), At: c.At.In(def.zone), Conditions: []byte(c.Conditions), Model: []byte(c.Model), Difference: []byte(c.Difference), Failure: c.Failure}
+		out := r.said(c, def.zone)
 		if !to.Program() {
 			if err := inWords(&out); err != nil {
 				return last, err
@@ -119,6 +119,11 @@ func (r *Runner) attempt(ctx context.Context, d *store.Destination) (last int64,
 		}
 	}
 	return last, r.sender.Send(ctx, to, message)
+}
+
+// said is a change as a message has it, with its time in a zone.
+func (r *Runner) said(c *store.Change, zone *time.Location) notify.Change {
+	return notify.Change{ID: c.ID, Cursor: r.store.Cursor(c.ID), URL: c.URL, Title: c.Title, Kind: string(c.Kind), At: c.At.In(zone), Conditions: []byte(c.Conditions), Model: []byte(c.Model), Difference: []byte(c.Difference), Failure: c.Failure}
 }
 
 // destination finds what is to be told in the monitor's definition.

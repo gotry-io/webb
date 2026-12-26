@@ -49,7 +49,7 @@ func (s *Store) Untold(ctx context.Context, most int) ([]*Destination, error) {
 // ToTell are the changes a destination has not been told of, in order: those of checks
 // that have ended, up to so many bytes together but at least one.
 func (s *Store) ToTell(ctx context.Context, d *Destination, most int) ([]*Change, error) {
-	return s.changes(ctx, most, "monitor = ?1 AND first = 0 AND held_back = 0 AND id > ?2 AND id <= (SELECT found FROM monitors WHERE name = ?1)", d.Monitor, d.Change)
+	return s.changes(ctx, most, "monitor = ?1 AND first = 0 AND held_back = 0 AND id > ?2 AND id <= (SELECT found FROM monitors WHERE name = ?1) ORDER BY id", d.Monitor, d.Change)
 }
 
 // Told keeps how far a destination was told, and how the last attempt went.

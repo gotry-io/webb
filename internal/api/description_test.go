@@ -371,7 +371,7 @@ func (op *operation) fits(r *http.Request, sent []byte, got *httptest.ResponseRe
 	if as.Content[kind] == nil {
 		return fmt.Errorf("it is of type %s", kind)
 	}
-	if strings.HasPrefix(kind, "image/") {
+	if kind != inJSON {
 		return nil
 	}
 	if err := as.Content[kind].check(got.Body.Bytes()); err != nil {
@@ -523,6 +523,7 @@ func TestTheExamplesWork(t *testing.T) {
 		t.Fatal("there are no changes")
 	}
 	id := changes[0].(object)["id"].(string)
+	do("GET /v1/changes.atom")
 	do("GET /v1/changes/{id}", id)
 	do("GET /v1/changes/{id}/original", id)
 	ask(t, "PUT", s.URL+"/v1/monitors/looks", here.Replace(`{"urls": ["https://example.com/"], "page": {"formats": ["screenshot"]}, "schedule": "every 720h"}`))

@@ -343,19 +343,27 @@ func (s *Server) place(ctx context.Context, cursor string) (int64, error) {
 	return at, err
 }
 
+// whose is the monitor whose changes a request asks for, "" for all of them.
+func (s *Server) whose(r *http.Request) (string, error) {
+	q := r.URL.Query()
+	if !q.Has("monitor") {
+		return "", nil
+	}
+	name := q.Get("monitor")
+	_, err := s.Store.Monitor(r.Context(), name)
+	return name, noMonitor(err)
+}
+
 func (s *Server) changes(w http.ResponseWriter, r *http.Request) error {
+	monitor, err := s.whose(r)
+	if err != nil {
+		return err
+	}
 	q := r.URL.Query()
 	var after int64
-	var err error
 	if text := q.Get("cursor"); text != "" {
 		if after, err = s.place(r.Context(), text); err != nil {
 			return err
-		}
-	}
-	monitor := q.Get("monitor")
-	if q.Has("monitor") {
-		if _, err := s.Store.Monitor(r.Context(), monitor); err != nil {
-			return noMonitor(err)
 		}
 	}
 	if q.Has("last") {

@@ -940,6 +940,50 @@
         }
       }
     },
+    "/v1/changes.atom": {
+      "get": {
+        "operationId": "getFeed",
+        "tags": ["Changes"],
+        "summary": "Subscribe to the changes",
+        "description": "The newest changes that people are told of, of all monitors or of one, as [an Atom feed](https://github.com/gotry-io/webb/blob/main/docs/design/notifications.md#a-feed) for feed readers: at most 500, the newest first, without those of a monitor's first check and those that were held back. With the `ETag` of the last answer in `If-None-Match`, it answers 304 when nothing is new. A reader logs in with any user name and the server's `WEBB_FEED_TOKEN` as the password.",
+        "security": [{"feed": []}, {"token": []}, {}],
+        "parameters": [
+          {
+            "name": "monitor", "in": "query",
+            "description": "Only the changes of this monitor",
+            "schema": {"type": "string"},
+            "example": "pricing"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The feed",
+            "content": {
+              "application/atom+xml": {
+                "schema": {"type": "string"},
+                "examples": {"one": {"summary": "A change", "value": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<feed xmlns=\"http://www.w3.org/2005/Atom\"><id>urn:uuid:8b2f0a6e-3c1d-8a77-9f0e-52d1c0b7a944</id><title>webb: pricing</title><updated>2026-12-01T08:30:00Z</updated><author><name>webb</name></author><entry><id>urn:uuid:41d7c2b8-90ae-8e15-b3f6-0d9a6c7e2f18</id><title>pricing: Plans and prices changed</title><updated>2026-12-01T08:30:00Z</updated><link href=\"https://example.com/pricing\"></link><category term=\"pricing\"></category><content type=\"html\">…</content></entry></feed>"}}
+              }
+            }
+          },
+          "304": {"description": "Nothing is new"},
+          "400": {"$ref": "#/components/responses/InvalidRequest"},
+          "401": {
+            "description": "The password or the token is missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/ErrorAnswer"},
+                "examples": {
+                  "unauthorized": {"value": {"error": {"code": "unauthorized", "message": "a feed reader logs in with any user name, and as the password the token that the server has in WEBB_FEED_TOKEN"}}}
+                }
+              }
+            }
+          },
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/UnknownMonitor"},
+          "500": {"$ref": "#/components/responses/Internal"}
+        }
+      }
+    },
     "/v1/changes/{id}": {
       "get": {
         "operationId": "getChange",
@@ -1323,6 +1367,11 @@
         "type": "http",
         "scheme": "bearer",
         "description": "The token is the server's `WEBB_TOKEN`, sent with each request. A server without one answers this machine only, and needs none."
+      },
+      "feed": {
+        "type": "http",
+        "scheme": "basic",
+        "description": "For feed readers, and the feed alone: any user name, and as the password the server's `WEBB_FEED_TOKEN`."
       }
     },
     "parameters": {

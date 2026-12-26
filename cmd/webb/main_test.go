@@ -394,6 +394,10 @@ func TestCommandsThatAreNotUnderstood(t *testing.T) {
 	if status := run(t.Context(), []string{"serve"}, &out, &errs, []string{"WEBB_TOKEN=a guessable one"}); status != mistaken || !strings.Contains(errs.String(), "at least 16 characters") || strings.Contains(errs.String(), "guessable") {
 		t.Errorf("a short token: %q, %d", errs.String(), status)
 	}
+	errs.Reset()
+	if status := run(t.Context(), []string{"serve"}, &out, &errs, []string{"WEBB_FEED_TOKEN=a guessable one"}); status != mistaken || !strings.Contains(errs.String(), "WEBB_FEED_TOKEN needs at least 16 characters") {
+		t.Errorf("a short token for the feed: %q, %d", errs.String(), status)
+	}
 	for _, args := range [][]string{{"help"}, {"help", "crawl"}, {"scrape", "--help"}, {"version"}, {"--version"}} {
 		if out, errs, status := webb(t, args...); status != done || out == "" || errs != "" {
 			t.Errorf("%v: %q, %q, %d", args, out, errs, status)

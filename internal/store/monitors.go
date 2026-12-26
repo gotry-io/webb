@@ -545,7 +545,7 @@ func scanChange(row interface{ Scan(...any) error }, more ...any) (*Change, erro
 // Changes are the changes after a number, in order, of one monitor or, when it is empty,
 // of all: up to so many bytes together but at least one.
 func (s *Store) Changes(ctx context.Context, monitor string, after int64, most int) ([]*Change, error) {
-	return s.changes(ctx, most, "id > ? AND (?2 = '' OR monitor = ?2)", after, monitor)
+	return s.changes(ctx, most, "id > ? AND (?2 = '' OR monitor = ?2) ORDER BY id", after, monitor)
 }
 
 // Newest is the number of the last change there was, 0 when there was none.
@@ -558,7 +558,7 @@ func (s *Store) Newest(ctx context.Context) (id int64, err error) {
 }
 
 func (s *Store) changes(ctx context.Context, most int, where string, args ...any) ([]*Change, error) {
-	rows, err := s.reads.QueryContext(ctx, "SELECT "+changeColumns+" FROM changes WHERE "+where+" ORDER BY id", args...)
+	rows, err := s.reads.QueryContext(ctx, "SELECT "+changeColumns+" FROM changes WHERE "+where, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -576,6 +576,18 @@ func (s *Store) changes(ctx context.Context, most int, where string, args ...any
 		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+// Latest are the changes of a monitor, or of all, that people are told of: the newest at the
+// front, so many of them and so many bytes together at most, but at least one. more says that
+// there are older ones.
+func (s *Store) Latest(ctx context.Context, monitor string, number, most int) (found []*Change, more bool, err error) {
+	const told = "first = 0 AND held_back = 0 AND (?1 = '' OR monitor = ?1)"
+	if found, err = s.changes(ctx, most, told+" ORDER BY id DESC LIMIT ?2", monitor, number); err != nil || len(found) == 0 {
+		return nil, false, err
+	}
+	err = s.reads.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM changes WHERE "+told+" AND id < ?2)", monitor, found[len(found)-1].ID).Scan(&more)
+	return found, more, err
 }
 
 // Before is the number after which the newest so many changes follow.

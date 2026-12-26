@@ -54,6 +54,9 @@ func origin(t *testing.T) string {
 	return s.URL
 }
 
+// readers is what the feed of every server in these tests is read with.
+const readers = "for-readers-of-the-feed"
+
 // server is a webb whose pages may come from this machine, and that has a language model
 // unless it is told otherwise.
 func server(t *testing.T, token string, set ...func(*site.Crawler)) *httptest.Server {
@@ -81,7 +84,7 @@ func serverWith(t *testing.T, token string, environ []string, set ...func(*site.
 	}
 	runner := crawls.Start(kept, crawler, log)
 	watcher := monitors.Start(kept, crawler, named, notify.New(client), log)
-	s := httptest.NewServer(watch(t, (&Server{Crawler: crawler, Crawls: runner, Monitors: watcher, Store: kept, Token: token, Log: log}).Handler()))
+	s := httptest.NewServer(watch(t, (&Server{Crawler: crawler, Crawls: runner, Monitors: watcher, Store: kept, Token: token, Readers: readers, Log: log}).Handler()))
 	t.Cleanup(func() {
 		s.Close()
 		runner.Close()

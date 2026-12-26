@@ -48,15 +48,17 @@ func serve(ctx context.Context, c *call) error {
 	if _, err := c.parse(0, 0); err != nil {
 		return err
 	}
-	token := c.env("WEBB_TOKEN")
+	token, readers := c.env("WEBB_TOKEN"), c.env("WEBB_FEED_TOKEN")
 	if _, _, err := net.SplitHostPort(*listen); err != nil {
 		return usageError{"--listen takes an address with a port, such as 127.0.0.1:9322"}
 	}
 	if token == "" && !api.Loopback(*listen) {
 		return usageError{"to listen on " + *listen + ", where others can reach it, set a token in WEBB_TOKEN"}
 	}
-	if token != "" && len(token) < minToken {
-		return usageError{fmt.Sprintf("WEBB_TOKEN needs at least %d characters; \"openssl rand -hex 32\" makes one", minToken)}
+	for _, t := range []struct{ name, value string }{{"WEBB_TOKEN", token}, {"WEBB_FEED_TOKEN", readers}} {
+		if t.value != "" && len(t.value) < minToken {
+			return usageError{fmt.Sprintf("%s needs at least %d characters; \"openssl rand -hex 32\" makes one", t.name, minToken)}
+		}
 	}
 	if *pages < 1 {
 		return usageError{"--browser-pages takes a number from 1"}
@@ -99,7 +101,7 @@ func serve(ctx context.Context, c *call) error {
 	defer runner.Close()
 	watcher := monitors.Start(s, many, named, notify.New(t.client), log)
 	defer watcher.Close()
-	answers := &api.Server{Crawler: crawler, Crawls: runner, Monitors: watcher, Store: s, Token: token, Log: log}
+	answers := &api.Server{Crawler: crawler, Crawls: runner, Monitors: watcher, Store: s, Token: token, Readers: readers, Log: log}
 	server := &http.Server{
 		Handler:           answers.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,

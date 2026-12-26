@@ -190,6 +190,26 @@ The page looks different in one place:
 - What comes in above something does not make all below it look different, and a carousel or an advertisement that is another one each time [is left out](../design/screenshots.md#what-does-not-count).
 - ntfy, Telegram, Discord, email and many services behind Apprise take the picture ([where it stands](../design/notifications.md#pictures)). `webb changes users --screenshots pictures` writes those of all changes into the directory `pictures`.
 
+## In a feed reader
+
+Who would rather look when it suits them has the server give the changes as a feed. Take a password for it, 16 characters at least, and set it for the server [as its other variables](../install.md#what-the-server-reads-from-its-environment):
+
+```bash
+WEBB_FEED_TOKEN=…   # openssl rand -hex 32 makes one
+```
+
+Then add the feed in your reader, with any user name and this password:
+
+| | |
+|---|---|
+| of all monitors | `http://127.0.0.1:9322/v1/changes.atom` |
+| of one | `http://127.0.0.1:9322/v1/changes.atom?monitor=pricing` |
+
+- It has what the messages have, without the pictures, and needs no `--notify`: a monitor without a destination is in it as well.
+- FreshRSS, Miniflux, Feedbin and most readers for a desktop or a phone [take a login](../design/notifications.md#its-login) with a feed. One that runs elsewhere has to reach the server, through [a proxy that speaks HTTPS](../install.md#container).
+- A reader in the same `compose.yaml` finds it at `http://webb:9322/v1/changes.atom`. Readers keep away from private networks until they are told otherwise: FreshRSS with `INTERNAL_HOST_ALLOWLIST=webb:9322`, Miniflux with `FETCHER_ALLOW_PRIVATE_NETWORKS=1`.
+- A server without `WEBB_TOKEN` answers this machine only, and gives the feed without a password.
+
 ## Fewer messages
 
 A page that keeps changing in ways that do not matter to you, by a visitor counter for example, is cut down to what does:

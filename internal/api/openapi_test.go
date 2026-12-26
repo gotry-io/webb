@@ -875,6 +875,7 @@ func TestTheNumbersInWordsAreTrue(t *testing.T) {
 		{strings.ReplaceAll(d.operations["GET /v1/monitors/{name}/pages"].Description, ",", ""), fmt.Sprintf("%d at a time", maxWatched)},
 		{d.operations["GET /v1/changes"].Description, fmt.Sprintf("up to %d MB", maxAnswer>>20)},
 		{d.operations["GET /v1/changes"].Parameters[2].Description, fmt.Sprintf("up to `%q`", wire.Duration(maxWait))},
+		{d.operations["GET /v1/changes.atom"].Description, fmt.Sprintf("at most %d", monitors.MaxFed)},
 		{strings.ReplaceAll(d.operations["GET /v1/sessions"].Description, ",", ""), fmt.Sprintf("at most %d", store.MaxSessions)},
 		{d.Parts.Schemas["Crawl"].Properties["expires_at"].Description, fmt.Sprintf("%d hours after", int(crawls.Kept.Hours()))},
 	} {

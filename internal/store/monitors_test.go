@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -101,6 +103,9 @@ func TestChanges(t *testing.T) {
 	if one, err := s.Changes(t.Context(), "", 0, 1); err != nil || len(one) != 1 {
 		t.Errorf("more than fits: %d, %v", len(one), err)
 	}
+	if told, more, err := s.Latest(t.Context(), "", 9, 1<<20); err != nil || more || len(told) != 1 || told[0].ID != other {
+		t.Errorf("what people are told of: %+v, %t, %v", told, more, err)
+	}
 	if after, err := s.Before(t.Context(), "", 2); err != nil || after != other-1 {
 		t.Errorf("before the newest two: %d, %v", after, err)
 	}
@@ -117,6 +122,40 @@ func TestChanges(t *testing.T) {
 	}
 	if again := add("a", Change{Kind: PageChanged}); again <= last {
 		t.Errorf("a number is given again: %d", again)
+	}
+}
+
+func TestTheLatestChanges(t *testing.T) {
+	s, now := open(t, t.TempDir())
+	put(t, s, "a", start)
+	put(t, s, "b", start)
+	for i := range 6 {
+		c := Change{Kind: PageChanged, URL: "https://example.com/", At: now.Now(), Title: strings.Repeat("x", 100), HeldBack: i == 4}
+		check(t, s.Watch(t.Context(), []string{"a", "b"}[i%2], &Watched{Key: "example.com", URL: "https://example.com/", Status: Changed}, &c))
+	}
+	for _, test := range []struct {
+		monitor      string
+		number, most int
+		want         []int64
+		more         bool
+	}{
+		{"", 9, 1 << 20, []int64{6, 4, 3, 2, 1}, false},
+		{"", 5, 1 << 20, []int64{6, 4, 3, 2, 1}, false},
+		{"", 4, 1 << 20, []int64{6, 4, 3, 2}, true},
+		{"", 9, 700, []int64{6, 4}, true},
+		{"", 9, 1, []int64{6}, true},
+		{"a", 9, 1 << 20, []int64{3, 1}, false},
+		{"a", 1, 1 << 20, []int64{3}, true},
+		{"c", 9, 1 << 20, nil, false},
+	} {
+		found, more, err := s.Latest(t.Context(), test.monitor, test.number, test.most)
+		var ids []int64
+		for _, c := range found {
+			ids = append(ids, c.ID)
+		}
+		if err != nil || !slices.Equal(ids, test.want) || more != test.more {
+			t.Errorf("of %q, at most %d and %d bytes: %v, %t, %v", test.monitor, test.number, test.most, ids, more, err)
+		}
 	}
 }
 

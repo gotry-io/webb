@@ -1,6 +1,6 @@
 # Notifications
 
-What a [monitor](monitoring.md) found is sent to the destinations in its `notify`: to a program as a signed webhook, to a person as a message by email, Slack, Telegram, Discord, ntfy or Gotify, or by way of an [Apprise server](#any-other-service) through any other service. This says how a destination is named, what is sent there, and what becomes of an attempt.
+What a [monitor](monitoring.md) found is sent to the destinations in its `notify`: to a program as a signed webhook, to a person as a message by email, Slack, Telegram, Discord, ntfy or Gotify, or by way of an [Apprise server](#any-other-service) through any other service. Who would rather look when it suits them subscribes to [a feed](#a-feed). This says how a destination is named, what is sent there, and what becomes of an attempt.
 
 ## Destinations
 
@@ -178,6 +178,34 @@ webhook-signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
 - **The secret belongs to the destination,** as the standard has it, and stands in its address after `#`, a part of an address that is never sent. The receiver of many monitors needs one secret, and not one of each. A webhook without a secret is refused, since its receiver could not tell webb from anyone else.
 
 Asymmetric signatures and signing with two secrets at once, which the standard also has, are left out: whoever runs webb runs the receiver, or can change its secret there.
+
+## A feed
+
+`GET /v1/changes.atom` gives the same changes to a feed reader: those of all monitors, or with `?monitor=pricing` of one, whether or not it has a destination. It is Atom, which every reader knows. A reader keeps what it has seen, sorts it and shows it on every device, so webb needs [no page of its own](../adr/0003-no-web-console.md) for that.
+
+- **Each change is an entry,** and not each check, as in a message: a reader marks one as read, or keeps it. The changes of a monitor's first check and those [held back](monitoring.md#what-is-held-back) are left out, as everywhere where people are told.
+- **An entry says what a message says of one change,** and leads where that does. Its category is the monitor, for readers that sort by it. It has no picture: a reader asks for one without its login, and in the feed itself 500 of them would be too much. What a screenshot shows is told in words.
+- **The page's text is only text.** An entry's content is the HTML that an email has, so every reader shows it, with the same pieces, each escaped, and escaped once more as the feed's. A server never sends it as HTML, which a browser would run as a page of the server's.
+- **Its number makes its `id`,** together with the name webb gave its data directory and the time of the change. It stays the same after a restart, on another machine and in both feeds, so that nothing comes twice. After a return to an older copy of the data, new changes get used numbers again, and the time tells them from those the reader knows.
+- **It holds the newest 500 changes,** or as many as come to 4 MB, for as long as [their monitors keep them](api.md#monitoring). A reader that comes once a week misses none of 70 a day. When there are older ones, the feed's subtitle says so, and `webb changes` has them. Miniflux takes feeds of up to 15 MB.
+- **Asking often costs little.** An answer has an `ETag`, and is 304 without a body as long as nothing new was found. There is no `Last-Modified`: it counts in seconds, and a second change within one would stay unseen.
+
+### Its login
+
+A reader cannot send a [token of the API](api.md#reaching-it). What nearly all of them can is HTTP Basic, a user name and a password beside the feed's address. The password is a token of its own that the server's environment holds, `WEBB_FEED_TOKEN`, and the user name may be any.
+
+- **It opens the feed and nothing else.** `WEBB_TOKEN` can do everything: read pages with the server's [logins](sessions.md), and delete monitors. Readers are often run by others, send passwords from one device to the next and write them into exports. So the feed does not take `WEBB_TOKEN` as its password, and says how to set the other one.
+- **Not in the address,** as in `?token=…`: an address stands in the logs of every proxy, in exported lists of feeds, and in the messages of a reader that cannot reach it. For a reader that knows no login, a proxy in front of webb can add the header.
+- **Only the feed takes Basic.** A browser keeps such a login and sends it along with every later request, also with those another site's page asks for. A feed can only be read, and not by such a page.
+- Without `WEBB_TOKEN` a server answers this machine only, and asks no reader on it for a login either.
+
+Compared in December 2026, from their documentation, and tried with FreshRSS 1.31:
+
+| | |
+|---|---|
+| FreshRSS, Miniflux, Feedbin, Inoreader (Pro) | Take a user name and a password for a feed |
+| Feedly | Takes no login for a feed |
+| changedetection.io, GitHub for private activity | Have a token in the feed's address |
 
 ## An attempt
 
