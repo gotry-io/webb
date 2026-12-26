@@ -29,6 +29,7 @@ func TestWords(t *testing.T) {
 		"Pro costs $1,299.50.": "Pro| |costs| |$|1,299.50|.",
 		"v2.1, now":            "v2.1|,| |now",
 		"每月 20元":               "每|月| |20|元",
+		"at 16:42:21: 3":       "at| |16:42:21|:| |3",
 		"naïve café":           "naïve| |café",
 		"":                     "",
 	} {
@@ -69,6 +70,10 @@ func TestMoments(t *testing.T) {
 		{"Last incident: 3 hours ago", "Last incident: 4 hours ago", 5 * day, false},
 		{"59 minutes ago", "an hour ago", 10 * time.Minute, true},
 		{"just now", "12 minutes ago", 10 * time.Minute, true},
+		{"2 hours ago2hEurope", "4 hours ago4hEurope", 2 * hour, false},
+		{"2 hours ago2h", "4 hours ago4h", 2 * hour, true},
+		{"2 hours ago2h", "10 minutes ago10m", 2 * hour, false},
+		{"2 hours ago3h", "2 hours ago4h", hour, false}, // not the same twice
 		{"yesterday", "3 days ago", 2 * day, true},
 		{"1 day, 23 hours ago", "2 days, 1 hour ago", 2 * hour, true},
 		{"11 months ago", "1 year ago", 20 * day, true},
@@ -121,13 +126,13 @@ func TestStamps(t *testing.T) {
 		}
 	}
 	for _, line := range []string{
-		"Updated: 1.2", "Updated: 7", "Updated: 1.2.3", "Updated 5 prices", "Last updated models: 3", "Updated", "Effective date: March 1, 2026", "Last updated December 19: Pro costs $25", "Update your browser by March 1, 2027",
+		"Updated: 1.2", "Updated: 7", "Updated: 1.2.3", "Updated: 7 at 1:1 odds", "Updated 5 prices", "Last updated models: 3", "Updated", "Effective date: March 1, 2026", "Last updated December 19: Pro costs $25", "Update your browser by March 1, 2027",
 	} {
 		if _, ok := stamp(plain(line)); ok {
 			t.Errorf("%q says more than when the page was updated", line)
 		}
 	}
-	for _, line := range []string{"Updated: 19.12.2026", "Updated 2026.12.19", "Updated 20261219", "Aktualisiert: 19.12. 13:43", "更新日：12月19日"} {
+	for _, line := range []string{"Updated: 19.12.2026", "Updated 2026.12.19", "Updated 20261219", "Aktualisiert: 19.12. 13:43", "Updated 5:35pm", "更新日：12月19日"} {
 		if _, ok := stamp(plain(line)); !ok {
 			t.Errorf("%q says when the page was updated", line)
 		}

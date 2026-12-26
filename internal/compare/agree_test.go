@@ -23,6 +23,7 @@ func TestAgree(t *testing.T) {
 		{"each has its own", "a\nAnna\nb", "a\nBob\nb", "a\nCarl\nb", "a\nAnna\nb"},
 		{"two are gone where each has its own", "a\nx\nAnna\nb", "a\nBob\nb", "a\nCarl\nb", "a\nb"},
 		{"a counter in a sentence", "Join 1,203 readers today", "Join 1,204 readers today", "Join 1,207 readers today", "Join 1,203 readers today"},
+		{"a time in the same hour", "It is 16:42:21 here", "It is 17:14:16 here", "It is 17:20:49 here", "It is 16:42:21 here"},
 		{"a price in the sentence of a counter", "Pro is $20, chosen by 1,203 readers", "Pro is $25, chosen by 1,204 readers", "Pro is $25, chosen by 1,207 readers", "Pro is $25, chosen by 1,204 readers"},
 		{"a price above a counter", "Pro\n$20\n1,203 readers\nTeam", "Pro\n$25\n1,204 readers\nTeam", "Pro\n$25\n1,207 readers\nTeam", "Pro\n$25\n1,203 readers\nTeam"},
 		{"a price below a counter", "Pro\n1,203 readers\n$20\nTeam", "Pro\n1,204 readers\n$25\nTeam", "Pro\n1,207 readers\n$25\nTeam", "Pro\n1,203 readers\n$25\nTeam"},

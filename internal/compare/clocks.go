@@ -115,7 +115,7 @@ func withoutClocks(said string) (string, []moment) {
 			continue
 		}
 		if m, end, ok := amountAt(lower, at); ok {
-			if from, to, sign := momentAround(lower, at, end); sign != 0 && from >= written {
+			if from, to, sign := momentAround(lower, at, end, m); sign != 0 && from >= written {
 				m.distance *= sign
 				put(from, to, m)
 				end = to
@@ -204,7 +204,7 @@ func numberAt(text string, at int) (n, end int) {
 
 // momentAround finds what makes a moment of the amount at a place in a text, and whether
 // it is past (-1) or to come (1). "12月5日前" is none, but means before December 5.
-func momentAround(text string, from, to int) (int, int, time.Duration) {
+func momentAround(text string, from, to int, m moment) (int, int, time.Duration) {
 	before, after := strings.TrimSuffix(text[:from], " "), strings.TrimPrefix(text[to:], " ")
 	if strings.HasSuffix(before, "月") {
 		return 0, 0, 0
@@ -219,7 +219,15 @@ func momentAround(text string, from, to int) (int, int, time.Duration) {
 			}
 		}
 		for _, w := range side.after {
-			if end := len(text) - len(after) + len(w); strings.HasPrefix(after, w) && ends(text, end) {
+			if !strings.HasPrefix(after, w) {
+				continue
+			}
+			end := len(text) - len(after) + len(w)
+			// "2 hours ago2h" says it to those who hear the page and to those who see it.
+			if again, short, ok := amountAt(text, end); ok && again == m {
+				end = short
+			}
+			if ends(text, end) {
 				return from, end, side.sign
 			}
 		}
@@ -277,7 +285,7 @@ func stamp(said string) (string, bool) {
 		return "", false
 	}
 	var told []string
-	for _, word := range words(lower[at[1]:]) {
+	for _, word := range words(strings.ReplaceAll(lower[at[1]:], ":", " ")) {
 		first, _ := utf8.DecodeRuneInString(word)
 		if !unicode.IsLetter(first) && !unicode.IsDigit(first) {
 			continue

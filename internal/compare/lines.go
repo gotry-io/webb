@@ -187,9 +187,9 @@ func wordEnd(text string) int {
 }
 
 // inFigure says whether text, which follows a digit, goes on with the same figure after a
-// point or a comma, as in 1,299.50.
+// point, a comma or a colon, as in 1,299.50 and 16:42.
 func inFigure(text string) bool {
-	if text[0] != '.' && text[0] != ',' {
+	if text[0] != '.' && text[0] != ',' && text[0] != ':' {
 		return false
 	}
 	next, _ := utf8.DecodeRuneInString(text[1:])
