@@ -82,7 +82,7 @@ A command that writes to the server at once, as Miniflux takes a list of feeds a
 | `webdriver_js_execute_code` | not watched | webb runs no scripts of its user |
 | `browser_steps` | [`actions`](#browser-steps) | |
 | `ignore_status_codes` | said | For webb an error page is an error |
-| `processor` | `text_json_diff` as below, [`restock_diff`](#prices-and-stock) as `fields`, [`image_ssim_diff`](screenshots.md) as `formats: [screenshot]` of the whole page or of its first filter, others not watched | webb asks for no share of the page that has to differ, and knows elements and no boxes: said. Texts that changedetection.io does not look at there either, and wishes to a language model, are left out and said |
+| `processor` | `text_json_diff` as below, [`restock_diff`](#prices-and-stock) as `product`, [`image_ssim_diff`](screenshots.md) as `formats: [screenshot]` of the whole page or of its first filter, others not watched | webb asks for no share of the page that has to differ, and knows elements and no boxes: said. Texts that changedetection.io does not look at there either, and wishes to a language model, are left out and said |
 
 ### What is compared
 
@@ -100,7 +100,7 @@ A command that writes to the server at once, as Miniflux takes a list of feeds a
 | `sort_text_alphabetically`, `remove_duplicate_lines` | said | |
 | `trim_text_whitespace`, `ignore_whitespace` | nothing | webb compares so |
 | `strip_ignored_lines`, `render_anchor_tag_content` | nothing | What is excluded is not shown, and links are compared with their addresses, which is said at the top |
-| `track_ldjson_price_data` | the field `offers` | What a page says of its product for search engines |
+| `track_ldjson_price_data` | [`product`](products.md) | What a page says of its product for search engines. Its texts and those of the filters are waited for in other words, so `trigger_text` and the like are left out beside it |
 | `llm_intent` | [`notify_about`](language-models.md#a-monitor) | The watch's own, and else that of its first group which has one. Beside `notify_when`, webb tells of what meets either, and changedetection.io of what meets both: said. The server needs a [language model](#a-language-model) |
 | `llm_change_summary` | `notify_summary` | webb writes a sentence or two in a form of its own, above the difference: said |
 
@@ -162,27 +162,21 @@ changedetection.io asks at each change whether a text is there, and tells of the
 
 ## Prices and stock
 
-`restock_diff` finds a price and whether a product can be had by itself. webb is told where they are: in the JSON-LD that shops write for search engines, or where the user's own filter points.
+`restock_diff` finds a price and whether a product can be had by itself, in what a shop says for search engines. So does webb's [`product`](products.md):
 
 ```yaml
 page:
-  fields:
-    price:
-      selector: script[type='application/ld+json']
-      path: offers.price
-    stock:
-      selector: script[type='application/ld+json']
-      path: offers.availability
-      required: true
+  product: true
 notify_when:
-- stock matches '(?i)InStock|InStoreOnly|LimitedAvailability|OnlineOnly|PreSale'
+- availability matches 'in stock|pre-sale'
 - price falls
 - price rises
 ```
 
-- `in_stock_processing` becomes the condition on `stock`, with its opposite for all changes. `follow_price_changes` becomes the two on `price`, with `by 5%` for `price_change_threshold_percent`, and `price_change_min` and `price_change_max` as `and price below 20` and `and price above 50`.
-- Where only the price is followed, at any change, it needs no condition: the monitor tells of every change, which is of the price alone, and `price` is `required`.
-- A shop that describes its products in another form gives no value for the field that is `required`, and then the check fails as [`empty`](reading.md#failures) and webb says so. The comment has the other places where a shop may say it. changedetection.io looks through all of these, and in a browser through the page's words. That is a guess webb does not make.
+- `in_stock_processing` becomes the condition on `availability`, with the words that changedetection.io takes for "in stock", and with its opposite for all changes. `follow_price_changes` becomes the two on `price`, with `by 5%` for `price_change_threshold_percent`, and `price_change_min` and `price_change_max` as `and price below 20` and `and price above 50`.
+- **A filter of the user's** says where the price is. It becomes the field `price`, which stands in the place of the product's, or alone when only the price is followed.
+- **Of several prices** on a page, changedetection.io gives none and reports an error. webb gives [the lowest and the highest](products.md#variants-and-offers), or those of the variant that the address names.
+- **A page that says nothing for machines** fails as [`empty`](products.md#when-there-is-none), and webb says so. In a browser, changedetection.io looks for "sold out" and the like in the page's words then. That is a guess webb does not make, and the comment says how to name the elements.
 
 ## Browser steps
 

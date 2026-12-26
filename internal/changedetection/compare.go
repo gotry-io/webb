@@ -49,7 +49,7 @@ func (d *draft) compare() {
 	case len(d.Page.Include) == 0:
 		d.Page.Content = scrape.All
 	}
-	if d.whole && d.Page.Fields != nil {
+	if d.whole && (d.Page.Product || d.Page.Fields != nil) {
 		d.Page.Formats = []string{scrape.Markdown}
 	}
 }
@@ -117,8 +117,8 @@ func (d *draft) kind() string {
 func (d *draft) filters() {
 	filters := d.merged("include_filters")
 	if d.text("track_ldjson_price_data") == "accepted" {
-		d.field("offers", extract.Field{Selector: described, Path: new("offers")})
-		d.say("track_ldjson_price_data", "what the page says of its offers for search engines is compared. If the check finds none, it may stand below @graph.*.offers")
+		d.Page.Product = true
+		d.say("track_ldjson_price_data", "what the page says of its product for search engines is compared: name, price, currency and availability")
 	}
 	kind := d.kind()
 	var lost []string
@@ -151,7 +151,7 @@ func (d *draft) filters() {
 	if d.inexact {
 		d.Page.Include = nil
 	}
-	d.whole = d.Page.Fields == nil || d.Page.Include != nil || lost != nil
+	d.whole = !d.Page.Product && d.Page.Fields == nil || d.Page.Include != nil || lost != nil
 }
 
 // jsonField takes a value from JSON, which is the response or stands in the page.

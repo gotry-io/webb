@@ -59,6 +59,7 @@ type page struct {
 	Content  string                   `json:"content,omitzero"`
 	Include  []string                 `json:"include,omitempty"`
 	Exclude  []string                 `json:"exclude,omitempty"`
+	Product  bool                     `json:"product,omitzero"`
 	Fields   map[string]extract.Field `json:"fields,omitempty"`
 	Browser  scrape.Mode              `json:"browser,omitzero"`
 	Actions  []scrape.Action          `json:"actions,omitempty"`

@@ -46,6 +46,10 @@ func (d *draft) conditions() {
 		tells("it does not take lines out of the page first, and what is waited for may stand in others. Under notify_when goes what to wait for, as in page has 'In stock'")
 		return
 	}
+	if d.Page.Product {
+		tells("it has words of its own for what a page says of its product. Under notify_when goes what to wait for, as in availability has 'in stock' or price below 500")
+		return
+	}
 	about := d.subjects()
 	var any [][]clause // of each group, one is enough
 	all := []clause{}

@@ -218,7 +218,7 @@ func TestTheFileOfAnEarlierVersion(t *testing.T) {
     schedule: every 1h30m
     timezone: Asia/Tokyo
 `
-	if !strings.HasPrefix(out, want) || !strings.Contains(out, "- stock lacks 'InStock' and stock lacks") {
+	if !strings.HasPrefix(out, want) || !strings.Contains(out, "- availability lacks 'in stock' and availability lacks") {
 		t.Errorf("%s\nwant\n%s", out, want)
 	}
 	// A backup holds this file beside the newer ones when there was an update.
@@ -267,7 +267,7 @@ func TestWhatBecomesOfAnOption(t *testing.T) {
 		"more than a path":    {`"include_filters": ["json:$.items[*].price"], "content-type": "application/json"`, ``, ``, []string{"items:\n          path: items\n", "a part of include_filters is left out", "In place of “json:$.items[*].price”, the field items"}, ""},
 		"JSON and the page":   {`"include_filters": ["json:$.offers.price", ".stock"], "content-type": "text/html"`, ``, ``, []string{"formats:\n      - markdown\n      include:\n      - .stock\n      fields:\n"}, "content"},
 		"a filter on a feed":  {`"include_filters": ["//item/title"], "content-type": "application/rss+xml"`, ``, ``, []string{"content: all", "include_filters is left out", "page.entries: {}"}, "include:\n"},
-		"offers":              {`"track_ldjson_price_data": "accepted", "content-type": "text/html"`, ``, ``, []string{"offers:\n          selector: script[type='application/ld+json']\n          path: offers\n"}, "markdown"},
+		"offers":              {`"track_ldjson_price_data": "accepted", "content-type": "text/html"`, ``, ``, []string{"page:\n      product: true\n    schedule"}, "markdown"},
 		"elements to remove":  {`"subtractive_selectors": ["header", "//*[contains(text(), 'Advertisement')]", "/html/body/p[3]/following::p"]`, `"global_subtractive_selectors": ["footer", "header"]`, ``, []string{"exclude:\n      - header\n      - :contains(\"Advertisement\"):not(:has(:contains(\"Advertisement\")))\n      - footer\n", "in any case of its letters", "subtractive_selectors is left out: webb has no counterpart of “/html/body/p[3]/following::p”"}, ""},
 		"lines to ignore":     {`"ignore_text": ["Seen \"5\" times", "/[0-9]+ views/"]`, `"global_ignore_text": ["Updated"]`, ``, []string{`- :contains("Seen \"5\" times"):not(:has(*), pre, code, textarea, body)`, `- :contains("Updated"):not(`, "ignore_text is left out: webb takes out elements, and not lines by what they say: “/[0-9]+ views/”"}, ""},
 		"lines of JSON":       {`"include_filters": ["json:$.a"], "ignore_text": ["b"]`, ``, ``, []string{"ignore_text is left out"}, "exclude"},
@@ -389,12 +389,14 @@ func TestGroups(t *testing.T) {
 }
 
 func TestPricesAndStock(t *testing.T) {
-	const found = `stock matches '(?i)InStock|InStoreOnly|LimitedAvailability|OnlineOnly|PreSale'`
+	const found = "page:\n      product: true\n    schedule: every 3h\n    notify_when:\n    - availability matches 'in stock|pre-sale'\n"
+	const price = "page:\n      product: true\n    schedule: every 3h\n    notify_when:\n    - price falls\n    - price rises\n"
 	for restock, want := range map[string]string{
-		`{"in_stock_processing": "in_stock_only", "follow_price_changes": false}`:                                     "path: offers.availability\n          required: true\n    schedule: every 3h\n    notify_when:\n    - " + found + "\n",
-		`{"in_stock_processing": "off", "follow_price_changes": true}`:                                                "path: offers.price\n          required: true\n    schedule: every 3h\n",
-		`{"in_stock_processing": "off", "follow_price_changes": false}`:                                               "path: offers.price\n          required: true\n    schedule: every 3h\n",
-		`{"in_stock_processing": "all_changes", "follow_price_changes": true, "price_change_threshold_percent": 2.5}`: found + "\n    - stock lacks 'InStock' and stock lacks 'InStoreOnly' and stock lacks 'LimitedAvailability' and stock lacks 'OnlineOnly' and stock lacks 'PreSale'\n    - price falls by 2.5%\n    - price rises by 2.5%\n",
+		`{"in_stock_processing": "in_stock_only", "follow_price_changes": false}`: found,
+		`{"in_stock_processing": "off", "follow_price_changes": true}`:            price,
+		`{"in_stock_processing": "off", "follow_price_changes": false}`:           price,
+		`{"in_stock_processing": "all_changes", "follow_price_changes": true, "price_change_threshold_percent": 2.5}`: found +
+			"    - availability lacks 'in stock' and availability lacks 'pre-sale'\n    - price falls by 2.5%\n    - price rises by 2.5%\n",
 	} {
 		_, out := made(t, zipOf(t, map[string]string{
 			newForm:                      `{"settings": {}}`,
@@ -412,6 +414,26 @@ func TestPricesAndStock(t *testing.T) {
 	out = of(t, `"processor": "restock_diff", "include_filters": ["//span[@id='p']", ".other"], "trigger_text": ["a"]`, ``, ``)
 	if !strings.Contains(out, "price:\n          selector: span#p\n") || !strings.Contains(out, "trigger_text is left out") || strings.Contains(out, ".other") {
 		t.Errorf("%s", out)
+	}
+	_, out = made(t, zipOf(t, map[string]string{
+		newForm:                      `{"settings": {}}`,
+		first + "/watch.json":        `{"url": "https://example.com/", "processor": "restock_diff", "include_filters": [".price"]}`,
+		first + "/restock_diff.json": `{"restock_diff": {"in_stock_processing": "in_stock_only", "follow_price_changes": true}}`,
+	}))
+	if !strings.Contains(out, "product: true\n      fields:\n        price:\n          selector: .price\n") {
+		t.Errorf("a price of the user's own beside the stock: %s", out)
+	}
+	_, out = made(t, zipOf(t, map[string]string{
+		newForm:                      `{"settings": {}}`,
+		first + "/watch.json":        `{"url": "https://example.com/", "processor": "restock_diff", "include_filters": [".price"]}`,
+		first + "/restock_diff.json": `{"restock_diff": {"in_stock_processing": "off", "follow_price_changes": true, "price_change_max": 99.5}}`,
+	}))
+	if !strings.HasSuffix(out, "page:\n      fields:\n        price:\n          selector: .price\n    schedule: every 3h\n    notify_when:\n    - price falls and price above 99.5\n    - price rises and price above 99.5\n") {
+		t.Errorf("a price of the user's own alone: %s", out)
+	}
+	out = of(t, `"track_ldjson_price_data": "accepted", "trigger_text": ["InStock"]`, ``, ``)
+	if !strings.Contains(out, "product: true\n") || strings.Contains(out, "notify_when:") || !strings.Contains(out, "trigger_text is left out: webb tells of every change, since it has words of its own") {
+		t.Errorf("a text in what a page says of its offers: %s", out)
 	}
 }
 

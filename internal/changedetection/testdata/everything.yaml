@@ -67,19 +67,12 @@ monitors:
   # Desk
   # headers: fill in Cookie and X-Token. What was there may be secret and is not shown
   # browser_steps, “Enter text in field”: fill in what is typed into “#code”. What was there may be secret and is not shown
-  # processor: price and stock are read where the page describes its product for search engines. If a check finds none there, the page may say them at the path offers.0.price, @graph.*.offers.price or offers.lowPrice, or in the elements [itemprop=price]@content or meta[property='product:price:amount']@content, and so for availability
+  # processor: webb reads what the page says of its product for search engines. If a check finds nothing there, name the elements in place of page.product, under page.fields: price: .price, availability: .stock
   shop.example.com-desk:
     urls:
     - https://shop.example.com/desk
     page:
-      fields:
-        price:
-          selector: script[type='application/ld+json']
-          path: offers.price
-        stock:
-          selector: script[type='application/ld+json']
-          path: offers.availability
-          required: true
+      product: true
       browser: always
       actions:
       - fill: '#code'
@@ -96,6 +89,6 @@ monitors:
     - discord
     - email
     notify_when:
-    - stock matches '(?i)InStock|InStoreOnly|LimitedAvailability|OnlineOnly|PreSale'
+    - availability matches 'in stock|pre-sale'
     - price falls by 5%
     - price rises by 5%
