@@ -55,6 +55,9 @@ func New(o Options) (*Client, error) {
 	if err != nil || !strings.Contains(o.Server, "://") || base.RawQuery != "" || base.Fragment != "" {
 		return nil, failure.New(failure.InvalidRequest, "the address of a server is written as %s", Default)
 	}
+	if o.Token != "" && address.Overheard(base) {
+		return nil, failure.New(failure.InvalidRequest, `%s is asked over http, where others can read the token in WEBB_TOKEN; give its https address, or that of a tunnel to it, such as %s after "ssh -L 9322:127.0.0.1:9322 %s"`, base.Hostname(), Default, base.Hostname())
+	}
 	guard := &address.Guard{Hosts: []string{base.Hostname()}}
 	return &Client{base, o.Token, fetch.New(fetch.Options{Version: o.Version, Guard: guard, Spacing: spacing, Clock: o.Clock})}, nil
 }

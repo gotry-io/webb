@@ -135,6 +135,32 @@ func TestTheAddressOfAServer(t *testing.T) {
 	}
 }
 
+// A token is sent with each request, and goes to no place where others can read it.
+func TestATokenThatOthersCanRead(t *testing.T) {
+	const token = "0123456789abcdef"
+	for at, sent := range map[string]bool{
+		"http://webb.example.com":       false,
+		"http://203.0.113.7:9322":       false,
+		"https://webb.example.com":      true,
+		"http://localhost:9322":         true,
+		"http://10.0.0.5:9322":          true,
+		"http://[fd12:3456::1]:9322":    true,
+		"http://webb:9322":              true, // a container beside it
+		"http://webb.home.arpa/behind/": true,
+	} {
+		_, err := New(Options{Server: at, Token: token})
+		if (err == nil) != sent {
+			t.Errorf("%s: %v", at, err)
+		}
+		if !sent && (!failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), "https") || !strings.Contains(err.Error(), "ssh -L") || strings.Contains(err.Error(), token)) {
+			t.Errorf("%s: it does not say what to do: %v", at, err)
+		}
+		if _, err := New(Options{Server: at}); err != nil {
+			t.Errorf("%s without a token: %v", at, err)
+		}
+	}
+}
+
 func TestAServerThatIsNone(t *testing.T) {
 	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("a redirect was followed, with %q", r.Header.Get("Authorization"))

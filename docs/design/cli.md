@@ -233,6 +233,8 @@ YAML is read by [go.yaml.in/yaml](https://github.com/yaml/go-yaml) (MIT and Apac
 
 `--server` or `WEBB_SERVER` names it, `http://127.0.0.1:9322` unless said otherwise. Its token is read from `WEBB_TOKEN` only.
 
+- **A token goes to a server on the internet over `https` only,** since it is sent with each request and whoever reads it on its way has the server. That is the rule for [a language model's key](language-models.md#naming-a-model), with the same exceptions: this machine and private networks, by an address such as `10.0.0.5` or a name such as `webb` or `webb.internal`. Else the command ends before it asks, and says what helps: the `https` address, or a tunnel, such as `ssh -L 9322:127.0.0.1:9322 <host>` with `http://127.0.0.1:9322`.
+
 The requests go through `internal/fetch`, as all do, to this server and to no other: a redirect is not followed, so the token is sent nowhere else. The proxy for reading pages is not used for them.
 
 ## The server

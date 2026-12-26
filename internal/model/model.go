@@ -125,11 +125,10 @@ func New(o Options) (*Model, error) {
 	if o.Key = strings.TrimSpace(o.Key); !httpguts.ValidHeaderFieldValue(o.Key) {
 		return invalid("the language model's key holds what no key does, such as a line break")
 	}
-	public := (&address.Guard{}).Check(at) == nil
-	if public && at.Scheme == "http" && o.Key != "" {
+	if o.Key != "" && address.Overheard(at) {
 		return invalid("%s is asked over http, where others can read the language model's key; give its https address", at.Hostname())
 	}
-	if !public {
+	if !address.Public(at) {
 		o.Proxy = nil
 	}
 	if o.Log == nil {

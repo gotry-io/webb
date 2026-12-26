@@ -70,6 +70,14 @@ func Site(host string) string {
 	return host
 }
 
+// Public reports whether an address names a host of the public internet, as far as it says
+// so itself: a name may still lead into a private network.
+func Public(u *url.URL) bool { return (&Guard{}).Check(u) == nil }
+
+// Overheard reports whether others can read what is sent to an address, so that no secret
+// goes there: it leads through the internet, and is not https.
+func Overheard(u *url.URL) bool { return u.Scheme != "https" && Public(u) }
+
 // A Guard decides which addresses may be reached. The zero Guard allows the public
 // internet only.
 type Guard struct {
