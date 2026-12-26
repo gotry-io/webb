@@ -235,7 +235,11 @@ func (n Names) begin() string {
 	if len(all) > 1 {
 		all[0] = "one of " + all[0]
 	}
-	return "it begins with what it is about: " + strings.Join(all, ", ")
+	about := "it begins with what it is about: " + strings.Join(all, ", ")
+	if len(n.Fields)+len(n.Entries) == 0 {
+		about += ", or a value that fields name, as in price=.price"
+	}
+	return about
 }
 
 // A word of a condition is what stands between white space, or between quotation marks.

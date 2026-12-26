@@ -33,6 +33,9 @@ func TestWhatAConditionIs(t *testing.T) {
 			t.Errorf("%q: %v", text, err)
 		}
 	}
+	if _, err := Parse([]string{"price falls"}, Names{Page: true}); err == nil || !strings.Contains(err.Error(), `there is no "price": it begins with what it is about: "page", or a value that fields name, as in price=.price`) {
+		t.Errorf("a value that no field names: %v", err)
+	}
 	if c, err := Parse(nil, shop); c != nil || err != nil {
 		t.Errorf("none is %v, %v", c, err)
 	}
