@@ -135,6 +135,25 @@ func TestMetadata(t *testing.T) {
 	}
 }
 
+func TestWhenAPageWasPublished(t *testing.T) {
+	for name, test := range map[string]struct{ head, published, modified string }{
+		"Open Graph": {`<meta property="article:published_time" content="2026-06-01T08:00:00Z"><meta property="article:modified_time" content="2026-06-02">`,
+			"2026-06-01T08:00:00Z", "2026-06-02"},
+		"the most specific counts": {`<meta name="date" content="2026-01-01"><meta itemprop="datePublished" content="2026-06-01">`, "2026-06-01", ""},
+		"a library's words":        {`<meta name="citation_publication_date" content="2026/06/01">`, "2026/06/01", ""},
+		"data for search engines": {`<script type="application/ld+json">{"@graph":[{"@type":"WebSite"},{"@type":"NewsArticle","datePublished":"2026-06-01","dateModified":"2026-06-03"}]}</script>`,
+			"2026-06-01", "2026-06-03"},
+		"a list of such data":     {`<script type="application/ld+json">[{"@type":"BlogPosting","datePublished":"2026-06-01"}]</script>`, "2026-06-01", ""},
+		"a comment's date is not": {`<script type="application/ld+json">{"@type":"WebPage","comment":[{"datePublished":"2026-06-01"}]}</script>`, "", ""},
+		"data that is broken":     {`<script type="application/ld+json">{"datePublished":</script><meta name="date" content="2026-06-01">`, "2026-06-01", ""},
+	} {
+		m := of(t, "<html><head>"+test.head+"</head><body>Text</body></html>", selection(t, true, nil, nil)).Metadata
+		if m.PublishedTime != test.published || m.ModifiedTime != test.modified {
+			t.Errorf("%s: published %q, modified %q", name, m.PublishedTime, m.ModifiedTime)
+		}
+	}
+}
+
 func TestShell(t *testing.T) {
 	long := strings.Repeat("Words that say something. ", 20)
 	for name, test := range map[string]struct {

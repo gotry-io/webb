@@ -1,6 +1,8 @@
 package content
 
 import (
+	"cmp"
+	"encoding/json"
 	"net/url"
 	"strings"
 
@@ -32,8 +34,8 @@ func metadataOf(doc *html.Node, base *url.URL) Metadata {
 	fields := map[string]*string{
 		"description": &m.Description, "keywords": &m.Keywords, "author": &m.Author, "robots": &m.Robots,
 		"og:title": &m.OGTitle, "og:description": &m.OGDescription, "og:url": &m.OGURL, "og:image": &m.OGImage, "og:site_name": &m.OGSiteName,
-		"article:published_time": &m.PublishedTime, "article:modified_time": &m.ModifiedTime,
 	}
+	dates := map[string]string{}
 	set := func(to *string, value string) {
 		if value = strings.Join(strings.Fields(value), " "); *to == "" {
 			*to = value
@@ -48,12 +50,17 @@ func metadataOf(doc *html.Node, base *url.URL) Metadata {
 				set(&m.Title, textOf(n))
 			}
 		case atom.Meta:
-			name := attribute(n, "name")
-			if name == "" {
-				name = attribute(n, "property")
-			}
-			if to := fields[strings.ToLower(name)]; to != nil {
+			name := strings.ToLower(cmp.Or(attribute(n, "name"), attribute(n, "property"), attribute(n, "itemprop")))
+			if to := fields[name]; to != nil {
 				set(to, attribute(n, "content"))
+			} else if dates[name] == "" {
+				dates[name] = attribute(n, "content")
+			}
+		case atom.Script:
+			if attribute(n, "type") == "application/ld+json" && n.FirstChild != nil {
+				for name, date := range datesOf(n.FirstChild.Data) {
+					dates[name] = cmp.Or(dates[name], date)
+				}
 			}
 		case atom.Link:
 			if strings.EqualFold(attribute(n, "rel"), "canonical") {
@@ -63,6 +70,12 @@ func metadataOf(doc *html.Node, base *url.URL) Metadata {
 			}
 		}
 	}
+	for _, name := range published {
+		set(&m.PublishedTime, dates[name])
+	}
+	for _, name := range modified {
+		set(&m.ModifiedTime, dates[name])
+	}
 	if m.Title == "" {
 		m.Title = m.OGTitle
 	}
@@ -70,4 +83,40 @@ func metadataOf(doc *html.Node, base *url.URL) Metadata {
 		m.Description = m.OGDescription
 	}
 	return m
+}
+
+// The names under which pages say when they were published and changed, the most
+// specific first.
+var (
+	published = []string{"article:published_time", "og:article:published_time", "og:published_time", "datepublished", "citation_publication_date",
+		"dc.date.issued", "dcterms.issued", "parsely-pub-date", "sailthru.date", "pubdate", "publishdate", "dc.date", "date"}
+	modified = []string{"article:modified_time", "og:article:modified_time", "og:updated_time", "datemodified", "dcterms.modified", "last-modified"}
+)
+
+// datesOf are the dates of what a page describes to search engines in JSON-LD. Those of
+// its parts, such as a comment, are not the page's.
+func datesOf(text string) map[string]string {
+	type thing struct {
+		Published any `json:"datePublished"`
+		Modified  any `json:"dateModified"`
+	}
+	var all []thing
+	var one struct {
+		thing
+		Graph []thing `json:"@graph"`
+	}
+	if json.Unmarshal([]byte(text), &one) == nil {
+		all = append(one.Graph, one.thing)
+	} else if json.Unmarshal([]byte(text), &all) != nil {
+		return nil
+	}
+	dates := map[string]string{}
+	for _, t := range all {
+		for name, date := range map[string]any{"datepublished": t.Published, "datemodified": t.Modified} {
+			if text, ok := date.(string); ok && dates[name] == "" {
+				dates[name] = text
+			}
+		}
+	}
+	return dates
 }

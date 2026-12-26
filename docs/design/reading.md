@@ -62,7 +62,7 @@ The rule reads what the page itself declares. It does not score text, so the sam
 
 A response that is Markdown or plain text is its own Markdown. JSON and XML become a fenced block. PDF and Office documents, CSV files and feeds become pages ([documents.md](documents.md)).
 
-Every result carries metadata: title, description, language, the address asked for and the final one, status and content type, and the page's Open Graph fields.
+Every result carries metadata: title, description, language, the address asked for and the final one, status and content type, and the page's Open Graph fields. `publishedTime` and `modifiedTime` are as the page writes them, in Open Graph, in JSON-LD or under one of the names libraries and news sites use.
 
 ## Failures
 
