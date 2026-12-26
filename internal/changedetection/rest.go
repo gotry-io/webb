@@ -94,7 +94,7 @@ func (d *draft) rest() {
 }
 
 // about is what stands at the top of the file.
-func (b *Backup) about(f *File, to *destinations, whole bool) []string {
+func (b *Backup) about(f *File, to *destinations, by *proxies, whole bool) []string {
 	out := []string{"Made by \"webb import changedetection\" from " + count(len(b.watches), "watch") + " of changedetection.io."}
 	add := func(format string, args ...any) { out = append(out, fmt.Sprintf(format, args...)) }
 	if len(f.Out) > 0 {
@@ -112,6 +112,10 @@ func (b *Backup) about(f *File, to *destinations, whole bool) []string {
 	if len(to.all) > 0 {
 		out = append(out, "", "Messages go to these names, whose addresses the server reads from its environment:")
 		out = append(out, to.about()...)
+	}
+	if len(by.all) > 0 {
+		out = append(out, "", "Pages are read through the proxies of these names, whose addresses the server reads from its environment as well. Take page.proxy out where one stood for the direct way:")
+		out = append(out, by.about()...)
 	}
 	if f.model {
 		out = append(out, "", "notify_about and notify_summary ask a language model, which the server reads from its environment too: WEBB_MODEL_URL is the address of the provider's API, WEBB_MODEL the model's name there, and WEBB_MODEL_KEY your key. What changedetection.io had for them is not taken out of the backup.")
@@ -138,8 +142,8 @@ func (b *Backup) about(f *File, to *destinations, whole bool) []string {
 	} else if a.is("notifications_paused", false) {
 		add("- Messages were held back in changedetection.io for the time being. These are sent.")
 	}
-	if b.requests.set("proxy") && b.requests.text("proxy") != "no-proxy" {
-		add("- The proxy is left out: webb serve --proxy names one for all pages.")
+	if b.proxied() {
+		add("- The pages without a page.proxy went through a proxy, too: WEBB_PROXY in the server's environment takes its address.")
 	}
 	if a.is("empty_pages_are_a_change", false) {
 		add("- empty_pages_are_a_change is left out: for webb a page without content cannot be read, and it says so.")

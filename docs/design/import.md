@@ -77,7 +77,7 @@ A command that writes to the server at once, as Miniflux takes a list of feeds a
 | `method`, `body` | not watched, unless it is a GET without a body | |
 | `headers`, also those of the settings and in `headers.txt` | `headers` | Names, and `…` for the [values](#secrets) |
 | `fetch_backend` | `browser: always` for a browser, `never` for a plain request where the settings have a browser, and else webb's own choice | Which browser: said. webb has one for all |
-| `proxy` | said | webb has one for all, `--proxy` |
+| `proxy` | [`proxy`](reading.md#proxies) | By a [name](#proxies). A page that goes without the proxy of the others: said |
 | `webdriver_delay` | `wait` | At most 50 seconds with the waits of the steps: a page has a minute for everything |
 | `webdriver_js_execute_code` | not watched | webb runs no scripts of its user |
 | `browser_steps` | [`actions`](#browser-steps) | |
@@ -202,7 +202,8 @@ A backup holds the password and the tokens of its server, those in notification 
 - **A login** that is a cookie or is typed ends with the old program. [`webb session login`](sessions.md) makes one that webb renews, and the top of the file says so where a watch has either.
 - **Notification addresses** are not printed, only their kind.
 - **Addresses of pages:** a user name and password are taken out. A parameter whose name says that it is a secret, such as `token` or `api_key`, stands as `…`, which webb refuses in an address, and the monitor is written as comments until it is filled in. webb cannot know every secret in an address, and the top of the file asks to look through them.
-- **Not shown, only named:** the body of a request, scripts, proxies, and the text of messages.
+- **Not shown, only named:** the body of a request, scripts, and the text of messages.
+- **Proxies** stand by their names.
 - The settings are read by name. Its password, its tokens and the keys of language models are not among them.
 
 ### Destinations
@@ -219,6 +220,16 @@ For the services webb has no kind of its own for, the way that loses least is th
 An address without a kind, or a plain `https://` one of a service webb does not know, is no Apprise address either. There the line says that webb has no such destination, and what to do.
 
 A name the server does not have is refused, so no monitor loses its destination without a word.
+
+### Proxies
+
+The proxies of changedetection.io have names, and a [proxy of webb's](reading.md#proxies) has one in the same way: `usa-1` becomes `usa_1`. The top of the file lists what to set for the server, without the addresses, which mostly hold a password:
+
+```yaml
+# WEBB_PROXY_USA_1: http://…, https://… or socks5://…, the address of “usa-1”.
+```
+
+The one of its settings is for all pages that choose none, as `WEBB_PROXY` is.
 
 ### A language model
 

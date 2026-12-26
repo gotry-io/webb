@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -122,19 +123,23 @@ func (c *call) reach() func(g *address.Guard, pages int) (*tools, error) {
 	path := c.flags.String("browser-path", c.env("WEBB_BROWSER_PATH"), "the `file` of Chrome or Chromium")
 	at := c.flags.String("browser-url", c.env("WEBB_BROWSER_URL"), "the DevTools `address` of a browser that runs elsewhere")
 	noSandbox := c.flags.Bool("no-sandbox", false, "start the browser without its sandbox, inside a container")
-	proxy := c.flags.String("proxy", "", "go out through an http, https or socks5 proxy at this `address`")
+	proxy := c.flags.String("proxy", "", "go out through this http, https or socks5 `proxy`: its address, or the name of one that WEBB_PROXY_<NAME> holds")
 	return func(g *address.Guard, pages int) (*tools, error) {
-		o := fetch.Options{Version: release(), Guard: g}
-		text := *proxy
-		if text == "" {
-			text = c.env("WEBB_PROXY")
+		named, err := fetch.ProxiesFrom(c.environ)
+		if err != nil {
+			return nil, err
 		}
-		if text != "" {
-			u, err := url.Parse(text)
-			if err != nil || u.Host == "" || !strings.Contains(" http https socks5 socks5h ", " "+u.Scheme+" ") {
-				return nil, usageError{"--proxy takes an http, https or socks5 address"}
+		o := fetch.Options{Version: release(), Guard: g, Proxies: named}
+		switch text := cmp.Or(*proxy, c.env("WEBB_PROXY")); {
+		case text == "":
+		case fetch.IsProxyName(text):
+			if o.Proxy, err = named.Named(text); err != nil {
+				return nil, err
 			}
-			o.Proxy = u
+		default:
+			if o.Proxy, err = fetch.ParseProxy(text); err != nil {
+				return nil, usageError{"--proxy: " + err.Error()}
+			}
 		}
 		t := &tools{client: fetch.New(o), proxy: o.Proxy}
 		if *path == "" {

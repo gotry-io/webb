@@ -44,6 +44,28 @@ When Chromium fails, and the plain answer holds what was asked for, that is give
 - **Addresses:** [ADR 0006](../adr/0006-addresses-it-may-reach.md).
 - **Language:** `languages` sets `Accept-Language`.
 
+### Proxies
+
+`--proxy`, or `WEBB_PROXY` in the environment, is the way out for everything. Some pages need another one: a shop shows each country its own prices, and a site is closed to data centers but not to a line at home. The environment holds such a proxy under a name:
+
+```bash
+WEBB_PROXY_BERLIN='http://user:password@proxy.example.net:3128'
+WEBB_PROXY_HOME='socks5://192.168.1.20:1080'
+```
+
+`"proxy": "berlin"` among a page's options has it read that way, once, in a crawl or by a monitor.
+
+- **Everything the page needs goes through it,** in place of `--proxy`: its redirects, whatever it asks for in Chromium, and the `robots.txt` and the sitemaps of its crawl. Messages, and what a language model is asked, take the way of the server.
+- **A request names a proxy and never holds its address.** Who may ask a server would otherwise choose where its traffic goes, and could have it reach into a network by a proxy that stands there. What a proxy's address holds is a secret, too: webb shows its name only.
+- **A name that the environment does not hold** is an `invalid_request`, which lists those it does. A monitor whose proxy was taken away cannot read its page from then on, and says so. Its page is not read another way, which could show another price.
+- **webb does not choose one.** A page is read by the proxy that its options name, the first time and each time after, and a refusal is an answer there as well ([ADR 0005](../adr/0005-honest-client.md)).
+- **The time between two requests to a host** is the same, by however many ways it is asked. It is one webb that asks.
+- **Sites tie a login to where it was made.** Log in by the proxy that the page is read by: `webb session login https://example.com/orders --proxy berlin`.
+- **A proxy that does not answer, or does not let webb through,** is a failure `network` that names it.
+- **On the command line,** `--proxy` takes an address or a name. With `webb monitor add`, it is a name that the server knows.
+
+What comparable tools do, by their documentation in December 2026: changedetection.io keeps its proxies in a file or its settings, and a watch or a group chooses one by name. Crawl4AI and Zyte take an address in each request, and Crawl4AI also a list of them to rotate through when a page is refused. Firecrawl chooses among its own.
+
 ## Chromium
 
 - webb uses the Chromium or Chrome it finds on the machine, or the one named by `--browser-path`. `--browser-url` connects to [one running elsewhere](../install.md#a-browser-elsewhere), such as a container.

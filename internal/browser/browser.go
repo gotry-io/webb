@@ -424,7 +424,11 @@ func (b *Browser) show(ctx context.Context, v scrape.View) (out *scrape.Renderin
 	if err != nil {
 		return nil, true, failure.New(failure.Browser, "the browser cannot be reached: %w", err)
 	}
-	gate, err := b.o.Client.Gate(ctx, here, there, bars(v.Session, v.URL))
+	client, err := b.o.Client.By(v.Options.Proxy)
+	if err != nil {
+		return nil, true, err
+	}
+	gate, err := client.Gate(ctx, here, there, bars(v.Session, v.URL))
 	if err != nil {
 		return nil, true, failure.New(failure.Browser, "%w", err)
 	}

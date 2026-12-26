@@ -10,13 +10,16 @@
 # WEBB_NOTIFY_DISCORD: https://discord.com/api/webhooks/…, the address of a Discord webhook. It was discord://…, of the main settings.
 # WEBB_NOTIFY_EMAIL: smtps://user:password@smtp.example.com/?to=…, the mail server and who receives the message. It was mailtos://…, of the main settings.
 #
+# Pages are read through the proxies of these names, whose addresses the server reads from its environment as well. Take page.proxy out where one stood for the direct way:
+# WEBB_PROXY_OTHER: http://…, https://… or socks5://…, the address that a watch had in the place of a name.
+#
 # For all of them:
 # - content: all compares the whole page, as changedetection.io does. Without it, webb compares the main content, without menus and footers.
 # - webb compares the addresses of links too.
 # - The first check tells nobody: it says what later ones are compared with. What changedetection.io has seen stays there.
 # - Requests say that they are webb's, and not a browser's. A site may answer that differently.
 # - Where a cookie or what is typed is a login, webb session login makes one that lasts longer. page.session names it, in place of the header Cookie and of the steps.
-# - The proxy is left out: webb serve --proxy names one for all pages.
+# - The pages without a page.proxy went through a proxy, too: WEBB_PROXY in the server's environment takes its address.
 monitors:
   # Example Laptop[2J · group: Shops
   # ignore_text: elements that say “Last updated” and hold no others are taken out, and not the whole line. If its rest changes too, name the element around it under page.exclude
@@ -48,7 +51,6 @@ monitors:
   # NOT WATCHED. method: changedetection.io sends POST here, and webb asks with GET
   # url: the user name and the password in it are taken out. The header Authorization takes them: Basic, a space, and name:password in base64
   # headers: fill in Authorization. What was there may be secret and is not shown
-  # proxy is left out: webb has one for all pages, which --proxy names
   # notification_body is left out: webb writes its messages itself, with the difference in them
   # sort_text_alphabetically is left out: webb compares lines where they stand. A line that only moved is no change for it
   #example.com-search:
@@ -59,6 +61,7 @@ monitors:
   #    headers:
   #      Accept-Language: de
   #      Authorization: …
+  #    proxy: other
   #  schedule: every 3h
   #  timezone: Europe/Berlin
   #  notify:

@@ -27,6 +27,7 @@ Tasks people have, each complete. Put your own addresses in place of `example.co
 - [A page that needs a click](reading.md#a-page-that-needs-a-click)
 - [What a page shows in a frame](reading.md#what-a-page-shows-in-a-frame)
 - [A page in another language, or as a phone shows it](reading.md#a-page-in-another-language-or-as-a-phone-shows-it)
+- [A page as another country sees it](reading.md#a-page-as-another-country-sees-it)
 - [When a site refuses](reading.md#when-a-site-refuses)
 
 **[Use webb from a program](programs.md)**

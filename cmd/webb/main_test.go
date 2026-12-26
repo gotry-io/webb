@@ -78,6 +78,31 @@ func TestScrape(t *testing.T) {
 	}
 }
 
+func TestAProxyOfTheEnvironment(t *testing.T) {
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, "<p>from Berlin")
+	}))
+	defer proxy.Close()
+	for _, given := range []struct {
+		environ []string
+		args    []string
+		out     string
+		says    string
+	}{
+		{[]string{"WEBB_PROXY_BERLIN=" + proxy.URL}, []string{"--proxy", "berlin"}, "from Berlin\n", ""},
+		{[]string{"WEBB_PROXY_BERLIN=" + proxy.URL, "WEBB_PROXY=berlin"}, nil, "from Berlin\n", ""},
+		{[]string{"WEBB_PROXY_BERLIN=" + proxy.URL}, []string{"--proxy", "paris"}, "", "it has berlin"},
+		{[]string{"WEBB_PROXY_BERLIN=hush.example"}, nil, "", "WEBB_PROXY_BERLIN: a proxy is given by its http, https or socks5 address"},
+	} {
+		var out, errs bytes.Buffer
+		run(t.Context(), append([]string{"scrape", origin(t) + "/docs/a", "--browser", "never"}, given.args...), &out, &errs, given.environ)
+		if out.String() != given.out || !strings.Contains(errs.String(), given.says) || strings.Contains(errs.String(), "hush") {
+			t.Errorf("%v: %q, %q", given.args, out.String(), errs.String())
+		}
+	}
+}
+
 // Whoever ran a command may end it, or its terminal, and whoever reads what it prints may
 // leave. It ends then, and the browser's files with it.
 func TestACommandThatIsEndedEarly(t *testing.T) {
@@ -429,6 +454,7 @@ func TestCommandsThatAreNotUnderstood(t *testing.T) {
 		{[]string{"session", "import", "main.go", "example.com", "--output", "work.json"}, "line 1"},
 		{[]string{"map", "example.com", "--limit", "0"}, "limit"},
 		{[]string{"scrape", "example.com", "--proxy", "ftp://proxy"}, "--proxy"},
+		{[]string{"scrape", "example.com", "--proxy", "berlin"}, "it has none"},
 		{[]string{"serve", "--listen", "0.0.0.0:9322"}, "set a token in WEBB_TOKEN"},
 		{[]string{"serve", "--listen", ":9322"}, "set a token in WEBB_TOKEN"},
 		{[]string{"serve", "--listen", "9322"}, "an address with a port"},

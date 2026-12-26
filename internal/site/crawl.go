@@ -212,7 +212,10 @@ const (
 // Crawl reads a site from its start address with options that were compiled. from is nil
 // for a new crawl. It returns an error when the site could not be read at all, or the
 // log failed; what happened to each page is in the log.
-func (c Crawler) Crawl(ctx context.Context, start *url.URL, o Options, from *Progress, log Log) error {
+func (c Crawler) Crawl(ctx context.Context, start *url.URL, o Options, from *Progress, log Log) (err error) {
+	if c.Client, err = c.Client.By(o.Page.Proxy); err != nil {
+		return err // its robots.txt and its sitemaps are asked for as its pages are
+	}
 	r := &crawl{Crawler: c, Options: o, start: start, hosts: []string{bare(start.Host)}, log: log, robots: map[string]*Robots{}, seen: map[string]bool{}, pauses: map[string]*pause{}, begun: map[string]time.Time{}}
 	if !o.IgnoreRobots {
 		robots, err := robotsOf(ctx, start, r.patiently)

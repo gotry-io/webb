@@ -103,5 +103,5 @@ func (c *Client) connect(ctx context.Context, network, addr string) (net.Conn, e
 	if err := c.guard.Resolves(ctx, host); err != nil {
 		return nil, err
 	}
-	return throughProxy(ctx, c.proxy, addr)
+	return c.throughProxy(ctx, addr)
 }

@@ -28,7 +28,7 @@ type File struct {
 
 	Out   []string // the monitors that stand in comments, by name
 	Less  int      // how many of the others have something left out
-	Names []string // what the server needs, as its environment names it: the destinations and a language model
+	Names []string // what the server needs, as its environment names it: the destinations, the proxies and a language model
 	// Hidden is that a value which may be secret is to be filled in.
 	Hidden bool
 	// login is that one of them brings a cookie or types something, as for a login.
@@ -66,6 +66,7 @@ type page struct {
 	Wait     time.Duration            `json:"wait,omitzero"`
 	Timeout  time.Duration            `json:"timeout,omitzero"`
 	Headers  map[string]string        `json:"headers,omitempty"`
+	Proxy    string                   `json:"proxy,omitzero"`
 }
 
 // A draft is a monitor being made of a watch.
@@ -73,6 +74,7 @@ type draft struct {
 	*watch
 	backup *Backup
 	to     *destinations
+	by     *proxies
 	groups []options // in which the watch is
 
 	definition
@@ -107,7 +109,7 @@ func (d *draft) stop(option, format string, args ...any) {
 // Monitors makes the file.
 func (b *Backup) Monitors(ctx context.Context) (*File, error) {
 	out := &File{}
-	to := newDestinations()
+	to, by := newDestinations(), newProxies()
 	taken := names{}
 	stopped := b.application.is("all_paused", false)
 	whole := false
@@ -115,7 +117,7 @@ func (b *Backup) Monitors(ctx context.Context) (*File, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		d := &draft{watch: w, backup: b, to: to, groups: b.groupsOf(w)}
+		d := &draft{watch: w, backup: b, to: to, by: by, groups: b.groupsOf(w)}
 		name := taken.of(w)
 		if !stopped && w.is("paused", false) {
 			d.stop("paused", "it is not checked in changedetection.io either")
@@ -154,10 +156,14 @@ func (b *Backup) Monitors(ctx context.Context) (*File, error) {
 		}
 		out.Monitors = append(out.Monitors, file.Shown{Name: name, Definition: text, About: append(about, d.comments...), Out: d.out != nil})
 	}
-	if out.Names = to.names(); out.model {
+	out.Names = to.names()
+	for _, one := range by.all {
+		out.Names = append(out.Names, one.variable())
+	}
+	if out.model {
 		out.Names = append(out.Names, "WEBB_MODEL_URL", "WEBB_MODEL")
 	}
-	out.About = b.about(out, to, whole)
+	out.About = b.about(out, to, by, whole)
 	return out, nil
 }
 
@@ -414,9 +420,13 @@ func (d *draft) fetch() {
 	case chosen && usual != "html_requests":
 		d.Page.Browser = scrape.Never
 	}
-	proxied := func(o options) bool { return o.set("proxy") && o.text("proxy") != "no-proxy" }
-	if d.decided("proxy_group_mode", proxied(d.options), proxied) != nil {
-		d.leave("proxy", "webb has one for all pages, which --proxy names")
+	proxied := func(o options) bool { return o.set("proxy") }
+	switch by := d.decided("proxy_group_mode", proxied(d.options), proxied); {
+	case by == nil:
+	case by.text("proxy") != direct:
+		d.Page.Proxy = d.by.add(by.text("proxy"))
+	case d.backup.proxied():
+		d.leave("proxy", "changedetection.io reads this page without the proxy of the others, and WEBB_PROXY is for each page that names none. Leave it unset for this one, and give the others page.proxy")
 	}
 	if seconds, _ := d.backup.requests.number("timeout"); seconds > 60 {
 		d.Page.Timeout = time.Duration(min(seconds, 300)) * time.Second

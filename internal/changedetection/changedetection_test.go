@@ -125,7 +125,7 @@ func TestABackup(t *testing.T) {
 	if out != string(want) {
 		t.Errorf("%s\nwant\n%s", out, want)
 	}
-	if !slices.Equal(f.Out, []string{"example.com-search"}) || f.Less != 0 || !f.Hidden || !slices.Equal(f.Names, []string{"WEBB_NOTIFY_SLACK", "WEBB_NOTIFY_GOTIFY", "WEBB_NOTIFY_DISCORD", "WEBB_NOTIFY_EMAIL"}) {
+	if !slices.Equal(f.Out, []string{"example.com-search"}) || f.Less != 0 || !f.Hidden || !slices.Equal(f.Names, []string{"WEBB_NOTIFY_SLACK", "WEBB_NOTIFY_GOTIFY", "WEBB_NOTIFY_DISCORD", "WEBB_NOTIFY_EMAIL", "WEBB_PROXY_OTHER"}) {
 		t.Errorf("%v, %d, %t, %v", f.Out, f.Less, f.Hidden, f.Names)
 	}
 	if strings.Contains(out, "hush") || strings.Contains(out, "\x1b") {
@@ -289,8 +289,11 @@ func TestWhatBecomesOfAnOption(t *testing.T) {
 		"a long wait":               {`"fetch_backend": "html_webdriver", "webdriver_delay": 90`, ``, `"timeout": 120`, []string{"wait: 50s\n      timeout: 2m\n", "some of webdriver_delay is left out"}, ""},
 		"a script":                  {`"fetch_backend": "html_webdriver", "webdriver_js_execute_code": "hush()"`, ``, ``, []string{"# NOT WATCHED. webdriver_js_execute_code: webb runs no scripts", "\n  #plans:\n"}, "hush"},
 		"steps without a browser":   {`"browser_steps": [{"operation": "Click element", "selector": "a"}]`, ``, ``, []string{"what is done to the page in a browser is left out"}, "actions"},
-		"a proxy":                   {`"proxy": "ui-1"`, ``, ``, []string{"proxy is left out: webb has one for all pages"}, "ui-1"},
+		"a proxy":                   {`"proxy": "usa-1"`, ``, `"proxy": "all"`, []string{"\n      proxy: usa_1\n"}, "left out"},
+		"a proxy of the settings":   {`"proxy": "ui-2Berlin (home)"`, ``, ``, []string{"\n      proxy: berlin_home\n"}, "left out"},
+		"a proxy as an address":     {`"proxy": "http://a:hush@proxy.example.com"`, ``, ``, []string{"\n      proxy: other\n"}, "hush"},
 		"no proxy":                  {`"proxy": "no-proxy"`, ``, ``, nil, "proxy"},
+		"no proxy, but the others":  {`"proxy": "no-proxy"`, ``, `"proxy": "all"`, []string{"proxy is left out: changedetection.io reads this page without the proxy of the others"}, "proxy: "},
 		"a header webb sets":        {`"headers": {"accept-encoding": "br", "USER-AGENT": "Example/1", "x-key": "hush"}`, ``, ``, []string{"the header accept-encoding is left out", "headers:\n        USER-AGENT: Example/1\n        x-key: …\n", "fill in x-key"}, "hush"},
 		"screenshots":               {`"processor": "image_ssim_diff", "notification_screenshot": true, "processor_config_image_ssim_diff": {"min_change_percentage": 3}`, ``, ``, []string{"formats:\n      - screenshot\n      full_page: true\n    schedule", "# processor: webb tells of each place that looks different"}, "left out"},
 		"a screenshot of a part":    {`"processor": "image_ssim_diff", "include_filters": ["//div[@id='chart']", ".other"], "trigger_text": ["a"], "llm_intent": "a higher price"`, ``, ``, []string{"formats:\n      - screenshot\n      include:\n      - div#chart\n    schedule", "trigger_text is left out: changedetection.io does not use it", "llm_intent is left out: webb's language model is not shown"}, "notify_"},
@@ -368,7 +371,7 @@ func TestGroups(t *testing.T) {
 		"an interval that is not needed":   {`"time_between_check": {"minutes": 7}, "time_between_check_use_default": false`, `"time_between_check": {"minutes": 5}, "time_between_check_group_mode": "fallback"`, `"a": 0`, "every 7m\n", ""},
 		"an interval that replaces":        {`"time_between_check": {"minutes": 7}, "time_between_check_use_default": false`, `"time_between_check": {"minutes": 5}, "time_between_check_group_mode": "off"`, `"time_between_check": {"minutes": 6}, "time_between_check_group_mode": "replace"`, "every 6m\n", ""},
 		"a browser":                        {`"fetch_backend": "system"`, `"fetch_backend": "html_webdriver"`, `"fetch_backend": "html_webdriver", "fetch_backend_group_mode": "fallback"`, "browser: always\n", ""},
-		"a proxy":                          {`"proxy": null`, `"proxy": "ui-a", "proxy_group_mode": "replace"`, `"a": 0`, "proxy is left out", ""},
+		"a proxy":                          {`"proxy": null`, `"proxy": "ui-a", "proxy_group_mode": "replace"`, `"a": 0`, "proxy: ui_a\n", ""},
 		"a processor":                      {`"processor": "text_json_diff"`, `"processor": "restock_diff", "processor_group_mode": "fallback", "overrides_watch": true, "processor_config_restock_diff": {"in_stock_processing": "off", "follow_price_changes": true, "price_change_min": 20, "price_change_max": "50.5"}`, `"a": 0`, "    notify_when:\n    - price falls and price below 20\n    - price falls and price above 50.5\n    - price rises and price below 20\n    - price rises and price above 50.5\n", "stock:"},
 		"what matters to a group":          {`"llm_intent": ""`, `"llm_intent": "a lower price"`, `"llm_intent": "a new product", "llm_change_summary": "short"`, "    notify_about: a lower price\n    notify_summary: true\n", "new product"},
 		"what matters to a watch":          {`"llm_intent": "a lower price"`, `"llm_intent": "a new product"`, `"a": 0`, "    notify_about: a lower price\n", "new product"},

@@ -69,6 +69,7 @@ type Options struct {
 	Version string
 	Guard   *address.Guard
 	Proxy   *url.URL      // the way out, nil for none
+	Proxies Proxies       // others, which requests name (By)
 	Spacing time.Duration // DefaultSpacing when 0
 	Clock   clock.Clock   // the system's when nil
 }
@@ -79,6 +80,9 @@ type Client struct {
 	product  string
 	guard    *address.Guard
 	proxy    *url.URL
+	way      string // what the proxy is called
+	proxies  Proxies
+	ways     map[string]*Client // by the names of their proxies
 	clock    clock.Clock
 	turns    *turns
 	most     time.Duration // for a request whose caller names no time
@@ -103,11 +107,19 @@ func New(o Options) *Client {
 		agent:   "Mozilla/5.0 (compatible; webb/" + o.Version + "; +https://github.com/gotry-io/webb)",
 		guard:   o.Guard,
 		proxy:   o.Proxy,
+		way:     "the proxy",
+		proxies: o.Proxies,
+		ways:    map[string]*Client{},
 		clock:   o.Clock,
 		turns:   &turns{clock: o.Clock, spacing: o.Spacing, hosts: map[string]*turn{}},
 		most:    MaxTime,
 	}
 	c.strict, c.insecure = c.transport(false), c.transport(true)
+	for name, at := range o.Proxies {
+		by := &Client{product: c.product, agent: c.agent, guard: c.guard, proxy: at, way: "the proxy " + name, proxies: c.proxies, ways: c.ways, clock: c.clock, turns: c.turns, most: c.most}
+		by.strict, by.insecure = by.transport(false), by.transport(true)
+		c.ways[name] = by
+	}
 	return c
 }
 
@@ -115,7 +127,7 @@ func New(o Options) *Client {
 // named, wherever that host is. It takes turns with c. One in a private network is asked
 // without the user's proxy, which is a way out of it.
 func (c *Client) Own(u *url.URL) *Client {
-	own := &Client{product: c.product, agent: c.agent, proxy: c.proxy, clock: c.clock, turns: c.turns, most: c.most}
+	own := &Client{product: c.product, agent: c.agent, proxy: c.proxy, way: c.way, clock: c.clock, turns: c.turns, most: c.most}
 	own.guard = &address.Guard{Private: c.guard.Private, Hosts: append([]string{u.Hostname()}, c.guard.Hosts...), Lookup: c.guard.Lookup}
 	if (&address.Guard{}).Check(u) != nil {
 		own.proxy = nil
@@ -138,11 +150,24 @@ func (c *Client) transport(insecure bool) *http.Transport {
 		ExpectContinueTimeout: time.Second,
 		TLSClientConfig:       &tls.Config{InsecureSkipVerify: insecure},
 	}
-	if c.proxy != nil {
+	switch {
+	case c.proxy == nil:
+	case strings.HasPrefix(c.proxy.Scheme, "socks5"):
+		t.DialContext = c.connect
+	default:
 		// The proxy is the user's own, wherever it is; where it leads is checked first.
-		t.DialContext = (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}).DialContext
+		t.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+			conn, err := direct.DialContext(ctx, network, addr)
+			if err != nil {
+				return nil, c.noProxy(ctx, addr, err)
+			}
+			return conn, nil
+		}
 		t.Proxy = func(r *http.Request) (*url.URL, error) {
 			return c.proxy, c.guard.Resolves(r.Context(), r.URL.Hostname())
+		}
+		t.OnProxyConnectResponse = func(_ context.Context, _ *url.URL, asked *http.Request, resp *http.Response) error {
+			return c.connected(asked.URL.Opaque, resp.StatusCode)
 		}
 	}
 	return t
@@ -156,6 +181,10 @@ func (c *Client) Clock() clock.Clock { return c.clock }
 
 // Close ends the connections no request uses.
 func (c *Client) Close() {
+	for _, by := range c.ways {
+		by.strict.CloseIdleConnections()
+		by.insecure.CloseIdleConnections()
+	}
 	c.strict.CloseIdleConnections()
 	c.insecure.CloseIdleConnections()
 }
@@ -260,6 +289,9 @@ func (c *Client) send(ctx context.Context, u *url.URL, r Request, jar *cookiejar
 		return nil, Broken(ctx, u.Hostname(), err)
 	}
 	defer resp.Body.Close()
+	if c.proxy != nil && resp.StatusCode == http.StatusProxyAuthRequired {
+		return nil, c.connected(u.Host, resp.StatusCode)
+	}
 	if known {
 		r.Session.Answered(u, resp.Header)
 	} else {

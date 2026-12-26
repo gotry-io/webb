@@ -19,6 +19,7 @@ import (
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/file"
 	"github.com/gotry-io/webb/internal/monitors"
+	"github.com/gotry-io/webb/internal/scrape"
 	"github.com/gotry-io/webb/internal/wire"
 )
 
@@ -86,7 +87,8 @@ func (c *call) named(ctx context.Context, do func(s *client.Client, name string)
 
 func addMonitor(ctx context.Context, c *call) error {
 	d := monitors.Defaults()
-	page, connect := c.page(), c.server()
+	proxy := c.flags.String("proxy", "", "read the page through the proxy that the server has under this `name`")
+	page, connect := c.page(func(o *scrape.Options) error { o.Proxy = *proxy; return nil }), c.server()
 	c.crawling(&d.Options)
 	f := c.flags
 	ofSite := f.Bool("site", false, "watch the site at the address, as webb crawl reads it")

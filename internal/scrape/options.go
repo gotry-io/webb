@@ -12,6 +12,7 @@ import (
 	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/extract"
 	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/fetch"
 	"github.com/gotry-io/webb/internal/model"
 	"github.com/gotry-io/webb/internal/session"
 	"github.com/gotry-io/webb/internal/wire"
@@ -77,6 +78,7 @@ type Options struct {
 	PDFPages     int               `json:"pdf_pages"` // all when 0
 	Headers      map[string]string `json:"headers"`
 	Session      string            `json:"session,omitzero"` // the login the page is read with
+	Proxy        string            `json:"proxy,omitzero"`   // the name of the one it is read through
 	Languages    []string          `json:"languages"`
 	Insecure     bool              `json:"insecure"`
 	Timeout      time.Duration     `json:"timeout"`
@@ -108,7 +110,7 @@ func Defaults() Options {
 func (o Options) Asking() Options {
 	a := Defaults()
 	a.Browser, a.Actions, a.WaitFor, a.Wait, a.Mobile, a.Viewport = o.Browser, o.Actions, o.WaitFor, o.Wait, o.Mobile, o.Viewport
-	a.Headers, a.Session, a.Languages, a.Insecure = o.Headers, o.Session, o.Languages, o.Insecure
+	a.Headers, a.Session, a.Proxy, a.Languages, a.Insecure = o.Headers, o.Session, o.Proxy, o.Languages, o.Insecure
 	if o.wants(Screenshot) {
 		a.Formats, a.FullPage, a.Include, a.Exclude = []string{Screenshot}, o.FullPage, o.Include, o.Exclude
 	}
@@ -206,6 +208,9 @@ func (o *Options) Compile() error {
 		if o.Session != "" && strings.EqualFold(name, "Cookie") {
 			return invalid("session: the headers have a Cookie too, and a page is read with one of the two")
 		}
+	}
+	if o.Proxy != "" && !fetch.IsProxyName(o.Proxy) {
+		return invalid("proxy: this takes the name of one, in small letters, digits and _, and no address")
 	}
 	if o.Session != "" && o.Insecure {
 		return invalid("session: this does not work with insecure, which would send the login to whoever answers")

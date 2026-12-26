@@ -27,9 +27,12 @@ type Sessions interface {
 	KeepSession(ctx context.Context, v *session.Visit) error
 }
 
-// Allows refuses options with a session that is not there, or is not for one of the pages
-// that are named.
+// Allows refuses options with a proxy or a session that is not there, or with a session that
+// is not for one of the pages that are named.
 func (r *Reader) Allows(ctx context.Context, o Options, pages ...string) error {
+	if _, err := r.client.By(o.Proxy); err != nil {
+		return err
+	}
 	if o.Session == "" {
 		return nil
 	}

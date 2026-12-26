@@ -206,13 +206,35 @@ webb scrape https://example.com/start --languages de-DE
 Versand ab 50 € kostenlos.
 ```
 
-That asks as a browser does, and works where the site goes by it. Others have an address for each language, or go by where the request comes from: `--proxy` sends it out elsewhere.
+That asks as a browser does, and works where the site goes by it. Others have an address for each language, or go by [where the request comes from](#a-page-as-another-country-sees-it).
 
 ```bash
 webb scrape https://example.com/start --mobile --formats screenshot --full-page --output phone.png
 ```
 
 `--mobile` is for sites that give a phone another page, and for pictures. The text of a page that only moves things around is the same for both.
+
+## A page as another country sees it
+
+A shop that shows its prices by where the request comes from is read through a proxy that stands there: one of your own, such as a small server, or one you rent. webb has none to offer. Its address, with the user and password it may have, goes into the environment under a name:
+
+```bash
+export WEBB_PROXY_BERLIN='http://user:password@proxy.example.net:3128'
+webb scrape https://example.com/lamp --proxy berlin
+```
+
+A monitor and a crawl on a [server](../install.md#running-as-a-service) take the name as well, once the server has the variable:
+
+```bash
+webb monitor add lamp-berlin https://example.com/lamp --proxy berlin --fields 'price=.price'
+webb monitor add lamp-home https://example.com/lamp --fields 'price=.price'
+```
+
+- `WEBB_PROXY`, or `webb serve --proxy`, is the way out for all pages that name none.
+- `socks5://` addresses work, too.
+- A proxy that is down fails as `network`, and the monitor says so. It does not read the page another way, by which the price could be another one.
+
+[What goes through a proxy](../design/reading.md#proxies).
 
 ## When a site refuses
 
@@ -227,6 +249,6 @@ webb [says who it is](../adr/0005-honest-client.md) and does not get around a re
 2. **Look for what the site offers to programs:** a feed, a sitemap, an API, a download. Its form changes less often than that of a page, too.
 3. **Ask the site** to let webb in. Every request says `webb/<version>` in its `User-Agent`, by which the site can allow it.
 4. **Ask less often.** `--delay 5s` in a crawl, and a longer `--schedule` in a monitor.
-5. **Read from another place.** Some sites are closed to data centers and open to homes. Run webb at home, or name a proxy you have there with `--proxy`.
+5. **Read from another place.** Some sites are closed to data centers and open to homes. Run webb at home, or name a [proxy](#a-page-as-another-country-sees-it) you have there.
 
 A monitor whose page is refused three times in a row tells you once. It goes on trying, less and less often down to once a day, and tells you when the page can be read again.

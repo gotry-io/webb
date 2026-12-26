@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -73,6 +74,52 @@ func links(to ...string) string {
 		page += fmt.Sprintf(`<nav><a href="%s">to %s</a></nav>`, u, u)
 	}
 	return page
+}
+
+// A crawl whose pages are read through a proxy asks for all else of the site by it, too.
+func TestACrawlThroughAProxy(t *testing.T) {
+	var mu sync.Mutex
+	var asked []string
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		asked = append(asked, r.URL.Path)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "text/html")
+		switch r.URL.Path {
+		case "/robots.txt":
+			w.Header().Set("Content-Type", "text/plain")
+			fmt.Fprint(w, "User-agent: *\nDisallow: /b\n")
+		case "/sitemap.xml":
+			http.NotFound(w, r)
+		default:
+			fmt.Fprint(w, links("/a", "/b"))
+		}
+	}))
+	defer proxy.Close()
+	by, _ := url.Parse(proxy.URL)
+	nobody := func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no such host") }
+	c := fetch.New(fetch.Options{Guard: &address.Guard{Lookup: nobody}, Spacing: time.Nanosecond, Proxies: fetch.Proxies{"berlin": by}})
+	defer c.Close()
+	reader := scrape.NewReader(c, nil)
+	defer reader.Close()
+	start, _ := url.Parse("http://site.example/")
+	o := Defaults()
+	o.Page.Proxy = "berlin"
+	if err := o.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	var m memory
+	if err := (Crawler{Client: c, Reader: reader}).Crawl(t.Context(), start, o, nil, &m); err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(asked)
+	if want := []string{"/", "/a", "/robots.txt", "/sitemap.xml"}; !slices.Equal(slices.Compact(asked), want) {
+		t.Errorf("the proxy was asked for %v, want %v", asked, want)
+	}
+	o.Page.Proxy = "paris"
+	if err := (Crawler{Client: c, Reader: reader}).Crawl(t.Context(), start, o, nil, &m); !failure.Is(err, failure.InvalidRequest) {
+		t.Errorf("a proxy that is not there: %v", err)
+	}
 }
 
 // A memory is a log kept in memory.

@@ -14,7 +14,7 @@ Many sites refuse automated clients. Services that sell scraping answer with rot
 - A page that refuses webb fails as `refused` or `challenge`, with what was seen.
 - In the automatic mode, a page that refuses a plain request is tried once in Chromium, under the same name. That is a different capability, not another identity.
 - A crawl follows the site's `robots.txt`, unless its user turns that off for a site they are responsible for. Requests to one host are spaced, and `Retry-After` is kept.
-- Users may route requests through a proxy, or use a browser running elsewhere.
+- Users may route requests through a proxy, for everything or [by name](../design/reading.md#proxies) for a page, or use a browser running elsewhere. webb uses the one they chose and never tries another.
 
 ## Rationale
 

@@ -224,6 +224,10 @@ func (r *Reader) read(all context.Context, u *url.URL, o Options) (page *Page, e
 	ctx, cancel := context.WithTimeout(all, o.Timeout)
 	defer cancel()
 	defer broken(&page, &err)
+	client, err := r.client.By(o.Proxy)
+	if err != nil {
+		return nil, err
+	}
 	if o.visit, err = r.visits(all, u, o); err != nil {
 		return nil, err
 	}
@@ -242,7 +246,7 @@ func (r *Reader) read(all context.Context, u *url.URL, o Options) (page *Page, e
 	if o.visit != nil {
 		ask.Session = o.visit
 	}
-	resp, err := r.client.Get(ctx, ask)
+	resp, err := client.Get(ctx, ask)
 	if o.visit != nil {
 		err = welcome(o.visit, u, resp, err)
 	}

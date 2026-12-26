@@ -297,12 +297,12 @@ Options have the API's names, defaults and [meaning](api.md), in the form of the
 - all of `monitor`, `changes` and `destination`, and `session set`, `list` and `delete`: `--server`.
 - `serve`: `--listen`, `--data`, `--allow-private`, `--allow-host`, `--browser-pages`, `--model-daily-tokens`; `backup`: `--data`.
 - `mcp`: `--allow-private`, `--allow-host`, `--browser-pages`, `--server`.
-- `scrape`, `crawl`, `map`, `serve` and `mcp`, which read pages: `--browser-path`, `--browser-url`, `--no-sandbox`, `--proxy`.
+- `scrape`, `crawl`, `map`, `serve`, `mcp` and `session login`, which open pages: `--browser-path`, `--browser-url`, `--no-sandbox`, `--proxy`.
 - `scrape`, `crawl` and `serve`, which may ask a language model: [`--model-url`, `--model`, `--model-input`](language-models.md#naming-a-model).
 
 `scrape`, `crawl` and `map` read this machine and its networks when an address they are given is there, by its name or by where that leads: `webb scrape http://localhost:3000`. From an address on the internet they are led to none there, by a redirect or by a page's scripts ([ADR 0006](../adr/0006-addresses-it-may-reach.md)).
 
-`--proxy` takes an `http`, `https` or `socks5` address, through which everything goes out. The proxy looks names up itself, so webb's check of where they lead covers [only what can be seen from here](../adr/0006-addresses-it-may-reach.md): a server whose proxy stands in a private network can be made to read what that proxy reaches.
+`--proxy` takes the `http`, `https` or `socks5` address of a proxy, through which everything goes out, or the name of one that the environment holds as [`WEBB_PROXY_<NAME>`](reading.md#proxies). `monitor add` has it too, for its page: a name that the server's environment holds. The proxy looks names up itself, so webb's check of where they lead covers [only what can be seen from here](../adr/0006-addresses-it-may-reach.md): a server whose proxy stands in a private network can be made to read what that proxy reaches.
 
 `--fields` takes one field and is repeated for others, since most rules are short:
 
@@ -328,7 +328,7 @@ webb scrape https://example.com/pricing --include .plans --ask "The plans, with 
 webb scrape https://example.com/pricing --ask "{\"schema\": $(cat plans.schema.json)}"
 ```
 
-`WEBB_TOKEN`, `WEBB_FEED_TOKEN`, `WEBB_SERVER`, `WEBB_PROXY`, `WEBB_BROWSER_PATH`, `WEBB_BROWSER_URL`, `WEBB_MODEL_URL`, `WEBB_MODEL`, `WEBB_MODEL_KEY` and `WEBB_MODEL_INPUT` can be set in the environment. `NO_COLOR` keeps differences without color in a terminal.
+`WEBB_TOKEN`, `WEBB_FEED_TOKEN`, `WEBB_SERVER`, `WEBB_PROXY`, `WEBB_BROWSER_PATH`, `WEBB_BROWSER_URL`, `WEBB_MODEL_URL`, `WEBB_MODEL`, `WEBB_MODEL_KEY` and `WEBB_MODEL_INPUT` can be set in the environment, `WEBB_PROXY_<NAME>` for each [proxy](reading.md#proxies) with a name, and a server's [`WEBB_NOTIFY_<NAME>`](notifications.md#destinations). `NO_COLOR` keeps differences without color in a terminal.
 
 ### Secrets
 
@@ -341,4 +341,4 @@ pass show example-key | webb scrape https://api.example.com/orders --headers @-
 
 - These are `--headers`, with a `Name: value` on each line, and `--actions`, for the password that `fill` types.
 - The token is read from `WEBB_TOKEN` only, and a language model's key from `WEBB_MODEL_KEY`.
-- A proxy with a password is given in `WEBB_PROXY`, a login as [a file or a name](#a-login), and a destination by [its name](notifications.md#secrets).
+- A proxy with a password is given in `WEBB_PROXY` or [by name](reading.md#proxies), a login as [a file or a name](#a-login), and a destination by [its name](notifications.md#secrets).

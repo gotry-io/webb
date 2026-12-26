@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/clock"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/fetch"
@@ -183,6 +184,47 @@ func TestWhosePageItIs(t *testing.T) {
 	}
 	if _, _, err := get(s.URL+"/reports", with("none")); !failure.Is(err, failure.Session) {
 		t.Errorf("a session that is not there: %v", err)
+	}
+}
+
+// A page that names a proxy is read through it, and not at all when there is none.
+func TestAProxyByName(t *testing.T) {
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, "<p>from Berlin")
+	}))
+	defer proxy.Close()
+	by, _ := url.Parse(proxy.URL)
+	r := NewReader(fetch.New(fetch.Options{Guard: &address.Guard{Private: true}, Spacing: time.Nanosecond, Proxies: fetch.Proxies{"berlin": by}}), nil)
+	defer r.Close()
+	s := origin(t)
+	with := func(proxy string) Options {
+		o := Defaults()
+		o.Proxy = proxy
+		return o
+	}
+	page, err := readWith(t, r, s.URL+"/page", func(o *Options) { o.Proxy = "berlin" })
+	if err != nil || page.Markdown != "from Berlin" {
+		t.Errorf("%+v, %v", page, err)
+	}
+	if err := r.Allows(t.Context(), with("berlin"), s.URL); err != nil {
+		t.Error(err)
+	}
+	if err := r.Allows(t.Context(), with("paris"), s.URL); !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), "it has berlin") {
+		t.Errorf("one that is not there: %v", err)
+	}
+	if page, err := readWith(t, r, s.URL+"/page", func(o *Options) { o.Proxy = "paris" }); !failure.Is(err, failure.InvalidRequest) {
+		t.Errorf("one that is gone: %+v, %v", page, err)
+	}
+	for _, text := range []string{"http://user:hush@proxy.example:3128", "proxy.example", "Berlin"} {
+		o := with(text)
+		if err := o.Compile(); !failure.Is(err, failure.InvalidRequest) || strings.Contains(err.Error(), "hush") {
+			t.Errorf("%s: %v", text, err)
+		}
+	}
+	a := with("berlin")
+	if a.Asking().Proxy != "berlin" || a.ForFile() == nil {
+		t.Error("a proxy says how a site is asked")
 	}
 }
 

@@ -529,6 +529,40 @@ func TestABrowserGoesOutThroughTheUsersProxy(t *testing.T) {
 	}
 }
 
+// A page that names a proxy goes out through it, whatever the way of the others is.
+func TestAPageThatNamesAProxy(t *testing.T) {
+	t.Parallel()
+	path := installed(t)
+	by := func(name string) *url.URL {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			conn, _, err := http.NewResponseController(w).Hijack()
+			if err != nil {
+				return
+			}
+			defer conn.Close()
+			fmt.Fprint(conn, "HTTP/1.1 200 OK\r\n\r\n")
+			conn.Read(make([]byte, 4096))
+			fmt.Fprint(conn, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n<p>by ", name)
+		}))
+		t.Cleanup(s.Close)
+		u, _ := url.Parse(s.URL)
+		return u
+	}
+	shut := by("nobody")
+	shut.Host = "127.0.0.1:1"
+	b := New(Options{Path: path, NoSandbox: os.Getenv("CI") != "", Client: fetch.New(fetch.Options{Version: "1.0", Proxy: by("all"), Guard: &address.Guard{Lookup: public}, Spacing: time.Millisecond,
+		Proxies: fetch.Proxies{"berlin": by("berlin"), "shut": shut}})})
+	t.Cleanup(b.Close)
+	for proxy, want := range map[string]string{"": "by all", "berlin": "by berlin", "shut": "network: the proxy shut does not answer", "none": "it has berlin, shut"} {
+		o := scrape.Defaults()
+		o.Proxy = proxy
+		got, err := b.Show(t.Context(), view(t, "http://example.net/", o))
+		if err == nil && !strings.Contains(string(got.Body), want) || err != nil && !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v, %v; want %q", proxy, got, err, want)
+		}
+	}
+}
+
 // An address is read as it was given. Chrome would rather have public sites speak https,
 // which it asks for first, and warns of those that do not in place of their page.
 func TestASiteThatOnlySpeaksHTTP(t *testing.T) {

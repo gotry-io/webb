@@ -1,10 +1,7 @@
 package fetch
 
 import (
-	"bufio"
 	"context"
-	"encoding/base64"
-	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -18,8 +15,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"golang.org/x/net/proxy"
 
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/failure"
@@ -101,8 +96,8 @@ func (c *Client) Gate(ctx context.Context, here, browser netip.Addr, bars func(h
 // Close ends the gate and every connection through it.
 func (g *Gate) Close() { g.cancel() }
 
-// Refused is why the gate refused a host, nil when it did not. To the browser, a refusal
-// and a host that cannot be reached are the same.
+// Refused is why the gate refused a host, or the proxy behind it did not connect to it, nil
+// when neither was so. To the browser, both and a host that cannot be reached are the same.
 func (g *Gate) Refused(host string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -110,7 +105,7 @@ func (g *Gate) Refused(host string) error {
 }
 
 func (g *Gate) refuse(host string, err error) {
-	if f := failure.Of(err); f != nil && (f.Code == failure.AddressNotAllowed || f.Code == failure.Session) {
+	if f := failure.Of(err); f != nil {
 		g.mu.Lock()
 		defer g.mu.Unlock()
 		g.refused[host] = f
@@ -269,68 +264,4 @@ func closeWrite(c net.Conn) {
 		return
 	}
 	c.Close()
-}
-
-// throughProxy opens a connection to addr that a proxy makes: an http or https proxy by
-// CONNECT, or a SOCKS5 one.
-func throughProxy(ctx context.Context, via *url.URL, addr string) (net.Conn, error) {
-	d := &net.Dialer{Timeout: 15 * time.Second}
-	if via.Scheme == "socks5" || via.Scheme == "socks5h" {
-		dialer, err := proxy.FromURL(via, d)
-		if err != nil {
-			return nil, err
-		}
-		return dialer.(proxy.ContextDialer).DialContext(ctx, "tcp", addr)
-	}
-	to := via.Host
-	if via.Port() == "" {
-		to = net.JoinHostPort(via.Hostname(), map[string]string{"http": "80", "https": "443"}[via.Scheme])
-	}
-	var dial func(context.Context, string, string) (net.Conn, error) = d.DialContext
-	if via.Scheme == "https" {
-		dial = tlsDialer(d, via.Hostname())
-	}
-	conn, err := dial(ctx, "tcp", to)
-	if err != nil {
-		return nil, fmt.Errorf("the proxy: %w", err)
-	}
-	stop := context.AfterFunc(ctx, func() { conn.Close() })
-	defer stop()
-	req := &http.Request{Method: http.MethodConnect, URL: &url.URL{Opaque: addr}, Host: addr, Header: http.Header{}}
-	if via.User != nil {
-		password, _ := via.User.Password()
-		req.Header.Set("Proxy-Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(via.User.Username()+":"+password)))
-	}
-	if err := req.Write(conn); err != nil {
-		conn.Close()
-		return nil, fmt.Errorf("the proxy: %w", err)
-	}
-	reader := bufio.NewReader(conn)
-	resp, err := http.ReadResponse(reader, req)
-	if err != nil {
-		conn.Close()
-		return nil, fmt.Errorf("the proxy: %w", err)
-	}
-	if resp.StatusCode != http.StatusOK {
-		conn.Close()
-		return nil, errors.New("the proxy does not connect to " + addr + ": " + resp.Status)
-	}
-	if reader.Buffered() > 0 {
-		return begun{conn, reader}, nil
-	}
-	return conn, nil
-}
-
-// A begun connection is one whose host spoke first, as a mail server does, and was heard
-// along with the proxy's answer.
-type begun struct {
-	net.Conn
-	reader *bufio.Reader
-}
-
-func (c begun) Read(b []byte) (int, error) { return c.reader.Read(b) }
-
-func (c begun) CloseWrite() error {
-	closeWrite(c.Conn)
-	return nil
 }

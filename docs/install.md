@@ -183,7 +183,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.gotry.webb.plist
 
 ### What the server reads from its environment
 
-Its token, that of its [feed](recipes/watching.md#in-a-feed-reader), the [places changes are sent to](design/notifications.md#destinations), such as `WEBB_NOTIFY_PHONE`, and the [language model](design/language-models.md#naming-a-model) are variables. A service does not see those of your terminal:
+Its token, that of its [feed](recipes/watching.md#in-a-feed-reader), the [places changes are sent to](design/notifications.md#destinations), such as `WEBB_NOTIFY_PHONE`, the [proxies](recipes/reading.md#a-page-as-another-country-sees-it), such as `WEBB_PROXY_BERLIN`, and the [language model](design/language-models.md#naming-a-model) are variables. A service does not see those of your terminal:
 
 | Service | Where they go | To have a change count |
 |---|---|---|

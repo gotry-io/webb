@@ -1768,6 +1768,12 @@
             "description": "Read the page as the user of this [session](https://github.com/gotry-io/webb/blob/main/docs/design/sessions.md), a login the server holds under this name",
             "examples": ["work"]
           },
+          "proxy": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]{1,100}$",
+            "description": "Read the page through the [proxy](https://github.com/gotry-io/webb/blob/main/docs/design/reading.md#proxies) that the server's environment holds under this name",
+            "examples": ["berlin"]
+          },
           "languages": {
             "type": "array",
             "items": {"type": "string"},
