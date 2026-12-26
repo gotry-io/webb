@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gotry-io/webb/internal/address"
+	"github.com/gotry-io/webb/internal/chars"
 	"github.com/gotry-io/webb/internal/failure"
 )
 
@@ -109,17 +110,17 @@ func (c Change) pieces(alone bool) []piece {
 	when := " · " + c.At.Format("2 Jan 2006, 15:04 MST")
 	var out []piece
 	if alone {
-		out = []piece{{text: tidy(c.URL), href: href(c.URL)}, {text: when}}
+		out = []piece{{text: chars.Clean(c.URL), href: href(c.URL)}, {text: when}}
 	} else {
 		out = []piece{{text: line(cmp.Or(c.Title, c.URL), maxTitle), bold: true, href: href(c.URL)}, {text: " " + c.says() + when}}
 	}
 	if c.Failure != nil {
-		out = append(out, piece{text: "\n" + tidy(c.Failure.Message)})
+		out = append(out, piece{text: "\n" + chars.Clean(c.Failure.Message)})
 	}
 	for _, why := range c.Why {
 		out = append(out, piece{text: "\n" + line(why, maxWhy)})
 	}
-	if text := strings.Trim(tidy(c.Text), "\n"); text != "" {
+	if text := strings.Trim(chars.Clean(c.Text), "\n"); text != "" {
 		out = append(out, piece{text: "\n"}, piece{text: text, block: true})
 	}
 	return out
@@ -361,23 +362,9 @@ func href(text string) string {
 	return b.String()
 }
 
-// tidy is a text without what is not one: control characters and broken UTF-8.
-func tidy(text string) string {
-	text = strings.ReplaceAll(strings.ToValidUTF8(text, "\ufffd"), "\r\n", "\n")
-	return strings.Map(func(r rune) rune {
-		switch {
-		case r == '\r':
-			return '\n'
-		case unicode.IsControl(r) && r != '\n' && r != '\t':
-			return -1
-		}
-		return r
-	}, text)
-}
-
 // line is a text on one line, of so many characters at most.
 func line(text string, most int) string {
-	text = strings.Join(strings.Fields(tidy(text)), " ")
+	text = strings.Join(strings.Fields(chars.Clean(text)), " ")
 	if utf8.RuneCountInString(text) <= most {
 		return text
 	}

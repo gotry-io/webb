@@ -75,6 +75,7 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 |---|---|
 | `cmd/webb` | The command line, and putting the parts together |
 | `internal/clock` | The current time; the only place that reads it |
+| `internal/chars` | Which characters a text from outside may hold |
 | `internal/failure` | The failure codes and their meaning, and which words of a message are webb's |
 | `internal/wire` | Requests as JSON: read strictly, with durations as text |
 | `internal/address` | Which addresses may be reached, and the one form each is written in |

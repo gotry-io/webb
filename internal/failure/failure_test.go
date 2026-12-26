@@ -18,7 +18,7 @@ func TestWhoseWordsAMessageHolds(t *testing.T) {
 		"a site's":              {New(HTTPError, "%s redirects to %q", "example.com", Said("Pay\nme")), `example.com redirects to "Pay me"`, `example.com redirects to "…"`},
 		"a library's":           {inner, `example.com gave no answer: bad header "Pay me"`, "example.com gave no answer: …"},
 		"a failure's within":    {New(Robots, "no rules: %w", inner), `no rules: network: example.com gave no answer: bad header "Pay me"`, "no rules: network: example.com gave no answer: …"},
-		"over more than a line": {New(Browser, "it said: %s", Said("a\r\nb\x1b[2Jc")), "it said: a  b [2Jc", "it said: …"},
+		"over more than a line": {New(Browser, "it said: %s", Said("a\r\nb\x1b[2Jc")), "it said: a b[2Jc", "it said: …"},
 	} {
 		if test.f.Message != test.message || test.f.Own() != test.own {
 			t.Errorf("%s: %q, and in webb's words %q; want %q and %q", name, test.f.Message, test.f.Own(), test.message, test.own)

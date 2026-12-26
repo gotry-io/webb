@@ -8,7 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
+
+	"github.com/gotry-io/webb/internal/chars"
 )
 
 // A Code says what kind of failure it is. Codes are part of the API.
@@ -92,12 +93,7 @@ func (o outside) Unwrap() error { return o.error }
 
 // line is a text from outside as a message holds it: on one line, and not for ever.
 func line(text string) string {
-	text = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return ' '
-		}
-		return r
-	}, text)
+	text = strings.NewReplacer("\n", " ", "\t", " ").Replace(chars.Clean(text))
 	if runes := []rune(text); len(runes) > maxSaid {
 		return string(runes[:maxSaid-1]) + "…"
 	}

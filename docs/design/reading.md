@@ -83,6 +83,22 @@ A response that is Markdown or plain text is its own Markdown. JSON and XML beco
 
 With them comes [what the page says about itself](api.md#reading-a-page): its title, description, language, author, the site's name, an image. When it was `published` and `modified` is given as the page writes it, in Open Graph, in JSON-LD or under one of the names libraries and news sites use.
 
+### Characters
+
+What webb makes of a page holds only characters a text needs: the Markdown, the HTML, titles, links, values, entries and the messages of failures. A page's author chooses its characters, and where they end up they can do something: a terminal takes some for commands that change its title, clear it or write to its clipboard. So they are dropped once, where a text is made, and not in each place that shows one.
+
+| | |
+|---|---|
+| Tabs, line breaks | stay. A carriage return is a line break |
+| Vertical tab, form feed, next line (U+0085) | become a space |
+| The other control characters: U+0000 to U+001F, U+007F to U+009F | are dropped. In an address they are written as `%1B`, and it leads where it led |
+| Overrides of the direction: U+202D, U+202E | are dropped. They show a text in another order than it has, so that `gnp.exe` is read as `exe.png` |
+| Marks, embeddings and isolates of the direction | stay. Texts in Arabic and Hebrew need them beside numbers and Latin words, and each letter keeps its own direction |
+| Soft hyphens, joiners, spaces of no width | stay. Many scripts and emoji are written with them. A [monitor](monitoring.md) compares without them |
+| Bytes that are no text in the page's encoding | become U+FFFD |
+
+`raw` is the page as it was sent, with every character it has. A program that shows it in a terminal takes care of them itself.
+
 ## Failures
 
 | Code | Meaning | Worth trying again |
