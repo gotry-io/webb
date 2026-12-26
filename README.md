@@ -84,7 +84,7 @@ site = webb.crawl("https://docs.example.com", limit=500)
 curl http://127.0.0.1:9322/v2/scrape -H "Content-Type: application/json" -d '{"url": "https://example.com/pricing"}'
 ```
 
-A crawl goes on after the server is restarted. The server reads the public internet only, unless you allow more (`--allow-host`, `--allow-private`). [What the API has, and where it differs](docs/design/api.md).
+A crawl goes on after the server is restarted. The server reads the public internet only, unless you allow more (`--allow-host`, `--allow-private`). [What the API has, and where it differs](docs/design/api.md). webb is a project of its own and has no connection with Firecrawl.
 
 ### When a page cannot be read
 

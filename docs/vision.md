@@ -45,5 +45,5 @@ What can be read once can be monitored with the same options, and both give the 
 ## Constraints
 
 - One executable without a separate database, queue or cache. Chromium is needed only for pages that need it.
-- Comfortable on a small server or a Raspberry Pi: at rest, without a browser, under 50 MB of memory.
+- Comfortable on a small server or a Raspberry Pi: at rest, without a browser, under 50 MB of memory, and about 60 MB more once it has read a PDF.
 - Linux and macOS, on amd64 and arm64.
