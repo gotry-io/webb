@@ -404,9 +404,12 @@ func TestACrawlThatTakesItsTime(t *testing.T) {
 	pages := fetch.New(fetch.Options{Version: "1", Guard: here(), Spacing: time.Microsecond})
 	s := &Server{Crawler: site.Crawler{Client: pages, Reader: scrape.NewReader(pages, nil)}, Log: slog.New(slog.DiscardHandler), patience: 50 * time.Millisecond}
 	c := serve(t, s)
-	text, wrong := c.call("crawl", object{"url": w.URL + "/slow"})
-	if wrong || !strings.Contains(text, "No new page has been read yet") || !strings.Contains(text, "part: 2 gives the next") {
-		t.Errorf("%s", text)
+	// The crawl goes on while it is asked for, and may need more than once to come to its page.
+	for part := 1; part == 1 || len(w.waiting) == 0; part++ {
+		text, wrong := c.call("crawl", object{"url": w.URL + "/slow", "part": part})
+		if wrong || !strings.Contains(text, "No new page has been read yet") || !strings.Contains(text, fmt.Sprintf("part: %d gives the next", part+1)) {
+			t.Fatal(text)
+		}
 	}
 	c.in.Close()
 	<-c.ended
