@@ -32,12 +32,16 @@ func TestLargePages(t *testing.T) {
 	clock := func(hours int) string {
 		return fill(func(i int) string { return fmt.Sprintf("Entry %d was posted %d hours ago\n", i, hours) })
 	}
+	below := func(line string) string {
+		return "# " + blob[:size/2] + "\n" + strings.Repeat(line, size/2/len(line))
+	}
 	for name, texts := range map[string][3]string{
 		"one line of many changed":   {entries, strings.Replace(entries, "Entry 777 ", "Entry 0777 ", 1), strings.Replace(entries, "Entry 777 ", "Entry 0777 ", 1)},
 		"every line changed":         {entries, strings.ReplaceAll(entries, " a month", " a year"), strings.ReplaceAll(entries, " a month", " a year")},
 		"in another order":           {entries, strings.Join(shuffled, ""), strings.Join(shuffled, "")},
 		"short lines without a clue": {random(), random(), random()},
 		"one line":                   {blob, "First " + blob[:size/2] + "new " + blob[size/2:], "First " + blob[:size/2] + "new " + blob[size/2:]},
+		"below one long heading":     {below("yes\n"), below("no\n"), below("no\n")},
 		"a clock on every line":      {clock(3), clock(4), clock(4)},
 	} {
 		held := Hold(page(texts[0]))

@@ -118,7 +118,7 @@ func marks(lines []line) []mark {
 	section := ""
 	for i, l := range lines {
 		if in.next(l.said) == heading {
-			section = l.said
+			section, _ = head(l.said, longLine)
 		}
 		said := l.said
 		if len(l.moments) > 0 {
