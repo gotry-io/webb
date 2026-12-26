@@ -1,0 +1,337 @@
+package site
+
+import (
+	"context"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/gotry-io/webb/internal/address"
+	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/fetch"
+	"github.com/gotry-io/webb/internal/scrape"
+)
+
+// A Target is an address a crawl knows and how far from the start it was found.
+type Target struct {
+	URL   string
+	Depth int
+}
+
+// A Result is what came of reading a target: its page, or why there is none.
+type Result struct {
+	Target
+	Page *scrape.Page
+	Err  error
+	// Silent is a page that was read for its links and is not among the results.
+	Silent bool
+}
+
+// A Log keeps a crawl's progress, so that a crawl can go on after it was interrupted.
+// Its methods are called one at a time.
+type Log interface {
+	// Found are targets to be read, in the order they will be.
+	Found(targets []Target) error
+	// Read is a target that was read, and what came of it.
+	Read(r Result) error
+}
+
+// Progress is where an interrupted crawl stands, as its log kept it.
+type Progress struct {
+	Waiting []Target // found and not read
+	Read    []string // the addresses read, those the pages ended on among them
+	Pages   int      // how many results there are
+}
+
+// Agent is the name webb goes by in a robots.txt.
+const Agent = "webb"
+
+// A Crawler reads sites.
+type Crawler struct {
+	Client *fetch.Client
+	Reader *scrape.Reader
+}
+
+// A crawl is one site being read.
+type crawl struct {
+	Crawler
+	Options
+	start  *url.URL
+	hosts  []string // the hosts of the start page, without www
+	log    Log
+	robots map[string]*Robots
+	seen   map[string]bool
+	queue  []Target
+	pages  int
+}
+
+// Crawl reads a site from its start address with options that were compiled. from is nil
+// for a new crawl. It returns an error when the site could not be read at all, or the
+// log failed; what happened to each page is in the log.
+func (c Crawler) Crawl(ctx context.Context, start *url.URL, o Options, from *Progress, log Log) error {
+	r := &crawl{Crawler: c, Options: o, start: start, hosts: []string{bare(start.Host)}, log: log, robots: map[string]*Robots{}, seen: map[string]bool{}}
+	if !o.IgnoreRobots {
+		robots, err := c.robotsOf(ctx, start)
+		if err != nil {
+			return err
+		}
+		r.robots[start.Host] = robots
+	}
+	r.space(start.Host)
+	if from == nil {
+		if err := r.begin(ctx); err != nil {
+			return err
+		}
+	} else {
+		r.queue, r.pages = slices.Clone(from.Waiting), from.Pages
+		for _, t := range from.Waiting {
+			r.mark(t.URL)
+		}
+		for _, text := range from.Read {
+			r.mark(text)
+		}
+	}
+	return r.run(ctx)
+}
+
+func (r *crawl) mark(text string) bool {
+	u, err := address.Parse(text)
+	if err != nil {
+		return false
+	}
+	key := Key(u, r.IgnoreQuery)
+	if r.seen[key] {
+		return false
+	}
+	r.seen[key] = true
+	return true
+}
+
+// space has the client keep the delay the crawl or the site asks for.
+func (r *crawl) space(host string) {
+	delay := r.Delay
+	if robots := r.robots[host]; robots != nil {
+		delay = max(delay, robots.delay)
+	}
+	if delay > 0 {
+		u := &url.URL{Host: host}
+		r.Client.Space(u.Hostname(), delay)
+	}
+}
+
+// begin reads the start page, whose failure is the crawl's, and the sitemaps.
+func (r *crawl) begin(ctx context.Context) error {
+	first := Target{URL: r.start.String()}
+	r.mark(first.URL)
+	if robots := r.robots[r.start.Host]; robots != nil && !robots.Allows(r.start) {
+		return failure.New(failure.Robots, "the robots.txt of %s asks not to read %s", r.start.Host, r.start.Path)
+	}
+	if err := r.log.Found([]Target{first}); err != nil {
+		return err
+	}
+	var listed []Target
+	if r.Sitemap != Skip {
+		pages, err := sitemapped(ctx, r.Client, r.sitemaps())
+		if err != nil {
+			return err
+		}
+		for _, u := range pages {
+			listed = append(listed, Target{URL: u.String()})
+		}
+	}
+	page, err := r.Reader.Read(ctx, r.start, r.Page)
+	if err != nil {
+		if ctx.Err() == nil && len(listed) == 0 {
+			r.log.Read(Result{Target: first, Err: err})
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+	// The site may have moved to another host as a whole.
+	if page != nil {
+		if to, err := address.Parse(page.Metadata.URL); err == nil && !slices.Contains(r.hosts, bare(to.Host)) {
+			r.hosts = append(r.hosts, bare(to.Host))
+		}
+	}
+	if err := r.add(ctx, listed); err != nil {
+		return err
+	}
+	return r.took(ctx, Result{Target: first, Page: page, Err: err, Silent: !r.chosen(r.start)})
+}
+
+// sitemaps are where a site's sitemaps are said to be, or usually are.
+func (r *crawl) sitemaps() []string {
+	if robots := r.robots[r.start.Host]; robots != nil && len(robots.Sitemaps) > 0 {
+		return robots.Sitemaps
+	}
+	return []string{r.start.Scheme + "://" + r.start.Host + "/sitemap.xml"}
+}
+
+// run reads what is waiting, and what is found on the way, up to the limit.
+func (r *crawl) run(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	results := make(chan Result)
+	var reading sync.WaitGroup
+	defer reading.Wait()
+	defer cancel()
+	underWay := 0
+	for {
+		for underWay < r.Concurrency && len(r.queue) > 0 && r.pages+underWay < r.Limit {
+			t := r.queue[0]
+			r.queue = r.queue[1:]
+			underWay++
+			u, err := address.Parse(t.URL)
+			o := r.Page
+			if err == nil && bare(u.Host) != bare(r.start.Host) {
+				o.Headers = nil // they may be secret, and are for the site the user named
+			}
+			reading.Go(func() {
+				result := Result{Target: t, Err: err}
+				if err == nil {
+					result.Page, result.Err = r.Reader.Read(ctx, u, o)
+				}
+				select {
+				case results <- result:
+				case <-ctx.Done():
+				}
+			})
+		}
+		if underWay == 0 {
+			return nil
+		}
+		select {
+		case result := <-results:
+			underWay--
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if err := r.took(ctx, result); err != nil {
+				return err
+			}
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+// took keeps a result and follows the page's links.
+func (r *crawl) took(ctx context.Context, result Result) error {
+	if result.Page != nil && !result.Silent {
+		asked, _ := address.Parse(result.URL)
+		final, err := address.Parse(result.Page.Metadata.URL)
+		// A page that led to one already read is not another.
+		if err == nil && Key(asked, r.IgnoreQuery) != Key(final, r.IgnoreQuery) && !r.mark(final.String()) {
+			result.Silent = true
+		}
+	}
+	if !result.Silent {
+		r.pages++
+	}
+	if err := r.log.Read(result); err != nil {
+		return err
+	}
+	if result.Page == nil || r.Sitemap == Only || (r.MaxDepth >= 0 && result.Depth >= r.MaxDepth) {
+		return nil
+	}
+	if final, err := address.Parse(result.Page.Metadata.URL); err == nil && r.external(final) {
+		return nil
+	}
+	var found []Target
+	for _, a := range result.Page.Anchors {
+		found = append(found, Target{URL: a.URL, Depth: result.Depth + 1})
+	}
+	return r.add(ctx, found)
+}
+
+// add queues the targets that belong to the crawl and are new to it.
+func (r *crawl) add(ctx context.Context, targets []Target) error {
+	var fresh []Target
+	for _, t := range targets {
+		u, err := address.Parse(t.URL)
+		if err != nil {
+			continue
+		}
+		u.Fragment = ""
+		if !r.belongs(u) {
+			continue
+		}
+		if key := Key(u, r.IgnoreQuery); r.seen[key] || len(r.seen) >= maxSitemapped+r.Limit {
+			continue
+		}
+		if !r.IgnoreRobots {
+			robots, known := r.robots[u.Host]
+			if !known {
+				// A host whose rules cannot be learned is left alone.
+				if robots, err = r.robotsOf(ctx, u); ctx.Err() != nil {
+					return ctx.Err()
+				}
+				if err != nil {
+					robots = &Robots{rules: []rule{{pattern: "/"}}}
+				}
+				r.robots[u.Host] = robots
+				r.space(u.Host)
+			}
+			if !robots.Allows(u) {
+				r.mark(u.String())
+				err := failure.New(failure.Robots, "the robots.txt of %s asks not to read this page", u.Host)
+				if err := r.log.Read(Result{Target: t, Err: err}); err != nil {
+					return err
+				}
+				continue
+			}
+		}
+		r.mark(u.String())
+		fresh = append(fresh, Target{URL: u.String(), Depth: t.Depth})
+	}
+	if len(fresh) == 0 {
+		return nil
+	}
+	r.queue = append(r.queue, fresh...)
+	return r.log.Found(fresh)
+}
+
+func (r *crawl) external(u *url.URL) bool {
+	host := bare(u.Host)
+	if slices.Contains(r.hosts, host) {
+		return false
+	}
+	return !r.Subdomains || !slices.ContainsFunc(r.hosts, func(h string) bool {
+		return domain((&url.URL{Host: h}).Hostname()) == domain((&url.URL{Host: host}).Hostname())
+	})
+}
+
+// belongs reports whether an address is one the crawl reads.
+func (r *crawl) belongs(u *url.URL) bool {
+	if isFile(u) || !r.chosen(u) {
+		return false
+	}
+	if r.external(u) {
+		return r.ExternalLinks
+	}
+	if r.EntireDomain || !slices.Contains(r.hosts, bare(u.Host)) {
+		return true
+	}
+	top := strings.TrimSuffix(strings.TrimSuffix(r.start.EscapedPath(), "index.html"), "/")
+	path := u.EscapedPath()
+	return top == "" || path == top || strings.HasPrefix(path, top+"/")
+}
+
+// robotsOf reads a host's robots.txt. A host without one allows everything. One that
+// fails to answer may well have rules, and is an error.
+func (c Crawler) robotsOf(ctx context.Context, u *url.URL) (*Robots, error) {
+	at := &url.URL{Scheme: u.Scheme, Host: u.Host, Path: "/robots.txt"}
+	resp, err := c.Client.Get(ctx, fetch.Request{URL: at})
+	if err == nil {
+		return ParseRobots(string(resp.Body), Agent), nil
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if f := failure.Of(err); f != nil && f.Status >= 400 && f.Status < 500 && f.Code != failure.RateLimited {
+		return &Robots{}, nil
+	}
+	return nil, failure.New(failure.Robots, "the robots.txt of %s could not be read, so its rules are not known: %w", u.Host, err)
+}

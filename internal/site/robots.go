@@ -1,0 +1,150 @@
+package site
+
+import (
+	"bufio"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// maxRobots is how much of a robots.txt is read, the least RFC 9309 asks for.
+const maxRobots = 500 << 10
+
+// maxDelay is the longest Crawl-delay that is kept.
+const maxDelay = 30 * time.Second
+
+// Robots are the rules of a site's robots.txt for webb (RFC 9309).
+type Robots struct {
+	rules    []rule
+	delay    time.Duration
+	Sitemaps []string
+}
+
+type rule struct {
+	pattern string
+	allow   bool
+}
+
+// ParseRobots reads a robots.txt. The rules are those of the groups that name the
+// agent, or else of those for every agent.
+func ParseRobots(text, agent string) *Robots {
+	text = text[:min(len(text), maxRobots)]
+	var own, every Robots
+	r := &Robots{}
+	named := false
+	var groups []*Robots // those the lines being read belong to
+	agents := false      // the last line named an agent
+	lines := bufio.NewScanner(strings.NewReader(text))
+	lines.Buffer(nil, maxRobots+1)
+	for lines.Scan() {
+		line, _, _ := strings.Cut(strings.TrimPrefix(lines.Text(), "\ufeff"), "#")
+		key, value, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		value = strings.TrimSpace(value)
+		switch strings.ToLower(strings.TrimSpace(key)) {
+		case "user-agent":
+			if !agents {
+				groups = nil
+			}
+			agents = true
+			switch {
+			case value == "*":
+				groups = append(groups, &every)
+			case strings.EqualFold(product(value), agent):
+				named = true
+				groups = append(groups, &own)
+			}
+			continue
+		case "sitemap":
+			r.Sitemaps = append(r.Sitemaps, value)
+			continue
+		case "allow", "disallow":
+			if value != "" {
+				for _, g := range groups {
+					g.rules = append(g.rules, rule{pattern: decoded(value), allow: strings.EqualFold(strings.TrimSpace(key), "allow")})
+				}
+			}
+		case "crawl-delay":
+			if seconds, err := strconv.ParseFloat(value, 64); err == nil && seconds > 0 {
+				for _, g := range groups {
+					g.delay = min(time.Duration(min(seconds, maxDelay.Seconds())*float64(time.Second)), maxDelay)
+				}
+			}
+		}
+		agents = false
+	}
+	use := every
+	if named {
+		use = own
+	}
+	r.rules, r.delay = use.rules, use.delay
+	return r
+}
+
+// product is the name in a user-agent line, without a version.
+func product(value string) string {
+	end := strings.IndexFunc(value, func(r rune) bool {
+		return r != '-' && r != '_' && (r < 'a' || r > 'z') && (r < 'A' || r > 'Z')
+	})
+	if end < 0 {
+		return value
+	}
+	return value[:end]
+}
+
+// decoded is a path or pattern with its escapes read, so that two spellings of a
+// character match.
+func decoded(path string) string {
+	if out, err := url.PathUnescape(path); err == nil {
+		return out
+	}
+	return path
+}
+
+// Allows reports whether the rules let an address be read: the longest rule that matches
+// it decides, an allowing one before a forbidding one of the same length.
+func (r *Robots) Allows(u *url.URL) bool {
+	path := u.EscapedPath()
+	if path == "" {
+		path = "/"
+	}
+	if u.RawQuery != "" {
+		path += "?" + u.RawQuery
+	}
+	if path == "/robots.txt" {
+		return true
+	}
+	path = decoded(path)
+	best, allowed := -1, true
+	for _, rule := range r.rules {
+		if n := len(rule.pattern); (n > best || n == best && rule.allow) && matches(rule.pattern, path) {
+			best, allowed = n, rule.allow
+		}
+	}
+	return allowed
+}
+
+// matches reports whether a pattern begins a path: * stands for any characters, and $ at
+// its end for the path's end.
+func matches(pattern, path string) bool {
+	pattern, whole := strings.CutSuffix(pattern, "$")
+	parts := strings.Split(pattern, "*")
+	if !strings.HasPrefix(path, parts[0]) {
+		return false
+	}
+	rest := path[len(parts[0]):]
+	for i, part := range parts[1:] {
+		if whole && i == len(parts)-2 {
+			return strings.HasSuffix(rest, part)
+		}
+		at := strings.Index(rest, part)
+		if at < 0 {
+			return false
+		}
+		rest = rest[at+len(part):]
+	}
+	return !whole || rest == ""
+}

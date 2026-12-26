@@ -1,0 +1,349 @@
+package site
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/gotry-io/webb/internal/address"
+	"github.com/gotry-io/webb/internal/clock"
+	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/fetch"
+	"github.com/gotry-io/webb/internal/scrape"
+)
+
+// A fake is a site whose pages the test writes: a path's page, a status when it begins
+// with a number, or a redirect when it begins with ">". @ stands for the site's address.
+type fake struct {
+	*httptest.Server
+	pages map[string]string
+	mu    sync.Mutex
+	asked []string
+	heads map[string]http.Header
+}
+
+func newFake(t *testing.T, pages map[string]string) *fake {
+	f := &fake{pages: pages, heads: map[string]http.Header{}}
+	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.asked = append(f.asked, r.URL.RequestURI())
+		f.heads[r.URL.Path] = r.Header
+		f.mu.Unlock()
+		page, ok := f.pages[r.URL.RequestURI()]
+		var status int
+		switch {
+		case !ok:
+			http.NotFound(w, r)
+		case strings.HasPrefix(page, ">"):
+			http.Redirect(w, r, f.fill(page[1:]), http.StatusFound)
+		default:
+			if _, err := fmt.Sscanf(page, "%d", &status); err == nil {
+				w.WriteHeader(status)
+				return
+			}
+			if strings.HasSuffix(r.URL.Path, ".txt") {
+				w.Header().Set("Content-Type", "text/plain")
+			} else {
+				w.Header().Set("Content-Type", "text/html")
+			}
+			fmt.Fprint(w, f.fill(page))
+		}
+	}))
+	t.Cleanup(f.Close)
+	return f
+}
+
+func (f *fake) fill(text string) string { return strings.ReplaceAll(text, "@", f.URL) }
+
+func links(to ...string) string {
+	page := "<p>Text</p>"
+	for _, u := range to {
+		page += fmt.Sprintf(`<nav><a href="%s">to %s</a></nav>`, u, u)
+	}
+	return page
+}
+
+// A memory is a log kept in memory.
+type memory struct {
+	found   []Target
+	results []Result
+	stop    func(Result) error
+}
+
+func (m *memory) Found(t []Target) error { m.found = append(m.found, t...); return nil }
+func (m *memory) Read(r Result) error {
+	m.results = append(m.results, r)
+	if m.stop != nil {
+		return m.stop(r)
+	}
+	return nil
+}
+
+// read are the paths of the pages among the results, in order, and failed the failures.
+func (m *memory) read(f *fake) (read []string, failed map[string]failure.Code) {
+	failed = map[string]failure.Code{}
+	for _, r := range m.results {
+		path := strings.TrimPrefix(r.URL, f.URL)
+		switch {
+		case r.Err != nil:
+			failed[path] = failure.Of(r.Err).Code
+		case !r.Silent:
+			read = append(read, path)
+		}
+	}
+	return read, failed
+}
+
+func crawler() (Crawler, *clock.Fake) {
+	now := clock.NewFake(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+	c := fetch.New(fetch.Options{Version: "1", Guard: &address.Guard{Private: true}, Clock: now})
+	return Crawler{Client: c, Reader: scrape.NewReader(c, nil)}, now
+}
+
+func parse(t *testing.T, raw string) *url.URL {
+	t.Helper()
+	u, err := address.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
+}
+
+func run(t *testing.T, f *fake, path string, set func(*Options)) ([]string, map[string]failure.Code, error) {
+	t.Helper()
+	o := Defaults()
+	o.Concurrency = 1 // in a known order
+	if set != nil {
+		set(&o)
+	}
+	if err := o.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := crawler()
+	m := &memory{}
+	err := c.Crawl(t.Context(), parse(t, f.URL+path), o, nil, m)
+	read, failed := m.read(f)
+	return read, failed, err
+}
+
+func same(t *testing.T, what string, got []string, want string) {
+	t.Helper()
+	if strings.Join(got, " ") != want {
+		t.Errorf("%s:\n%s, want\n%s", what, strings.Join(got, " "), want)
+	}
+}
+
+func TestCrawlFollowsSitemapsAndLinks(t *testing.T) {
+	f := newFake(t, map[string]string{
+		"/robots.txt":        "User-agent: *\nDisallow: /secret\nSitemap: @/map.xml\n",
+		"/map.xml":           `<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>@/pages.xml</loc></sitemap></sitemapindex>`,
+		"/pages.xml":         `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>@/listed</loc></url><url><loc>@/a/?utm_source=map</loc></url></urlset>`,
+		"/":                  links("/a", "/b#part", "/a/index.html", "/logo.png", "/secret/x", "https://other.example/", "mailto:a@example.com", "/old", "/missing"),
+		"/a/?utm_source=map": links("/", "/deep"),
+		"/b":                 links("/deep?b=2&a=1", "/deep?a=1&b=2"),
+		"/listed":            links(),
+		"/old":               ">/b",
+		"/deep":              links(),
+		"/deep?b=2&a=1":      links(),
+	})
+	read, failed, err := run(t, f, "/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same(t, "the pages read", read, "/ /listed /a/?utm_source=map /b /deep /deep?b=2&a=1")
+	if len(failed) != 2 || failed["/secret/x"] != failure.Robots || failed["/missing"] != failure.NotFound {
+		t.Errorf("failures: %v", failed)
+	}
+	for _, path := range f.asked {
+		if strings.HasPrefix(path, "/secret") {
+			t.Error("a page robots.txt closes was asked for")
+		}
+	}
+}
+
+func TestCrawlStaysWhereItIsAsked(t *testing.T) {
+	other := newFake(t, map[string]string{"/robots.txt": "404", "/away": links("/further"), "/further": links()})
+	pages := map[string]string{
+		"/robots.txt": "404",
+		"/docs":       links("/docs/a", "/pricing", "/docsy", other.URL+"/away"),
+		"/docs/a":     links("/docs/b"), "/docs/b": links("/docs/c"), "/docs/c": links(),
+		"/pricing": links(), "/docsy": links(),
+	}
+	secret := func(o *Options) { o.Page.Headers = map[string]string{"Authorization": "mine"} }
+	for name, test := range map[string]struct {
+		set  func(*Options)
+		want string
+	}{
+		"below the start":         {nil, "/docs /docs/a /docs/b /docs/c"},
+		"the entire domain":       {func(o *Options) { o.EntireDomain = true }, "/docs /docs/a /pricing /docsy /docs/b /docs/c"},
+		"up to a limit":           {func(o *Options) { o.Limit = 2 }, "/docs /docs/a"},
+		"up to a depth":           {func(o *Options) { o.MaxDepth = 1 }, "/docs /docs/a"},
+		"paths taken":             {func(o *Options) { o.IncludePaths = []string{"/[ab]$"} }, "/docs/a /docs/b"},
+		"paths left out":          {func(o *Options) { o.ExcludePaths = []string{"b"} }, "/docs /docs/a"},
+		"other sites, one step":   {func(o *Options) { o.ExternalLinks = true; secret(o) }, "/docs /docs/a " + other.URL + "/away /docs/b /docs/c"},
+		"only what a sitemap has": {func(o *Options) { o.Sitemap = Only }, "/docs"},
+	} {
+		f := newFake(t, pages)
+		read, failed, err := run(t, f, "/docs", test.set)
+		if err != nil || len(failed) > 0 {
+			t.Errorf("%s: %v, %v", name, failed, err)
+		}
+		same(t, name, read, test.want)
+		if name == "other sites, one step" && (f.heads["/docs/a"].Get("Authorization") != "mine" || other.heads["/away"].Get("Authorization") != "") {
+			t.Error("the user's header did not go to the site they named and only there")
+		}
+	}
+}
+
+func TestCrawlFailures(t *testing.T) {
+	for name, test := range map[string]struct {
+		pages map[string]string
+		want  failure.Code
+	}{
+		"the start page is missing":  {map[string]string{"/robots.txt": "404"}, failure.NotFound},
+		"robots.txt closes the site": {map[string]string{"/robots.txt": "User-agent: *\nDisallow: /", "/": links()}, failure.Robots},
+		"robots.txt does not answer": {map[string]string{"/robots.txt": "500", "/": links()}, failure.Robots},
+	} {
+		if read, _, err := run(t, newFake(t, test.pages), "/", nil); !failure.Is(err, test.want) || len(read) > 0 {
+			t.Errorf("%s: %v, %v; want %s", name, read, err, test.want)
+		}
+	}
+	closed := newFake(t, map[string]string{"/robots.txt": "User-agent: *\nDisallow: /", "/": links()})
+	if read, _, err := run(t, closed, "/", func(o *Options) { o.IgnoreRobots = true }); err != nil || len(read) != 1 {
+		t.Errorf("a site whose user is responsible for it: %v, %v", read, err)
+	}
+}
+
+func TestCrawlKeepsTheDelay(t *testing.T) {
+	f := newFake(t, map[string]string{"/robots.txt": "User-agent: webb\nCrawl-delay: 7", "/": links("/a", "/b"), "/a": links(), "/b": links()})
+	o := Defaults()
+	o.Sitemap = Skip
+	if err := o.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	c, now := crawler()
+	before := now.Now()
+	if err := c.Crawl(t.Context(), parse(t, f.URL), o, nil, &memory{}); err != nil {
+		t.Fatal(err)
+	}
+	if took := now.Now().Sub(before); took < 14*time.Second {
+		t.Errorf("3 pages 7 seconds apart took %v", took)
+	}
+}
+
+func TestCrawlGoesOnWhereItStopped(t *testing.T) {
+	pages := map[string]string{"/robots.txt": "404"}
+	var all []string
+	for i := range 20 {
+		all = append(all, fmt.Sprintf("/%d", i))
+		pages[all[i]] = links("/", "/20")
+	}
+	pages["/"], pages["/20"] = links(all...), links()
+	f := newFake(t, pages)
+	o := Defaults()
+	if err := o.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := crawler()
+	stopped := errors.New("stopped")
+	first := &memory{}
+	first.stop = func(Result) error {
+		if len(first.results) == 8 {
+			return stopped
+		}
+		return nil
+	}
+	if err := c.Crawl(t.Context(), parse(t, f.URL), o, nil, first); !errors.Is(err, stopped) {
+		t.Fatalf("%v, want the log's error", err)
+	}
+	p := &Progress{Pages: len(first.results)}
+	for _, r := range first.results {
+		p.Read = append(p.Read, r.URL)
+	}
+	for _, t := range first.found {
+		if !slices.Contains(p.Read, t.URL) {
+			p.Waiting = append(p.Waiting, t)
+		}
+	}
+	second := &memory{}
+	c, _ = crawler()
+	if err := c.Crawl(t.Context(), parse(t, f.URL), o, p, second); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]int{}
+	for _, r := range append(first.results, second.results...) {
+		seen[r.URL]++
+		if seen[r.URL] > 1 {
+			t.Errorf("%s was read twice", r.URL)
+		}
+	}
+	if len(seen) != 22 {
+		t.Errorf("%d pages were read, want 22", len(seen))
+	}
+}
+
+func TestCrawlEndsWhenItIsCancelled(t *testing.T) {
+	f := newFake(t, map[string]string{"/robots.txt": "404", "/": links("/a", "/b"), "/a": links(), "/b": links()})
+	o := Defaults()
+	if err := o.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := crawler()
+	ctx, cancel := context.WithCancel(t.Context())
+	m := &memory{stop: func(Result) error { cancel(); return nil }}
+	if err := c.Crawl(ctx, parse(t, f.URL), o, nil, m); !errors.Is(err, context.Canceled) {
+		t.Errorf("%v, want canceled", err)
+	}
+}
+
+func TestMap(t *testing.T) {
+	f := newFake(t, map[string]string{
+		"/robots.txt":  "User-agent: *\nDisallow: /b",
+		"/sitemap.xml": `<urlset><url><loc>@/listed?x=1</loc></url><url><loc>@/a</loc></url></urlset>`,
+		"/":            "<title>Home</title>" + links("/a", "/b", "https://other.example/x"),
+	})
+	c, _ := crawler()
+	show := func(o MapOptions) string {
+		links, err := c.Map(t.Context(), parse(t, f.URL), o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, l := range links {
+			out = append(out, strings.TrimPrefix(l.URL, f.URL)+"="+l.Title)
+		}
+		return strings.Join(out, " ")
+	}
+	if got, want := show(MapDefaults()), "=Home /listed= /a=to /a /b=to /b"; got != want {
+		t.Errorf("%s, want %s", got, want)
+	}
+	o := MapDefaults()
+	o.Search, o.IgnoreQuery = "listed x", false
+	if got, want := show(o), "/listed?x=1="; got != want {
+		t.Errorf("search: %s, want %s", got, want)
+	}
+	o = MapDefaults()
+	o.Sitemap, o.Limit = Skip, 2
+	if got, want := show(o), "=Home /a=to /a"; got != want {
+		t.Errorf("without a sitemap: %s, want %s", got, want)
+	}
+}
+
+func TestSitemaps(t *testing.T) {
+	pages, more := parseSitemap([]byte(`<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+		<url><loc> https://example.com/a?x=1&amp;y=2 </loc><image:image><image:loc>https://example.com/i.png</image:loc></image:image></url><url><loc>https://example.com/b</loc>`))
+	if strings.Join(pages, " ") != "https://example.com/a?x=1&y=2 https://example.com/b" || len(more) != 0 {
+		t.Errorf("%v, %v", pages, more)
+	}
+	if pages, _ := parseSitemap([]byte("https://example.com/a\nhttps://example.com/b\n")); len(pages) != 2 {
+		t.Errorf("a list of addresses: %v", pages)
+	}
+}
