@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/gotry-io/webb/internal/chars"
 	"github.com/gotry-io/webb/internal/client"
 	"github.com/gotry-io/webb/internal/clock"
 	"github.com/gotry-io/webb/internal/compare"
@@ -215,15 +216,15 @@ func at(t time.Time) string {
 	return t.Local().Format("2006-01-02 15:04")
 }
 
-// plain is a text from outside without what a terminal would act on: control characters,
-// and those that turn the direction of what follows.
+// plain is a text from outside without what a terminal would act on: beside what no text
+// holds, all that turns the direction of what follows, since webb's own words follow.
 func plain(text string) string {
 	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) && r != '\n' && r != '\t' || unicode.Is(unicode.Bidi_Control, r) {
+		if unicode.Is(unicode.Bidi_Control, r) {
 			return -1
 		}
 		return r
-	}, text)
+	}, chars.Clean(text))
 }
 
 func oneLine(text string) string { return strings.Join(strings.Fields(plain(text)), " ") }
