@@ -54,8 +54,8 @@ type Server struct {
 	held      shelf
 	handshake bool // the client began with one
 
-	writing sync.Mutex
-	out     io.Writer
+	told  <-chan struct{} // closed when webb is told to stop
+	lines chan []byte     // to the client
 
 	mu       sync.Mutex
 	underWay map[string]context.CancelFunc // by the request's id
@@ -102,12 +102,28 @@ type reply struct {
 }
 
 // Serve answers the messages on in until it ends or ctx does. What is under way then is
-// ended. A read of in may outlast it, for nothing can end one.
+// ended. A read of in may outlast it, for nothing can end one, and so may a write to a client
+// that does not read, when ctx ends.
 func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
+	s.told, s.lines, s.underWay = ctx.Done(), make(chan []byte), map[string]context.CancelFunc{}
 	ctx, cancel := context.WithCancel(ctx)
-	defer s.busy.Wait()
-	defer cancel()
-	s.ctx, s.out, s.underWay = ctx, out, map[string]context.CancelFunc{}
+	s.ctx = ctx
+	written := make(chan struct{})
+	go func() {
+		defer close(written)
+		for line := range s.lines {
+			out.Write(line) // the client is gone when it fails, and so will be the input
+		}
+	}()
+	defer func() {
+		cancel()
+		s.busy.Wait()
+		close(s.lines)
+		select {
+		case <-written:
+		case <-s.told:
+		}
+	}()
 
 	lines, ended := make(chan []byte), make(chan error, 1)
 	go func() {
@@ -294,7 +310,7 @@ func (s *Server) cancel(id string) {
 	}
 }
 
-// send writes one message, on a line of its own.
+// send has one message written, on a line of its own.
 func (s *Server) send(r reply) {
 	r.Version = "2.0"
 	// What pages hold need not be sound text, and is made so.
@@ -303,7 +319,8 @@ func (s *Server) send(r reply) {
 		s.Log.Error("writing a message failed", "error", err)
 		return
 	}
-	s.writing.Lock()
-	defer s.writing.Unlock()
-	s.out.Write(append(line, '\n')) // the client is gone when it fails, and so will be the input
+	select {
+	case s.lines <- append(line, '\n'):
+	case <-s.told:
+	}
 }

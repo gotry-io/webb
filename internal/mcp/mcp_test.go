@@ -392,11 +392,22 @@ func TestTheEnd(t *testing.T) {
 		t.Fatal("the server goes on after its input ended")
 	}
 
-	in, _ := io.Pipe()
+	in, client := io.Pipe()
 	ctx, stop := context.WithCancel(t.Context())
+	ended := make(chan error, 1)
+	go func() {
+		_, unread := io.Pipe()
+		ended <- (&Server{}).Serve(ctx, in, unread)
+	}()
+	io.WriteString(client, "no message\nnor this\n") // the first answer is not read, and the second waits for it
 	stop()
-	if err := (&Server{}).Serve(ctx, in, io.Discard); err != nil {
-		t.Errorf("told to stop: %v", err)
+	select {
+	case err := <-ended:
+		if err != nil {
+			t.Errorf("told to stop: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the server goes on for a client that does not read, though it was told to stop")
 	}
 	if err := (&Server{}).Serve(t.Context(), strings.NewReader(strings.Repeat("x", maxLine+1)), io.Discard); err == nil {
 		t.Error("a line without end is taken")
