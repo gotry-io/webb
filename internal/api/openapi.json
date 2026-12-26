@@ -1289,7 +1289,7 @@
       "token": {
         "type": "http",
         "scheme": "bearer",
-        "description": "The server's `WEBB_TOKEN`. A server without one answers this machine only, and needs none."
+        "description": "The token is the server's `WEBB_TOKEN`, sent with each request. A server without one answers this machine only, and needs none."
       }
     },
     "parameters": {
