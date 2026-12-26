@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json/jsontext"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -158,5 +159,28 @@ func TestWhatIsWrittenIsRead(t *testing.T) {
 	}
 	if !strings.HasPrefix(out.String(), "# what is left out\nmonitors:\n  # checked\n  # it says monitors: b\n  a:\n    urls:\n") {
 		t.Errorf("%s", out.String())
+	}
+}
+
+func TestAMonitorThatIsOutStandsInComments(t *testing.T) {
+	of := func(selector string) jsontext.Value {
+		text, _ := jsontext.AppendQuote(nil, selector)
+		return jsontext.Value(`{"urls":["https://example.com/"],"page":{"include":[` + string(text) + `]}}`)
+	}
+	var out bytes.Buffer
+	err := Write(&out, []string{"above", "", "below"}, []Shown{{Name: "a", Definition: of("p"), About: []string{"not watched"}, Out: true}, {Name: "b", Definition: of("two\n\nlines\n"), Out: true}, {Name: "c", Definition: of("p")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "# above\n#\n# below\nmonitors:\n  # not watched\n  #a:\n  #  urls:\n  #  - https://example.com/\n  #  page:\n  #    include:\n  #    - p\n\n"; !strings.HasPrefix(out.String(), want) {
+		t.Errorf("%s\nwant\n%s", out.String(), want)
+	}
+	all, wrong := Read("f.yaml", out.Bytes())
+	if wrong != nil || len(all) != 1 || all[0].Name != "c" {
+		t.Errorf("%v, %v, want c alone\n%s", all, wrong, out.String())
+	}
+	all, wrong = Read("f.yaml", regexp.MustCompile(`(?m)^  #([^ ]|  )`).ReplaceAll(out.Bytes(), []byte("  $1")))
+	if wrong != nil || len(all) != 3 || string(all[1].Definition) != string(of("two\n\nlines\n")) {
+		t.Errorf("%v, %v, want all three once the marks are gone\n%s", all, wrong, out.String())
 	}
 }

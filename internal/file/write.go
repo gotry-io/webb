@@ -14,6 +14,9 @@ type Shown struct {
 	Name       string
 	Definition jsontext.Value
 	About      []string // lines about it, written as comments
+	// Out is that nobody is to watch it as it is. It is written as comments, each line
+	// with a # before it and no space, so that whoever takes these away has it.
+	Out bool
 }
 
 // Write writes monitors so that Read reads them. about are lines at the top of the file,
@@ -36,7 +39,10 @@ func Write(w io.Writer, about []string, monitors []Shown) error {
 			return err
 		}
 		for line := range strings.Lines(string(text)) {
-			if line != "\n" {
+			switch {
+			case m.Out:
+				line = "  #" + line
+			case line != "\n":
 				line = "  " + line
 			}
 			out.WriteString(line)
@@ -49,7 +55,7 @@ func Write(w io.Writer, about []string, monitors []Shown) error {
 // comment writes lines as comments. A line of theirs cannot end the comment.
 func comment(out *strings.Builder, indent string, lines []string) {
 	for _, line := range lines {
-		out.WriteString(indent + "# " + strings.Join(strings.Fields(line), " ") + "\n")
+		out.WriteString(strings.TrimRight(indent+"# "+strings.Join(strings.Fields(line), " "), " ") + "\n")
 	}
 }
 
