@@ -6,7 +6,8 @@
 webb scrape https://example.com/pricing            # a page as Markdown
 webb crawl https://docs.example.com --output docs  # a site as a folder of Markdown files
 webb map https://example.com                       # every address of a site
-webb serve                                         # the same over HTTP
+webb serve                                         # the same over HTTP, and pages watched for you
+webb changes                                       # what changed on them
 webb mcp                                           # the same for an AI assistant
 ```
 
@@ -115,22 +116,59 @@ A crawl goes on after the server is restarted. The server reads the public inter
 
 ### Watch pages
 
-A server keeps reading what a monitor names, and tells what changed:
+A [server](#run-a-server) keeps reading what a monitor names, and tells what changed:
 
 ```bash
-curl -X PUT http://127.0.0.1:9322/v1/monitors/pricing -d '{
-  "urls": ["https://example.com/pricing"],
-  "schedule": "every 30m",
-  "notify": ["ntfy://ntfy.sh/my-topic"]
-}'
+webb monitor add pricing https://example.com/pricing --schedule "every 30m" --notify team
+webb changes
 ```
 
-- `url` in place of `urls` watches a whole site, and tells of new and removed pages too.
-- `"page": {"fields": {"price": ".price"}}` compares only that value, and [`entries`](docs/design/extraction.md#entries) tells of new posts, releases or jobs in a list.
-- `schedule` also takes `every 15m from 8:00 to 18:00 on weekdays`, `daily at 9:00`, `mondays at 9:00` or a cron expression, in the time zone you name.
-- A page that cannot be read is told of as that, never as a change.
+```
+2026-12-01 09:30  pricing  changed  Plans and prices
+  https://example.com/pricing
 
-Programs get [signed webhooks](docs/design/notifications.md#webhooks), or read `GET /v1/changes`, which gives every change once and in order. [How monitoring works](docs/design/monitoring.md), and [where changes can be sent](docs/design/notifications.md).
+  Plans and prices > Pro
+  - $20 a month
+  + $25 a month
+```
+
+`team` is a name for a place that the server knows, such as `WEBB_NOTIFY_TEAM=ntfy://ntfy.sh/my-topic` in its environment ([where changes can be sent](docs/design/notifications.md)).
+
+| To | Add |
+|---|---|
+| watch a whole site, with its new and removed pages | `--site` |
+| compare only a value, or the posts, releases or jobs in a list | `--fields price=.price`, [`--entries`](docs/design/extraction.md#entries) |
+| be told only of what you wait for | `--notify-when "price falls by 5%"` ([conditions](docs/design/monitoring.md#conditions)) |
+| check at other times | `--schedule "every 15m from 8:00 to 18:00 on weekdays"`, `"daily at 9:00"` or a cron expression, and `--timezone Europe/Berlin` |
+| try it before it is written | `--dry-run` |
+
+`webb monitor check pricing` checks now and says what it found. `list`, `show`, `pause`, `resume` and `delete` do what they say. A page that cannot be read is told of as that, never as a change.
+
+To keep monitors in Git, write them into a file:
+
+```yaml
+monitors:
+  pricing:
+    urls: [https://example.com/pricing]
+    schedule: every 30m
+    notify: [team]
+```
+
+```bash
+webb monitor apply monitors.yaml --dry-run  # says what would change
+webb monitor apply monitors.yaml
+```
+
+A file takes [everything the API does](docs/design/cli.md#monitors-in-a-file), and `webb monitor show pricing` prints a monitor as one.
+
+Programs get [signed webhooks](docs/design/notifications.md#webhooks), follow `webb changes --follow --json`, or use the API:
+
+```bash
+curl -X PUT http://127.0.0.1:9322/v1/monitors/pricing -d '{"urls": ["https://example.com/pricing"], "schedule": "every 30m"}'
+curl "http://127.0.0.1:9322/v1/changes?last=20"
+```
+
+The commands ask the server on this machine. `--server` or `WEBB_SERVER` names another, and `WEBB_TOKEN` holds its token. [How monitoring works](docs/design/monitoring.md).
 
 ### Give it to an AI assistant
 
@@ -138,7 +176,7 @@ Programs get [signed webhooks](docs/design/notifications.md#webhooks), or read `
 claude mcp add webb -- webb mcp
 ```
 
-adds webb to Claude Code; [other assistants](docs/mcp.md) take one line or a few. The assistant can then read pages, find them on a site and read whole sites. It is told when a page could not be read, and it reaches the public internet only, unless you allow more.
+adds webb to Claude Code; [other assistants](docs/mcp.md) take one line or a few. The assistant can then read pages, find them on a site and read whole sites. It is told when a page could not be read, and it reaches the public internet only, unless you allow more. With `--server`, it can also [watch pages](docs/mcp.md#let-it-watch-pages) for you.
 
 ### When a page cannot be read
 

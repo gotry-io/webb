@@ -31,14 +31,14 @@ Done when everything the command line reads can be read over the API, and a craw
 - [x] Signed webhooks in order, retried for three days; changes also readable in order over the API
 - [x] Messages by email, Slack, Telegram, Discord and ntfy, holding the change itself
 - [x] A message when a monitor cannot read its page, and when it can again
-- [ ] Monitors as files, applied with one command
+- [x] Monitors as [files](design/cli.md#monitors-in-a-file), applied with one command; commands to write and check them, and to read what changed
 
 Done when a monitor of 100 pages runs for a week without a false alarm on pages that did not change.
 
 ## M3 Easy to start
 
 - [x] [MCP server](design/mcp.md) that reads pages, maps and crawls
-- [ ] Its tools for monitors
+- [x] Its [tools for monitors](design/mcp.md#monitors)
 - [x] A description of the API in OpenAPI, checked against the server
 - [x] Install script, Homebrew formula, container image, signed release archives, all made by [one workflow](design/release.md)
 - [ ] Website with a guide, the API reference and recipes

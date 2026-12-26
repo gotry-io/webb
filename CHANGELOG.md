@@ -15,6 +15,9 @@ User-visible changes by version. Versions follow [Semantic Versioning](https://s
 - Monitors read pages or a site on a schedule and tell what changed, confirmed by a second reading: the text by line, values by name, and new entries of a list. A page that is gone, or cannot be read, is told as that. Neither an update of webb nor other options such as `exclude` look like a change of a page, or hide one.
 - A monitor's schedule is an interval, a time of day, or a cron expression, and can keep an interval to some hours and days, as in `every 15m from 8:00 to 18:00 on weekdays`.
 - `notify_when` has a monitor tell only of what its user waits for, such as `price falls by 5%`, `price below 500 and stock has 'In stock'` or `page lacks 'Sold out'`. The other changes are recorded and marked.
+- `webb monitor` writes, lists, shows, checks, pauses and deletes a server's monitors from the command line, and `webb changes` shows what they found, or follows it for a program with `--follow --json`.
+- Monitors can be kept in YAML files. `webb monitor apply` writes them once the server would take them all, `--dry-run` says what would change, and a mistake names its file and line.
+- `POST /v1/monitors/{name}/try` checks a monitor without writing it, and says what its conditions make of the page.
 - Changes are sent as signed webhooks, by email, and to Slack, Telegram, Discord and ntfy, or are read in order over the API.
-- `webb mcp` gives AI assistants webb as a tool over the Model Context Protocol: `scrape`, `map` and `crawl`, with long answers in parts.
+- `webb mcp` gives AI assistants webb as a tool over the Model Context Protocol: `scrape`, `map` and `crawl`, with long answers in parts, and with `--server` five tools for the monitors of a server.
 - webb comes as programs for Linux and macOS with an install script, and as a container image that has Chromium and fonts in it and keeps Chromium's sandbox.
