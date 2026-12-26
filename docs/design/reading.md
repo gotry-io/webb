@@ -211,6 +211,6 @@ The parser and the Markdown converter know no limits of their own but for the de
 | `robots` | In a crawl: the site's `robots.txt` asks not to read it, or could not be read | only when it could not be read |
 | `internal` | webb itself failed on this page, which is a mistake to [report](../../CONTRIBUTING.md) | no |
 
-A failure's message can repeat what the site sent, such as the address a redirect names, on the same line and up to 500 characters of it. An AI assistant is given that part [apart from webb's words](mcp.md#failures). In a page's `warning`, `…` stands in its place.
+When a page lacks what was looked for and the address led to another one, the message names that: an offer that is gone often leads to a list. A failure's message can repeat what the site sent, such as the address a redirect names, on the same line and up to 500 characters of it. An AI assistant is given that part [apart from webb's words](mcp.md#failures). In a page's `warning`, `…` stands in its place.
 
 An answer means the same whichever way it was read. A challenge is recognized by marks only challenge pages carry, whatever their status (Cloudflare, AWS WAF, Imperva, DataDome, HUMAN and others), never by words an article could contain.

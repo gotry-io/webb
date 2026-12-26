@@ -27,8 +27,8 @@ func TestWhoseWordsAMessageHolds(t *testing.T) {
 	if !errors.Is(New(Robots, "no rules: %w", inner), broken) {
 		t.Error("a failure does not lead to its cause")
 	}
-	inner.Add("; try again")
-	if !strings.HasSuffix(inner.Message, "me\"; try again") || inner.Own() != "example.com gave no answer: …; try again" {
+	inner.Add("; try %s", Said("again"))
+	if !strings.HasSuffix(inner.Message, "me\"; try again") || inner.Own() != "example.com gave no answer: …; try …" {
 		t.Errorf("with words added: %q, %q", inner.Message, inner.Own())
 	}
 	if long := New(HTTPError, "%s", Said(strings.Repeat("字", 5000))).Message; len([]rune(long)) != maxSaid || !strings.HasSuffix(long, "字…") {

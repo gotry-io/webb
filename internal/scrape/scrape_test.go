@@ -369,6 +369,27 @@ func TestFieldsAndEntries(t *testing.T) {
 	}
 }
 
+// A product that is gone leads to a list, and an article to the site's first page.
+func TestAFailureSaysWhereTheAddressLed(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if to := r.URL.Query().Get("to"); to != "" {
+			http.Redirect(w, r, to, http.StatusFound)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, "<h1>All lamps</h1>")
+	}))
+	t.Cleanup(s.Close)
+	for _, options := range []string{`{"product": true}`, `{"fields": {"a": ".gone"}}`, `{"include": [".gone"]}`} {
+		for path, led := range map[string]bool{"/lamp?to=/lamps": true, "/lamp?to=/lamp/": false, "/lamp": false} {
+			_, err := read(t, nil, s.URL+path, rules(t, options))
+			if !failure.Is(err, failure.Empty) || strings.HasSuffix(err.Error(), "; the address led to "+s.URL+"/lamps") != led || strings.Contains(err.Error(), "led to") != led {
+				t.Errorf("%s of %s: %v", options, path, err)
+			}
+		}
+	}
+}
+
 // A feed can list more than a page may hold. Its entries are taken from the feed itself.
 func TestAFeedThatIsTooLargeForAPage(t *testing.T) {
 	at := served(t, "text/xml", "<rss><channel><item><guid>1</guid><title>"+strings.Repeat("'", 3<<20)+"</title></item></channel></rss>")

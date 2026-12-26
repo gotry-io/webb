@@ -429,7 +429,7 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 		if len(o.Include) > 0 {
 			what = "no element of the page matches include, or those that do hold nothing"
 		}
-		return nil, h, failure.New(failure.Empty, "%s", what).WithStatus(resp.Status)
+		return nil, h, lacking(failure.New(failure.Empty, "%s", what).WithStatus(resp.Status), at, resp.URL)
 	}
 	if c.File {
 		page.warn("webb cannot read a file of this type, and compares only its size and checksum")
@@ -464,6 +464,7 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 			if f.Code != failure.Empty {
 				h.Scripts = false // the page is not of the kind the rules are for, and its scripts do not change that
 			}
+			lacking(f, at, resp.URL)
 		}
 		if err != nil {
 			return nil, h, err
@@ -475,6 +476,21 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 		}
 	}
 	return page, h, nil
+}
+
+// lacking has a failure say where the address led, when that is another page than was asked
+// for: it often is why the page lacks something, as with a product that is gone.
+func lacking(f *failure.Error, asked, at string) *failure.Error {
+	from, err := url.Parse(asked)
+	if to, failed := url.Parse(at); at != "" && err == nil && failed == nil && place(from) != place(to) {
+		f.Add("; the address led to %s", failure.Said(at))
+	}
+	return f
+}
+
+// place is an address without what sites add to one of theirs, or take from it.
+func place(u *url.URL) string {
+	return strings.TrimPrefix(u.Hostname(), "www.") + strings.TrimRight(u.EscapedPath(), "/")
 }
 
 // ranges writes page numbers that ascend, as in "pages 1, 3-5".

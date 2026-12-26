@@ -102,9 +102,10 @@ func line(text string) string {
 	return text
 }
 
-// Add adds words of webb's own to the message.
-func (e *Error) Add(words string) {
-	e.Message, e.own = e.Message+words, e.own+words
+// Add adds to the message, which is formatted as that of New.
+func (e *Error) Add(format string, args ...any) {
+	more := New(e.Code, format, args...)
+	e.Message, e.own = e.Message+more.Message, e.own+more.own
 }
 
 // WithStatus returns the failure with the page's HTTP status.
