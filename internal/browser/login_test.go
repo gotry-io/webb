@@ -117,3 +117,23 @@ func TestAPersonLogsIn(t *testing.T) {
 		t.Errorf("nobody logged in: %v", err)
 	}
 }
+
+// The person sees the site, and the browser's maker nothing of it.
+func TestTheWindowSendsNothingOfItsOwn(t *testing.T) {
+	t.Parallel()
+	b, asked := proxied(t, installed(t), `<form method="post"><input name="user" autocomplete="username"><input type="password"></form><script>document.cookie = "sid=s1"</script>`, public)
+	at, err := url.Parse("http://example.net/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = b.login(t.Context(), []*url.URL{at}, func(context.Context) error {
+		time.Sleep(5 * time.Second)
+		return nil
+	}, chromedp.Flag("headless", "new"))
+	if err != nil {
+		t.Error(err)
+	}
+	if hosts := asked(); len(hosts) == 0 || slices.ContainsFunc(hosts, func(h string) bool { return h != "CONNECT example.net:80" }) {
+		t.Errorf("asked for %v", hosts)
+	}
+}

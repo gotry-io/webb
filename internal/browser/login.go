@@ -6,11 +6,10 @@ import (
 	"net/netip"
 	"net/url"
 	"slices"
-	"strings"
 	"sync"
 
 	devpage "github.com/chromedp/cdproto/page"
-	"github.com/chromedp/cdproto/storage"
+	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
 
 	"github.com/gotry-io/webb/internal/address"
@@ -56,25 +55,27 @@ func (b *Browser) login(ctx context.Context, pages []*url.URL, wait func(context
 	defer gate.Close()
 
 	options := append([]chromedp.ExecAllocatorOption{
-		chromedp.NoFirstRun, chromedp.NoDefaultBrowserCheck, chromedp.ExecPath(b.o.Path),
-		chromedp.ProxyServer(gate.Address),
-		chromedp.Flag("proxy-bypass-list", "<-loopback>"),
-		chromedp.Flag("force-webrtc-ip-handling-policy", "disable_non_proxied_udp"),
-		chromedp.Flag("disable-features", strings.Join(unwanted, ",")),
+		chromedp.NoFirstRun, chromedp.NoDefaultBrowserCheck,
 		chromedp.Flag("disable-background-networking", true),
 		chromedp.Flag("disable-sync", true),
 		// The profile is gone in a moment, and needs no key of the person's keychain.
 		chromedp.Flag("password-store", "basic"),
 		chromedp.Flag("use-mock-keychain", true),
-	}, more...)
-	if b.o.NoSandbox {
-		options = append(options, chromedp.NoSandbox)
-	}
-	root, end := chromedp.NewExecAllocator(ctx, options...)
+	}, b.options()...)
+	root, end := chromedp.NewExecAllocator(ctx, append(options, more...)...)
 	defer end()
-	window, closeWindow := chromedp.NewContext(root)
+	first, closeFirst := chromedp.NewContext(root)
+	defer closeFirst()
+	if _, err := chromedp.Run(first, chromedp.Evaluate[bool]("true")); err != nil {
+		return nil, notStarted(ctx, err)
+	}
+	window, closeWindow := chromedp.NewContext(first, by(gate))
 	defer closeWindow()
 	if _, err := chromedp.Run(window, chromedp.Evaluate[bool]("true")); err != nil {
+		return nil, notStarted(ctx, err)
+	}
+	// The browser's first page has no way out, as the browser itself.
+	if _, err := chromedp.CallBrowser(first, target.CloseTarget, target.CloseTargetParams{TargetID: chromedp.FromContext(first).Target.TargetID}); err != nil {
 		return nil, notStarted(ctx, err)
 	}
 	// What becomes of the page, the person sees.
@@ -107,11 +108,9 @@ func (b *Browser) login(ctx context.Context, pages []*url.URL, wait func(context
 			out.Hosts = append(out.Hosts, session.Host(u))
 		}
 	}
-	held, err := chromedp.CallBrowser(tab, storage.GetCookies, storage.GetCookiesParams{})
-	if err != nil {
+	if out.Cookies, err = cookies(tab); err != nil {
 		return nil, err
 	}
-	out.Cookies = cookiesOf(held.Cookies)
 	for _, host := range out.Hosts {
 		entries, err := within[map[string]string](tab, host, stored)
 		if err != nil {

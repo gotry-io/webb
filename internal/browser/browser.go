@@ -201,7 +201,8 @@ func (b *Browser) start(ctx context.Context) error {
 		return err
 	}
 	for {
-		options := b.options()
+		options := append(chromedp.DefaultExecAllocatorOptions[:], b.options()...)
+		options = append(options, chromedp.Flag("hide-scrollbars", true), chromedp.Flag("mute-audio", true))
 		if b.agent != "" {
 			options = append(options, chromedp.UserAgent(b.agent))
 		}
@@ -231,9 +232,17 @@ func (b *Browser) named(agent string) string {
 	return strings.Replace(agent, "HeadlessChrome/", "Chrome/", 1) + " " + product
 }
 
-// options are those of the browser webb starts.
+// by gives a page a browser context of its own, whose way out is a gate.
+func by(gate *fetch.Gate) chromedp.ContextOption {
+	return chromedp.WithNewBrowserContext(func(p *target.CreateBrowserContextParams) {
+		p.ProxyServer = gate.Address
+		p.ProxyBypassList = "<-loopback>" // or the browser would go to this machine directly
+	})
+}
+
+// options are those of the browser webb starts: it has no way out but the gates of its pages.
 func (b *Browser) options() []chromedp.ExecAllocatorOption {
-	options := append(chromedp.DefaultExecAllocatorOptions[:],
+	options := []chromedp.ExecAllocatorOption{
 		chromedp.ExecPath(b.o.Path),
 		chromedp.ProxyServer(nowhere),
 		// The gate looks names up. A page could have the browser ask for one of a mail
@@ -245,8 +254,7 @@ func (b *Browser) options() []chromedp.ExecAllocatorOption {
 		chromedp.Flag("webrtc-ip-handling-policy", "disable_non_proxied_udp"),
 		chromedp.Flag("force-webrtc-ip-handling-policy", "disable_non_proxied_udp"),
 		chromedp.Flag("disable-features", strings.Join(unwanted, ",")),
-		chromedp.Flag("hide-scrollbars", true),
-		chromedp.Flag("mute-audio", true))
+	}
 	if b.o.NoSandbox {
 		options = append(options, chromedp.NoSandbox)
 	}
@@ -343,10 +351,7 @@ func (b *Browser) show(ctx context.Context, v scrape.View) (out *scrape.Renderin
 	}
 	defer gate.Close()
 
-	tab, closeTab := chromedp.NewContext(root, chromedp.WithNewBrowserContext(func(p *target.CreateBrowserContextParams) {
-		p.ProxyServer = gate.Address
-		p.ProxyBypassList = "<-loopback>" // or the browser would go to this machine directly
-	}))
+	tab, closeTab := chromedp.NewContext(root, by(gate))
 	defer closeTab()
 	alive, end := context.WithCancel(tab)
 	defer end()
