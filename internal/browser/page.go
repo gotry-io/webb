@@ -41,6 +41,10 @@ var (
 	phone   = scrape.Viewport{Width: 390, Height: 844}
 )
 
+// aborted is why a request came to nothing that the browser gave up itself: for a download,
+// or because nobody is left to take the answer.
+const aborted = "net::ERR_ABORTED"
+
 // phoneAgent replaces the machine's name in the User-Agent of a phone's page.
 const phoneAgent = "Linux; Android 10; K"
 
@@ -55,6 +59,7 @@ type page struct {
 	clock  clock.Clock
 	client *fetch.Client
 	doing  string // the action under way, empty when none is
+	asked  bool   // the browser was told the address
 
 	mu       sync.Mutex
 	frame    cdp.FrameID
@@ -78,10 +83,16 @@ func (p *page) show(agent string) (*scrape.Rendering, error) {
 	if err := p.prepare(agent); err != nil {
 		return nil, err
 	}
+	p.asked = true
 	// The page's load event waits for each of its parts, and some take for ever.
 	to, err := chromedp.Call(p.ctx, devpage.Navigate, devpage.NavigateParams{URL: p.URL.String()})
 	if err != nil {
 		return nil, err
+	}
+	if to.ErrorText == aborted {
+		if err := p.clock.Sleep(p.ctx, quiet); err != nil { // the page's end, when that is why
+			return nil, err
+		}
 	}
 	if to.ErrorText != "" {
 		return nil, p.broken(p.current(), to.ErrorText)
@@ -258,7 +269,7 @@ func (p *page) listen(ev any) {
 	case *network.EventLoadingFailed:
 		switch d := p.known[cdp.LoaderID(e.RequestID)]; { // a document's request has its name
 		case d == nil:
-		case !e.Canceled:
+		case !e.Canceled && e.ErrorText != aborted:
 			d.failed = e.ErrorText
 		case d == p.coming:
 			p.coming = nil // what is downloaded, or holds nothing, takes no page's place

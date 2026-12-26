@@ -88,6 +88,10 @@ func newSite(t *testing.T) *site {
 		case "/text":
 			w.Header().Set("Content-Type", "text/plain")
 			fmt.Fprint(w, "text")
+		case "/unfinished":
+			fmt.Fprint(w, "<p>The first")
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
 		case "/cut":
 			w.Header().Set("Content-Length", "1000")
 			fmt.Fprint(w, "<p>The first")

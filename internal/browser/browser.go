@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	devbrowser "github.com/chromedp/cdproto/browser"
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/remote"
@@ -35,8 +37,10 @@ type Options struct {
 	Clock     clock.Clock // the system's when nil
 }
 
-// idle is how long a browser without a page is kept.
-const idle = time.Minute
+const (
+	idle    = time.Minute     // how long a browser without a page is kept
+	silence = 5 * time.Second // how long one may take to say that it is there
+)
 
 // A Browser shows pages. It starts Chromium for the first and stops it when there is
 // nothing to show.
@@ -79,6 +83,20 @@ func (b *Browser) halt() {
 	if b.stop != nil {
 		b.stop()
 		b.ctx, b.stop = nil, nil
+	}
+}
+
+// check stops a browser that answers no more, so that the next page has a new one.
+func (b *Browser) check(ctx context.Context) {
+	asked, cancel := context.WithTimeout(ctx, silence)
+	defer cancel()
+	if _, err := chromedp.CallBrowser(asked, devbrowser.GetVersion, cdp.Empty{}); err == nil {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.ctx == ctx {
+		b.halt()
 	}
 }
 
@@ -212,22 +230,33 @@ func (b *Browser) Turn(ctx context.Context) (done func(), err error) {
 
 // Show loads a page and returns it as its scripts made it. The caller has a turn.
 func (b *Browser) Show(ctx context.Context, v scrape.View) (*scrape.Rendering, error) {
-	host := v.URL.Hostname()
-	if err := b.o.Client.Wait(ctx, host); err != nil {
+	if err := b.o.Client.Wait(ctx, v.URL.Hostname()); err != nil {
 		return nil, err
 	}
+	out, asked, err := b.show(ctx, v)
+	if err != nil && !asked && ctx.Err() == nil {
+		// The browser ended before it was told of the page, which is not to blame for that.
+		out, _, err = b.show(ctx, v)
+	}
+	return out, err
+}
+
+// show is Show in the browser as it is found. asked is whether the browser is up to the
+// page, and false when it ended before it knew of it.
+func (b *Browser) show(ctx context.Context, v scrape.View) (out *scrape.Rendering, asked bool, err error) {
+	host := v.URL.Hostname()
 	root, agent, err := b.take()
 	if err != nil {
-		return nil, err
+		return nil, true, err
 	}
 	defer b.give()
 	here, there, err := b.place(ctx)
 	if err != nil {
-		return nil, failure.New(failure.Browser, "the browser cannot be reached: %w", err)
+		return nil, true, failure.New(failure.Browser, "the browser cannot be reached: %w", err)
 	}
 	gate, err := b.o.Client.Gate(ctx, here, there)
 	if err != nil {
-		return nil, failure.New(failure.Browser, "%w", err)
+		return nil, true, failure.New(failure.Browser, "%w", err)
 	}
 	defer gate.Close()
 
@@ -241,26 +270,32 @@ func (b *Browser) Show(ctx context.Context, v scrape.View) (*scrape.Rendering, e
 	alive, end := context.WithCancel(tab)
 	defer end()
 	p := &page{View: v, ctx: alive, end: end, clock: b.o.Clock, client: b.o.Client}
-	out, err := p.show(agent)
+	out, err = p.show(agent)
 	if err == nil {
-		return out, nil
+		return out, true, nil
+	}
+	// The caller did not end it, so the tab or the browser did, whatever became of what was
+	// being done.
+	gone := ctx.Err() == nil && (alive.Err() != nil || errors.Is(err, context.Canceled))
+	if gone || ctx.Err() != nil {
+		b.check(root)
 	}
 	if refused := gate.Refused(p.current().host); refused != nil {
-		return nil, refused
+		return nil, true, refused
 	}
 	switch {
-	case alive.Err() != nil && ctx.Err() == nil: // whatever became of what was being done
-		return nil, failure.New(failure.Browser, "the browser gave up on %s, as it does when the machine is short of memory", host)
+	case gone:
+		return nil, p.asked, failure.New(failure.Browser, "the browser gave up on %s, as it does when the machine is short of memory", host)
 	case failure.Of(err) != nil:
-		return nil, err
+		return nil, true, err
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		during := ""
 		if p.doing != "" {
 			during = ", which was at " + p.doing
 		}
-		return nil, failure.New(failure.Timeout, "%s took longer than allowed in the browser%s", host, during)
+		return nil, true, failure.New(failure.Timeout, "%s took longer than allowed in the browser%s", host, during)
 	case ctx.Err() != nil:
-		return nil, ctx.Err()
+		return nil, true, ctx.Err()
 	}
-	return nil, failure.New(failure.Browser, "the browser could not show %s: %w", host, err)
+	return nil, true, failure.New(failure.Browser, "the browser could not show %s: %w", host, err)
 }

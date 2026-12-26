@@ -3,18 +3,22 @@ package browser
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
-	devbrowser "github.com/chromedp/cdproto/browser"
 	"github.com/chromedp/cdproto/cdp"
-	devpage "github.com/chromedp/cdproto/page"
+	"github.com/chromedp/cdproto/systeminfo"
+	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
 
 	"github.com/gotry-io/webb/internal/address"
@@ -118,52 +122,116 @@ func TestAPageThatLeavesByItself(t *testing.T) {
 	}
 }
 
-// A renderer that is killed, as one is that takes more memory than there is, tells nothing
-// any more, and neither does a browser. The page has failed then, and not in a minute.
+// waiting shows a page that waits for an element that never comes, and is what becomes of
+// it, and what ends the wait.
+func waiting(t *testing.T, b *Browser, raw string) (<-chan error, context.CancelFunc) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	t.Cleanup(cancel)
+	o := scrape.Defaults()
+	o.WaitFor = "#never"
+	ended := make(chan error, 1)
+	go func() {
+		_, err := b.Show(ctx, view(t, raw, o))
+		ended <- err
+	}()
+	for ctx.Err() == nil {
+		b.mu.Lock()
+		root := b.ctx
+		b.mu.Unlock()
+		if root != nil {
+			tabs, _ := chromedp.Targets(root)
+			if slices.ContainsFunc(tabs, func(at *target.Info) bool { return at.URL == raw }) {
+				return ended, cancel
+			}
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatal("the page was never opened")
+	return nil, nil
+}
+
+// signal sends the browser's processes of one kind a signal, by the names the browser has
+// for them.
+func signal(t *testing.T, b *Browser, kind string, what syscall.Signal) {
+	t.Helper()
+	b.mu.Lock()
+	root := b.ctx
+	b.mu.Unlock()
+	info, err := chromedp.CallBrowser(root, systeminfo.GetProcessInfo, cdp.Empty{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range info.ProcessInfo {
+		if p.Type == kind {
+			if err := syscall.Kill(int(p.ID), what); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+// Whoever takes more memory than there is gets killed, and tells nothing any more. The page
+// has failed then, and not in a minute.
 func TestAPageThatIsKilled(t *testing.T) {
 	t.Parallel()
 	s := newSite(t)
-	for name, kill := range map[string]func(tab context.Context) error{
-		"alone": func(tab context.Context) error {
-			_, err := chromedp.Call(tab, devpage.Crash, cdp.Empty{})
-			return err
-		},
-		"with its browser": func(tab context.Context) error {
-			_, err := chromedp.CallBrowser(tab, devbrowser.Crash, cdp.Empty{})
-			return err
-		},
-	} {
+	for i, kind := range []string{"renderer", "renderer", "browser"} {
 		b := local(t, &address.Guard{Private: true})
-		o := scrape.Defaults()
-		o.WaitFor = "#never"
-		v := view(t, s.URL+"/tall", o)
-		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
-		defer cancel()
-		ended := make(chan error, 1)
-		go func() { _, err := b.Show(ctx, v); ended <- err }()
-		for killed := false; !killed && ctx.Err() == nil; time.Sleep(100 * time.Millisecond) {
-			b.mu.Lock()
-			root := b.ctx
-			b.mu.Unlock()
-			if root == nil {
-				continue
-			}
-			tabs, _ := chromedp.Targets(root)
-			for _, at := range tabs {
-				if at.URL == v.URL.String() {
-					tab, _ := chromedp.NewContext(root, chromedp.WithTargetID(at.TargetID))
-					go kill(tab) // it is answered by nobody
-					killed = true
-				}
-			}
-		}
+		ended, _ := waiting(t, b, s.URL+[]string{"/tall", "/unfinished", "/tall"}[i])
 		began := time.Now()
-		if err := <-ended; !failure.Is(err, failure.Browser) || time.Since(began) > 5*time.Second {
-			t.Errorf("%s: %v after %v, want browser at once", name, err, time.Since(began))
+		signal(t, b, kind, syscall.SIGKILL)
+		if err := <-ended; !failure.Is(err, failure.Browser) || time.Since(began) > 10*time.Second {
+			t.Errorf("without the %s: %v after %v, want browser at once", kind, err, time.Since(began))
 		}
-		// The next page is shown.
 		if _, err := b.Show(t.Context(), view(t, s.URL+"/tall", scrape.Defaults())); err != nil {
-			t.Errorf("after one that was killed %s: %v", name, err)
+			t.Errorf("the next page, after the %s was killed: %v", kind, err)
 		}
+	}
+}
+
+// A browser that hangs, or is a while about to end, keeps its connection and answers
+// nothing. That is found out when a page's time is over, or it is given up, and the next one
+// has another browser.
+func TestABrowserThatAnswersNoMore(t *testing.T) {
+	t.Parallel()
+	b, s := local(t, &address.Guard{Private: true}), newSite(t)
+	show := func(most time.Duration) error {
+		ctx, cancel := context.WithTimeout(t.Context(), most)
+		defer cancel()
+		_, err := b.Show(ctx, view(t, s.URL+"/tall", scrape.Defaults()))
+		return err
+	}
+	hang := func() *os.Process {
+		t.Helper()
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		process := chromedp.FromContext(b.ctx).Browser.Process()
+		if err := process.Signal(syscall.SIGSTOP); err != nil {
+			t.Fatal(err)
+		}
+		return process
+	}
+
+	ended, cancel := waiting(t, b, s.URL+"/tall")
+	hang()
+	cancel()
+	if err := <-ended; !errors.Is(err, context.Canceled) {
+		t.Errorf("a page that was given up in a browser that hangs: %v", err)
+	}
+	if err := show(time.Minute); err != nil {
+		t.Errorf("the page after it: %v", err)
+	}
+	hang()
+	if err := show(2 * time.Second); !failure.Is(err, failure.Timeout) {
+		t.Errorf("a page that a browser that hangs is to open: %v, want timeout", err)
+	}
+	if err := show(time.Minute); err != nil {
+		t.Errorf("the page after that: %v", err)
+	}
+	process := hang()
+	time.AfterFunc(2*time.Second, func() { process.Kill() })
+	if err := show(time.Minute); err != nil {
+		t.Errorf("a page that a browser that is about to end is to open: %v", err)
 	}
 }
