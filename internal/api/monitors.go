@@ -442,3 +442,21 @@ func (s *Server) original(w http.ResponseWriter, r *http.Request) error {
 	w.Write(c.Original) // the client is gone when it fails
 	return nil
 }
+
+// screenshot sends a picture of a change.
+func (s *Server) screenshot(w http.ResponseWriter, r *http.Request) error {
+	c, err := s.oneChange(r)
+	if err != nil {
+		return err
+	}
+	data, kind, err := s.Monitors.Picture(r.Context(), c, r.PathValue("which"))
+	if err != nil {
+		return none(err, unknownChange, "there is no such picture of this change; there is one before, after and of the difference where its monitor compares what pages look like")
+	}
+	h := w.Header()
+	h.Set("Content-Type", kind)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Cache-Control", "no-store")
+	w.Write(data) // the client is gone when it fails
+	return nil
+}

@@ -371,6 +371,9 @@ func (op *operation) fits(r *http.Request, sent []byte, got *httptest.ResponseRe
 	if as.Content[kind] == nil {
 		return fmt.Errorf("it is of type %s", kind)
 	}
+	if strings.HasPrefix(kind, "image/") {
+		return nil
+	}
 	if err := as.Content[kind].check(got.Body.Bytes()); err != nil {
 		return err
 	}
@@ -465,7 +468,7 @@ func TestTheExamplesWork(t *testing.T) {
 	pages := newPage(t, `<b class="plans">one</b> <div class="post"><h2>Hello</h2> <a href="/hello">Read</a> <time datetime="2026-12-01">today</time></div>`)
 	here := strings.NewReplacer("https://example.com", pages.URL, "https://docs.example.com", pages.URL)
 	done := map[string]bool{}
-	do := func(pattern, name string) (last object) {
+	do := func(pattern string, names ...string) (last object) {
 		t.Helper()
 		op := d.operations[pattern]
 		if op == nil {
@@ -481,8 +484,11 @@ func TestTheExamplesWork(t *testing.T) {
 			}
 		}
 		method, path, _ := strings.Cut(pattern, " ")
+		for _, name := range names {
+			path = strings.Replace(path, inPath.FindString(path), url.PathEscape(name), 1)
+		}
 		for _, body := range bodies {
-			r, err := http.NewRequestWithContext(t.Context(), method, s.URL+inPath.ReplaceAllString(path, url.PathEscape(name)), strings.NewReader(body))
+			r, err := http.NewRequestWithContext(t.Context(), method, s.URL+path, strings.NewReader(body))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -500,36 +506,39 @@ func TestTheExamplesWork(t *testing.T) {
 		}
 		return last
 	}
-	do("GET /health", "")
-	do("GET /v1/openapi.json", "")
-	do("POST /v1/scrape", "")
-	do("POST /v1/map", "")
+	do("GET /health")
+	do("GET /v1/openapi.json")
+	do("POST /v1/scrape")
+	do("POST /v1/map")
 	const name = "pricing"
 	do("POST /v1/monitors/{name}/try", name)
 	do("PUT /v1/monitors/{name}", name)
 	until(t, s.URL+"/v1/monitors/"+name, func(m object) bool { return m["checked_at"] != nil && m["state"] == "active" })
-	do("GET /v1/monitors", "")
+	do("GET /v1/monitors")
 	for _, op := range []string{"GET /v1/monitors/{name}", "GET /v1/monitors/{name}/pages", "GET /v1/monitors/{name}/checks", "POST /v1/monitors/{name}/check", "POST /v1/monitors/{name}/pause", "POST /v1/monitors/{name}/resume"} {
 		do(op, name)
 	}
-	changes := list(do("GET /v1/changes", ""), "changes")
+	changes := list(do("GET /v1/changes"), "changes")
 	if len(changes) == 0 {
 		t.Fatal("there are no changes")
 	}
 	id := changes[0].(object)["id"].(string)
 	do("GET /v1/changes/{id}", id)
 	do("GET /v1/changes/{id}/original", id)
+	ask(t, "PUT", s.URL+"/v1/monitors/looks", here.Replace(`{"urls": ["https://example.com/"], "page": {"formats": ["screenshot"]}, "schedule": "every 720h"}`))
+	looks := until(t, s.URL+"/v1/changes?monitor=looks", func(b object) bool { return len(list(b, "changes")) > 0 })
+	do("GET /v1/changes/{id}/screenshots/{which}", list(looks, "changes")[0].(object)["id"].(string), "after")
 	do("DELETE /v1/monitors/{name}", name)
 	do("PUT /v1/sessions/{name}", "work")
-	do("GET /v1/sessions", "")
+	do("GET /v1/sessions")
 	do("GET /v1/sessions/{name}", "work")
 	do("DELETE /v1/sessions/{name}", "work")
 	do("GET /v1/destinations", "")
 	do("POST /v1/destinations/{name}/test", "phone")
 
 	// These come last: the delay of a crawl is kept for its site.
-	do("POST /v1/crawls", "")
-	for _, c := range list(do("GET /v1/crawls", ""), "crawls") {
+	do("POST /v1/crawls")
+	for _, c := range list(do("GET /v1/crawls"), "crawls") {
 		// The list has two pages and a delay between them.
 		if id := c.(object)["id"].(string); c.(object)["url"] == nil {
 			do("GET /v1/crawls/{id}", id)

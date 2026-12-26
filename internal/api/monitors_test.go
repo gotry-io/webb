@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -173,6 +174,44 @@ func TestAMonitor(t *testing.T) {
 	}
 	if status, body := ask(t, "GET", at, ""); status != http.StatusNotFound || why(body)["code"] != "unknown_monitor" {
 		t.Errorf("%d %v", status, body)
+	}
+}
+
+func TestWhatAPageLooksLike(t *testing.T) {
+	s, p := server(t, ""), newPage(t, "one")
+	at := s.URL + "/v1/monitors/plans"
+	if status, body := ask(t, "PUT", at, fmt.Sprintf(`{"urls": ["%s/"], "page": {"formats": ["screenshot"]}, "schedule": "every 720h"}`, p.URL)); status != http.StatusCreated {
+		t.Fatalf("%d %v", status, body)
+	}
+	until(t, at, func(m object) bool { return m["checked_at"] != nil && m["state"] == "active" })
+	p.write("two")
+	ask(t, "POST", at+"/check", "")
+	news := until(t, s.URL+"/v1/changes", func(b object) bool { return len(list(b, "changes")) == 2 })
+	change := list(news, "changes")[1].(object)
+	if areas := list(change["difference"].(object), "areas"); len(areas) != 1 || areas[0].(object)["after"].(object)["width"] != 100.0 {
+		t.Errorf("%v", change)
+	}
+	one := s.URL + "/v1/changes/" + change["id"].(string)
+	if _, body := ask(t, "GET", one, ""); body["before"].(object)["screenshot"].(object)["width"] != 200.0 || body["after"].(object)["screenshot"].(object)["digest"] == nil {
+		t.Errorf("%v", body)
+	}
+	for which, height := range map[string]int{"before": 80, "after": 80, "difference": 240} {
+		resp, err := http.Get(one + "/screenshots/" + which)
+		if err != nil {
+			t.Fatal(err)
+		}
+		size, err := png.DecodeConfig(resp.Body)
+		resp.Body.Close()
+		if err != nil || size.Width != 200 || size.Height < height || resp.Header.Get("Content-Type") != "image/png" || resp.Header.Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("%s: %+v, %v, %v", which, size, resp.Header, err)
+		}
+	}
+	if status, body := ask(t, "GET", one+"/screenshots/now", ""); status != http.StatusNotFound || why(body)["code"] != "unknown_change" {
+		t.Errorf("a picture there is none of: %d %v", status, body)
+	}
+	first := s.URL + "/v1/changes/" + list(news, "changes")[0].(object)["id"].(string)
+	if status, _ := ask(t, "GET", first+"/screenshots/before", ""); status != http.StatusNotFound {
+		t.Errorf("a new page before: %d", status)
 	}
 }
 

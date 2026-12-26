@@ -99,6 +99,7 @@ func (s *Server) routes() []route {
 		{"GET /v1/changes", s.changes, []string{"monitor", "cursor", "last", "wait"}},
 		{"GET /v1/changes/{id}", s.change, nil},
 		{"GET /v1/changes/{id}/original", s.original, nil},
+		{"GET /v1/changes/{id}/screenshots/{which}", s.screenshot, nil},
 		{"GET /v1/sessions", s.listSessions, nil},
 		{"PUT /v1/sessions/{name}", s.putSession, nil},
 		{"GET /v1/sessions/{name}", s.session, nil},

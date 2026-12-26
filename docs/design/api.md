@@ -28,7 +28,7 @@ One API for everything webb does, designed for it ([ADR 0004](../adr/0004-one-ap
 | See what a monitor holds of its pages | `GET /v1/monitors/{name}/pages` |
 | See its checks | `GET /v1/monitors/{name}/checks` |
 | Take the changes, of all monitors or one | `GET /v1/changes` |
-| Take one change whole | `GET /v1/changes/{id}`, `/v1/changes/{id}/original` |
+| Take one change whole | `GET /v1/changes/{id}`, `/v1/changes/{id}/original`, `/v1/changes/{id}/screenshots/{which}` |
 | Give the server a login, see or delete it | `PUT`, `GET` and `DELETE /v1/sessions/{name}` |
 | List the logins it holds | `GET /v1/sessions` |
 | List the destinations monitors can name | `GET /v1/destinations` |
@@ -321,6 +321,7 @@ The answer to a `PUT` also says its `outcome`: `created`, `changed`, or `unchang
 - `next_cursor` is always there. A program keeps it and asks again with it later: it gets every change once, in order, and misses none that is still kept. The `cursor` of a change is where those after it begin, for a program that works through them one by one. A cursor holds for the data directory it came from. One that leads to changes this server never had, since it runs on another directory or on an older copy, is refused, or nobody would know what was missed. `?last=20` starts with the newest 20.
 - `?wait=30s`, up to a minute, has the server answer when there is something new, or with an empty list when nothing came in that time.
 - `GET /v1/changes/{id}` adds the page's content `before` and `after`. `GET /v1/changes/{id}/original` is the response it was found in, as the site served it and with its type; it comes as a file to be saved, so that a browser does not run it as a page of the server's.
+- `GET /v1/changes/{id}/screenshots/before` and `…/after` are what the page looked like, as PNG, where its monitor [compares that](screenshots.md#comparing). `…/screenshots/difference` is a small picture for people, PNG or JPEG: [both, one above the other](screenshots.md#what-a-person-is-shown), where they differ.
 
 ## Sessions
 

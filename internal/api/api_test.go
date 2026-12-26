@@ -73,7 +73,7 @@ func serverWith(t *testing.T, token string, environ []string, set ...func(*site.
 	}
 	log := slog.New(slog.DiscardHandler)
 	client := fetch.New(fetch.Options{Version: "1", Guard: &address.Guard{Hosts: []string{"127.0.0.1"}}, Spacing: time.Microsecond})
-	reader := scrape.NewReader(client, nil)
+	reader := scrape.NewReader(client, &scrape.Fake{Client: client})
 	reader.Sessions = kept
 	crawler := site.Crawler{Client: client, Reader: reader, Model: &model.Fake{}}
 	for _, s := range set {
