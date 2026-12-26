@@ -22,7 +22,7 @@ webb version                       Print the version
 
 The first three read by themselves. Monitors live on a [server](#the-server), which the commands about them [talk to](#which-server).
 
-`webb help <command>` lists a command's options.
+`webb help <command>` lists a command's options. `webb --help` and `webb --version` are understood, too.
 
 ## Output
 

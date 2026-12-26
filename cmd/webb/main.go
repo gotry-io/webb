@@ -100,6 +100,8 @@ func run(ctx context.Context, args []string, out, errs io.Writer, environ []stri
 	asks := []string{"help", "--help", "-h"}
 	if len(args) > 0 && slices.Contains(asks, args[0]) {
 		help, args = true, args[1:]
+	} else if len(args) == 1 && args[0] == "--version" {
+		args = []string{"version"}
 	}
 	var group []command // those that begin with the first word
 	for _, cmd := range commands {
