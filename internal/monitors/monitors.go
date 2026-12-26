@@ -83,6 +83,9 @@ func (r *Runner) Put(ctx context.Context, name string, text []byte) (created boo
 	if err != nil {
 		return false, err
 	}
+	if err := unhidden(text); err != nil {
+		return false, err
+	}
 	err = d.allowed(func(at string) error {
 		u, err := address.Parse(at)
 		if err != nil {

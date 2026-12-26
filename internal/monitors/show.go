@@ -18,9 +18,38 @@ const hidden = "…"
 // typed is what an action types, by its place in a definition.
 var typed = regexp.MustCompile(`^/page/actions/\d+/with$`)
 
-// Show is a monitor's definition as it was written, without what may be secret in it: the
-// values of headers, what actions type, and what is secret in a destination.
+// secret says whether a place in a definition may hold a secret: the values of headers,
+// and what actions type.
+func secret(at string) bool { return strings.HasPrefix(at, "/page/headers/") || typed.MatchString(at) }
+
+// Show is a monitor's definition as it was written, without what may be secret in it, and
+// what is secret in a destination.
 func (r *Runner) Show(definition []byte) (jsontext.Value, error) {
+	return each(definition, func(at, value string) (string, error) {
+		switch {
+		case secret(at):
+			return hidden, nil
+		case strings.HasPrefix(at, "/notify/"):
+			return r.shown(value), nil
+		}
+		return value, nil
+	})
+}
+
+// unhidden refuses a definition as it was shown, whose secrets would be lost.
+func unhidden(definition []byte) error {
+	_, err := each(definition, func(at, value string) (string, error) {
+		if secret(at) && value == hidden {
+			return "", invalid("%s: %s stands for a value that webb does not show; write the value itself", strings.ReplaceAll(at[1:], "/", "."), hidden)
+		}
+		return value, nil
+	})
+	return err
+}
+
+// each gives a definition with its texts as do makes them, given where each stands, which
+// is a JSON pointer.
+func each(definition []byte, do func(at, value string) (string, error)) (jsontext.Value, error) {
 	var out bytes.Buffer
 	from, to := jsontext.NewDecoder(bytes.NewReader(definition)), jsontext.NewEncoder(&out)
 	for {
@@ -34,12 +63,12 @@ func (r *Runner) Show(definition []byte) (jsontext.Value, error) {
 		at := string(from.StackPointer())
 		// Every other token within an object is a name.
 		in, n := from.StackIndex(from.StackDepth())
-		value := token.Kind() == '"' && (in != '{' || n%2 == 0)
-		switch {
-		case value && (strings.HasPrefix(at, "/page/headers/") || typed.MatchString(at)):
-			token = jsontext.String(hidden)
-		case value && strings.HasPrefix(at, "/notify/"):
-			token = jsontext.String(r.shown(token.String()))
+		if token.Kind() == '"' && (in != '{' || n%2 == 0) {
+			value, err := do(at, token.String())
+			if err != nil {
+				return nil, err
+			}
+			token = jsontext.String(value)
 		}
 		if err := to.WriteToken(token); err != nil {
 			return nil, err

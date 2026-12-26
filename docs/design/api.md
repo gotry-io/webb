@@ -238,7 +238,7 @@ The answer, and that of `GET`, is the monitor as it was written, without the val
 - `pages` counts those it holds, and `failing` those of them that could not be read the last time. `error` is why a site could not be read at all.
 - `undelivered` lists the destinations that could not be told the last time, each with `to`, the `error`, and `next_try_at`.
 
-The names of headers are shown with `…` for their values, and so is what [actions](actions.md) type, and destinations [without their secrets](notifications.md#secrets).
+The names of headers are shown with `…` for their values, and so is what [actions](actions.md) type, and destinations [without their secrets](notifications.md#secrets). A definition that holds this mark is refused, so that one that was shown is not written back without its secrets.
 
 `POST /v1/monitors/{name}/check` has it checked now, with the pages that wait after failures; `pause` ends a check under way and `resume` takes the schedule up again. All three answer with the monitor, and `DELETE` with nothing (204): its history is gone too.
 
