@@ -129,7 +129,8 @@ func TestNoPathsOfAMachine(t *testing.T) {
 		if d.IsDir() && slices.Contains([]string{".git", "private", "dist", "data", "node_modules"}, d.Name()) {
 			return filepath.SkipDir
 		}
-		if d.IsDir() || name == "webb" || filepath.ToSlash(name) == "internal/lint/lint_test.go" {
+		// In a worktree, .git is a file that names the repository's place.
+		if d.IsDir() || name == ".git" || name == "webb" || filepath.ToSlash(name) == "internal/lint/lint_test.go" {
 			return nil
 		}
 		checked++
