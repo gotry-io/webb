@@ -167,7 +167,7 @@ func TestMap(t *testing.T) {
 // ended waits for a job to end.
 func ended(t *testing.T, url string) object {
 	t.Helper()
-	for range 1000 {
+	for end := time.Now().Add(time.Minute); time.Now().Before(end); {
 		status, body := ask(t, "GET", url, "")
 		if status != 200 {
 			t.Fatalf("%d %v", status, body)
