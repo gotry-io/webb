@@ -570,7 +570,7 @@ func TestWhatMayBeSecretIsNotShown(t *testing.T) {
 func TestADefinitionAsItWasShownIsRefused(t *testing.T) {
 	b := newBench(t, map[string]string{"/a": "one"})
 	for definition, want := range map[string]string{
-		`{"urls": ["@/a"], "schedule": "every 1h", "page": {"headers": {"Cookie": "…"}}}`:                  "page.headers.Cookie: ",
+		`{"urls": ["@/a"], "schedule": "every 1h", "page": {"headers": {"Cookie": "…"}}}`:               "page.headers.Cookie: ",
 		`{"urls": ["@/a"], "schedule": "every 1h", "page": {"actions": [{"fill": "#q", "with": "…"}]}}`: "page.actions.0.with: ",
 	} {
 		_, err := b.Put(t.Context(), "m", []byte(strings.ReplaceAll(definition, "@", b.site)))
