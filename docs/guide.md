@@ -180,6 +180,7 @@ webb says at once when it cannot read the page. After that you hear of it when i
 | check one now | `webb monitor check pricing` |
 | see what changed | `webb changes pricing` |
 | watch a value and not the text | add `--fields price=.price` |
+| watch what a page looks like | add `--formats screenshot` ([an example](recipes/watching.md#a-chart-a-map-or-a-design-changes)) |
 | hear only of what matters | add `--notify-when "price falls by 5%"` ([conditions](design/monitoring.md#conditions)) |
 | watch a whole site | add `--site` |
 | check at other times | `--schedule "weekdays at 9:00" --timezone Europe/Berlin` ([schedules](design/monitoring.md#schedules)) |

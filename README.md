@@ -126,6 +126,7 @@ webb changes
 |---|---|
 | watch a whole site, with its new and removed pages | `--site` |
 | compare only a value, or the posts, releases or jobs in a list | `--fields price=.price`, [`--entries`](docs/recipes/watching.md#a-new-job-offer-or-anything-else-in-a-list) |
+| compare what a page looks like, and be sent a picture of it | [`--formats screenshot`](docs/recipes/watching.md#a-chart-a-map-or-a-design-changes) |
 | be told only of what you wait for | `--notify-when "price falls by 5%"` ([conditions](docs/design/monitoring.md#conditions)) |
 | try it before it is written | `--dry-run` |
 

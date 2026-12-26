@@ -8,6 +8,7 @@ Tasks people have, each complete. Put your own addresses in place of `example.co
 - [A new release, post or video](watching.md#a-new-release-post-or-video)
 - [A new job offer, or anything else in a list](watching.md#a-new-job-offer-or-anything-else-in-a-list)
 - [Terms, a policy or documentation change](watching.md#terms-a-policy-or-documentation-change)
+- [A chart, a map or a design changes](watching.md#a-chart-a-map-or-a-design-changes)
 - [Fewer messages](watching.md#fewer-messages)
 - [Changes in a spreadsheet](watching.md#changes-in-a-spreadsheet)
 - [Monitors in a file, kept in Git](watching.md#monitors-in-a-file-kept-in-git)

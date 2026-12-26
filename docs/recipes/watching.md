@@ -160,6 +160,36 @@ Backup
 + Everything is in one directory. Copy it every night, and once a week to another machine.
 ```
 
+## A chart, a map or a design changes
+
+What no text says is watched by how it looks:
+
+```bash
+webb monitor add users https://example.com/about --formats screenshot --include .chart \
+  --schedule "every 1h" --notify phone
+```
+
+```text
+created    users
+  https://example.com/about  About us
+  a screenshot of 600 × 161 pixels
+users: 1 page: 1 new
+```
+
+When it looks different, the message says where, and comes with a picture of the place before and after:
+
+```text
+users: About us changed
+
+https://example.com/about · 26 Dec 2026, 12:49 UTC
+The page looks different in one place:
+~ 80 × 40, 81 pixels down, 490 across
+```
+
+- `--full-page` in the place of `--include` watches the whole page. Leave out what is not of interest with `--exclude .testimonials`.
+- What comes in above something does not make all below it look different, and a carousel or an advertisement that is another one each time [is left out](../design/screenshots.md#what-does-not-count).
+- ntfy, Telegram, Discord and email take the picture ([where it stands](../design/notifications.md#pictures)). `webb changes users --screenshots pictures` writes those of all changes into the directory `pictures`.
+
 ## Fewer messages
 
 A page that keeps changing in ways that do not matter to you, by a visitor counter for example, is cut down to what does:
