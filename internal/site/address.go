@@ -3,15 +3,12 @@ package site
 import (
 	"net/url"
 	"path"
-	"slices"
 	"strings"
 
 	"golang.org/x/net/publicsuffix"
-)
 
-// tracking are the query parameters that say where a visitor came from and nothing of
-// the page, besides those that begin with utm_.
-var tracking = []string{"gclid", "gbraid", "wbraid", "dclid", "fbclid", "msclkid", "yclid", "igshid", "mc_cid", "mc_eid", "_ga", "_gl", "ref_src"}
+	"github.com/gotry-io/webb/internal/address"
+)
 
 // Key is what two addresses of one page have in common (docs/design/crawling.md, Each
 // page once).
@@ -24,7 +21,7 @@ func Key(u *url.URL, ignoreQuery bool) string {
 	}
 	query := u.Query()
 	for name := range query {
-		if strings.HasPrefix(name, "utm_") || slices.Contains(tracking, name) {
+		if address.Tracks(name) {
 			delete(query, name)
 		}
 	}
