@@ -236,7 +236,11 @@ func (c *comparison) fields() {
 		if c.second != nil {
 			again := c.second.Fields[name]
 			if other := canonical(again); other != now && !sameTime(is, again, c.second.At.Sub(c.first.At)) {
-				c.mark(idOf(now), idOf(other))
+				if old == now || old == other {
+					c.went(idOf(now), idOf(other))
+				} else {
+					c.mark(idOf(now), idOf(other)) // it is another one each time
+				}
 				c.setAside(Unstable, fieldLine(Removed, name, now), fieldLine(Added, name, other))
 				continue
 			}

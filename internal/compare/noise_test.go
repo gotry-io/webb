@@ -40,7 +40,7 @@ func TestPricesAmongNoise(t *testing.T) {
 	for _, c := range []struct {
 		variants string
 		others   int // messages of three shops that tell no new price
-	}{{"none", 6}, {"another one now and then", 24}, {"another one at any time", 9}} {
+	}{{"none", 6}, {"another one now and then", 30}, {"another one at any time", 9}} {
 		changes, atOnce, others := 0, 0, 0
 		for seed := range uint64(3) {
 			s := &shop{rand.New(rand.NewPCG(seed, 9)), []int{10, 20, 30, 40, 50, 60}}

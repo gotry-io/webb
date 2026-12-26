@@ -39,12 +39,16 @@ func regions(toA, toB []hunk) []region {
 type agreement struct {
 	lines []line // what both say, and what is held where they disagree
 	loose []spot
-	// The places of the lines that only one reading has: in what is held and in each.
-	inHeld, inA, inB []int
-	// The places among the agreed lines of new ones that both have, but in different places
-	// among lines they disagree about, as a random choice from a list gives now and then.
-	doubt []int
+	// The lines that come and go: those that each reading has one of its own beside, and
+	// those that are new in both by chance.
+	never strays
+	// The lines that only one reading has, where the other says what is held. A site whose
+	// servers take over a change one by one looks the same.
+	once strays
 }
+
+// Strays are lines that are there in one text and not in another, by their places in each.
+type strays struct{ held, a, b, agreed []int }
 
 // A spot is a held line in whose place each reading has another one.
 type spot struct {
@@ -287,26 +291,30 @@ func (d *dispute) flickers(i int) bool {
 func (d *dispute) doubts() []bool {
 	// Where held lines come and go and each reading has some of its own besides, they show
 	// a choice from more. What they have or lack together is chance.
-	chance := false
+	to, chance := &d.out.once, false
+	each := len(d.onlyA) > 0 && len(d.onlyB) > 0
+	if each {
+		to = &d.out.never
+	}
 	for i := range d.nh {
 		if d.flickers(i) {
-			d.out.inHeld = append(d.out.inHeld, d.h0+i)
-			chance = len(d.onlyA) > 0 && len(d.onlyB) > 0
+			to.held = append(to.held, d.h0+i)
+			chance = each
 		}
 	}
 	for _, i := range d.gone {
 		if chance && !d.stays[i] {
-			d.out.inHeld = append(d.out.inHeld, d.h0+i)
+			to.held = append(to.held, d.h0+i)
 		}
 	}
 	for _, j := range d.onlyA {
-		d.out.inA = append(d.out.inA, d.a0+j)
+		to.a = append(to.a, d.a0+j)
 	}
 	for _, j := range d.onlyB {
-		d.out.inB = append(d.out.inB, d.b0+j)
+		to.b = append(to.b, d.b0+j)
 	}
 	doubtful := make([]bool, d.na)
-	if len(d.onlyA)+len(d.onlyB) == 0 {
+	if !each {
 		return doubtful
 	}
 	nb := d.b1 - d.b0
@@ -347,7 +355,7 @@ func (d *dispute) write(doubtful []bool) {
 		switch {
 		case node >= d.nh:
 			if doubtful[node-d.nh] {
-				d.out.doubt = append(d.out.doubt, at)
+				d.out.never.agreed = append(d.out.never.agreed, at)
 			}
 		case !d.keep[d.h0+node] || d.flickers(node) && len(d.onlyA) > 0 && len(d.onlyB) > 0:
 			s := d.loose[node]

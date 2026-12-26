@@ -56,7 +56,7 @@ A message about nothing teaches its reader to ignore the next one, and a change 
 | `reason` | What differs |
 |---|---|
 | `unstable` | The two reads disagree about it: a counter, a test with variants, a block that did not load, a random choice. The page is taken to say what two of three say, the two reads and what is held |
-| `waiting` | The page goes back and forth: it has left both states twice within 7 days, or two reads have disagreed about them. It is told once it has stayed so for a day, and `since` says from when |
+| `waiting` | What is new here comes and goes: within 7 days the page has twice stopped saying it, or two reads each had something of their own in this place. It is told once it has stayed for a day, and `since` says from when |
 | `order` | A line stands elsewhere and says the same there: below the same headings, in the same table or list |
 | `clock` | The line names the same moment as before: "3 hours ago", and two hours later "5 hours ago" |
 

@@ -10,7 +10,7 @@ Pages differ from one read to the next without having changed: a server under te
 ## Decision
 
 - When a monitor finds a page different from what it holds, it reads the page once more. The change is what two of the three say: the two reads, and what is held. Where each read says something else, what is held stays.
-- What the two reads disagree about is remembered for 7 days, and so is what the page stopped saying. Between two states that it has left twice in that time, a page goes back and forth. Its next move is told once it has stood for a day.
+- What comes and goes waits, and is told once it has stayed for a day. That is what the page has twice stopped saying within 7 days, and a place in which two reads each had something of their own. That one read has it and the other says what is held is no sign yet: a site whose servers take over a change one by one looks the same.
 - What only moved, and a clock that names the same moment, is no change ([monitoring.md](../design/monitoring.md#what-does-not-count)).
 - **Whenever in doubt, it is a change.** What is not told is listed with its reason.
 - A failed read is never a change. It is reported as a failure, and what the monitor holds stays.

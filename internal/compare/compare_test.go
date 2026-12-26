@@ -195,6 +195,29 @@ func TestABlockThatFailsToLoad(t *testing.T) {
 	}
 }
 
+// The servers of a site take over a change one by one: the first check that finds it may
+// read the new page and then the old one. The next check tells it.
+func TestAChangeThatIsNotEverywhereYet(t *testing.T) {
+	for name, c := range map[string][2]Content{
+		"a price":      {page(pricing), with(pricing, "$20", "$25")},
+		"a new plan":   {page(pricing), with(pricing, "## Team\n", "## Plus\n\n$30 a month\n\nUp to five people\n\n## Team\n")},
+		"another page": {page(pricing), page("# Plans\n\nEverything is new here.\n\nCome back next week.")},
+		"a value":      {fields("$20", "In stock"), fields("$25", "Sold out")},
+	} {
+		old, now := c[0], c[1]
+		for _, readings := range [][]Content{{now, old}, {old, now}} {
+			w := watching(t, old)
+			w.tells(w.check(time.Hour, readings...), "")
+			if r := w.check(time.Hour, now); r.Verdict != Changed || r.Difference.Cut != 0 {
+				t.Errorf("%s: the next check finds the page %s, set aside %+v", name, r.Verdict, r.Aside)
+			}
+			if w.held.Markdown != now.Markdown {
+				t.Errorf("%s: held is %q", name, w.held.Markdown)
+			}
+		}
+	}
+}
+
 func TestAListInRandomOrder(t *testing.T) {
 	list := func(names ...string) Content { return page("# Friends\n\n- " + strings.Join(names, "\n- ")) }
 	w := watching(t, list("Ant", "Bee", "Cat", "Dog", "Eel"))

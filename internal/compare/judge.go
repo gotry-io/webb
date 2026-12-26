@@ -257,15 +257,19 @@ func (j *judge) settled(id uint64, gone, came line) bool {
 
 // remember marks what two readings disagree about. The judge has what they agree on.
 func (j *judge) remember(a, b []line, said agreement) {
-	each := func(marks []mark, at []int) {
-		for _, i := range at {
-			j.mark(marks[i].here, marks[i].near)
+	inA, inB := marks(a), marks(b)
+	each := func(note func(...uint64), of strays) {
+		for _, l := range []struct {
+			marks []mark
+			at    []int
+		}{{j.heldMark, of.held}, {inA, of.a}, {inB, of.b}, {j.nowMark, of.agreed}} {
+			for _, i := range l.at {
+				note(l.marks[i].here, l.marks[i].near)
+			}
 		}
 	}
-	each(j.heldMark, said.inHeld)
-	each(j.nowMark, said.doubt)
-	each(marks(a), said.inA)
-	each(marks(b), said.inB)
+	each(j.mark, said.never)
+	each(j.went, said.once)
 	for _, s := range said.loose {
 		was, is := j.heldMark[s.held].here, j.nowMark[s.at].here
 		if s.was == nil {

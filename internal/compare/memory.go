@@ -65,12 +65,15 @@ func (m *mind) mark(ids ...uint64) {
 	}
 }
 
-// went notes that the page stopped saying something, which was told. Once is a change, and
-// so is the way back; what goes a second time comes and goes.
-func (m *mind) went(id uint64) {
-	if once := digest(id, "went"); m.knows(once) {
-		m.mark(id)
-	} else {
+// went notes that something was there and then not, in one check and the next or in two
+// readings of one. Once is what every change looks like, also one that a site's servers
+// take over one by one. What goes in a second check comes and goes.
+func (m *mind) went(ids ...uint64) {
+	for _, id := range ids {
+		once := digest(id, "went")
+		if at, ok := m.Seen[once]; ok && m.fresh(at) && at != m.now {
+			m.mark(id)
+		}
 		m.mark(once)
 	}
 }
