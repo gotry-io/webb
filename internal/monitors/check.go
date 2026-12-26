@@ -458,11 +458,11 @@ func (c *check) judge(p *store.Watched, before *compare.Content, r *compare.Resu
 		p.Judged = nil
 		return condition.Judgment{}, nil
 	}
-	reading := condition.Reading{Before: before, Now: r.Held.Content, Entries: r.Entries, Named: c.list()}
+	reading := condition.Reading{Before: before, Now: r.Held.Content, Entries: r.Entries, Edits: r.Edits, Named: c.list()}
 	if before == nil || p.Asked != c.asked { // it is held for the first time, or anew
-		reading.Before, reading.Entries = nil, slices.Clone(r.Held.Entries)
+		reading.Before, reading.Entries, reading.New = nil, slices.Clone(r.Held.Entries), before == nil && !p.First
 		for i := range reading.Entries {
-			if before == nil && !p.First {
+			if reading.New {
 				reading.Entries[i].Op = compare.Came
 			}
 		}

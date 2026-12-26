@@ -248,6 +248,35 @@ func TestConditionsOnASite(t *testing.T) {
 	}
 }
 
+// Where a text stands already, one more line with it is news. What was there from the
+// beginning, or is read in another way now, was not added.
+func TestWhatAPageAdds(t *testing.T) {
+	jobs := func(jobs ...string) string {
+		return "<h1>Jobs</h1><ul><li>" + strings.Join(jobs, "</li><li>") + "</li></ul>"
+	}
+	const engineers, cooks = "Engineer in Berlin, for at least two years and maybe more", "Cook in Berlin, for the whole of the summer and the autumn"
+	b := newBench(t, map[string]string{"/": jobs(engineers, cooks) + `<a href="/a">a</a>`, "/a": "<p>Engineers wanted</p>"})
+	put := func(more string) {
+		b.put("m", `{"url": "@/", "schedule": "every 1h", "notify": ["`+chat+`"], "notify_when": ["page adds 'engineer'", "page removes 'cook'"]`+more+`}`)
+	}
+	put("")
+	b.want("the first check", b.comes("m"), "new /*, new /a*")
+	b.want("nothing was added", b.judged("m"), "page adds 'engineer'; page removes 'cook'")
+	put(`, "page": {"exclude_lines": ["Jobs"]}`)
+	b.want("read in another way", b.comes("m"), "")
+
+	b.show(map[string]string{"/": jobs(cooks, engineers, "Driver") + `<a href="/a">a</a>`})
+	b.want("one moved and another came", b.comes("m"), "(changed /)")
+	b.show(map[string]string{"/": jobs(cooks, engineers, "Driver", "<b>Engineer</b> in Munich") + `<a href="/a">a</a> <a href="/b">b</a>`, "/b": "<p>An engineer</p>"})
+	b.want("one more, and a new page", b.comes("m"), "changed /, new /b")
+	b.want("nothing happens", b.comes("m"), "")
+	b.tells()
+	b.show(map[string]string{"/": jobs(engineers, "Driver", "<b>Engineer</b> in Munich") + `<a href="/a">a</a> <a href="/b">b</a>`})
+	b.want("the other goes", b.comes("m"), "changed /")
+	b.tells()
+	b.want("in these words", b.reads(), "page removes 'cook'\n- - "+cooks+"\n  - "+engineers+"\n  - Driver")
+}
+
 func TestConditionsWhileAPageComesAndGoes(t *testing.T) {
 	b := newBench(t, product("$100", "In stock"))
 	b.put("m", `{"urls": ["@/a"], `+watched+`, "notify_when": ["stock has 'In stock'"]}`)

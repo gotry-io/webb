@@ -55,6 +55,13 @@ type Line struct {
 	Cut   bool    `json:"cut,omitzero"` // the text is shortened, where it holds "…"
 }
 
+// An Edit is a line of the Markdown that came or went, as it stands there.
+type Edit struct {
+	Op   Op // Added or Removed
+	Text string
+	Code bool // it stands in a block of code
+}
+
 // Words are a piece of a line, and whether the other line lacks it.
 type Words struct {
 	Text    string `json:"text"`
@@ -91,8 +98,9 @@ type shown struct {
 	news  bool
 }
 
-// show puts the changes of a page's lines into the difference.
-func (d *Difference) show(held, now []line, changes []change) {
+// show puts the changes of a page's lines into the difference, as far as there is room, and
+// returns all of them.
+func (d *Difference) show(held, now []line, changes []change) (edits []Edit) {
 	var all []shown
 	keep := func(lines []line) {
 		for i := range lines {
@@ -117,14 +125,23 @@ func (d *Difference) show(held, now []line, changes []change) {
 
 	// Lines around a change are of its own section, whose headings are told with it.
 	near := make([]bool, len(all))
-	var in outline
+	var in, was outline
 	section := make([]int, len(all)) // the place of its heading
 	last := -1
 	for i, s := range all {
-		if s.op != Removed && in.next(s.line.said) == heading {
-			last = i
+		var f form
+		if s.op != Added {
+			f = was.next(s.line.said)
+		}
+		if s.op != Removed {
+			if f = in.next(s.line.said); f == heading {
+				last = i
+			}
 		}
 		section[i] = last
+		if s.op != Kept {
+			edits = append(edits, Edit{s.op, s.line.text, f == code})
+		}
 	}
 	for i := range all {
 		if !all[i].news {
@@ -177,6 +194,7 @@ func (d *Difference) show(held, now []line, changes []change) {
 		}
 		lines++
 	}
+	return edits
 }
 
 // shownOf are the lines of a change, each that came right behind the one it took the

@@ -87,6 +87,9 @@ type Result struct {
 	// Entries are those of which something is told, all of them and whole: the new ones,
 	// those that changed and those that are gone.
 	Entries []Entry
+	// Edits are the lines of the Markdown that the difference tells of, all of them and
+	// whole.
+	Edits []Edit
 	// Aside is what differs and is not told, with the reason, for whoever asks.
 	Aside []Aside
 }
@@ -137,6 +140,7 @@ type comparison struct {
 	difference Difference
 	listing    []Entry // to hold if the page changed
 	entries    []Entry // of which something is told
+	edits      []Edit
 	aside      map[Reason]*Aside
 }
 
@@ -164,7 +168,7 @@ func (c *comparison) result() Result {
 	r := Result{Verdict: Same, Held: c.held, Aside: c.asides()}
 	r.Held.Memory = c.mind.result()
 	if c.changed {
-		r.Verdict, r.Difference, r.Entries = Changed, &c.difference, c.entries
+		r.Verdict, r.Difference, r.Entries, r.Edits = Changed, &c.difference, c.entries, c.edits
 		// The time and what was read then go together: "3 hours ago" says something only
 		// with both.
 		r.Held.At, r.Held.Markdown, r.Held.Entries = c.first.At, c.markdown, c.listing
@@ -214,7 +218,7 @@ func (c *comparison) lines() {
 	c.markdown = join(apply(held, now, changes))
 	if slices.ContainsFunc(changes, func(ch change) bool { return ch.fate == told }) {
 		c.changed = true
-		c.difference.show(held, now, changes)
+		c.edits = c.difference.show(held, now, changes)
 	}
 }
 

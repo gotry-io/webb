@@ -66,6 +66,8 @@ const (
 	above   verb = "above"
 	has     verb = "has"
 	lacks   verb = "lacks"
+	adds    verb = "adds"
+	removes verb = "removes"
 	changes verb = "changes"
 	appears verb = "appears"
 	leaves  verb = "leaves"
@@ -73,6 +75,7 @@ const (
 
 var (
 	ofValues = []verb{falls, rises, below, above, has, lacks, changes}
+	ofPages  = []verb{has, lacks, adds, removes}
 	ofLists  = []verb{appears, leaves, changes}
 )
 
@@ -204,8 +207,11 @@ func (c *condition) statement(words []word, names Names) (s statement, rest []wo
 	c.ofEntries = inEntry
 
 	verbs := ofValues
-	if s.entry {
+	switch {
+	case s.entry:
 		verbs = ofLists
+	case s.name == "":
+		verbs = ofPages
 	}
 	if len(words) == 1 {
 		return s, nil, "it does not say what is asked of " + words[0].text + ": one of " + said(verbs)
@@ -215,15 +221,16 @@ func (c *condition) statement(words []word, names Names) (s statement, rest []wo
 		s.verb = ""
 	}
 	switch {
-	case !slices.Contains(verbs, s.verb):
-		return s, nil, strconv.Quote(words[1].text) + " is none of " + said(verbs)
 	case s.name == "" && s.numeric():
 		return s, nil, "a number is taken from a field, and not from the whole page"
 	case s.name == "" && !s.entry && s.verb == changes:
-		return s, nil, "every change of the page's text is told without a condition; name a text it has or lacks, or a field"
+		return s, nil, "every change of the page's text is told without a condition; say what it " + said(ofPages) + ", or name a field"
+	case !slices.Contains(verbs, s.verb):
+		return s, nil, strconv.Quote(words[1].text) + " is none of " + said(verbs)
 	case inEntry && s.ofBefore() && names.fixed(s.name):
 		return s, nil, "an entry is known by " + names.known() + ", so one with another " + cmp.Or(s.name, "value") + " is another entry; name the field that stays the same, as in \"key\": \"url\", in page.entries"
 	case s.verb == changes || s.verb == appears || s.verb == leaves:
+	case (s.verb == adds || s.verb == removes) && (len(rest) == 0 || rest[0].is("and") || rest[0].is("or")): // any line
 	case s.moves():
 		rest, why = s.by(rest)
 	case s.numeric():

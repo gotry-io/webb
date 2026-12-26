@@ -2309,7 +2309,7 @@
                 "type": "array",
                 "items": {"type": "string", "examples": ["page has 'In stock'"]},
                 "maxItems": 20,
-                "description": "[Conditions](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#conditions), at most 20. A change has to meet one of them to be sent. Of a [list](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#entries-of-a-list) new entries alone are told without them. What meets none is recorded with `held_back`. One is written as in `price falls by 5%`, `price below 500 and stock has 'In stock'` or `page lacks 'Sold out'`, and begins with the name of a field, or with `page` for the text of the page. Of a list they are about the fields of each entry, or as in `entry leaves` about the entry as a whole"
+                "description": "[Conditions](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#conditions), at most 20. A change has to meet one of them to be sent. Of a [list](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#entries-of-a-list) new entries alone are told without them. What meets none is recorded with `held_back`. One is written as in `price falls by 5%`, `price below 500 and stock has 'In stock'`, `page lacks 'Sold out'` or `page adds 'Engineer'`, and begins with the name of a field, or with `page` for the text of the page. Of a list they are about the fields of each entry, or as in `entry leaves` about the entry as a whole"
               },
               "notify_about": {
                 "type": "string",

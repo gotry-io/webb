@@ -151,6 +151,50 @@ func TestThePage(t *testing.T) {
 	w.says(page("## Version 2\n\n- **Recall** of model 5\\*\n- More"), "page lacks 'free'", `page has '/^Version \d/'`)
 }
 
+// What a page adds is what the difference says of it, and nothing while it stays as it is.
+func TestWhatThePageAdds(t *testing.T) {
+	c := parse(t, shop, "page adds", "page removes", "page adds 'Engineer'", "page removes '/^Engineer in/'", "page adds 'model_1 * 2'", "page adds 'Engineer' and price below 5", "page has 'Engineer'")
+	added := func(lines ...string) (out []compare.Edit) {
+		for _, line := range lines {
+			out = append(out, compare.Edit{Op: compare.Added, Text: line})
+		}
+		return out
+	}
+	was, now := fields("$4"), fields("$4")
+	was.Markdown, now.Markdown = "- Engineer in Bonn", "- Engineer in Bonn\n- Engineer in Rome"
+	for name, test := range map[string]struct {
+		reading Reading
+		want    []int // the places of the conditions that are met
+	}{
+		"from the beginning":   {Reading{Now: now}, []int{6}},
+		"a page that came":     {Reading{Now: now, New: true}, []int{0, 2, 5, 6}},
+		"nothing changed":      {Reading{Before: &now, Now: now}, nil},
+		"another one":          {Reading{Before: &was, Now: now, Edits: added("- **Engi**neer in Rome")}, []int{0, 2, 5}},
+		"another thing":        {Reading{Before: &was, Now: now, Edits: added("- Cook")}, []int{0}},
+		"what no reader sees":  {Reading{Before: &was, Now: now, Edits: added("![](https://example.com/engineer.png)")}, []int{0}},
+		"one that went":        {Reading{Before: &now, Now: was, Edits: []compare.Edit{{Op: compare.Removed, Text: "- Engineer in Rome"}}}, []int{1, 3}},
+		"one put differently":  {Reading{Before: &was, Now: now, Edits: append(added("Engineer, Rome"), compare.Edit{Op: compare.Removed, Text: "Engineer in Rome"})}, []int{0, 1, 2, 3, 5}},
+		"in a block of code":   {Reading{Before: &was, Now: now, Edits: []compare.Edit{{Op: compare.Added, Text: "x = model_1 *  2 * y", Code: true}}}, []int{0, 4}},
+		"the same in the text": {Reading{Before: &was, Now: now, Edits: added(`x = model\_1 \* 2 *y*`)}, []int{0, 4}},
+	} {
+		var got []int
+		for i, f := range c.Judge(t.Context(), test.reading).Findings {
+			if f.Met {
+				got = append(got, i)
+			}
+		}
+		if !slices.Equal(got, test.want) {
+			t.Errorf("%s: %v are met, want %v", name, got, test.want)
+		}
+	}
+	if a := parse(t, shop, "page adds", "page removes").Awaited(t.Context(), Memory{}); a.Page {
+		t.Error("nothing is waited for, and what comes and goes is told each time")
+	}
+	if a := parse(t, shop, "page adds 'Engineer'").Awaited(t.Context(), Memory{}); !a.Page {
+		t.Error("what is waited for is not told each time")
+	}
+}
+
 func TestWhatMustBeSoTogether(t *testing.T) {
 	w := watching(t, shop, "price below 500 and stock has 'In stock'")
 	w.says(fields("$520; stock=In stock"))

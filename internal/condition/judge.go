@@ -22,8 +22,11 @@ type Reading struct {
 	// changed and those that are gone. All of them have no Op when they are there from the
 	// beginning.
 	Entries []compare.Entry
-	Named   bool   // its user named the page, which then has the values asked for
-	Memory  Memory // from the reading before
+	// Edits are the lines of its Markdown that came and went. Of a page that is New, all came.
+	Edits  []compare.Edit
+	New    bool
+	Named  bool   // its user named the page, which then has the values asked for
+	Memory Memory // from the reading before
 }
 
 // Memory is what judging a page has to know of it from before.
@@ -131,7 +134,7 @@ func (c Conditions) Awaited(ctx context.Context, m Memory) (a compare.Awaited) {
 			switch {
 			case one.ofEntries:
 			case s.name == "":
-				a.Page = true
+				a.Page = a.Page || s.what != nil // any line that it adds is no line in particular
 			default:
 				a.Fields = append(a.Fields, s.name)
 			}
@@ -149,11 +152,7 @@ func (c Conditions) Judge(ctx context.Context, r Reading) Judgment {
 			j.Memory.Asked = l.texts
 		}
 	}
-	now := &side{Content: r.Now}
-	before := &side{}
-	if r.Before != nil {
-		before.Content = *r.Before
-	}
+	now, before := sides(r)
 	for _, one := range c {
 		if one.ofEntries {
 			f := ofEntries[one]
@@ -308,18 +307,23 @@ func (c *condition) ask(of func(i int, s *statement) (answer, string)) (is answe
 	return is, why
 }
 
-// of says whether the statement is so of a value, nil for none, or of the text of a page.
+// of says whether the statement is so of a value, nil for none, or of a page.
 // mark is the value that a number moves from, nil when there is none.
 func (s *statement) of(ctx context.Context, v jsontext.Value, page *side, mark jsontext.Value) (answer, string) {
 	if !s.numeric() {
 		var lines []string
-		if s.name == "" {
-			lines = page.text(ctx)
-		} else if v != nil {
+		switch {
+		case s.verb == adds:
+			lines = page.came.lines(ctx)
+		case s.verb == removes:
+			lines = page.went.lines(ctx)
+		case s.name == "":
+			lines = page.text.lines(ctx)
+		case v != nil:
 			lines = []string{textOf(v)}
 		}
 		found := slices.ContainsFunc(lines, func(line string) bool {
-			return ctx.Err() != nil || s.what.In(ctx, line)
+			return ctx.Err() != nil || s.what == nil || s.what.In(ctx, line)
 		})
 		if ctx.Err() != nil {
 			return unclear, "there is too much of it to look through in the time a page has"

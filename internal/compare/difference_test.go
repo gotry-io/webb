@@ -118,7 +118,7 @@ func FuzzCompare(f *testing.F) {
 			if (r.Verdict == Changed) != (r.Difference != nil) || r.Verdict == Unsure {
 				t.Fatalf("a verdict %s with the difference %v", r.Verdict, r.Difference)
 			}
-			if d := r.Difference; d != nil && (d.Added+d.Removed == 0 || d.Text(200) == "" || utf8.RuneCountInString(d.Text(200)) > 200) {
+			if d := r.Difference; d != nil && (d.Added+d.Removed == 0 || d.Added+d.Removed != len(r.Edits) || d.Text(200) == "" || utf8.RuneCountInString(d.Text(200)) > 200) {
 				t.Fatalf("the difference %+v is %q", d, d.Text(200))
 			}
 			again := r.Held.Content
@@ -145,6 +145,30 @@ func TestJSONOfADifference(t *testing.T) {
 		`{"op":"same","text":"Unlimited projects"}]}],"added":1,"removed":1}`
 	if string(got) != want {
 		t.Errorf("the difference is\n%s\nwant\n%s", got, want)
+	}
+}
+
+// The lines that came and went are told whole and all of them, and those of a block of code
+// apart, for whoever looks for a text in them.
+func TestEdits(t *testing.T) {
+	long := strings.Repeat("All of this stays as it is. ", 80)
+	w := watching(t, page("# News\n\nSeen 3 hours ago\n\nOld.\n\n```\na = 1\nb = 1\n```\n\n"+long+"\n\n## List\n\n- The first of them moves to the end of the list and says the same\n- The second of them stays where it is and says the same as ever"))
+	r := w.check(2*time.Hour, page("# News\n\nSeen 5 hours ago\n\nNew.\n\n```sh\na = 2\nb = 1\n```\n\n"+long+"More.\n\n## List\n\n- The second of them stays where it is and says the same as ever\n- The first of them moves to the end of the list and says the same"))
+	want := []Edit{
+		{Removed, "Old.", false}, {Removed, "```", false}, {Added, "New.", false}, {Added, "```sh", false},
+		{Removed, "a = 1", true}, {Added, "a = 2", true},
+		{Removed, strings.TrimSpace(long), false}, {Added, long + "More.", false},
+	}
+	if len(r.Edits) != len(want) {
+		t.Fatalf("%d lines came and went, want %d", len(r.Edits), len(want))
+	}
+	for i, e := range r.Edits {
+		if e != want[i] {
+			t.Errorf("line %d is %+v, want %+v", i, e, want[i])
+		}
+	}
+	if r := w.check(time.Hour, w.held.Content); r.Edits != nil {
+		t.Errorf("a page that is the same has %+v", r.Edits)
 	}
 }
 

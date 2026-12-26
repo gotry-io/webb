@@ -152,6 +152,7 @@ const (
 	heading
 	item
 	row
+	fence // around code
 	code
 )
 
@@ -163,7 +164,7 @@ func (o *outline) next(said string) form {
 	switch {
 	case strings.HasPrefix(said, "```") || strings.HasPrefix(said, "~~~"):
 		o.inCode = !o.inCode
-		return code
+		return fence
 	case o.inCode:
 		return code
 	case spaced && len(mark) <= 6 && strings.Trim(mark, "#") == "":

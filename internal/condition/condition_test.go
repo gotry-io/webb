@@ -24,7 +24,7 @@ func TestWhatAConditionIs(t *testing.T) {
 	for _, text := range []string{
 		"price falls", "price rises", "price falls by 5%", "price falls by 5 %", "price rises by 10", "price falls by 0.5%", "price below 500", "price above -499.90",
 		"PRICE below 1", "price BELOW 1", "  price   below  500  ", `stock has "In stock"`, "stock has 'In stock'", "stock lacks 'Sold out'", "stock has '/^In stock$/'",
-		"'old price' falls", "page has 'recall'", "page lacks '/recall|gone/i'", "price below 500 and stock has 'In stock' and page lacks ' and '", "stock has 'Editor''s choice'",
+		"'old price' falls", "page has 'recall'", "page lacks '/recall|gone/i'", "page adds", "page removes", "page adds 'recall'", "page removes '/^Free/'", "page adds and page removes 'a'", "price below 5 and page adds", "price below 500 and stock has 'In stock' and page lacks ' and '", "stock has 'Editor''s choice'",
 	} {
 		names := shop
 		if strings.HasPrefix(text, "PRICE") {
@@ -82,6 +82,11 @@ func TestWhatAConditionIs(t *testing.T) {
 		"page below 5":      "a number is taken from a field",
 		"page falls":        "a number is taken from a field",
 		"page changes":      "is told without a condition",
+		"page appears":      `"appears" is none of has, lacks, adds and removes`,
+		"page adds recall":  "the text behind adds stands in quotation marks",
+		"page adds 1":       "the text behind adds stands in quotation marks",
+		"page removes ''":   "the text behind removes: it is empty",
+		"price adds 'a'":    `"adds" is none of falls, rises, below, above, has, lacks and changes`,
 		"price appears":     `"appears" is none of`,
 		"entry appears":     `there is no "entry"`,
 		"prise falls by 5%": `notify_when: "prise falls by 5%": there is no "prise"`,
