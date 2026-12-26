@@ -53,7 +53,7 @@ func (c Crawler) Map(ctx context.Context, start *url.URL, o MapOptions) (*Listin
 		if robots, err := c.robotsOf(ctx, start); err == nil {
 			r.robots[start.Host] = robots
 		}
-		pages, err := sitemapped(ctx, c.Client, r.sitemaps())
+		pages, err := sitemapped(ctx, c.Client, r.sitemaps(), 0)
 		if err != nil {
 			return nil, failure.New(failure.Timeout, "the sitemaps of %s took longer than allowed", start.Host)
 		}

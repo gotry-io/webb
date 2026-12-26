@@ -120,6 +120,13 @@ func parse(t *testing.T, raw string) *url.URL {
 
 func run(t *testing.T, f *fake, path string, set func(*Options)) ([]string, map[string]failure.Code, error) {
 	t.Helper()
+	read, failed, _, err := timed(t, f, path, set)
+	return read, failed, err
+}
+
+// timed runs a crawl, and also says how long it took.
+func timed(t *testing.T, f *fake, path string, set func(*Options)) ([]string, map[string]failure.Code, time.Duration, error) {
+	t.Helper()
 	o := Defaults()
 	o.Concurrency = 1 // in a known order
 	if set != nil {
@@ -128,11 +135,11 @@ func run(t *testing.T, f *fake, path string, set func(*Options)) ([]string, map[
 	if err := o.Compile(); err != nil {
 		t.Fatal(err)
 	}
-	c, _ := crawler()
-	m := &memory{}
+	c, now := crawler()
+	before, m := now.Now(), &memory{}
 	err := c.Crawl(t.Context(), parse(t, f.URL+path), o, nil, m)
 	read, failed := m.read(f)
-	return read, failed, err
+	return read, failed, now.Now().Sub(before), err
 }
 
 func same(t *testing.T, what string, got []string, want string) {
@@ -225,19 +232,26 @@ func TestCrawlFailures(t *testing.T) {
 }
 
 func TestCrawlKeepsTheDelay(t *testing.T) {
-	f := newFake(t, map[string]string{"/robots.txt": "User-agent: webb\nCrawl-delay: 7", "/": links("/a", "/b"), "/a": links(), "/b": links()})
-	o := Defaults()
-	o.Sitemap = Skip
-	if err := o.Compile(); err != nil {
-		t.Fatal(err)
+	pages := func(robots string) map[string]string {
+		return map[string]string{"/robots.txt": robots, "/": links("/a", "/b"), "/a": links(), "/b": links(), "/sitemap.xml": `<urlset><url><loc>@/a</loc></url></urlset>`}
 	}
-	c, now := crawler()
-	before := now.Now()
-	if err := c.Crawl(t.Context(), parse(t, f.URL), o, nil, &memory{}); err != nil {
-		t.Fatal(err)
-	}
-	if took := now.Now().Sub(before); took < 14*time.Second {
-		t.Errorf("3 pages 7 seconds apart took %v", took)
+	for _, c := range []struct {
+		what, robots string
+		set          func(*Options)
+		from, to     time.Duration
+	}{
+		{"nobody asks for one", "404", nil, 0, 5 * time.Second},
+		{"the site's, before its sitemap and between pages", "User-agent: webb\nCrawl-delay: 7", nil, 28 * time.Second, 33 * time.Second},
+		{"the user's", "404", func(o *Options) { o.Delay = 10 * time.Second }, 20 * time.Second, 25 * time.Second},
+		{"longer than a page may take", "404", func(o *Options) { o.Delay = 5 * time.Minute }, 10 * time.Minute, 11 * time.Minute},
+	} {
+		read, failed, took, err := timed(t, newFake(t, pages(c.robots)), "/", c.set)
+		if err != nil || len(read) != 3 || len(failed) != 0 {
+			t.Errorf("%s: read %v, failed %v, %v", c.what, read, failed, err)
+		}
+		if took < c.from || took > c.to {
+			t.Errorf("%s: 3 pages took %v", c.what, took)
+		}
 	}
 }
 

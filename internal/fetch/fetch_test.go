@@ -184,16 +184,6 @@ func TestSpacing(t *testing.T) {
 	if got := now.Now().Sub(start); got != 2*DefaultSpacing {
 		t.Errorf("3 requests took %v, want %v", got, 2*DefaultSpacing)
 	}
-	c.Space("127.0.0.1", 5*time.Second)
-	before := now.Now()
-	for range 2 {
-		if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL)}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if got := now.Now().Sub(before); got != 5*time.Second+DefaultSpacing {
-		t.Errorf("2 requests spaced by the host's own delay took %v", got)
-	}
 }
 
 func TestRetryAfterIsKept(t *testing.T) {

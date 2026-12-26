@@ -240,10 +240,6 @@ func (c *Client) send(ctx context.Context, u *url.URL, r Request, jar *cookiejar
 // Wait waits for a turn to ask a host.
 func (c *Client) Wait(ctx context.Context, host string) error { return c.turns.wait(ctx, host) }
 
-// Space sets the least time between two requests to a host, when it is longer than the
-// client's own.
-func (c *Client) Space(host string, d time.Duration) { c.turns.space(host, d) }
-
 func tlsDialer(d *net.Dialer, name string) func(context.Context, string, string) (net.Conn, error) {
 	return (&tls.Dialer{NetDialer: d, Config: &tls.Config{ServerName: name}}).DialContext
 }

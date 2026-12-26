@@ -104,8 +104,9 @@ type crawl struct {
 	seen   map[string]bool
 	queue  []Target
 	pages  int
-	again  bool              // the log's pages are being read
-	pauses map[string]*pause // by host
+	again  bool                 // the log's pages are being read
+	pauses map[string]*pause    // by host
+	begun  map[string]time.Time // when the last page of a host was
 }
 
 // A pause is a host's that answered that it is asked too often.
@@ -125,7 +126,7 @@ const (
 // for a new crawl. It returns an error when the site could not be read at all, or the
 // log failed; what happened to each page is in the log.
 func (c Crawler) Crawl(ctx context.Context, start *url.URL, o Options, from *Progress, log Log) error {
-	r := &crawl{Crawler: c, Options: o, start: start, hosts: []string{bare(start.Host)}, log: log, robots: map[string]*Robots{}, seen: map[string]bool{}, pauses: map[string]*pause{}}
+	r := &crawl{Crawler: c, Options: o, start: start, hosts: []string{bare(start.Host)}, log: log, robots: map[string]*Robots{}, seen: map[string]bool{}, pauses: map[string]*pause{}, begun: map[string]time.Time{}}
 	if !o.IgnoreRobots {
 		robots, err := c.robotsOf(ctx, start)
 		if err != nil {
@@ -133,7 +134,6 @@ func (c Crawler) Crawl(ctx context.Context, start *url.URL, o Options, from *Pro
 		}
 		r.robots[start.Host] = robots
 	}
-	r.space(start.Host)
 	if !from.begun() {
 		if err := r.begin(ctx); err != nil {
 			return err
@@ -154,14 +154,7 @@ func (c Crawler) Crawl(ctx context.Context, start *url.URL, o Options, from *Pro
 // List reads the pages named and nothing else, with options that were compiled. After
 // an interruption it is given those that wait.
 func (c Crawler) List(ctx context.Context, pages []Target, o Reading, log Log) error {
-	r := &crawl{Crawler: c, Options: Options{Limit: max(len(pages), 1), Reading: o}, log: log, queue: slices.Clone(pages), pauses: map[string]*pause{}}
-	if o.Delay > 0 {
-		for _, t := range pages {
-			if u, err := address.Parse(t.URL); err == nil {
-				r.space(u.Host)
-			}
-		}
-	}
+	r := &crawl{Crawler: c, Options: Options{Limit: max(len(pages), 1), Reading: o}, log: log, queue: slices.Clone(pages), pauses: map[string]*pause{}, begun: map[string]time.Time{}}
 	return r.run(ctx)
 }
 
@@ -178,16 +171,12 @@ func (r *crawl) mark(text string) bool {
 	return true
 }
 
-// space has the client keep the delay the crawl or the site asks for.
-func (r *crawl) space(host string) {
-	delay := r.Delay
+// asks is how long a host asks to wait between two of its pages.
+func (r *crawl) asks(host string) time.Duration {
 	if robots := r.robots[host]; robots != nil {
-		delay = max(delay, robots.delay)
+		return robots.delay
 	}
-	if delay > 0 {
-		u := &url.URL{Host: host}
-		r.Client.Space(u.Hostname(), delay)
-	}
+	return 0
 }
 
 // begin reads the start page, whose failure is the crawl's, and the sitemaps.
@@ -202,7 +191,7 @@ func (r *crawl) begin(ctx context.Context) error {
 	}
 	var listed []Target
 	if r.Sitemap != Skip {
-		pages, err := sitemapped(ctx, r.Client, r.sitemaps())
+		pages, err := sitemapped(ctx, r.Client, r.sitemaps(), r.asks(r.start.Host))
 		if err != nil {
 			return err
 		}
@@ -210,6 +199,10 @@ func (r *crawl) begin(ctx context.Context) error {
 			listed = append(listed, Target{URL: u.String()})
 		}
 	}
+	if err := r.Client.Clock().Sleep(ctx, r.asks(r.start.Host)); err != nil {
+		return err
+	}
+	r.begun[r.start.Hostname()] = r.Client.Clock().Now()
 	page, err := r.Reader.Read(ctx, first.URL, r.Page)
 	if err != nil {
 		if ctx.Err() == nil && len(listed) == 0 {
@@ -348,7 +341,6 @@ func (r *crawl) allowed(ctx context.Context, u *url.URL) error {
 			robots = &Robots{rules: []rule{{pattern: "/"}}}
 		}
 		r.robots[u.Host] = robots
-		r.space(u.Host)
 	}
 	if !robots.Allows(u) {
 		return failure.New(failure.Robots, "the robots.txt of %s asks not to read this page", u.Host)
@@ -356,25 +348,43 @@ func (r *crawl) allowed(ctx context.Context, u *url.URL) error {
 	return nil
 }
 
-// next takes the first page that waits and whose host does not ask to be left alone.
-// Without one, it says when there will be, or the zero time when nothing waits.
+// next takes the first page that waits and whose host may be asked. Without one, it says
+// when there will be, or the zero time when nothing waits.
 func (r *crawl) next() (t Target, ready time.Time, ok bool) {
 	now := r.Client.Clock().Now()
 	for i, t := range r.queue {
-		p := r.pauses[host(t.URL)]
-		if p == nil || !p.until.After(now) {
+		at := r.ready(t.URL)
+		if !at.After(now) {
 			if i == 0 {
 				r.queue = r.queue[1:]
 			} else {
 				r.queue = slices.Delete(r.queue, i, i+1)
 			}
+			r.begun[host(t.URL)] = now
 			return t, time.Time{}, true
 		}
-		if ready.IsZero() || p.until.Before(ready) {
-			ready = p.until
+		if ready.IsZero() || at.Before(ready) {
+			ready = at
 		}
 	}
 	return Target{}, ready, false
+}
+
+// ready is when a page may be begun: the delay after the last one of its host, or when the
+// host is not to be left alone any more.
+func (r *crawl) ready(text string) time.Time {
+	u, err := address.Parse(text)
+	if err != nil {
+		return time.Time{}
+	}
+	at := r.begun[u.Hostname()]
+	if !at.IsZero() {
+		at = at.Add(max(r.Delay, r.asks(u.Host)))
+	}
+	if p := r.pauses[u.Hostname()]; p != nil && p.until.After(at) {
+		return p.until
+	}
+	return at
 }
 
 func host(text string) string {

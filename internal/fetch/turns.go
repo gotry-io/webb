@@ -23,9 +23,7 @@ type turns struct {
 
 // A turn is a host's: when it may be asked next, and until when it asked to be left alone.
 type turn struct {
-	next    time.Time
-	held    time.Time
-	spacing time.Duration // the host's own, 0 for the client's
+	next, held time.Time
 }
 
 // maxHosts is how many hosts are remembered before those whose turn has passed are not.
@@ -37,7 +35,7 @@ func (t *turns) of(host string) *turn {
 		if len(t.hosts) >= maxHosts {
 			now := t.clock.Now()
 			for name, other := range t.hosts {
-				if other.spacing == 0 && !other.next.After(now) && !other.held.After(now) {
+				if !other.next.After(now) && !other.held.After(now) {
 					delete(t.hosts, name)
 				}
 			}
@@ -70,8 +68,7 @@ func (t *turns) wait(ctx context.Context, host string) error {
 		t.mu.Unlock()
 		return failure.New(failure.Timeout, "%s is asked by too many requests at once", host)
 	}
-	spacing := max(t.spacing, h.spacing)
-	h.next = at.Add(spacing)
+	h.next = at.Add(t.spacing)
 	t.mu.Unlock()
 	if err := t.clock.Sleep(ctx, at.Sub(now)); err != nil {
 		if ended := ended(ctx, host); ended != nil {
@@ -80,12 +77,6 @@ func (t *turns) wait(ctx context.Context, host string) error {
 		return err
 	}
 	return nil
-}
-
-func (t *turns) space(host string, d time.Duration) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.of(host).spacing = d
 }
 
 // hold leaves a host alone that answered 429, or 503 with a time to come back, until
