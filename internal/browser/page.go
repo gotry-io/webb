@@ -102,11 +102,20 @@ func (p *page) broken(text string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if r := p.shown.response; r != nil {
-		if err := fetch.Check(&fetch.Response{URL: r.URL, Status: int(r.Status)}); err != nil {
+		if err := p.client.Check(answer(r)); err != nil {
 			return err
 		}
 	}
 	return failure.New(failure.Network, "%s could not be opened in the browser: %s", p.shown.host, text)
+}
+
+// answer is a response as a plain request would have it, but for its body.
+func answer(r *network.Response) *fetch.Response {
+	out := &fetch.Response{URL: r.URL, Status: int(r.Status), Header: map[string][]string{}}
+	for name, value := range r.Headers {
+		out.Header.Set(name, fmt.Sprint(value))
+	}
+	return out
 }
 
 // host is the host the page is on, which may not be the one it was asked for.
@@ -331,15 +340,16 @@ func (p *page) capture() (*scrape.Rendering, error) {
 	case document == nil:
 		return nil, failure.New(failure.Network, "%s gave the browser no answer", p.URL.Hostname())
 	}
-	out := &scrape.Rendering{Response: fetch.Response{URL: now.URL, Status: int(document.Status), Type: "text/html; charset=utf-8", Body: []byte(now.HTML), At: p.clock.Now()}}
+	out := &scrape.Rendering{Response: *answer(document)}
+	out.URL, out.Type, out.Body, out.At = now.URL, "text/html; charset=utf-8", []byte(now.HTML), p.clock.Now()
+	if err := p.client.Check(&out.Response); err != nil {
+		return nil, err
+	}
 	if now.Type != "text/html" && now.Type != "application/xhtml+xml" {
 		return nil, failure.New(failure.UnsupportedType, "the browser shows web pages, and this one is of type %s", failure.Said(document.MimeType)).WithStatus(out.Status)
 	}
 	if now.HTML == "" {
 		return nil, failure.New(failure.TooLarge, "the page's HTML is larger than %d MB", content.MaxHTML>>20).WithStatus(out.Status)
-	}
-	if err := fetch.Check(&out.Response); err != nil {
-		return nil, err
 	}
 	if p.Image {
 		out.Image, err = p.picture()

@@ -151,10 +151,7 @@ func (c *Client) Get(ctx context.Context, r Request) (*Response, error) {
 			return nil, err
 		}
 		if next == nil {
-			if hold := c.turns.hold(at.Hostname(), resp); hold != nil {
-				return resp, hold
-			}
-			return resp, Check(resp)
+			return resp, c.Check(resp)
 		}
 		at = next
 	}

@@ -26,14 +26,19 @@ var marks = []struct{ service, text string }{
 	{"Tencent Cloud", `loadXMLDoc("/WafCaptcha"`},
 }
 
-// Check is the failure a response stands for, nil for a page.
-func Check(r *Response) error {
+// Check is the failure a response stands for, nil for a page. The client that read it, or
+// whose gate it came through, leaves its host alone for as long as it asks.
+func (c *Client) Check(r *Response) error {
 	host := r.URL
 	if u, err := url.Parse(r.URL); err == nil {
 		host = u.Hostname()
 	}
+	asked := c.turns.hold(host, r)
 	if service := challenge(r); service != "" {
 		return failure.New(failure.Challenge, "%s answers with a challenge of %s", host, service).WithStatus(r.Status)
+	}
+	if asked != nil {
+		return asked
 	}
 	switch r.Status {
 	case http.StatusUnauthorized, http.StatusForbidden, http.StatusUnavailableForLegalReasons:

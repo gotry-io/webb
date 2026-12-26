@@ -38,7 +38,7 @@ When Chromium fails, and the plain answer holds what was asked for, that is give
 ## Requests
 
 - **Identity:** `User-Agent: Mozilla/5.0 (compatible; webb/<version>; +https://github.com/gotry-io/webb)`. In Chromium, `webb/<version>` follows the browser's own. `headers` in the options are sent to the scheme and host the page's address names, and not on to others after a redirect.
-- **Spacing:** requests to one host start at least 250 ms apart. A crawl keeps its [`delay`, and the site's `Crawl-delay`](crawling.md#order-and-limits), between its pages. After `429` or `503` with `Retry-After`, the host is left alone until then.
+- **Spacing:** requests to one host start at least 250 ms apart. A crawl keeps its [`delay`, and the site's `Crawl-delay`](crawling.md#order-and-limits), between its pages. After `429` or `503` with `Retry-After`, the host is left alone until then, whether a plain request or Chromium was told so.
 - **Retries:** a connection that failed before an answer came is tried once more. An answer is never asked for again.
 - **Limits:** 10 redirects, 32 MB of body and 10 MB of HTML, 60 seconds for the whole page unless `timeout` says otherwise. In a crawl or a monitor, waiting for Chromium while it shows other pages is not part of it: a page is not slow because webb is busy. Whoever asks for one page over the API waits for the answer, so there it is.
 - **Addresses:** [ADR 0006](../adr/0006-addresses-it-may-reach.md).
@@ -102,4 +102,4 @@ With them comes [what the page says about itself](api.md#reading-a-page): its ti
 
 A failure's message can repeat what the site sent, such as the address a redirect names, on the same line and up to 500 characters of it. An AI assistant is given that part [apart from webb's words](mcp.md#failures). In a page's `warning`, `…` stands in its place.
 
-A challenge is recognized by marks only challenge pages carry (Cloudflare, AWS WAF, Imperva, DataDome, HUMAN and others), never by words an article could contain.
+An answer means the same whichever way it was read. A challenge is recognized by marks only challenge pages carry, whatever their status (Cloudflare, AWS WAF, Imperva, DataDome, HUMAN and others), never by words an article could contain.

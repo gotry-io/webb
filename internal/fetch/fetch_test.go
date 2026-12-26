@@ -94,9 +94,10 @@ func TestStatusesAreFailures(t *testing.T) {
 }
 
 func TestChallengesAreNotPages(t *testing.T) {
-	page, kind := "", "text/html; charset=utf-8"
+	page, kind, status := "", "text/html; charset=utf-8", http.StatusOK
 	s := serve(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", kind)
+		w.WriteHeader(status)
 		fmt.Fprint(w, page)
 	})
 	c, _ := client()
@@ -108,6 +109,11 @@ func TestChallengesAreNotPages(t *testing.T) {
 	if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL)}); !failure.Is(err, failure.Challenge) || !strings.Contains(err.Error(), "reCAPTCHA") {
 		t.Errorf("a challenge page of Google's: %v", err)
 	}
+	status = http.StatusTooManyRequests // as some protection services answer with
+	if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL)}); !failure.Is(err, failure.Challenge) {
+		t.Errorf("a challenge page with status 429: %v", err)
+	}
+	status = http.StatusOK
 	page = "<html><p>Just a moment... was all the page said.</html>"
 	if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL)}); err != nil {
 		t.Errorf("an article about challenges: %v", err)

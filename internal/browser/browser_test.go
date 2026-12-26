@@ -13,6 +13,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -184,6 +185,34 @@ func TestShow(t *testing.T) {
 			t.Errorf("a host that is down: %v", err)
 		}
 	})
+}
+
+func TestAHostThatIsAskedTooOftenIsLeftAlone(t *testing.T) {
+	t.Parallel()
+	for name, answer := range map[string][2]string{"with a page": {"text/html", "<p>Too many requests</p>"}, "with a text": {"text/plain", "Too many"}, "with nothing": {"text/html", ""}} {
+		b, asked := local(t, &address.Guard{Private: true}), atomic.Int32{}
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/" {
+				asked.Add(1)
+			}
+			w.Header().Set("Content-Type", answer[0])
+			w.Header().Set("Retry-After", "3600")
+			w.WriteHeader(http.StatusTooManyRequests)
+			fmt.Fprint(w, answer[1])
+		}))
+		defer s.Close()
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+		defer cancel()
+		for range 2 {
+			_, err := b.Show(ctx, view(t, s.URL+"/", scrape.Defaults()))
+			if f := failure.Of(err); f == nil || f.Code != failure.RateLimited || time.Until(f.RetryAt).Round(time.Minute) != time.Hour {
+				t.Errorf("%s: %v, want rate_limited for an hour", name, err)
+			}
+		}
+		if n := asked.Load(); n != 1 {
+			t.Errorf("%s: the host was asked %d times, want once", name, n)
+		}
+	}
 }
 
 func TestHeadersStayWithTheHostTheUserNamed(t *testing.T) {
