@@ -227,27 +227,27 @@ Everything a server keeps is in one directory:
 | systemd | `/var/lib/webb` |
 | `webb serve` | `~/.local/share/webb`, on macOS `~/Library/Application Support/webb` |
 
-Stop the server and copy the directory. With Compose:
+This copies it into one file, also while the server runs:
+
+```bash
+webb backup webb-backup.db
+```
+
+The service of systemd keeps its data as a user of its own: `sudo webb backup --data /var/lib/webb webb-backup.db`. With Compose:
+
+```bash
+docker compose exec --no-TTY webb webb backup --data /data - > webb-backup.db
+```
+
+Keep the file as you would a password. It holds the logins of your [sessions](design/sessions.md).
+
+To go back to it, stop the server, and put the file as `webb.db` into its directory in place of all that is there. With Compose:
 
 ```bash
 docker compose stop
-docker compose run --rm --no-TTY --entrypoint tar webb -C /data -cz . > webb-backup.tar.gz
+docker compose run --rm --no-TTY --entrypoint sh webb -c 'umask 077 && rm -f /data/* && cat > /data/webb.db' < webb-backup.db
 docker compose start
 ```
-
-and back, into an empty volume:
-
-```bash
-docker compose run --rm --no-TTY --entrypoint tar webb -C /data -xz < webb-backup.tar.gz
-```
-
-Copying `webb.db` alone while the server runs can give a broken copy. SQLite makes a whole one without stopping it:
-
-```bash
-sqlite3 ~/.local/share/webb/webb.db "VACUUM INTO 'webb-backup.db'"
-```
-
-To restore that, put it back as `webb.db` in an empty directory.
 
 ## The sandbox
 

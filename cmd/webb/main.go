@@ -60,6 +60,7 @@ var commands = []command{
 	{"destination test", "<name>...", "Send a test message", testDestinations},
 	{"import changedetection", "<file>", "Print a backup of changedetection.io as monitors", importChangedetection},
 	{"serve", "", "Run the server", serve},
+	{"backup", "<file>", "Copy a server's data, also while it runs", backUp},
 	{"mcp", "", "Give an AI assistant webb as a tool", answerAssistant},
 	{"version", "", "Print the version", func(_ context.Context, c *call) error {
 		if _, err := c.parse(0, 0); err != nil {

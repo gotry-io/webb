@@ -12,8 +12,8 @@ import (
 	"github.com/gotry-io/webb/internal/scrape"
 )
 
-// standardInput is the name it has among files.
-const standardInput = "-"
+// standardInput and standardOutput are the names they have among files.
+const standardInput, standardOutput = "-", "-"
 
 // isFile reports whether an argument names a file and no address (docs/design/cli.md, A
 // file). One that is written as a path is never an address.

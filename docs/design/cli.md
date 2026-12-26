@@ -27,6 +27,7 @@ webb destination test <name>...    Send a test message
 webb import changedetection <file> Print a backup of changedetection.io as monitors
 
 webb serve                         Run the server
+webb backup <file>                 Copy a server's data, also while it runs
 webb mcp                           Give an AI assistant webb as a tool
 webb version                       Print the version
 ```
@@ -245,6 +246,14 @@ The requests go through `internal/fetch`, as all do, to this server and to no ot
 - `WEBB_MODEL_URL`, `WEBB_MODEL` and `WEBB_MODEL_KEY` name a [language model](language-models.md#naming-a-model), for the requests and monitors that ask for one. `--model-daily-tokens` is what it may [use in a day](language-models.md#bounds), 1,000,000 unless said otherwise.
 - It logs to standard error, one line an event: its start and stop, each crawl's start and end, each check of a monitor, and what could not be sent. Addresses that were asked for are not logged, since they can hold secrets.
 
+### A copy of its data
+
+`webb backup <file>` writes all that a server keeps to one file, while the server runs or not. It reads the [data directory](../architecture.md#storage) itself, the usual one or that of `--data`, and asks no server: what it copies holds the logins of [sessions](sessions.md), which the API shows to nobody. So it runs where the server does, as the same user.
+
+- The copy is made by SQLite's `VACUUM INTO`: all of it as it was at one moment. Copying `webb.db` by other means while a server writes can give a broken one.
+- The file appears once it is whole, in place of one of that name, and is readable by its user only. `-` is standard output, to have it leave a container.
+- To use it, put it into an empty directory as `webb.db`. There it is a directory of its own: a [cursor](api.md) that a program kept from before is refused, since the numbers of changes go on from the copy's last one, and it would miss some without a word.
+
 ## For an assistant
 
 `webb mcp` is started by an AI assistant's program and answers it on standard input and output, until the input ends or it is told to stop ([mcp.md](mcp.md)). It reads the public internet only, unless `--allow-host` or `--allow-private` allow more, as the server does. With `--server` or `WEBB_SERVER` it also has the monitors of a server.
@@ -282,7 +291,7 @@ Options have the API's names, defaults and [meaning](api.md), in the form of the
 - `changes`: `--last`, `--cursor`, `--follow`, `--screenshots`, `--json`.
 - `destination list`: `--json`.
 - all of `monitor`, `changes` and `destination`, and `session set`, `list` and `delete`: `--server`.
-- `serve`: `--listen`, `--data`, `--allow-private`, `--allow-host`, `--browser-pages`, `--model-daily-tokens`.
+- `serve`: `--listen`, `--data`, `--allow-private`, `--allow-host`, `--browser-pages`, `--model-daily-tokens`; `backup`: `--data`.
 - `mcp`: `--allow-private`, `--allow-host`, `--browser-pages`, `--server`.
 - `scrape`, `crawl`, `map`, `serve` and `mcp`, which read pages: `--browser-path`, `--browser-url`, `--no-sandbox`, `--proxy`.
 - `scrape`, `crawl` and `serve`, which may ask a language model: [`--model-url`, `--model`, `--model-input`](language-models.md#naming-a-model).

@@ -37,7 +37,7 @@ Done when everything the command line reads can be read over the API, and a craw
 - [ ] Entries of a list that changed or left it, and those that come to meet a condition
 - [ ] Any other service by way of an [Apprise](https://github.com/caronc/apprise-api) server
 - [ ] A feed of what changed, and a message when a crawl has ended
-- [ ] A copy of the data directory while the server runs
+- [x] [A copy](design/cli.md#a-copy-of-its-data) of the data directory while the server runs
 
 Done when a monitor of 100 pages runs for a week without a false alarm on pages that did not change.
 
