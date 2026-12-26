@@ -102,7 +102,7 @@ func TestDiffSettles(t *testing.T) {
 
 // Texts that share little are compared within the bound, and still give one the other.
 func TestDiffIsBounded(t *testing.T) {
-	const size = 250_000
+	size := 250_000 / slower
 	r := rand.New(rand.NewPCG(3, 4))
 	few, many := make([]int32, size), make([]int32, size)
 	for i := range few {

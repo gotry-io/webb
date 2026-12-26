@@ -19,7 +19,8 @@ const (
 type line struct {
 	text    string // as the page has it, but for the white space at its end
 	gap     bool   // blank lines stand before it
-	key     int32  // the same for lines that say the same
+	said    string // what counts of it
+	key     int32  // the number of what it says
 	moments []moment
 }
 
@@ -45,20 +46,27 @@ func (t table) lines(markdown string) []line {
 			text, rest = markdown, ""
 		}
 		markdown = rest
-		text = strings.TrimRightFunc(text, unicode.IsSpace)
-		said := plain(text)
-		if said == "" {
+		l, ok := t.line(text)
+		if !ok {
 			gap = true
 			continue
 		}
-		l := line{text: text, gap: gap && len(out) > 0}
-		said, l.moments = withoutClocks(said)
-		l.key = t.number(said)
+		l.gap = gap && len(out) > 0
 		out = append(out, l)
 		gap = false
 	}
 	ownStamp(out, t)
 	return out
+}
+
+// line reads one line, and says whether it holds something.
+func (t table) line(text string) (line, bool) {
+	said := plain(text)
+	if said == "" {
+		return line{}, false
+	}
+	said, moments := withoutClocks(said)
+	return line{text: strings.TrimRightFunc(text, unicode.IsSpace), said: said, key: t.number(said), moments: moments}, true
 }
 
 // join is the Markdown of lines, which lines takes apart into the same ones.
@@ -94,7 +102,7 @@ var (
 func plain(text string) string {
 	simple := true
 	for i := 0; i < len(text); i++ {
-		if c := text[i]; c >= utf8.RuneSelf || c < ' ' || c == ' ' && (i == 0 || text[i-1] == ' ') {
+		if c := text[i]; c >= utf8.RuneSelf || c < ' ' || c == ' ' && (i == 0 || i == len(text)-1 || text[i-1] == ' ') {
 			simple = false
 			break
 		}
@@ -145,6 +153,18 @@ func words(text string) []string {
 	}
 	if text != "" {
 		out = append(out, text)
+	}
+	return out
+}
+
+// words numbers the words of a line. All white space is the same.
+func (t table) words(said []string) []int32 {
+	out := make([]int32, len(said))
+	for i, w := range said {
+		if strings.TrimSpace(w) == "" {
+			w = " "
+		}
+		out[i] = t.number(w)
 	}
 	return out
 }

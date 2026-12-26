@@ -2,7 +2,13 @@ package compare
 
 import (
 	"encoding/json/jsontext"
-	"time"
+	"encoding/json/v2"
+	"maps"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf8"
 )
 
 // A Difference is what changed on a page. Its JSON is for programs, and Text for people.
@@ -14,6 +20,8 @@ type Difference struct {
 	Added   int `json:"added,omitzero"`   // lines of the Markdown that came
 	Removed int `json:"removed,omitzero"` // and that went
 	Cut     int `json:"cut,omitzero"`     // lines, fields and entries that changed and are left out here
+
+	size int // of the texts, in bytes
 }
 
 // A Part is a stretch of a page in which lines changed, with some that did not around
@@ -30,7 +38,7 @@ const (
 	Kept    Op = "same"
 	Added   Op = "added"
 	Removed Op = "removed"
-	Moved   Op = "moved" // only among what was set aside
+	Moved   Op = "moved" // only among what is set aside
 )
 
 // A Line is a line of a page's Markdown.
@@ -42,7 +50,7 @@ type Line struct {
 	Cut   bool    `json:"cut,omitzero"` // the text is shortened, where it holds "…"
 }
 
-// Words are a piece of a line, and whether it is in the other line too.
+// Words are a piece of a line, and whether the other line lacks it.
 type Words struct {
 	Text    string `json:"text"`
 	Changed bool   `json:"changed,omitzero"`
@@ -53,27 +61,451 @@ type Field struct {
 	Name string         `json:"name"`
 	Old  jsontext.Value `json:"old"`
 	New  jsontext.Value `json:"new"`
-	Cut  bool           `json:"cut,omitzero"` // a long text is shortened
+	Cut  bool           `json:"cut,omitzero"` // a long text is shortened, where it holds "…"
+}
+
+// What a difference holds at most. Whoever wants more has both contents.
+const (
+	around     = 2      // lines that did not change, on either side
+	mostLines  = 300    // with those around
+	mostText   = 60_000 // bytes of all lines, fields and entries
+	longLine   = 2_000  // bytes of a line or a value
+	longAround = 300    // bytes of a line that did not change
+	longSame   = 120    // bytes of what did not change within a line that did
+)
+
+// A shown line is one of the page as a difference goes through it.
+type shown struct {
+	op    Op
+	line  *line
+	other *line // the one it took the place of, or that took its
+	news  bool
+}
+
+// show puts the changes of a page's lines into the difference.
+func (d *Difference) show(held, now []line, changes []change) {
+	var all []shown
+	keep := func(lines []line) {
+		for i := range lines {
+			all = append(all, shown{op: Kept, line: &lines[i]})
+		}
+	}
+	at := 0
+	for i := range changes {
+		c := &changes[i]
+		keep(now[at:c.b0])
+		at = c.b1
+		switch c.fate {
+		case waits:
+			keep(held[c.a0:c.a1])
+		case dropped:
+			keep(now[c.b0:c.b1])
+		case told:
+			all = append(all, shownOf(held, now, c)...)
+		}
+	}
+	keep(now[at:])
+
+	// Lines around a change are of its own section, whose headings are told with it.
+	near := make([]bool, len(all))
+	var in outline
+	section := make([]int, len(all)) // the place of its heading
+	last := -1
+	for i, s := range all {
+		if s.op != Removed && in.next(s.line.said) == heading {
+			last = i
+		}
+		section[i] = last
+	}
+	for i := range all {
+		if !all[i].news {
+			continue
+		}
+		near[i] = true
+		for n := i - 1; n >= max(0, i-around) && section[n] == section[i] && section[n] != n; n-- {
+			near[n] = true
+		}
+		for n := i + 1; n <= min(len(all)-1, i+around) && section[n] == section[i]; n++ {
+			near[n] = true
+		}
+	}
+	var under under
+	lines, open := 0, false
+	for i, s := range all {
+		if s.op != Kept {
+			if s.op == Added {
+				d.Added++
+			} else {
+				d.Removed++
+			}
+		}
+		above := under // before this line, which may be a heading itself
+		if s.op != Removed {
+			under.next(s.line.said)
+		}
+		if !near[i] || lines == mostLines || d.size > mostText {
+			if s.op != Kept {
+				d.Cut++
+			}
+			open = false
+			continue
+		}
+		if !open {
+			d.Parts = append(d.Parts, Part{Under: above.headings(s.line.said)})
+			open = true
+		}
+		l := s.shorten()
+		p := &d.Parts[len(d.Parts)-1]
+		p.Lines = append(p.Lines, l)
+		d.size += len(l.Text)
+		lines++
+	}
+}
+
+// shownOf are the lines of a change, each that came right behind the one it took the
+// place of.
+func shownOf(held, now []line, c *change) (out []shown) {
+	next := 0
+	came := func(until int) {
+		for ; next < until; next++ {
+			s := shown{op: Added, line: &now[c.b0+next], news: c.came[next] == news}
+			if c.came[next] == moved {
+				s.op = Kept
+			}
+			out = append(out, s)
+		}
+	}
+	for i, m := range c.gone {
+		if m == moved {
+			continue
+		}
+		s := shown{op: Removed, line: &held[c.a0+i], news: m == news}
+		if to := c.pairs[i]; to >= 0 {
+			came(to)
+			next++
+			s.other = &now[c.b0+to]
+			out = append(out, s, shown{Added, s.other, s.line, c.came[to] == news})
+			continue
+		}
+		out = append(out, s)
+	}
+	came(len(c.came))
+	return out
+}
+
+func (s shown) shorten() Line {
+	l := Line{Op: s.op}
+	switch {
+	case s.op == Kept:
+		l.Text, l.Cut = head(s.line.text, longAround)
+	case s.other == nil:
+		l.Text, l.Cut = head(s.line.text, longLine)
+	default:
+		l.Words, l.Cut = shortened(changedWords(s.line.text, s.other.text))
+		for _, w := range l.Words {
+			l.Text += w.Text
+		}
+	}
+	return l
+}
+
+// changedWords takes a line apart into what the other has too and what it has not.
+func changedWords(text, other string) []Words {
+	names := table{}
+	mine, theirs := words(text), words(other)
+	var out []Words
+	add := func(said []string, changed bool) {
+		piece := strings.Join(said, "")
+		if piece == "" {
+			return
+		}
+		last := len(out) - 1
+		// White space between two changed words belongs to them.
+		if last > 0 && changed && !out[last].Changed && strings.TrimSpace(out[last].Text) == "" {
+			out[last-1].Text += out[last].Text + piece
+			out = out[:last]
+			return
+		}
+		out = append(out, Words{piece, changed})
+	}
+	at := 0
+	for _, h := range diff(names.words(mine), names.words(theirs)) {
+		add(mine[at:h.a0], false)
+		add(mine[h.a0:h.a1], true)
+		at = h.a1
+	}
+	add(mine[at:], false)
+	return out
+}
+
+// shortened leaves out of a long line most of what did not change.
+func shortened(said []Words) (out []Words, cut bool) {
+	size := 0
+	for _, w := range said {
+		size += len(w.Text)
+	}
+	if size <= longLine/4 {
+		return said, false
+	}
+	size = 0
+	for i, w := range said {
+		if size > longLine {
+			return append(out, Words{Text: "…"}), true
+		}
+		if w.Changed {
+			var short bool
+			w.Text, short = head(w.Text, longLine)
+			cut = cut || short
+		} else if len(w.Text) > longSame {
+			begin, end := "", ""
+			if i > 0 {
+				begin, _ = head(w.Text, longSame/2)
+				begin = strings.TrimSuffix(begin, "…")
+			}
+			if i < len(said)-1 {
+				end = tail(w.Text, longSame/2)
+			}
+			w.Text, cut = begin+"…"+end, true
+		}
+		size += len(w.Text)
+		out = append(out, w)
+	}
+	return out, cut
+}
+
+// head is the beginning of a text, of so many bytes at most, and whether that is less
+// than the whole. "…" stands for the rest.
+func head(text string, most int) (string, bool) {
+	if len(text) <= most {
+		return text, false
+	}
+	for most > 0 && !utf8.RuneStart(text[most]) {
+		most--
+	}
+	return text[:most] + "…", true
+}
+
+func tail(text string, most int) string {
+	from := max(0, len(text)-most)
+	for from < len(text) && !utf8.RuneStart(text[from]) {
+		from++
+	}
+	return text[from:]
+}
+
+// under follows the headings a line stands under.
+type under struct {
+	outline
+	open []string
+}
+
+func (u *under) next(said string) {
+	if u.outline.next(said) == heading {
+		u.open = append(u.above(levelOf(said)), said)
+	}
+}
+
+// above are the open headings over one of a level.
+func (u *under) above(level int) []string {
+	n := len(u.open)
+	for n > 0 && levelOf(u.open[n-1]) >= level {
+		n--
+	}
+	return u.open[:n:n]
+}
+
+// headings are what the headings over the next line say.
+func (u under) headings(said string) (out []string) {
+	over := u.open
+	if u.outline.next(said) == heading {
+		over = u.above(levelOf(said))
+	}
+	for _, h := range over {
+		if text := headingText(h); text != "" {
+			out = append(out, text)
+		}
+	}
+	return out
+}
+
+var links = regexp.MustCompile(`!?\[([^\]]*)\]\([^)]*\)`)
+
+// headingText is what a heading says without its marks.
+func headingText(said string) string {
+	text := links.ReplaceAllString(strings.TrimLeft(said, "#"), "$1")
+	text = strings.Trim(strings.NewReplacer("**", "", "`", "", "\\", "").Replace(text), " *_")
+	text, _ = head(text, longAround)
+	return text
+}
+
+func (d *Difference) field(name string, was, is jsontext.Value) {
+	f := Field{Name: name, Old: was, New: is}
+	if len(was)+len(is) > longLine {
+		f.Old, f.New, f.Cut = shortValues(was, is)
+	}
+	if d.size += len(f.Old) + len(f.New); d.size > mostText {
+		d.Cut++
+		return
+	}
+	d.Fields = append(d.Fields, f)
+}
+
+// shortValues shortens two long values around what differs in them.
+func shortValues(was, is jsontext.Value) (old, now jsontext.Value, cut bool) {
+	var a, b string
+	if json.Unmarshal(was, &a) != nil || json.Unmarshal(is, &b) != nil {
+		a, b = string(was), string(is)
+	}
+	short := func(text, other string) (jsontext.Value, bool) {
+		pieces, cut := shortened(changedWords(text, other))
+		var out strings.Builder
+		for _, w := range pieces {
+			out.WriteString(w.Text)
+		}
+		value, _ := json.Marshal(out.String())
+		return value, cut
+	}
+	old, cutOld := short(a, b)
+	now, cutNow := short(b, a)
+	return old, now, cutOld || cutNow
+}
+
+func (d *Difference) entry(e Entry) {
+	short := Entry{Key: e.Key, Fields: Values{}}
+	size := len(e.Key)
+	for name, value := range e.Fields {
+		if len(value) > longLine {
+			text, _ := head(valueText(value), longLine)
+			value, _ = json.Marshal(text)
+		}
+		short.Fields[name] = value
+		size += len(name) + len(value)
+	}
+	if d.size += size; d.size > mostText {
+		d.Cut++
+		return
+	}
+	d.Entries = append(d.Entries, short)
+}
+
+// name is what a person knows an entry by.
+func (e Entry) name() string {
+	if title, ok := e.Fields["title"]; ok {
+		if text := valueText(title); text != nothing {
+			return text
+		}
+	}
+	return e.Key
+}
+
+const nothing = "nothing"
+
+// valueText is a value for a person to read, on one line.
+func valueText(v jsontext.Value) string {
+	var text string
+	if len(v) == 0 || v.Kind() == 'n' {
+		return nothing
+	}
+	if json.Unmarshal(v, &text) != nil {
+		text = string(v)
+	}
+	if text = strings.Join(strings.Fields(text), " "); text == "" {
+		return nothing
+	}
+	return text
+}
+
+func fieldLine(op Op, name, value string) Line {
+	return Line{Op: op, Text: name + ": " + valueText(jsontext.Value(value))}
 }
 
 // Text shows the difference in at most so many characters, line by line as "diff" does:
 // "- " before what went, "+ " before what came. It says how much it leaves out.
-func (d *Difference) Text(limit int) string { panic("not written yet") }
+func (d *Difference) Text(limit int) string {
+	var t text
+	for _, f := range d.Fields {
+		t.add(1, f.Name+": "+valueText(f.Old)+" → "+valueText(f.New))
+	}
+	for _, e := range d.Entries {
+		name := e.name()
+		t.add(1, "+ "+name)
+		for _, field := range slices.Sorted(maps.Keys(e.Fields)) {
+			if value := valueText(e.Fields[field]); value != name && value != nothing {
+				t.add(0, "  "+field+": "+value)
+			}
+		}
+	}
+	for _, p := range d.Parts {
+		if len(t) > 0 {
+			t.add(0, "")
+		}
+		if len(p.Under) > 0 {
+			t.add(0, strings.Join(p.Under, " > "))
+		}
+		for _, l := range p.Lines {
+			switch l.Op {
+			case Added:
+				t.add(1, "+ "+l.Text)
+			case Removed:
+				t.add(1, "- "+l.Text)
+			default:
+				t.add(0, "  "+l.Text)
+			}
+		}
+	}
+	return t.within(limit, d.Cut)
+}
 
-// A Reason is why a difference is not told.
-type Reason string
+// A text is made of lines, each with how many changes it tells.
+type text []struct {
+	line    string
+	changes int
+}
 
-const (
-	Clock    Reason = "clock"    // it changes by itself as time goes by
-	Order    Reason = "order"    // the same lines in another order
-	Unstable Reason = "unstable" // the two readings disagree
-	Waiting  Reason = "waiting"  // the page goes back and forth; it is told once it has stayed so for a day
-)
+func (t *text) add(changes int, line string) {
+	*t = append(*t, struct {
+		line    string
+		changes int
+	}{line, changes})
+}
 
-// An Aside is what was not told for one reason.
-type Aside struct {
-	Reason Reason    `json:"reason"`
-	Since  time.Time `json:"since,omitzero"` // for what waits, since when the first of it does
-	Lines  []Line    `json:"lines"`
-	Cut    int       `json:"cut,omitzero"` // lines left out here
+// within writes as many lines as there is room for, and how many changes are left out,
+// cut among them.
+func (t text) within(limit, cut int) string {
+	var out []string
+	size, changes := -1, cut
+	for _, l := range t {
+		out = append(out, l.line)
+		size += 1 + utf8.RuneCountInString(l.line)
+		changes += l.changes
+	}
+	if cut == 0 && size <= limit {
+		return strings.Join(out, "\n")
+	}
+	more := func(n int) string {
+		if n == 1 {
+			return "… and 1 more change"
+		}
+		return "… and " + strconv.Itoa(n) + " more changes"
+	}
+	room := limit - utf8.RuneCountInString(more(changes))
+	out = nil
+	for _, l := range t {
+		size := utf8.RuneCountInString(l.line) + 1
+		if size > room {
+			// A line that is begun tells its change.
+			if l.changes > 0 && room > 20 {
+				out = append(out, string([]rune(l.line)[:room-2])+"…")
+				changes -= l.changes
+			}
+			break
+		}
+		room -= size
+		changes -= l.changes
+		out = append(out, l.line)
+	}
+	if changes > 0 {
+		out = append(out, more(changes))
+	}
+	return strings.Join(out, "\n")
 }

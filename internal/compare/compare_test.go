@@ -1,0 +1,483 @@
+package compare
+
+import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// A watch is a page that is checked every hour, as a monitor does it.
+type watch struct {
+	t    *testing.T
+	held Held
+	at   time.Time
+	read int // how often the page was read
+}
+
+func watching(t *testing.T, c Content) *watch {
+	c.At = time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
+	return &watch{t: t, held: Hold(c), at: c.At, read: 1}
+}
+
+// check reads the page after a while. The last reading is given again when more are asked
+// for. What is held goes through its JSON, as a store keeps it.
+func (w *watch) check(after time.Duration, readings ...Content) Result {
+	w.t.Helper()
+	w.at = w.at.Add(after)
+	first := readings[0]
+	first.At = w.at
+	r := Check(w.held, first)
+	w.read++
+	if r.Verdict == Unsure {
+		second := readings[len(readings)-1]
+		second.At = w.at.Add(time.Minute)
+		r = Confirm(w.held, first, second)
+		w.read++
+	}
+	stored, err := json.Marshal(r.Held)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.held = Held{}
+	if err := json.Unmarshal(stored, &w.held); err != nil {
+		w.t.Fatal(err)
+	}
+	return r
+}
+
+func page(markdown string) Content { return Content{Markdown: markdown} }
+
+// textOf is the difference as a person reads it, "" for a page that is the same.
+func textOf(r Result) string {
+	if (r.Verdict == Changed) != (r.Difference != nil) || r.Verdict == Unsure {
+		return fmt.Sprintf("a verdict %s with a difference %v", r.Verdict, r.Difference)
+	}
+	if r.Difference == nil {
+		return ""
+	}
+	return r.Difference.Text(10_000)
+}
+
+func (w *watch) tells(r Result, want string) {
+	w.t.Helper()
+	if got := textOf(r); got != want {
+		w.t.Errorf("%s: told\n%s\nwant\n%s\nset aside: %+v", w.at.Format("Jan 2 15:04"), got, want, r.Aside)
+	}
+}
+
+func (r Result) asideFor(why Reason) string {
+	for _, a := range r.Aside {
+		if a.Reason == why {
+			var out []string
+			for _, l := range a.Lines {
+				out = append(out, map[Op]string{Kept: "  ", Added: "+ ", Removed: "- ", Moved: "~ "}[l.Op]+l.Text)
+			}
+			return strings.Join(out, "\n")
+		}
+	}
+	return ""
+}
+
+const pricing = `# Pricing
+
+Simple prices for teams of any size.
+
+## Pro
+
+$20 a month
+
+Unlimited projects
+
+## Team
+
+$50 a month
+
+Unlimited people`
+
+func with(text string, changes ...string) Content {
+	for i := 0; i < len(changes); i += 2 {
+		if !strings.Contains(text, changes[i]) {
+			panic("the page does not hold " + changes[i])
+		}
+	}
+	return page(strings.NewReplacer(changes...).Replace(text))
+}
+
+func TestAChange(t *testing.T) {
+	w := watching(t, page(pricing))
+	w.tells(w.check(time.Hour, page(pricing)), "")
+	if w.read != 2 {
+		t.Errorf("a page that is the same was read %d times, want 2", w.read)
+	}
+	r := w.check(time.Hour, with(pricing, "$20", "$25"))
+	w.tells(r, `Pricing > Pro
+- $20 a month
++ $25 a month
+  Unlimited projects`)
+	if w.read != 4 {
+		t.Errorf("the page was read %d times, want 4", w.read)
+	}
+	if w.held.Markdown != with(pricing, "$20", "$25").Markdown || !w.held.At.Equal(w.at) {
+		t.Errorf("held is, of %v, %q", w.held.At, w.held.Markdown)
+	}
+	w.tells(w.check(time.Hour, with(pricing, "$20", "$25")), "")
+	r = w.check(time.Hour, with(pricing, "$20", "$25", "## Team\n", "## Plus\n\n$30 a month\n\nUp to five people\n\n## Team\n"))
+	if d := r.Difference; d == nil || d.Added != 3 || d.Removed != 0 || d.Cut != 0 {
+		t.Errorf("a new plan is told as %+v", d)
+	}
+}
+
+// White space, the numbers of a list, and what tracks visitors do not count.
+func TestWhatDoesNotCount(t *testing.T) {
+	w := watching(t, page("# Steps\n\n1. Install  it\n2. Run it\n\n[Buy](https://example.com/buy?plan=pro&utm_source=a)"))
+	w.tells(w.check(time.Hour, page("# Steps\n1. Install it\n1. Run\u00a0it\n\n\n\n[Buy](https://example.com/buy?utm_source=b&plan=pro)\n")), "")
+	w.tells(w.check(time.Hour, page("# Steps\n\n1. Read this\n2. Install it\n3. Run it\n\n[Buy](https://example.com/buy?plan=pro)")), "Steps\n+ 1. Read this\n  2. Install it\n  3. Run it")
+}
+
+func TestReadingsThatDisagree(t *testing.T) {
+	quote := func(who string) Content { return with(pricing, "Simple prices for teams of any size.", who) }
+	w := watching(t, quote("“It just works.” Anna"))
+	r := w.check(time.Hour, quote("“Best tool I know.” Bob"), quote("“We saved a week.” Carl"))
+	w.tells(r, "")
+	if got, want := r.asideFor(Unstable), "- “It just works.” Anna\n+ “We saved a week.” Carl"; got != want {
+		t.Errorf("set aside as unstable:\n%s\nwant\n%s", got, want)
+	}
+	// Once known, another quote is nothing new, even if two readings show the same, and
+	// the page need not be read twice for it.
+	read := w.read
+	for _, who := range []string{"Bob", "Dora", "Emil", "Anna", "Fay"} {
+		r := w.check(time.Hour, quote("“Great.” "+who))
+		w.tells(r, "")
+	}
+	if w.read != read+5 {
+		t.Errorf("a page known to be unstable there was read %d times in 5 checks", w.read-read)
+	}
+	// What else changes is told at once, and nothing of the quotes with it.
+	changed := func(who string) Content {
+		c := quote(who)
+		return with(c.Markdown, "$20", "$25")
+	}
+	w.tells(w.check(time.Hour, changed("“Great.” Gus"), changed("“Good.” Hal")), `Pricing > Pro
+- $20 a month
++ $25 a month
+  Unlimited projects`)
+}
+
+func TestACounterInASentence(t *testing.T) {
+	line := func(price, readers int) Content {
+		return page(fmt.Sprintf("# Pro\n\nPro costs $%d a month and is used by %d teams this very minute.", price, readers))
+	}
+	w := watching(t, line(20, 1203))
+	w.tells(w.check(time.Hour, line(20, 1204), line(20, 1207)), "")
+	w.tells(w.check(time.Hour, line(20, 1250)), "") // both readings show 1250
+	r := w.check(time.Hour, line(25, 1301), line(25, 1302))
+	w.tells(r, "Pro\n- Pro costs $20 a month and is used by 1203 teams this very minute.\n+ Pro costs $25 a month and is used by 1301 teams this very minute.")
+	if words := r.Difference.Parts[0].Lines[1].Words; !slices.Equal(words, []Words{{"Pro costs $", false}, {"25", true}, {" a month and is used by ", false}, {"1301", true}, {" teams this very minute.", false}}) {
+		t.Errorf("the words of the line are %+v", words)
+	}
+	w.tells(w.check(time.Hour, line(25, 1350)), "")
+	w.tells(w.check(time.Hour, line(30, 1351), line(30, 1351)), "Pro\n- Pro costs $25 a month and is used by 1301 teams this very minute.\n+ Pro costs $30 a month and is used by 1351 teams this very minute.")
+}
+
+// A block that failed to load once is no news, and neither is its return.
+func TestABlockThatFailsToLoad(t *testing.T) {
+	without := page(pricing[:strings.Index(pricing, "## Team")])
+	w := watching(t, page(pricing))
+	w.tells(w.check(time.Hour, without, page(pricing)), "")
+	w.tells(w.check(time.Hour, page(pricing)), "")
+	if r := w.check(time.Hour, with(pricing, "$50", "$60")); r.Verdict != Changed {
+		t.Errorf("a price in that block changed, and the page is %s: %+v", r.Verdict, r.Aside)
+	}
+}
+
+func TestAListInRandomOrder(t *testing.T) {
+	list := func(names ...string) Content { return page("# Friends\n\n- " + strings.Join(names, "\n- ")) }
+	w := watching(t, list("Ant", "Bee", "Cat", "Dog", "Eel"))
+	w.tells(w.check(time.Hour, list("Cat", "Ant", "Eel", "Bee", "Dog"), list("Bee", "Eel", "Dog", "Ant", "Cat")), "")
+	r := w.check(time.Hour, list("Cat", "Fox", "Ant", "Eel", "Bee", "Dog"), list("Bee", "Eel", "Dog", "Ant", "Cat", "Fox"))
+	if d := r.Difference; d == nil || d.Added != 1 || d.Removed != 0 || !strings.Contains(d.Text(1000), "+ - Fox") {
+		t.Errorf("a new entry of a list in random order is told as %q", textOf(r))
+	}
+}
+
+// A few entries picked at random from many: never news for long.
+func TestARandomChoice(t *testing.T) {
+	r := rand.New(rand.NewPCG(7, 8))
+	some := func() Content {
+		text := pricing + "\n\n## Related"
+		for _, i := range r.Perm(30)[:4] {
+			text += fmt.Sprintf("\n\n- [Article number %d](https://example.com/articles/%d)", i, i)
+		}
+		return page(text)
+	}
+	w := watching(t, some())
+	messages := 0
+	for range 24 * 14 {
+		if w.check(time.Hour, some(), some()).Verdict == Changed {
+			messages++
+		}
+	}
+	if messages > 2 {
+		t.Errorf("%d messages in two weeks about a choice that says nothing", messages)
+	}
+	if r := w.check(time.Hour, with(some().Markdown, "$20", "$25"), with(some().Markdown, "$20", "$25")); r.Difference == nil || !strings.Contains(r.Difference.Text(1000), "+ $25 a month") {
+		t.Errorf("a price beside it is told as %q", textOf(r))
+	}
+}
+
+func TestBackAndForth(t *testing.T) {
+	old, sale := page(pricing), with(pricing, "$20", "$15")
+	w := watching(t, old)
+	there := w.check(time.Hour, sale)
+	if there.Verdict != Changed {
+		t.Fatal("a sale is no change")
+	}
+	// The way back is a change like the first.
+	if back := w.check(time.Hour, old); back.Verdict != Changed || !strings.Contains(back.Difference.Text(1000), "+ $20 a month") {
+		t.Fatalf("a price put back is told as %q", textOf(back))
+	}
+	// From then on the page is known to go back and forth.
+	for range 5 {
+		r := w.check(time.Hour, sale)
+		w.tells(r, "")
+		if got, want := r.asideFor(Waiting), "- $20 a month\n+ $15 a month"; got != want || !r.Aside[0].Since.Equal(w.at) {
+			t.Errorf("waiting: %q since %v, want %q since %v", got, r.Aside[0].Since, want, w.at)
+		}
+		w.tells(w.check(time.Hour, old), "")
+	}
+	// What stays for a day is told, once.
+	messages := 0
+	for range 40 {
+		if r := w.check(time.Hour, sale); r.Verdict == Changed {
+			messages++
+			if got := r.Difference.Text(1000); !strings.Contains(got, "- $20 a month\n+ $15 a month") {
+				t.Errorf("told after a day:\n%s", got)
+			}
+		}
+	}
+	if messages != 1 {
+		t.Errorf("a price that stayed was told %d times, want once", messages)
+	}
+	// A price it never had is news at once.
+	if r := w.check(time.Hour, with(pricing, "$20", "$18")); r.Verdict != Changed {
+		t.Error("a new price is no change")
+	}
+}
+
+// Something else that changes meanwhile is told, without the state the page is in.
+func TestBackAndForthWithNews(t *testing.T) {
+	folded := strings.Replace(pricing, "Unlimited projects", "Show more", 1)
+	w := watching(t, page(pricing))
+	w.check(time.Hour, page(folded))
+	w.check(time.Hour, page(pricing))
+	r := w.check(time.Hour, with(folded, "$50", "$60"))
+	w.tells(r, `Pricing > Team
+- $50 a month
++ $60 a month
+  Unlimited people`)
+	if r.asideFor(Waiting) != "- Unlimited projects\n+ Show more" {
+		t.Errorf("waiting: %q", r.asideFor(Waiting))
+	}
+	w.tells(w.check(time.Hour, with(pricing, "$50", "$60")), "")
+}
+
+// An edition of the page that shares nothing with the other, served now and then, in
+// which one price changed.
+func TestEditions(t *testing.T) {
+	edition := func(kind string, price int) Content {
+		var b strings.Builder
+		for i := range 60 {
+			fmt.Fprintf(&b, "%s of plan %d\n\n%s: $%d\n\n", kind, i, kind, 100+i+map[bool]int{i == 30: price}[true])
+		}
+		return page(b.String())
+	}
+	w := watching(t, edition("Table", 0))
+	for range 2 {
+		w.check(time.Hour, edition("Cards", 0))
+		w.check(time.Hour, edition("Table", 0))
+	}
+	r := w.check(time.Hour, edition("Cards", 1000))
+	if r.Difference == nil {
+		t.Fatalf("a new price in the other edition is not told: %+v", r.Aside)
+	}
+	if text := r.Difference.Text(2000); !strings.Contains(text, "+ Cards: $1130") || strings.Contains(text, "$150") || r.Difference.Cut < 200 {
+		t.Errorf("told, leaving out %d:\n%s", r.Difference.Cut, text)
+	}
+}
+
+func TestWhatOnlyMoved(t *testing.T) {
+	sections := "# Plans\n\n## Pro\n\n$20\n\n## Team\n\n$50\n\n## Notes\n\nEvery plan can be cancelled at any time before the month ends.\n\nPrices are without taxes, which depend on where you live."
+	for _, c := range []struct {
+		name, held, now string
+		same            bool
+	}{
+		{"sections", sections, "# Plans\n\n## Team\n\n$50\n\n## Pro\n\n$20\n\n## Notes\n\nPrices are without taxes, which depend on where you live.\n\nEvery plan can be cancelled at any time before the month ends.", true},
+		{"prices that changed places", sections, with(sections, "$20", "$50", "$50", "$20").Markdown, false},
+		{"a list of links", "- [Ant](https://example.com/products/ant)\n- [Bee](https://example.com/products/bee)", "- [Bee](https://example.com/products/bee)\n- [Ant](https://example.com/products/ant)", true},
+		{"a ranking", "1. [Ant](https://example.com/products/ant)\n2. [Bee](https://example.com/products/bee)", "1. [Bee](https://example.com/products/bee)\n2. [Ant](https://example.com/products/ant)", false},
+		{"rows of a table", "| Plan | Price |\n|---|---|\n| Pro | $20 |\n| Team | $50 |", "| Plan | Price |\n|---|---|\n| Team | $50 |\n| Pro | $20 |", true},
+		{"a row in another table", "## Current\n\n| Plan | Price |\n|---|---|\n| Pro | $20 |\n| Team | $50 |\n\n## Retired\n\n| Plan | Price |\n|---|---|\n| Old | $10 |", "## Current\n\n| Plan | Price |\n|---|---|\n| Pro | $20 |\n\n## Retired\n\n| Plan | Price |\n|---|---|\n| Old | $10 |\n| Team | $50 |", false},
+		{"an item under another line", "Available:\n\n- [Ant](https://example.com/products/ant)\n- [Bee](https://example.com/products/bee)\n\nSold out:\n\n- [Cat](https://example.com/products/cat)", "Available:\n\n- [Ant](https://example.com/products/ant)\n\nSold out:\n\n- [Cat](https://example.com/products/cat)\n- [Bee](https://example.com/products/bee)", false},
+		{"an item of another one", "- Pro\n  - Supported in all regions of Europe and in North America\n- Team\n  - Not to be had outside of Europe and of North America yet", "- Pro\n  - Not to be had outside of Europe and of North America yet\n- Team\n  - Supported in all regions of Europe and in North America", false},
+		{"lines of code", "```\nremove_everything_that_is_in_the_directory()\nmake_a_copy_of_everything_in_the_directory()\n```", "```\nmake_a_copy_of_everything_in_the_directory()\nremove_everything_that_is_in_the_directory()\n```", false},
+		{"one of two equal lines gone", "Pro\n\nSold out\n\nTeam\n\nSold out", "Pro\n\nSold out\n\nTeam", false},
+	} {
+		w := watching(t, page(c.held))
+		r := w.check(time.Hour, page(c.now))
+		if (r.Verdict == Same) != c.same || c.same && r.asideFor(Order) == "" {
+			t.Errorf("%s: the page is %s, want same to be %t; told %q, set aside %+v", c.name, r.Verdict, c.same, textOf(r), r.Aside)
+		}
+	}
+}
+
+// What moved is held in its new order once something is told, and in one piece.
+func TestMovedWithNews(t *testing.T) {
+	w := watching(t, page("# Plans\n\n## Pro\n\n$20\n\n## Team\n\n$50"))
+	now := page("# Plans\n\n## Team\n\n$50\n\n## Pro\n\n$25")
+	r := w.check(time.Hour, now)
+	if d := r.Difference; d == nil || d.Added != 1 || d.Removed != 1 {
+		t.Errorf("a price that changed in a section that moved is told as %q", textOf(r))
+	}
+	if w.held.Markdown != now.Markdown {
+		t.Errorf("held is %q", w.held.Markdown)
+	}
+}
+
+func TestClocks(t *testing.T) {
+	news := func(updated, posted, incident string) Content {
+		return page("# News\n\nLast updated: " + updated + "\n\nPosted " + posted + " by Ann\n\nLast incident: " + incident + "\n\n© 2026 Example")
+	}
+	w := watching(t, news("December 1, 2026", "3 hours ago", "94 days ago"))
+	r := w.check(48*time.Hour, news("December 3, 2026", "2 days ago", "96 days ago"))
+	w.tells(r, "")
+	if w.read != 2 || r.asideFor(Clock) != "  Last updated: December 3, 2026\n  Posted 2 days ago by Ann\n  Last incident: 96 days ago" {
+		t.Errorf("read %d times, set aside %q", w.read, r.asideFor(Clock))
+	}
+	r = w.check(time.Hour, news("December 3, 2026", "2 days ago", "4 minutes ago"))
+	if d := r.Difference; d == nil || d.Added != 1 || !strings.Contains(d.Text(1000), "- Last incident: 94 days ago\n+ Last incident: 4 minutes ago") {
+		t.Errorf("a new incident is told as %q", textOf(r))
+	}
+	w.tells(w.check(time.Hour, news("December 3, 2026", "2 days ago", "an hour ago")), "")
+}
+
+func value(v any) jsontext.Value {
+	out, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return out
+}
+
+func fields(price any, stock string) Content {
+	return Content{Fields: Values{"price": value(price), "stock": value(stock)}}
+}
+
+func TestFields(t *testing.T) {
+	w := watching(t, fields("$20", "In stock"))
+	w.tells(w.check(time.Hour, fields("$20", "In stock")), "")
+	w.tells(w.check(time.Hour, fields("$25", "In stock")), "price: $20 → $25")
+	w.tells(w.check(time.Hour, fields(nil, "Sold out")), "price: $25 → nothing\nstock: In stock → Sold out")
+	// The two readings disagree about the price only.
+	r := w.check(time.Hour, fields("$20", "In stock"), fields("$25", "In stock"))
+	w.tells(r, "stock: Sold out → In stock")
+	if r.asideFor(Unstable) != "- price: $20\n+ price: $25" {
+		t.Errorf("unstable: %q", r.asideFor(Unstable))
+	}
+	// A price that goes back and forth is told both ways, and then once it stays.
+	w = watching(t, fields("$20", "In stock"))
+	w.tells(w.check(time.Hour, fields("$15", "In stock")), "price: $20 → $15")
+	w.tells(w.check(time.Hour, fields("$20", "In stock")), "price: $15 → $20")
+	r = w.check(time.Hour, fields("$15", "In stock"))
+	w.tells(r, "")
+	if r.asideFor(Waiting) != "- price: $20\n+ price: $15" {
+		t.Errorf("waiting: %q", r.asideFor(Waiting))
+	}
+	w.tells(w.check(23*time.Hour, fields("$15", "In stock")), "price: $20 → $15")
+	// The same value written otherwise.
+	w = watching(t, Content{Fields: Values{"offer": jsontext.Value(`{"a": 1, "b": 2.0}`)}})
+	w.tells(w.check(time.Hour, Content{Fields: Values{"offer": jsontext.Value(`{"b":2,"a":1}`)}}), "")
+}
+
+func TestClocksInFields(t *testing.T) {
+	w := watching(t, fields("$20", "Seen 3 hours ago"))
+	r := w.check(2*time.Hour, fields("$20", "Seen 5 hours ago"))
+	w.tells(r, "")
+	if r.asideFor(Clock) != "  stock: Seen 5 hours ago" {
+		t.Errorf("set aside: %+v", r.Aside)
+	}
+	w.tells(w.check(time.Hour, fields("$25", "Seen 6 hours ago"), fields("$25", "Seen 7 hours ago")), "price: $20 → $25")
+	w.tells(w.check(time.Hour, fields("$25", "Seen 7 hours ago")), "")
+	w.tells(w.check(time.Hour, fields("$25", "Seen 7 minutes ago")), "stock: Seen 6 hours ago → Seen 7 minutes ago")
+}
+
+// Whoever asks for the Markdown beside values is told of both.
+func TestMarkdownBesideFields(t *testing.T) {
+	both := func(price, seen, text string) Content {
+		c := fields(price, "In stock")
+		c.Markdown = "Seen " + seen + "\n\n" + text
+		return c
+	}
+	w := watching(t, both("$20", "3 hours ago", "A lamp"))
+	w.tells(w.check(24*time.Hour, both("$25", "1 day ago", "A lamp")), "price: $20 → $25")
+	w.tells(w.check(24*time.Hour, both("$25", "2 days ago", "A lamp")), "")
+	w.tells(w.check(time.Hour, both("$30", "2 days ago", "A red lamp")), "price: $25 → $30\n\n  Seen 2 days ago\n- A lamp\n+ A red lamp")
+	w.tells(w.check(time.Hour, both("$30", "3 hours ago", "A red lamp")), "- Seen 2 days ago\n+ Seen 3 hours ago\n  A red lamp")
+}
+
+func entries(keys ...string) Content {
+	c := Content{Entries: []Entry{}}
+	for _, k := range keys {
+		c.Entries = append(c.Entries, Entry{Key: k, Fields: Values{"title": value("About " + k), "url": value("https://example.com/" + k)}})
+	}
+	return c
+}
+
+func TestEntries(t *testing.T) {
+	w := watching(t, entries("b", "a"))
+	w.tells(w.check(time.Hour, entries("a", "b")), "")
+	w.tells(w.check(time.Hour, entries("d", "c", "b")), "+ About d\n  url: https://example.com/d\n+ About c\n  url: https://example.com/c")
+	if len(w.held.Entries) != 3 {
+		t.Errorf("held are %+v", w.held.Entries)
+	}
+	// One that left and came back is not new, and neither is a list without entries.
+	w.tells(w.check(time.Hour, entries()), "")
+	w.tells(w.check(time.Hour, entries("a", "d")), "")
+	// One that only one reading has is told when two have it.
+	r := w.check(time.Hour, entries("e", "a"), entries("a"))
+	w.tells(r, "")
+	if r.asideFor(Unstable) != "- About e" {
+		t.Errorf("unstable: %q", r.asideFor(Unstable))
+	}
+	w.tells(w.check(time.Hour, entries("e", "a")), "+ About e\n  url: https://example.com/e")
+	// Something else under a known key is no change.
+	c := entries("a")
+	c.Entries[0].Fields["title"] = value("Another title")
+	w.tells(w.check(time.Hour, c), "")
+}
+
+func TestEntriesForgetOnlyWhatIsNotListed(t *testing.T) {
+	var m Memory
+	many := make([]Entry, maxKeys+10)
+	for i := range many {
+		many[i].Key = fmt.Sprint(i)
+	}
+	at := time.Unix(1e9, 0)
+	m.list(many, at)
+	if len(m.Keys) != len(many) {
+		t.Fatalf("%d of %d listed keys are held", len(m.Keys), len(many))
+	}
+	m.list(many[:5], at.Add(time.Hour))
+	if len(m.Keys) != maxKeys+5 {
+		t.Errorf("%d keys are held, want %d", len(m.Keys), maxKeys+5)
+	}
+	for _, e := range many[:5] {
+		if _, ok := m.Keys[digest(0, e.Key)]; !ok {
+			t.Errorf("the listed key %s is forgotten", e.Key)
+		}
+	}
+}

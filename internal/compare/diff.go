@@ -6,12 +6,13 @@ import "slices"
 // b[b0:b1].
 type hunk struct{ a0, a1, b0, b1 int }
 
-// The work a comparison may take, in steps of a few nanoseconds. A pair of texts that
-// needs more than effort is split at the elements each of them holds once, and what lies
-// between those has share steps for each of its elements, which makes the whole linear.
-// A stretch that needs more than that is told as replaced whole.
+// The work a comparison may take, in steps of a few nanoseconds: a fixed number, which
+// compares some thousand changes exactly, and share for each element. A stretch that needs
+// more is split at the elements that each side holds once, and what lies between those has
+// its own share, so the whole stays linear. One that cannot be split is told as replaced
+// whole.
 const (
-	effort = 20_000_000
+	effort = 2_000_000
 	share  = 32
 	splits = 6 // how deep stretches are split
 )
@@ -20,7 +21,7 @@ const (
 // shortest edit script by Myers' algorithm in linear space ("An O(ND) Difference
 // Algorithm and Its Variations", 1986, section 4b).
 func diff(a, b []int32) []hunk {
-	d := &differ{a: a, b: b, work: effort}
+	d := &differ{a: a, b: b, work: effort + share*(len(a)+len(b))}
 	d.run(0, len(a), 0, len(b), 0)
 	return d.settled()
 }
@@ -135,7 +136,7 @@ func (d *differ) split(a0, a1, b0, b1, depth int) {
 		return
 	}
 	for _, at := range append(held, [2]int{a1, b1}) {
-		d.work = share*(at[0]-a0+at[1]-b0) + 1000
+		d.work = 1000 + share*(at[0]-a0+at[1]-b0)
 		d.run(a0, at[0], b0, at[1], depth+1)
 		a0, b0 = at[0]+1, at[1]+1
 	}

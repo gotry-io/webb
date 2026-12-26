@@ -1,9 +1,9 @@
 package compare
 
 import (
+	"encoding/json/jsontext"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -47,6 +47,9 @@ const day = 24 * time.Hour
 // Italian, Dutch, Chinese, Japanese and Korean.
 var units = map[string]time.Duration{}
 
+// longestUnit is the length of the longest of these names.
+var longestUnit int
+
 func init() {
 	for unit, names := range map[time.Duration]string{
 		time.Second: "s sec secs second seconds sekunde sekunden seconde secondes segundo segundos secondo secondi seconden 秒 秒钟 秒鐘 초",
@@ -59,29 +62,26 @@ func init() {
 	} {
 		for name := range strings.FieldsSeq(names) {
 			units[name] = unit
+			longestUnit = max(longestUnit, len(name))
 		}
 	}
-	names := make([]string, 0, len(units))
-	for name := range units {
-		names = append(names, name)
-	}
-	slices.SortFunc(names, func(a, b string) int { return len(b) - len(a) }) // the longest first
-	one := `(?:\d{1,3}|an?|one|une?|una|uno|uma?|eine[mr]?|een) ?(?:` + strings.Join(names, "|") + `)`
-	some := `(` + one + `(?:,? (?:(?:and|und|et|y|e|en) )?` + one + `)*)`
-	amount = regexp.MustCompile(`(?i)(\d+|\pL+?) ?(` + strings.Join(names, "|") + `)(?:\PL|$)`)
-	past = regexp.MustCompile(`(?i)(?:vor|il y a|hace|há) ` + some + `|` + some + ` ?(?:ago|geleden|fa|atrás|前|전)|just now|yesterday`)
-	coming = regexp.MustCompile(`(?i)(?:(?:ends|ending|expires|expiring|closes|closing|starts|starting|begins|endet) in|noch|剩余|剩餘|还剩|還剩|あと|残り) ?` + some + `|` + some + ` (?:left|remaining)`)
 }
 
-var amount, past, coming *regexp.Regexp
-
-// What a line holds that may name a moment, in lower case: looking for it first is what
-// keeps a page of 10 MB fast.
-var pastMarks = []string{"ago", "vor ", "il y a", "hace ", "há ", " fa", "geleden", "atrás", "前", "전", "just now", "yesterday"}
-var comingMarks = []string{" in ", "noch ", "剩", "あと", "残り", " left", " remaining"}
+// What stands around an amount of time that names a moment, in lower case.
+var (
+	one          = []string{"a", "an", "one", "un", "une", "una", "uno", "um", "uma", "eine", "einem", "einer", "een"}
+	beforePast   = []string{"vor", "il y a", "hace", "há"}
+	afterPast    = []string{"ago", "geleden", "fa", "atrás", "前", "전"}
+	beforeComing = []string{"ends in", "ending in", "expires in", "expiring in", "closes in", "closing in", "starts in", "starting in", "begins in", "endet in", "noch", "剩余", "剩餘", "还剩", "還剩", "あと", "残り"}
+	afterComing  = []string{"left", "remaining"}
+	between      = []string{", and ", ", ", " and ", " und ", " et ", " y ", " e ", " en ", " ", ""}
+	alone        = map[string]moment{"just now": {-1, 5 * time.Minute}, "yesterday": {-day, day}}
+)
 
 // clocked is the length of the longest line that clocks are looked for in.
 const clocked = 10_000
+
+var year = regexp.MustCompile(`\b(?:19|20)\d\d\b`)
 
 // withoutClocks puts a mark in the place of what changes in a line by itself.
 func withoutClocks(said string) (string, []moment) {
@@ -89,77 +89,135 @@ func withoutClocks(said string) (string, []moment) {
 		return said, nil
 	}
 	lower := strings.ToLower(said)
-	holds := func(marks []string) bool {
-		return slices.ContainsFunc(marks, func(m string) bool { return strings.Contains(lower, m) })
-	}
-	if holds([]string{"©", "(c)", "copyright"}) {
+	if strings.Contains(lower, "©") || strings.Contains(lower, "(c)") || strings.Contains(lower, "copyright") {
 		said = year.ReplaceAllString(said, "\x00")
+		lower = strings.ToLower(said)
 	}
-	var moments []moment
-	if holds(pastMarks) {
-		said, moments = momentsOf(said, past, -1)
-	}
-	if holds(comingMarks) {
-		var more []moment
-		said, more = momentsOf(said, coming, 1)
-		moments = append(moments, more...)
-	}
-	return said, moments
-}
-
-var year = regexp.MustCompile(`\b(?:19|20)\d\d\b`)
-
-func momentsOf(said string, named *regexp.Regexp, sign time.Duration) (string, []moment) {
-	var moments []moment
+	var found []moment
 	var out strings.Builder
-	at := 0
-	for _, m := range named.FindAllStringSubmatchIndex(said, -1) {
-		before, _ := utf8.DecodeLastRuneInString(said[:m[0]])
-		after, _ := utf8.DecodeRuneInString(said[m[1]:])
-		first, _ := utf8.DecodeRuneInString(said[m[0]:])
-		last, _ := utf8.DecodeLastRuneInString(said[:m[1]])
-		// Only whole words count, and "12月5日前" is a date: before December 5.
-		if joined(before, first) || joined(last, after) || before == '月' {
+	written := 0
+	put := func(from, to int, m moment) {
+		out.WriteString(lower[written:from])
+		out.WriteByte(0)
+		found, written = append(found, m), to
+	}
+	for at := 0; at < len(lower); at++ {
+		// An amount begins with a figure or with "a" or "one", and what else names a moment
+		// with "j" or "y". Looking at nothing else keeps a page of 10 MB fast.
+		if c := lower[at]; c < '0' || c > '9' && c != 'a' && c != 'o' && c != 'u' && c != 'e' && c != 'j' && c != 'y' || !starts(lower, at) {
 			continue
 		}
-		found := moment{unit: 5 * time.Minute} // just now
-		switch {
-		case m[2] >= 0:
-			found = distance(said[m[2]:m[3]])
-		case m[4] >= 0:
-			found = distance(said[m[4]:m[5]])
-		case strings.EqualFold(said[m[0]:m[1]], "yesterday"):
-			found = moment{day, day}
+		if m, end, ok := amountAt(lower, at); ok {
+			if from, to, sign := momentAround(lower, at, end); sign != 0 && from >= written {
+				m.distance *= sign
+				put(from, to, m)
+				end = to
+			}
+			at = end - 1
+			continue
 		}
-		found.distance *= sign
-		if found.distance == 0 {
-			found.distance = -1
+		for name, m := range alone {
+			if strings.HasPrefix(lower[at:], name) && ends(lower, at+len(name)) {
+				put(at, at+len(name), m)
+				at += len(name) - 1
+				break
+			}
 		}
-		moments = append(moments, found)
-		out.WriteString(said[at:m[0]])
-		out.WriteByte(0)
-		at = m[1]
 	}
-	if at == 0 {
+	if len(found) == 0 {
 		return said, nil
 	}
-	return out.String() + said[at:], moments
+	return out.String() + lower[written:], found
 }
 
-// joined says whether two characters that stand together belong to one word.
-func joined(a, b rune) bool { return kindOf(a) == 'w' && kindOf(b) == 'w' }
+// starts and ends say whether a word may begin at a place in a text, and end there.
+func starts(text string, at int) bool {
+	before, _ := utf8.DecodeLastRuneInString(text[:at])
+	first, _ := utf8.DecodeRuneInString(text[at:])
+	return at == 0 || kindOf(first) != ' ' && !(kindOf(before) == 'w' && kindOf(first) == 'w')
+}
 
-// distance adds up an amount such as "2 days, 3 hours".
-func distance(text string) (m moment) {
-	for _, part := range amount.FindAllStringSubmatch(text, -1) {
-		n, err := strconv.Atoi(part[1])
-		if err != nil {
-			n = 1 // an hour
+func ends(text string, at int) bool {
+	last, _ := utf8.DecodeLastRuneInString(text[:at])
+	after, _ := utf8.DecodeRuneInString(text[at:])
+	return at == len(text) || !(kindOf(last) == 'w' && kindOf(after) == 'w')
+}
+
+// amountAt reads an amount such as "2 days, 3 hours" at a place in a text.
+func amountAt(text string, at int) (m moment, end int, ok bool) {
+	for {
+		n, next := numberAt(text, at)
+		if n < 0 {
+			return m, end, ok
 		}
-		m.unit = units[strings.ToLower(part[2])]
+		next += len(text[next:]) - len(strings.TrimPrefix(text[next:], " "))
+		size := 0
+		for try := min(longestUnit, len(text)-next); try > 0 && size == 0; try-- {
+			if unit, is := units[text[next:next+try]]; is && ends(text, next+try) || is && text[next+try-1] >= utf8.RuneSelf {
+				m.unit, size = unit, try
+			}
+		}
+		if size == 0 {
+			return m, end, ok
+		}
 		m.distance += time.Duration(n) * m.unit
+		end, ok = next+size, true
+		for _, b := range between {
+			if strings.HasPrefix(text[end:], b) {
+				if n, _ := numberAt(text, end+len(b)); n >= 0 {
+					at = end + len(b)
+					break
+				}
+			}
+		}
+		if at < end {
+			return m, end, ok
+		}
 	}
-	return m
+}
+
+// numberAt reads a number of up to three digits, or "a", at a place in a text.
+func numberAt(text string, at int) (n, end int) {
+	for end = at; end < len(text) && text[end] >= '0' && text[end] <= '9'; end++ {
+		n = n*10 + int(text[end]-'0')
+		if end-at == 3 {
+			return -1, 0
+		}
+	}
+	if end > at {
+		return n, end
+	}
+	for _, w := range one {
+		if strings.HasPrefix(text[at:], w+" ") {
+			return 1, at + len(w)
+		}
+	}
+	return -1, 0
+}
+
+// momentAround finds what makes a moment of the amount at a place in a text, and whether
+// it is past (-1) or to come (1). "12月5日前" is none, but means before December 5.
+func momentAround(text string, from, to int) (int, int, time.Duration) {
+	before, after := strings.TrimSuffix(text[:from], " "), strings.TrimPrefix(text[to:], " ")
+	if strings.HasSuffix(before, "月") {
+		return 0, 0, 0
+	}
+	for _, side := range []struct {
+		before, after []string
+		sign          time.Duration
+	}{{beforePast, afterPast, -1}, {beforeComing, afterComing, 1}} {
+		for _, w := range side.before {
+			if strings.HasSuffix(before, w) && starts(text, len(before)-len(w)) {
+				return len(before) - len(w), to, side.sign
+			}
+		}
+		for _, w := range side.after {
+			if end := len(text) - len(after) + len(w); strings.HasPrefix(after, w) && ends(text, end) {
+				return from, end, side.sign
+			}
+		}
+	}
+	return 0, 0, 0
 }
 
 // updated begins a line that says when its page was last updated.
@@ -239,7 +297,9 @@ func ownStamp(lines []line, t table) {
 		found, begins = append(found, i), words
 	}
 	for _, i := range found {
-		lines[i].key, lines[i].moments = t.number(begins+"\x00"), nil
+		l := &lines[i]
+		l.said, l.moments = begins+"\x00", nil
+		l.key = t.number(l.said)
 	}
 }
 
@@ -247,4 +307,17 @@ func ownStamp(lines []line, t table) {
 // later than held.
 func sameMoments(held, now line, passed time.Duration) bool {
 	return slices.EqualFunc(held.moments, now.moments, func(a, b moment) bool { return a.same(b, passed) }) || held.text == now.text
+}
+
+// sameTime says whether two values are texts that name the same moments, and say the same
+// of them in other words than before.
+func sameTime(held, now jsontext.Value, passed time.Duration) bool {
+	if held.Kind() != '"' || now.Kind() != '"' {
+		return false
+	}
+	was, is := valueText(held), valueText(now)
+	a, heldMoments := withoutClocks(was)
+	b, nowMoments := withoutClocks(is)
+	return was != is && a == b && len(heldMoments) > 0 &&
+		sameMoments(line{text: was, moments: heldMoments}, line{text: is, moments: nowMoments}, passed)
 }

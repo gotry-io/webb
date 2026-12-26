@@ -10,6 +10,7 @@ import (
 func TestPlain(t *testing.T) {
 	for text, want := range map[string]string{
 		"  Pro \t costs\u00a0 $20": "Pro costs $20",
+		"Pro ":                     "Pro",
 		"so\u00adft\u200b":         "soft",
 		"12. Twelfth":              "1. Twelfth",
 		"12.5 GB":                  "12.5 GB",
