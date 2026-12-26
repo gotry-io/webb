@@ -169,8 +169,11 @@ func TestADestinationIsTheSameWithANewSecret(t *testing.T) {
 		}
 	}
 	a, _ := FromEnvironment([]string{"WEBB_NOTIFY_TEAM=ntfy://ntfy.sh/a"})
-	b, _ := FromEnvironment([]string{"WEBB_NOTIFY_TEAM=ntfy://ntfy.sh/b"})
+	b, _ := FromEnvironment([]string{"WEBB_NOTIFY_TEAM=https://hooks.slack.com/services/T0/B0/s3cret", "WEBB_NOTIFY_OPS=ntfy://ntfy.sh/a"})
 	if a["team"].ID() != b["team"].ID() {
-		t.Errorf("a name is another one with another address")
+		t.Errorf("a name is another destination with another address")
+	}
+	if a["team"].ID() == b["ops"].ID() || a["team"].ID() == at(t, "ntfy://ntfy.sh/a").ID() {
+		t.Errorf("two destinations are one because they lead to one address")
 	}
 }

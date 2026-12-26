@@ -40,7 +40,7 @@ Changing a monitor's options is not a change of its pages. Pages are compared fr
 
 ## Schedules
 
-A `schedule` is written in one of these forms, and read in the monitor's `timezone`, a name such as `Europe/Berlin`. Without one it is in UTC.
+A `schedule` is written in one of these forms, and read in the monitor's `timezone`, a name such as `Europe/Berlin`. Without one it is in UTC. webb brings the names along, for machines that do not know them.
 
 | Written | Due |
 |---|---|
@@ -57,18 +57,20 @@ Anything else is refused, with the form that was probably meant.
 - **Spreading:** checks due at the same moment are moved apart by the monitor's identity, always by the same amount, so that a restart changes nothing. Those of `every 30m` are spread over the 30 minutes. A time of day is kept to the minute: `daily at 9:00` is due at some second of 9:00.
 - **After failures:** from the third failure in a row on, a page's checks move apart: to twice the interval, then four times, and so on, up to a day. They stay at times of the schedule, and return to all of them with the first success.
 
-The forms are few on purpose. Vixie cron runs what a change of the clocks skipped soon after it, and what comes twice once, which is what a person means by "daily"; Kubernetes and most libraries skip the first and repeat the second.
+The forms are few on purpose. When the clocks change, webb does what the `cron` of Linux systems does: a daily job that was skipped runs right after, and one whose time comes twice runs once. That is what a person means by "daily". Some libraries, such as the one Kubernetes uses, leave the skipped one out.
 
 ## Telling a program
 
-- **Webhook:** one delivery for each change, and one for each check that ended. Those of a monitor arrive in order. One that is not answered with 2xx within 10 seconds is tried again with growing pauses for three days, and those after it wait. Each carries a signature: HMAC-SHA256 of the body with the monitor's secret.
+- **Webhook:** one [signed](notifications.md#webhooks) delivery for each change. Those of a monitor arrive in order: one that is not answered with 2xx is tried again with [growing pauses](notifications.md#an-attempt) for three days, and those after it wait.
 - **Reading along:** all changes have a number that only grows. A program asks for those after the last it has seen, and misses none.
 
 ## Telling a person
 
-Email, Slack, Telegram, Discord, ntfy or any webhook. A message holds the page, the time and the difference itself, shortened when long. One check sends one message, however many pages changed.
+By email, Slack, Telegram, Discord or ntfy. One check sends one [message](notifications.md#messages), however many pages changed. It holds the pages, the time and the differences themselves, shortened when long.
 
 A monitor also says, once, that a page cannot be read any more, with the reason, and that it can be read again.
+
+[notifications.md](notifications.md) says how a destination is named and what each gets.
 
 ## History
 

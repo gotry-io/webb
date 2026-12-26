@@ -42,7 +42,7 @@ const (
 type Destination struct {
 	kind  string
 	shown string   // the address without its secrets, or the name it was given
-	who   string   // what makes it the same one when a password or a token is another
+	who   string   // what makes it the same one when its address changes
 	hide  []string // its secrets, the longest first
 
 	url   *url.URL      // where a request goes
@@ -61,10 +61,11 @@ type Destination struct {
 // change at a time, in order. Any other is a person's, who gets one message a check.
 func (d Destination) Program() bool { return d.kind == webhook }
 
-// ID tells the destination from every other, and stays the same when only its password,
-// token or signing secret changes. It is for keeping and not for showing.
+// ID tells the destination from every other, for as long as it is the same one: that of a
+// name is the name's, whichever address is behind it, and that of an address stays when
+// only its password, token or signing secret changes. It is for keeping, not for showing.
 func (d Destination) ID() string {
-	sum := sha256.Sum256([]byte(d.kind + " " + d.who))
+	sum := sha256.Sum256([]byte(d.who))
 	return hex.EncodeToString(sum[:16])
 }
 
@@ -99,7 +100,7 @@ func FromEnvironment(environ []string) (Named, error) {
 			return nil, wrong("%s: %s", variable, err)
 		}
 		name = strings.ToLower(name)
-		d.shown, d.who = name, "named "+name
+		d.shown, d.who = name, name
 		named[name] = d
 	}
 	return named, nil
@@ -280,7 +281,7 @@ func parseTelegram(u *url.URL) (Destination, error) {
 		chat = "@" + chat
 	}
 	return Destination{
-		kind: telegram, chat: chat, who: u.User.Username() + " " + chat, hide: secrets(token, half),
+		kind: telegram, chat: chat, who: "telegram://" + u.User.Username() + "@" + chat, hide: secrets(token, half),
 		shown: "telegram://" + hidden + "@" + u.Host,
 		url:   &url.URL{Scheme: "https", Host: "api.telegram.org", Path: "/bot" + token + "/sendMessage"},
 	}, nil
@@ -300,14 +301,14 @@ func parseNtfy(u *url.URL) (Destination, error) {
 	}
 	password, _ := u.User.Password()
 	return Destination{
-		kind: ntfy, url: host, topic: topic, login: u.User, who: host.String() + topic, hide: secrets(topic, password),
+		kind: ntfy, url: host, topic: topic, login: u.User, who: "ntfy " + host.String() + topic, hide: secrets(topic, password),
 		shown: u.Scheme + "://" + host.Host + "/" + hidden,
 	}, nil
 }
 
 func parseEmail(u *url.URL) (Destination, error) {
 	var none Destination
-	host, ok := site("https", u.Hostname())
+	host, ok := site("https", u.Host)
 	// A + stands for itself in an email address, and for a space in a query.
 	query, err := url.ParseQuery(strings.ReplaceAll(u.RawQuery, "+", "%2B"))
 	if !ok || err != nil || strings.Trim(u.Path, "/") != "" || u.Fragment != "" {
@@ -343,7 +344,7 @@ func parseEmail(u *url.URL) (Destination, error) {
 	for _, a := range d.to {
 		to = append(to, a.Address)
 	}
-	d.who = d.host + " " + strings.Join(to, ",")
+	d.who = "smtp://" + d.host + "/?to=" + strings.Join(to, ",")
 	d.shown = u.Scheme + "://"
 	if d.login != nil {
 		d.shown += hidden + "@"

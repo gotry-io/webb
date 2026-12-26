@@ -6,7 +6,8 @@
 | [documents.md](documents.md) | PDF and Office documents, CSV files and feeds as pages |
 | [extraction.md](extraction.md) | Values and lists of entries by rules |
 | [crawling.md](crawling.md) | Reading a site: sitemaps, links, `robots.txt`, limits |
-| [monitoring.md](monitoring.md) | Schedules, changes, confirmation, notifications |
+| [monitoring.md](monitoring.md) | Schedules, changes, confirmation, history |
+| [notifications.md](notifications.md) | Destinations, messages, signed webhooks, attempts |
 | [api.md](api.md) | The HTTP API: operations, options, answers, errors |
 | [cli.md](cli.md) | The command line |
 

@@ -193,8 +193,14 @@ func TestDialGoesThroughTheProxy(t *testing.T) {
 	if _, err := c.Dial(ctx, "refused.example:25"); !failure.Is(err, failure.Network) || !strings.Contains(err.Error(), "403") {
 		t.Errorf("a proxy that refuses: %v", err)
 	}
+	// The name need not resolve here for the proxy to know it.
 	asked.Store("")
-	if _, err := c.Dial(ctx, "127.0.0.1:25"); !failure.Is(err, failure.AddressNotAllowed) || asked.Load() != "" {
-		t.Errorf("a private address through the proxy: %v", err)
+	for _, host := range []string{"127.0.0.1", "mail.internal"} {
+		if _, err := c.Dial(ctx, host+":25"); !failure.Is(err, failure.AddressNotAllowed) || asked.Load() != "" {
+			t.Errorf("%s through the proxy: %v", host, err)
+		}
+		if _, err := c.Post(ctx, Post{URL: at(t, "http://"+host+"/")}); !failure.Is(err, failure.AddressNotAllowed) || asked.Load() != "" {
+			t.Errorf("%s through the proxy: %v", host, err)
+		}
 	}
 }

@@ -1,0 +1,118 @@
+# Notifications
+
+What a [monitor](monitoring.md) found is sent to the destinations in its `notify`: to a program as a signed webhook, to a person as a message by email, Slack, Telegram, Discord or ntfy. This says how a destination is named, what is sent there, and what becomes of an attempt.
+
+## Destinations
+
+A destination is one text, the same on the command line, in a file and in the API. It is a name the server has, or an address:
+
+| To | Address |
+|---|---|
+| a program, as a [webhook](#webhooks) | `https://example.com/hook#whsec_…`, with the secret it is signed with after the `#` |
+| Slack | that of an incoming webhook, as Slack gives it: `https://hooks.slack.com/services/…` |
+| Discord | that of a webhook, as Discord gives it: `https://discord.com/api/webhooks/…` |
+| Telegram | `telegram://<the bot's token>@<chat>`; the chat is its number, as in `-1001234567890`, or a public channel's name |
+| ntfy | `ntfy://ntfy.sh/<topic>`, or with a login `ntfy://<user>:<password>@…` or `ntfy://:<access token>@…`; `ntfy+http://` for a server without TLS |
+| email | `smtps://<user>:<password>@smtp.example.com/?from=webb@example.com&to=me@example.com` |
+
+- Slack's and Discord's are known by their host, so what was copied there is pasted here.
+- A character that has a meaning in addresses is written with its percent code, such as `%2F` for a `/` in a password.
+- **Email:** `smtps` speaks TLS from the start, at port 465 unless another is given, and `smtp` turns to it once connected, at port 587. A password is sent over TLS only. Without a login, as for a relay on the same network, `smtp` uses TLS if the server offers it and takes its certificate as it is, since the server might as well offer none. `from` may be left out when the user name is an email address. `to` holds one address or several with commas; a message goes to all of them or, when the server refuses one, to none.
+- A monitor has at most 20 destinations, and none twice.
+- A destination stays the same one, with [what it is still to be told](#what-is-still-to-be-told), when another address is put behind its name, or when only the password, token or signing secret in its address changes.
+
+### Secrets
+
+Whoever has such an address can write to the chat behind it, so it is a secret. There are two ways to give one:
+
+- **By name,** the better one: the server's environment holds the address, as in `WEBB_NOTIFY_TEAM=https://hooks.slack.com/services/…`, and the monitor says `"notify": ["team"]`. Files with monitors then hold no secret, and an address changes in one place. A name has lower-case letters, digits and `_`.
+- **As it is,** in the monitor. The server keeps it in its data directory, which only its user can read.
+
+An address is shown without what is secret in it: with its kind and host, and for Telegram and email with who receives it, as in `https://hooks.slack.com/…` or `telegram://…@-1001234567890`. An address with the mark `…` is refused, so that one that was shown is not taken for the real one. Errors and logs show no more than that. What a server answers is searched for the address's secrets before it is repeated.
+
+### Why this form
+
+Compared in December 2026, from their documentation:
+
+| | A destination is | Secrets |
+|---|---|---|
+| Apprise 2.1, and changedetection.io through it | an address, with a scheme for each of its many services | in the address |
+| Shoutrrr 0.8 | an address | in the address |
+| Gatus | a block of settings for each kind | `${NAME}` from the environment, anywhere in its file |
+| Grafana | a contact point with a name, whose settings depend on its kind | `$NAME` from the environment in its files; exports say `[REDACTED]` |
+
+One address is the only form that fits an option, a line in a file and a field of the API alike, and a name keeps it out of all three. Replacing `${NAME}` anywhere in an address was left out: whoever may write a monitor, an assistant led astray by a page among them, could then send any variable of the server's environment to a host of their choice.
+
+## Messages
+
+When a check has ended, a person is sent one message with every change they have not been told of. Its title says the monitor and what happened: `pricing: Plans and prices changed`, or `pricing: 2 changed, 1 cannot be read`. For each change follow the page, with its address, the time in the monitor's time zone, and the difference or the reason why it cannot be read.
+
+| | Form | At most |
+|---|---|---|
+| Slack | rich text blocks | 4,000 characters |
+| Telegram | HTML | 4,096 characters |
+| Discord | Markdown, below the title in an embed | 4,096 characters |
+| ntfy | plain text; a click opens the page when there is one change | 4,096 bytes |
+| Email | plain text and HTML, one beside the other | 100,000 characters each |
+
+A message that is longer is cut, with `… (shortened)` where something is missing. The longest differences are cut first, at the end of a line, so that every change is told of as long as there is room. A title has at most 200 characters.
+
+**A page's text is only text.** It makes no format, no link, no mention and no header. A message is put together from pieces that each know what they are, and every destination's form escapes them:
+
+- Slack's rich text says of each piece what it is, so nothing in it is parsed. Its older format, `mrkdwn`, has no way to write a `*` or a `_` that is only itself.
+- For Telegram and email, `<`, `>`, `&` and quotes are escaped. Telegram takes `@name` for a mention by itself, so a character that is not seen stands behind such an `@`.
+- For Discord every ASCII punctuation mark is escaped, and `allowed_mentions` allows none.
+- For ntfy, title and address are fields of a JSON object and not headers, and Markdown is off.
+- In email, the title is on one line and encoded as a header demands.
+- Links lead to `http` and `https` addresses only, and control characters are left out.
+
+Telegram and mail programs make links of addresses they find in a text. These show where they lead.
+
+## Webhooks
+
+A program is sent one change at a time, in order. A webhook follows [Standard Webhooks](https://www.standardwebhooks.com), so that a receiver checks it with a library that exists for its language:
+
+```
+POST /hook
+content-type: application/json
+webhook-id: change-1024
+webhook-timestamp: 1796115600
+webhook-signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
+
+{"type": "page.changed", "timestamp": "2026-12-01T09:00:00Z", "data": {"id": "1024", "monitor": "pricing", …}}
+```
+
+- `data` is the change as [`GET /v1/changes`](api.md#changes) gives it, and `type` its `kind` after `page.`. A difference over 100 KB is left out, since many servers refuse such a body; a `warning` then says where to ask for it.
+- `webhook-id` is the same at each attempt, so a receiver that gets a change twice can tell. `webhook-timestamp` is the attempt's, in seconds.
+- The signature is the HMAC-SHA256 of `<id>.<timestamp>.<body>`, in base64. Its key is the secret after `whsec_`: 24 to 64 random bytes in base64, as `openssl rand -base64 32` makes them.
+- **The secret belongs to the destination,** as the standard has it, and stands in its address after `#`, a part of an address that is never sent. The receiver of many monitors needs one secret, and not one of each. A webhook without a secret is refused, since its receiver could not tell webb from anyone else.
+
+Asymmetric signatures and signing with two secrets at once, which the standard also has, are left out: whoever runs webb runs the receiver, or can change its secret there.
+
+## An attempt
+
+A host has 10 seconds to answer, and a mail server a minute for the whole exchange. Then the message is delivered, is to be tried again, or has failed:
+
+| | When |
+|---|---|
+| Delivered | 2xx, or the mail server took the message |
+| Again later | No answer, 408, 425, 429 or 5xx; from a webhook any status but 2xx and 410; from a mail server a 4xx code |
+| Failed | 410; from a service any other 3xx or 4xx; from a mail server a 5xx code; an address webb may not reach |
+
+- A webhook is tried again after answers such as 404, since its receiver may be a program that is being set up. A chat that says 404 stays gone, and Discord blocks who keeps asking.
+- **The pauses** between attempts are those the standard gives as an example: 5 seconds, 5 minutes, 30 minutes, then 2, 5, 10, 14, 20 and 24 hours. After the tenth attempt, about three days after the first, the delivery has failed. A destination that asks for a longer pause, by `Retry-After` or as Telegram does in its answer, gets it, up to a day.
+- **A delivery can arrive twice,** when its answer is lost on the way. A webhook then has the same `webhook-id`, and an email that holds the same changes the same `Message-ID`.
+
+## What is still to be told
+
+A monitor's changes have numbers that only grow, and the server keeps for each destination the last one it was told of. What comes after it is still to be told, once the check that found it has ended.
+
+- A program gets the next one, and the one after that when it has taken this one. A person gets all of them in one message, so one that is tried again also tells what was found since.
+- When a delivery has failed for good, its changes are given up: the log says so, and the monitor shows the reason until something is delivered. The changes can still be read with [`GET /v1/changes`](api.md#changes).
+- A destination that is added is told of what is found from then on.
+
+## The way out
+
+Notifications leave by the same way as everything else ([ADR 0006](../adr/0006-addresses-it-may-reach.md)): `internal/fetch` sends the request, or opens the connection to a mail server. It refuses addresses webb may not reach, uses the proxy when there is one, spaces requests to a host and keeps its `Retry-After`. A redirect is not followed: a message goes to the host it was meant for, and to no other.
+
+A mail server is reached through the proxy too. When the proxy lets only web traffic through, the message is not sent around it, and the reason says so.
