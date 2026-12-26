@@ -4,6 +4,7 @@
 package browser
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net"
@@ -107,7 +108,7 @@ func (b *Browser) check(ctx context.Context) {
 }
 
 // take is the running browser, started when there is none, until give.
-func (b *Browser) take() (context.Context, string, error) {
+func (b *Browser) take(ctx context.Context) (context.Context, string, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.unused != nil {
@@ -118,8 +119,8 @@ func (b *Browser) take() (context.Context, string, error) {
 		b.halt()
 	}
 	if b.ctx == nil {
-		if err := b.start(); err != nil {
-			return nil, "", notStarted(err)
+		if err := b.start(ctx); err != nil {
+			return nil, "", notStarted(ctx, err)
 		}
 	}
 	b.open++
@@ -127,7 +128,13 @@ func (b *Browser) take() (context.Context, string, error) {
 }
 
 // notStarted says in one line why the browser did not start: its own words run over many.
-func notStarted(err error) error {
+func notStarted(ctx context.Context, err error) error {
+	switch {
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return failure.New(failure.Timeout, "the browser took longer than allowed to answer")
+	case ctx.Err() != nil:
+		return ctx.Err()
+	}
 	text := err.Error()
 	if strings.Contains(text, "No usable sandbox") {
 		return failure.New(failure.Browser, "the browser may not set up its sandbox on this machine: https://github.com/gotry-io/webb/blob/main/docs/install.md#the-sandbox says what to do")
@@ -179,8 +186,8 @@ var unwanted = []string{
 	"HttpsUpgrades", "HttpsFirstBalancedModeAutoEnable",
 }
 
-// start starts or connects to the browser; b.mu is held.
-func (b *Browser) start() error {
+// start starts or connects to the browser, for as long as ctx allows; b.mu is held.
+func (b *Browser) start(ctx context.Context) error {
 	var root context.Context
 	var end context.CancelFunc
 	if b.o.URL != "" {
@@ -205,15 +212,16 @@ func (b *Browser) start() error {
 		}
 		root, end = chromedp.NewExecAllocator(context.Background(), options...)
 	}
-	ctx, stop := chromedp.NewContext(root)
-	agent, err := chromedp.Run(ctx, chromedp.Evaluate[string]("navigator.userAgent"))
-	if err != nil {
+	running, shut := chromedp.NewContext(root)
+	stop := func() { shut(); end() }
+	started := context.AfterFunc(ctx, stop)
+	agent, err := chromedp.Run(running, chromedp.Evaluate[string]("navigator.userAgent"))
+	if !started() || err != nil {
 		stop()
-		end()
-		return err
+		return cmp.Or(err, ctx.Err())
 	}
 	b.agent = strings.Replace(agent, "HeadlessChrome/", "Chrome/", 1) + " " + b.o.Client.Product()
-	b.ctx, b.stop = ctx, func() { stop(); end() }
+	b.ctx, b.stop = running, stop
 	return nil
 }
 
@@ -271,7 +279,7 @@ func (b *Browser) Show(ctx context.Context, v scrape.View) (*scrape.Rendering, e
 // page, and false when it ended before it knew of it.
 func (b *Browser) show(ctx context.Context, v scrape.View) (out *scrape.Rendering, asked bool, err error) {
 	host := v.URL.Hostname()
-	root, agent, err := b.take()
+	root, agent, err := b.take(ctx)
 	if err != nil {
 		return nil, true, err
 	}

@@ -215,7 +215,7 @@ func TestShow(t *testing.T) {
 // open is a page as it is once it was shown, to look at what follows step by step.
 func open(t *testing.T, b *Browser, raw string) *page {
 	t.Helper()
-	root, agent, err := b.take()
+	root, agent, err := b.take(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -463,7 +463,7 @@ func TestWhyABrowserDidNotStart(t *testing.T) {
 		"chrome failed to start:\nlibnss3.so: cannot open shared object file\nmore\n":                                        "browser: the browser did not start: chrome failed to start: libnss3.so: cannot open shared object file",
 		"exec: no such file": "browser: the browser did not start: exec: no such file",
 	} {
-		if got := notStarted(errors.New(text)).Error(); got != want {
+		if got := notStarted(t.Context(), errors.New(text)).Error(); got != want {
 			t.Errorf("%q, want %q", got, want)
 		}
 	}

@@ -23,6 +23,7 @@ import (
 
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/fetch"
 	"github.com/gotry-io/webb/internal/scrape"
 )
 
@@ -241,5 +242,28 @@ func TestABrowserThatAnswersNoMore(t *testing.T) {
 	time.AfterFunc(2*time.Second, func() { process.Kill() })
 	if err := show(time.Minute); err != nil {
 		t.Errorf("a page that a browser that is about to end is to open: %v", err)
+	}
+}
+
+// A browser that takes a connection and never says a word has as long as its page.
+func TestABrowserThatNeverAnswers(t *testing.T) {
+	t.Parallel()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	for _, scheme := range []string{"http://", "ws://"} {
+		b := New(Options{URL: scheme + l.Addr().String(), Client: fetch.New(fetch.Options{Version: "1.0"})})
+		ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+		defer cancel()
+		started := time.Now()
+		_, err := b.Show(ctx, view(t, "https://example.com/", scrape.Defaults()))
+		if f := failure.Of(err); f == nil || f.Code != failure.Timeout {
+			t.Errorf("%s: %v, want it to be a timeout", scheme, err)
+		}
+		if took := time.Since(started); took > 5*time.Second {
+			t.Errorf("%s: gave up after %v", scheme, took)
+		}
 	}
 }

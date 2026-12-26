@@ -75,7 +75,7 @@ func (b *Browser) login(ctx context.Context, pages []*url.URL, wait func(context
 	window, closeWindow := chromedp.NewContext(root)
 	defer closeWindow()
 	if _, err := chromedp.Run(window, chromedp.Evaluate[bool]("true")); err != nil {
-		return nil, notStarted(err)
+		return nil, notStarted(ctx, err)
 	}
 	// What becomes of the page, the person sees.
 	go chromedp.Call(window, devpage.Navigate, devpage.NavigateParams{URL: pages[0].String()})
