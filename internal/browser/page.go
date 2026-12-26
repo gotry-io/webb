@@ -18,6 +18,7 @@ import (
 	"github.com/chromedp/cdproto/inspector"
 	"github.com/chromedp/cdproto/network"
 	devpage "github.com/chromedp/cdproto/page"
+	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/cdproto/security"
 	"github.com/chromedp/chromedp"
 
@@ -152,11 +153,29 @@ func evaluate[T any](p *page, expression string) (T, error) {
 	if err := p.failed(); err != nil {
 		return none, err
 	}
-	out, err := chromedp.Run(p.ctx, chromedp.Evaluate[T](expression))
+	out, err := run[T](p.ctx, expression)
 	if err := p.failed(); err != nil {
 		return none, err
 	}
 	return out, err
+}
+
+// run evaluates an expression in the page that ctx is attached to. It runs beside the page's
+// own scripts: it sees the same document, and nothing of what they have put in the place of
+// the browser's functions.
+func run[T any](ctx context.Context, expression string) (out T, err error) {
+	main := cdp.FrameID(chromedp.FromContext(ctx).Target.TargetID)
+	for {
+		beside, err := chromedp.Call(ctx, devpage.CreateIsolatedWorld, devpage.CreateIsolatedWorldParams{FrameID: main, WorldName: "webb"})
+		if err != nil {
+			return out, err
+		}
+		out, err = chromedp.Run(ctx, chromedp.Evaluate[T](expression, func(p *runtime.EvaluateParams) { p.ContextID = beside.ExecutionContextID }))
+		// It is gone when another document took the page's place in the meantime.
+		if err == nil || !strings.Contains(err.Error(), "Cannot find context") {
+			return out, err
+		}
+	}
 }
 
 // answer is a response as a plain request would have it, but for its body.

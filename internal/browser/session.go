@@ -102,7 +102,7 @@ func within[T any](ctx context.Context, host, script string) (out T, err error) 
 	if err != nil {
 		return out, err
 	}
-	return chromedp.Run(ctx, chromedp.Evaluate[T](script))
+	return run[T](ctx, script)
 }
 
 const stored = `Object.fromEntries(Object.entries(localStorage))`
@@ -143,14 +143,16 @@ func leave(tab context.Context, v *session.Visit, before []session.Cookie) {
 	if after, err := cookies(ctx); err == nil {
 		v.Browsed(before, after)
 	}
-	at, err := chromedp.Run(ctx, chromedp.Evaluate[string]("document.location.href"))
+	// Both at once, or another page could have taken its place in between.
+	last, err := run[struct {
+		At   string
+		Held map[string]string
+	}](ctx, "({At: document.location.href, Held: "+stored+"})")
 	if err != nil {
 		return
 	}
-	if u, err := address.Parse(at); err == nil && v.For(u) {
-		if now, err := chromedp.Run(ctx, chromedp.Evaluate[map[string]string](stored)); err == nil {
-			v.Store(session.Host(u), now)
-		}
+	if u, err := address.Parse(last.At); err == nil && v.For(u) {
+		v.Store(session.Host(u), last.Held)
 	}
 }
 
