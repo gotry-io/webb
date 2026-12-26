@@ -30,7 +30,7 @@ func written(t *testing.T, html string) string {
 }
 
 // A browser tells webb what goes on in a page, in the page's own words: what it logs, sends
-// and asks for. A few characters of script make a hundred MB of them.
+// and asks for. A few characters of script make as many megabytes of them as it likes.
 func TestWhatAPageHasTheBrowserSayIsBounded(t *testing.T) {
 	b := local(t, &address.Guard{Private: true})
 	if _, err := b.Show(t.Context(), view(t, written(t, "<p>Text"), scrape.Defaults())); err != nil {
@@ -39,15 +39,15 @@ func TestWhatAPageHasTheBrowserSayIsBounded(t *testing.T) {
 	for name, script := range map[string]string{
 		"it logs":            `console.log(long)`,
 		"it fails with":      `setTimeout(() => { throw new Error(long) })`,
-		"it asks for":        `fetch("data:text/plain," + "x".repeat(1e8)).catch(() => {})`,
+		"it asks for":        `fetch("data:text/plain," + "x".repeat(2e7)).catch(() => {})`,
 		"it sends":           `fetch("/to", {method: "POST", body: long}).catch(() => {})`,
 		"its elements have":  `document.body.setAttribute("a", long); setTimeout(() => document.body.removeAttribute("a"), 300)`,
 		"its HTML claims":    `Object.defineProperty(document.documentElement, "outerHTML", {get: () => ({length: 1, toString: () => long})})`,
 		"its type claims":    `Object.defineProperty(document, "contentType", {get: () => long})`,
-		"its frame asks for": `document.body.append(Object.assign(document.createElement("iframe"), {srcdoc: "<script>console.log('\x01'.repeat(2e7))</" + "script>"}))`,
+		"its frame asks for": `document.body.append(Object.assign(document.createElement("iframe"), {srcdoc: "<script>console.log('\x01'.repeat(4e6))</" + "script>"}))`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			page := written(t, `<body><p>Text</p><script>const long = "\x01".repeat(2e7);`+script+`</script>`)
+			page := written(t, `<body><p>Text</p><script>const long = "\x01".repeat(4e6);`+script+`</script>`)
 			var before, after runtime.MemStats
 			runtime.ReadMemStats(&before)
 			got, err := b.Show(t.Context(), view(t, page, scrape.Defaults()))
@@ -55,7 +55,7 @@ func TestWhatAPageHasTheBrowserSayIsBounded(t *testing.T) {
 			if err != nil || !strings.Contains(string(got.Body), "<p>Text</p>") {
 				t.Errorf("%v, %v; want the page", got, err)
 			}
-			if took := (after.TotalAlloc - before.TotalAlloc) >> 20; took > 64 {
+			if took := (after.TotalAlloc - before.TotalAlloc) >> 20; took > 8 {
 				t.Errorf("it took %d MB", took)
 			}
 		})
