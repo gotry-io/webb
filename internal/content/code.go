@@ -14,39 +14,67 @@ import (
 // Blocks of code (docs/design/reading.md, Markdown). Each function goes through the page a
 // fixed number of times.
 
-// fieldsToRead makes a block of code of each text field that is only to be read: pages
-// that show files have the whole of one in it. The picture of it that follows for the eye
-// goes, which has the same text and at most the numbers of its lines.
-func fieldsToRead(doc *html.Node) {
-	var fields, pictures []*html.Node
-	var text string // of the last field, without spaces
-	var walk func(*html.Node)
-	walk = func(n *html.Node) {
+// textAreas makes a block of code of each text area that holds something for a reader, and
+// takes out the others. Where the same text stands beside it, it is said once: a copy for the
+// eye goes, which has the same text and at most the numbers of its lines, and next to a block
+// of code the text area does.
+func textAreas(doc *html.Node) {
+	type piece struct {
+		*html.Node
+		text string // without spaces
+	}
+	var pieces []piece // the text areas, and what may say the same
+	var read, out []*html.Node
+	var walk func(n *html.Node, within bool)
+	walk = func(n *html.Node, within bool) {
 		switch {
 		case n.DataAtom == atom.Textarea:
-			if held := n.FirstChild; held != nil && (has(n, "readonly") || attribute(n, "aria-readonly") == "true") {
-				if own := compact(held); own != "" {
-					fields, text = append(fields, n), own
-				}
+			if text := compact(n); text != "" && isToRead(n) {
+				pieces = append(pieces, piece{n, text})
+			} else {
+				out = append(out, n)
 			}
 			return
-		case text != "" && attribute(n, "aria-hidden") == "true":
-			if seen := compact(n); len(seen) >= len(text) {
-				if before, after, ok := strings.Cut(seen, text); ok && !strings.ContainsFunc(before+after, unicode.IsLetter) {
-					pictures, text = append(pictures, n), ""
-				}
-			}
-			return
+		case !within && (n.DataAtom == atom.Pre || attribute(n, "aria-hidden") == "true"):
+			pieces, within = append(pieces, piece{n, compact(n)}), true
 		}
 		for c := range n.ChildNodes() {
-			walk(c)
+			walk(c, within)
 		}
 	}
-	walk(doc)
-	for _, n := range fields {
+	walk(doc, false)
+	for i, area := range pieces {
+		if area.DataAtom != atom.Textarea {
+			continue
+		}
+		read = append(read, area.Node)
+		for _, step := range []int{-1, 1} { // as far as the next text area
+			for at := i + step; at >= 0 && at < len(pieces) && pieces[at].DataAtom != atom.Textarea; at += step {
+				other := pieces[at]
+				before, after, ok := strings.Cut(other.text, area.text)
+				switch {
+				case !ok || strings.ContainsFunc(before+after, unicode.IsLetter):
+				case attribute(other.Node, "aria-hidden") == "true":
+					out = append(out, other.Node)
+				default:
+					out = append(out, area.Node)
+				}
+			}
+		}
+	}
+	for _, n := range read {
 		becomes(n, atom.Pre)
 	}
-	remove(pictures)
+	remove(out)
+}
+
+// isToRead reports whether a text area is one to read: one that can be written in, when it
+// is seen.
+func isToRead(n *html.Node) bool {
+	if has(n, "readonly") || attribute(n, "aria-readonly") == "true" {
+		return !has(n, "hidden")
+	}
+	return !veiled(n)
 }
 
 // compact is the text of an element without its spaces.

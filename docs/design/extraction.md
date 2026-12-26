@@ -36,7 +36,7 @@ gives `"fields": {"price": "$20", "buy": "https://example.com/buy/pro"}`.
 | A cell of a table, by its row | `tr:has(th:contains("Price")) td` |
 | What occurs many times, such as a table's rows | [Entries](#entries) |
 
-An attribute is what the page's HTML says. What a script or a visitor has typed or chosen since is not in it.
+An attribute is what the page's HTML says. What a script or a visitor has typed or chosen since is not in it. It is in the text of a [text area](reading.md#text-areas).
 
 ### Selectors
 

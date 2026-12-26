@@ -5,17 +5,15 @@ import (
 	"encoding/json"
 	"html"
 	"regexp"
-	"slices"
 
 	"github.com/chromedp/cdproto/network"
 
 	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/fetch"
-	"github.com/gotry-io/webb/internal/scrape"
 )
 
 const (
-	looksAt       = 1000 // frames of a page, to see whether they are seen
+	looksAt       = 1000 // frames, and text areas, to see whether they are seen
 	mostFrames    = 50   // of the page's own that are filled
 	deepestFrames = 3    // in one another
 )
@@ -32,7 +30,7 @@ type wish struct {
 	Thinnest       int      `json:"thinnest"`
 	Advertisements [][2]int `json:"advertisements"`
 	Late           bool     `json:"late"`
-	Typed          bool     `json:"typed"`
+	Typed          []string `json:"typed"`
 }
 
 // A sight is the page's document as a script finds it.
@@ -46,8 +44,12 @@ type sight struct {
 // look finds the document, for which it waits a little while there is none: another one
 // may be about to take its place.
 func (p *page) look() (sight, error) {
-	w := wish{Most: content.MaxHTML, Looks: looksAt, Frames: mostFrames, Deep: deepestFrames, Thinnest: content.Thinnest, Advertisements: content.Advertisements, Late: true,
-		Typed: slices.ContainsFunc(p.Options.Actions, func(a scrape.Action) bool { return a.Fill != "" })}
+	w := wish{Most: content.MaxHTML, Looks: looksAt, Frames: mostFrames, Deep: deepestFrames, Thinnest: content.Thinnest, Advertisements: content.Advertisements, Late: true, Typed: []string{}}
+	for _, a := range p.Options.Actions {
+		if a.Fill != "" {
+			w.Typed = append(w.Typed, a.With)
+		}
+	}
 	for began := p.clock.Now(); ; {
 		text, err := json.Marshal(w)
 		if err != nil {

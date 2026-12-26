@@ -1,9 +1,10 @@
 // What is read of a page (docs/design/reading.md, Frames): its HTML, in which each frame of
-// its own holds its page in `srcdoc`, and one that nobody sees is `hidden`. ask is {most,
-// looks, frames, deep, thinnest, advertisements, late, typed}: the most HTML, how many frames
-// are looked at, how many are filled and how deep in one another, what is too thin to be seen,
-// the sizes of advertisements, whether frames that wait to be scrolled to may be loaded, and
-// whether something was typed into the page. The answer is `Late` when some are being loaded.
+// its own holds its page in `srcdoc` and each text area what it shows, and one that nobody
+// sees is `hidden`. ask is {most, looks, frames, deep, thinnest, advertisements, late, typed}:
+// the most HTML, how many frames and text areas are looked at, how many frames are filled and
+// how deep in one another, what is too thin to be seen, the sizes of advertisements, whether
+// frames that wait to be scrolled to may be loaded, and what actions typed into the page. The
+// answer is `Late` when some frames are being loaded.
 (ask) => {
 	const page = {URL: document.location.href, Type: document.contentType};
 	if (!document.documentElement) return {...page, Empty: true};
@@ -57,15 +58,17 @@
 	}
 
 	const quoted = (text) => text.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+	const escaped = (text) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 	// What changes is marked by an attribute that the page cannot know, and which is gone again
 	// before one of its scripts runs. A style that a script has set is written behind it.
 	const mark = "webb-" + Math.random().toString(36).slice(2), attributes = `(?:\\s=?[^\\s=>]+="[^"]*")*`;
-	const marked = new RegExp(`(<[a-z]+${attributes}) ${mark}="(\\d+)"(${attributes})`, "g");
+	const marked = new RegExp(`(<[a-z]+${attributes}) ${mark}="(\\d+)"(${attributes})(>[^<]*(?=</textarea>))?`, "g");
+	const bare = (text) => text.replace(/\s+/g, ""), typed = new Set(ask.typed.map(bare));
 	let {looks, frames: left} = ask, size = 0;
 	const written = (doc, deep) => {
 		// Some frameworks write what is typed into the page's HTML, and a password is not to be kept.
-		if (ask.typed) for (const e of doc.querySelectorAll("input[type=password]")) e.removeAttribute("value");
-		const changes = [];
+		if (ask.typed.length) for (const e of doc.querySelectorAll("input[type=password]")) e.removeAttribute("value");
+		const changes = [], hide = (tag, rest) => `${tag} hidden=""${rest}`;
 		const change = (e, to) => {
 			e.setAttribute(mark, changes.length);
 			changes.push([e, to]);
@@ -74,7 +77,7 @@
 			if (looks-- <= 0) break;
 			const own = within(e);
 			if (concealed(e, own)) {
-				if (!e.hidden) change(e, (tag) => `${tag} hidden=""`);
+				if (!e.hidden) change(e, hide);
 			} else if (own && deep < ask.deep && left > 0) {
 				left--;
 				change(e, (tag) => {
@@ -85,10 +88,21 @@
 				});
 			}
 		}
+		for (const e of [...doc.querySelectorAll("textarea")].slice(0, ask.looks)) {
+			const text = e.value;
+			if (!e.readOnly && e.ariaReadOnly !== "true" && (!place(e) || over(e))) {
+				if (e.defaultValue && !e.hidden) change(e, hide);
+			} else if (text !== e.defaultValue && !typed.has(bare(text))) {
+				change(e, (tag, rest) => {
+					size += text.length;
+					return !rest || size > ask.most ? tag + rest : `${tag}>\n${escaped(text)}`;
+				});
+			}
+		}
 		const html = doc.documentElement.outerHTML;
 		for (const [e] of changes) e.removeAttribute(mark);
 		if (deep === 0) size = html.length;
-		return changes.length && size <= ask.most ? html.replace(marked, (_, tag, i, more) => changes[i][1](tag + more)) : html;
+		return changes.length && size <= ask.most ? html.replace(marked, (_, tag, i, more, rest) => changes[i][1](tag + more, rest ?? "")) : html;
 	};
 	const html = written(document, 0);
 	return {...page, HTML: size > ask.most ? "" : "<!DOCTYPE html>" + html};

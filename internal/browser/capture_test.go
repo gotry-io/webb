@@ -114,6 +114,43 @@ func TestFrames(t *testing.T) {
 	}
 }
 
+// What text areas show, which is not in the page's HTML.
+func TestTextAreas(t *testing.T) {
+	t.Parallel()
+	b, at := local(t, &address.Guard{Private: true}), served(t, map[string]string{
+		"/": `<style>.no{display:none}.thin{width:1px;height:1px;padding:0;border:0;min-width:0}</style>
+			<h1>Areas</h1><details><summary>Example</summary><textarea id="a" spellcheck="false"></textarea></details>
+			<textarea id="b">old</textarea><textarea id="c" readonly></textarea><textarea id="gone">gone</textarea>
+			<textarea id="no" class="no">x1</textarea><textarea id="thin" class="thin"></textarea>
+			<div style="position:fixed"><textarea>x2</textarea></div>
+			<input id="i" value=""><input type="password" id="p"><p>` + strings.Repeat("The page has a text of its own. ", 20) + `</p>
+			<iframe srcdoc="<textarea id=t></textarea><script>t.value = 'framed'</script>"></iframe>
+			<script>a.style.height = "9em"; document.querySelector("iframe").style.width = "20em"; a.value = "\nif a < b && c {\n\treturn \"</textarea>\"\n}"; b.value = "new"; c.value = "read"; gone.value = ""; thin.value = "x3"; i.value = "x4"; p.value = "x5"</script>`,
+		"/write": `<textarea id="to"></textarea><textarea id="out"></textarea><script>to.oninput = () => out.value = "It has " + to.value.length + " letters"</script>`,
+	})
+	read := func(o scrape.Options, path string) (string, string) {
+		got, err := b.Show(t.Context(), view(t, at+path, o))
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := content.Of(t.Context(), got.Body, got.Type, got.URL, content.Selection{}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.Markdown, string(got.Body)
+	}
+	got, raw := read(scrape.Defaults(), "/")
+	const want = "# Areas\n\nExample\n\n```\n\nif a < b && c {\n\treturn \"</textarea>\"\n}\n```\n\n```\nnew\n```\n\n```\nread\n```\n\nThe page"
+	if !strings.HasPrefix(got, want) || !strings.HasSuffix(got, "own.\n\n```\nframed\n```") || strings.Contains(got, "gone") {
+		t.Errorf("%s\n\nof %s", got, raw)
+	}
+	o := scrape.Defaults()
+	o.Actions = []scrape.Action{{Fill: "#to", With: "one\r\ntwo"}}
+	if got, raw := read(o, "/write"); got != "```\nIt has 8 letters\n```" || strings.Contains(raw, "one") {
+		t.Errorf("%s\n\nof %s", got, raw)
+	}
+}
+
 // A page that is itself a challenge is one with a frame too.
 func TestAChallengeInAFrame(t *testing.T) {
 	t.Parallel()

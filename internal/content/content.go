@@ -274,17 +274,20 @@ func (s Selection) of(ctx context.Context, doc *html.Node, page string, about Me
 	for _, m := range s.Exclude {
 		remove(outermost(ctx, doc, m))
 	}
-	fieldsToRead(doc)
 	var out []*html.Node
 	for n := range doc.Descendants() {
-		if n.Type == html.CommentNode || unseen[n.DataAtom] {
+		if n.Type == html.CommentNode || unseen[n.DataAtom] && n.DataAtom != atom.Textarea {
 			out = append(out, n)
 		}
 	}
 	remove(out)
+	if len(s.Include) > 0 {
+		roots = outermost(ctx, doc, s.Include...)
+	}
+	textAreas(doc)
 	switch {
 	case len(s.Include) > 0:
-		return outermost(ctx, doc, s.Include...), false
+		return slices.DeleteFunc(roots, func(n *html.Node) bool { return n.DataAtom == atom.Textarea }), false
 	case !s.Main:
 		return []*html.Node{doc}, false
 	}

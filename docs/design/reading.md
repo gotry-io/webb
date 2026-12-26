@@ -157,7 +157,7 @@ The Markdown says what a reader of the page sees, as a person would write it dow
 | On the page | In the Markdown |
 |---|---|
 | A block of code | A fence with the language that the block or an element around it alone names, in `data-lang` or in the class names that highlighters use (`language-go`, `highlight-source-shell`, `brush: js`). Its lines are those seen, also when each is an element. The buttons beside it, such as one that copies it, are left out, and so are the numbers of its lines and a label that repeats the language |
-| A text field that is only to be read | A block of code, in the `html` too. Pages that show files have the whole of one in it, and a picture of it for the eye (`aria-hidden`), which is left out |
+| A text area (`textarea`) that holds something | A block of code, in the `html` too: pages show files in one, and examples to try. The copy of it in color beside it is left out. So is one that can be written in and that [nobody sees](#text-areas) |
 | A formula in MathML | TeX, as `$…$`, or `$$…$$` on lines of its own: what the page gives with it (`annotation`, `alttext`), else made from the MathML. The picture of it for the eye (`aria-hidden`) is left out |
 | A link around several blocks, such as a card with a picture, a title and a price | The link on its heading, else on the first of its lines that has words; the others stand below it |
 | Links and buttons that touch, and words that are only heard (`sr-only`, `visually-hidden`) | A space between them: the page has the distance in its style. Not between words in a script without spaces, such as Chinese |
@@ -168,6 +168,15 @@ The Markdown says what a reader of the page sees, as a person would write it dow
 | `<` and `>` in a text | Themselves, escaped where Markdown would take them for a tag or a quotation |
 
 Formulas are written with dollar signs because GitHub, notebooks and most programs that show Markdown read them so, and language models write them so.
+
+### Text areas
+
+What a script puts into a text area, such as the example code of a manual, is not in the page's HTML. Neither is what a person types. So webb takes from Chromium what each one shows, and it stands in `raw` as well.
+
+- **One that can be written in counts when it is seen.** Editors have another beside it, a pixel wide or hidden by its own style, that only takes the keys. One in a part of the page that is not open stays, as the text there does.
+- **What an action [typed](actions.md) is not taken,** since it may be a secret. What the page makes of it is.
+- **Nothing is taken from an `input`.** What it holds is a password, a hidden value, a word somebody searched for or the state of a control, such as today's date, and hardly ever something to read. A [rule](extraction.md#fields) can take what the page's HTML says of one: `input[name=amount]@value`.
+- **The browser fills in nothing by itself.** A page is shown in an empty profile that holds no names, addresses or passwords.
 
 ### Characters
 

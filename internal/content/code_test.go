@@ -55,7 +55,14 @@ func TestBlocksOfCode(t *testing.T) {
 		"a text field that shows a file": {
 			`<h1>f.go</h1><textarea readonly>` + "a := 1\n\nb := 2\n" + `</textarea><div aria-hidden="true"><div>1</div><div>2</div><div>3</div><div>a := 1</div><div></div><div>b := 2</div></div>`,
 			"# f.go\n\n```\na := 1\n\nb := 2\n```"},
-		"a text field to write in": {`<p>Ask:</p><textarea>Dear all</textarea><textarea readonly></textarea>`, "Ask:"},
+		"a text area to write in": {`<p>Try:</p><textarea spellcheck=false>` + code + `</textarea><textarea> </textarea>`, "Try:\n\n```" + want},
+		"text areas nobody sees": {
+			`<p>Ask:</p><textarea hidden readonly>a</textarea><textarea style="display: none">b</textarea><textarea aria-hidden="true">c</textarea><input value="d">`, "Ask:"},
+		"a text area behind its picture": {
+			`<div><pre aria-hidden="true"><b>a</b> := 1</pre><textarea>` + code + `</textarea></div>`, "```" + want},
+		"a text area beside the same block of code": {
+			`<pre class="language-go">` + code + `</pre><textarea>` + code + `</textarea><pre>b := 2</pre><textarea>b := 2</textarea><pre class="language-go">b := 2</pre>`,
+			"```go" + want + "\n\n```\nb := 2\n```\n\n```go\nb := 2\n```"},
 		"what says more than the text field stays": {
 			`<textarea readonly>` + code + `</textarea><div aria-hidden="true">a := 1 is code</div>`, "```" + want + "\n\na := 1 is code"},
 	} {
@@ -66,5 +73,8 @@ func TestBlocksOfCode(t *testing.T) {
 	c := of(t, `<div class="highlight-go notranslate"><pre>`+code+`</pre></div>`, selection(t, true, []string{"pre"}, nil))
 	if c.Markdown != "```go"+want {
 		t.Errorf("a block of code that is selected: %q", c.Markdown)
+	}
+	if c := of(t, `<p>a</p><pre>`+code+`</pre><textarea>`+code+`</textarea><textarea hidden>b</textarea>`, selection(t, true, []string{"textarea"}, nil)); c.Markdown != "```"+want {
+		t.Errorf("a text area that is selected: %q", c.Markdown)
 	}
 }
