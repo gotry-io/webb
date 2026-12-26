@@ -61,6 +61,7 @@ Reporting a problem: [SECURITY.md](../SECURITY.md).
 | HTTP | The standard library |
 | HTML | `golang.org/x/net/html`, `github.com/andybalholm/cascadia` for selectors |
 | Markdown | `github.com/JohannesKaufmann/html-to-markdown` |
+| Documents | PDFium in WebAssembly, `github.com/klippa-app/go-pdfium` with `github.com/tetratelabs/wazero`; `github.com/xuri/excelize` ([why](design/documents.md#why-pdfium)) |
 | Browser | Chromium over the DevTools protocol, `github.com/chromedp/chromedp` |
 | Storage | SQLite through `modernc.org/sqlite`; `github.com/klauspost/compress` for zstd |
 | Checks | `gofmt`, `go vet`, `staticcheck`, `go test -race` |
@@ -78,6 +79,7 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/fetch` | Every HTTP request: spacing, redirects, limits, and telling a refusal from a page |
 | `internal/browser` | Chromium: finding or connecting to it, loading a page, screenshots |
 | `internal/content` | Turning a response into Markdown, HTML, links and metadata |
+| `internal/document` | Turning PDF and Office documents, CSV files and feeds into HTML pages |
 | `internal/scrape` | Reading one page: options, the choice between a request and Chromium, formats |
 | `internal/site` | Reading a site: `robots.txt`, sitemaps, links, order and limits |
 | `internal/store` | The data directory; the only package that touches the database |
