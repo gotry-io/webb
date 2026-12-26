@@ -47,12 +47,14 @@ func TestMonitors(t *testing.T) {
 	add := []string{"monitor", "add", "plans", p.URL + "/pro", "--schedule", "every 720h", "--fields", "price=p", "--formats", "markdown", "--headers", "X-Key: hush", "--notify-when", "price falls by 5%", "--notify-when", "page has 'gone, sold'"}
 	is("a dry run", `created    plans
   http://site/pro  Plans
+  price: $20 a month
   not so now: price falls by 5%: $20 a month (read as 20)
   not so now: page has 'gone, sold'
 `, "", done, append(add, "--dry-run")...)
 	is("still none", "", "There are no monitors. \"webb monitor add\" makes one.\n", done, "monitor", "list")
 	is("adding", `created    plans
   http://site/pro  Plans
+  price: $20 a month
   not so now: price falls by 5%: $20 a month (read as 20)
   not so now: page has 'gone, sold'
 plans: 1 page: 1 new
@@ -173,7 +175,7 @@ func TestAMonitorThatCannotRead(t *testing.T) {
 	p, webb := watching(t, "text")
 	missing := "webb: " + p.URL + "/missing: not_found: the page does not exist: status 404\n"
 	out, errs, status := webb("monitor", "add", "terms", p.URL+"/missing", p.URL+"/", "--schedule", "daily at 9:00")
-	if out != "created    terms\nterms: 2 pages: 1 new, 1 could not be read\n" || errs != missing || status != failed {
+	if out != "created    terms\n  "+p.URL+"/  Plans\nterms: 2 pages: 1 new, 1 could not be read\n" || errs != missing || status != failed {
 		t.Errorf("adding it: %d %s\n%s", status, errs, out)
 	}
 	out, errs, status = webb("monitor", "check", "terms")
@@ -192,7 +194,7 @@ func TestAMonitorThatCannotRead(t *testing.T) {
 func TestAMonitorWithAWarning(t *testing.T) {
 	p, webb := watching(t, "text")
 	warning := "webb: " + p.URL + "/: 1 of the 2 entries has the key of another\n"
-	if out, errs, status := webb("monitor", "add", "twice", p.URL+"/", "--schedule", "daily at 9:00", "--entries", `{"selector": "body, main", "fields": {"a": {}}}`); out != "created    twice\ntwice: 1 page: 1 new\n" || errs != warning || status != done {
+	if out, errs, status := webb("monitor", "add", "twice", p.URL+"/", "--schedule", "daily at 9:00", "--entries", `{"selector": "body, main", "fields": {"a": {}}}`); out != "created    twice\n  "+p.URL+"/  Plans\n  2 entries, the first:\n    a: Plans text\ntwice: 1 page: 1 new\n" || errs != warning || status != done {
 		t.Errorf("adding it: %d %s\n%s", status, errs, out)
 	}
 	if out, errs, status := webb("monitor", "check", "twice"); out != "twice: 1 page: 1 same\n" || errs != warning || status != done {
@@ -223,9 +225,21 @@ func TestAFirstCheckThatTakesLong(t *testing.T) {
 
 func TestADryRunThatCannotRead(t *testing.T) {
 	p, webb := watching(t, "text")
-	out, errs, status := webb("monitor", "add", "terms", p.URL+"/missing", "--schedule", "daily at 9:00", "--notify-when", "page has 'x'", "--dry-run")
+	out, errs, status := webb("monitor", "add", "terms", p.URL+"/missing", "--schedule", "daily at 9:00", "--dry-run")
 	if out != "created    terms\n" || !strings.HasSuffix(errs, "/missing: not_found: the page does not exist: status 404\n") || status != failed {
 		t.Errorf("%d %s\n%s", status, errs, out)
+	}
+}
+
+// What a dry run takes from the page is what the monitor would.
+func TestADryRunOfRules(t *testing.T) {
+	p, webb := watching(t, "text")
+	out, errs, status := webb("monitor", "add", "plans", p.URL+"/", "--schedule", "daily at 9:00", "--fields", "name=h1", "--fields", "price=.price", "--entries", `{"selector": "body, main", "fields": {"a": {}, "b": "i"}}`, "--dry-run")
+	if want := "created    plans\n  " + p.URL + "/  Plans\n  name: Plans\n  price: nothing\n  2 entries, the first:\n    a: Plans text\n    b: nothing\n"; out != want || errs != "webb: "+p.URL+"/: 1 of the 2 entries has the key of another\n" || status != done {
+		t.Errorf("%d %s\n%s\nand not\n%s", status, errs, out, want)
+	}
+	if out, _, _ := webb("monitor", "list"); strings.Contains(out, "plans") {
+		t.Errorf("a dry run wrote: %s", out)
 	}
 }
 

@@ -26,11 +26,13 @@ webb monitor add lamp https://shop.example.com/lamp \
 ```text
 created    lamp
   https://shop.example.com/lamp  Desk lamp Arc
+  price: €64.00
+  stock: In stock
   not so now: price below 50 and stock has 'In stock': price €64.00 (read as 64), stock In stock
 lamp: 1 page: 1 new
 ```
 
-webb has read the page once, and says how things stand and which number it takes for the price. When it comes to be so, you are told:
+webb has read the page once, and says what it took from it, how things stand, and which number it takes for the price. A selector that matches nothing shows here, as `price: nothing`. When it comes to be so, you are told:
 
 ```text
 lamp: Desk lamp Arc changed

@@ -83,7 +83,7 @@ var forms = map[string]form{
 	"UnreadPage":      {lost{}, false},
 	"Monitor":         {watching{}, false},
 	"MonitorTrial":    {trial{}, false},
-	"TrialReading":    {reading{}, false},
+	"TrialReading":    {monitors.Reading{}, false},
 	"MonitorPage":     {watched{}, false},
 	"Check":           {checked{}, false},
 	"Change":          {change{}, false},

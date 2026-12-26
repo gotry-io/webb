@@ -31,7 +31,7 @@ func TestAMonitor(t *testing.T) {
 	if m, err := c.Try(ctx, "plans", definition, false); err != nil || m.Outcome != Created || m.Name != "plans" {
 		t.Fatalf("%+v, %v", m, err)
 	}
-	if m, err := c.Try(ctx, "plans", definition, true); err != nil || m.Reading == nil || m.Reading.Title != "Plans" || len(m.Reading.Conditions) != 1 {
+	if m, err := c.Try(ctx, "plans", definition, true); err != nil || m.Reading == nil || m.Reading.Title != "Plans" || !strings.Contains(m.Reading.Content.Markdown, "one") || len(m.Reading.Conditions) != 1 {
 		t.Fatalf("%+v, %v", m, err)
 	}
 	if all, err := c.Monitors(ctx); err != nil || len(all) != 0 {
@@ -44,6 +44,12 @@ func TestAMonitor(t *testing.T) {
 	first, found, err := c.Wait(ctx, "plans", time.Time{}, "")
 	if err != nil || len(found) != 1 || !found[0].First || first.Pages["new"] != 1 || first.Pages["error"] != 1 || !strings.Contains(string(first.Raw), `"started_at"`) {
 		t.Fatalf("%+v, %v", first, err)
+	}
+	if one, err := c.Change(ctx, found[0].ID); err != nil || one.URL != p.URL+"/" || one.After == nil || !strings.Contains(one.After.Markdown, "one") {
+		t.Fatalf("%+v, %v", one, err)
+	}
+	if one, err := c.Change(ctx, "0"); !failure.Is(err, "unknown_change") {
+		t.Errorf("a change that is none: %+v, %v", one, err)
 	}
 	p.Write("two")
 	if k, found, err := c.Check(ctx, "plans"); err != nil || len(found) != 1 || found[0].First || k.Pages["changed"] != 1 || !k.StartedAt.After(first.StartedAt) {

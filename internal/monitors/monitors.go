@@ -10,6 +10,7 @@ import (
 
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/clock"
+	"github.com/gotry-io/webb/internal/compare"
 	"github.com/gotry-io/webb/internal/condition"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/model"
@@ -179,25 +180,40 @@ func (r *Runner) Try(ctx context.Context, name string, text []byte) (Outcome, er
 	return w.outcome, nil
 }
 
-// Read reads the first page of a monitor, the start page of a site, and returns what its
-// conditions say of it as it is. Nothing of it is kept. The address is returned in any case.
-func (r *Runner) Read(ctx context.Context, text []byte) (at, title string, says []condition.Finding, err error) {
+// A Reading is a page as the first check of a monitor would find it. Its JSON is the
+// API's.
+type Reading struct {
+	URL        string              `json:"url"`
+	Title      string              `json:"title,omitzero"`
+	Content    *compare.Content    `json:"content,omitzero"` // what is compared from then on
+	Conditions []condition.Finding `json:"conditions,omitzero"`
+	Warning    string              `json:"warning,omitzero"`
+	Error      *failure.Error      `json:"error,omitzero"` // why it could not be read
+}
+
+// Read reads the first page of a monitor, the start page of a site. Nothing of it is kept.
+func (r *Runner) Read(ctx context.Context, text []byte) (*Reading, error) {
 	d, err := read(text)
 	if err != nil {
-		return "", "", nil, err
+		return nil, err
 	}
-	at = d.pages()[0].URL
+	out := &Reading{URL: d.pages()[0].URL}
 	ctx, cancel := context.WithTimeout(ctx, d.Page.Timeout)
 	defer cancel()
-	page, err := r.crawler.Read(ctx, at, d.Page)
+	page, err := r.crawler.Read(ctx, out.URL, d.Page)
 	if err == nil && page.Missing != nil {
 		err = page.Missing
 	}
-	if err != nil {
-		return at, "", nil, err
+	if out.Error = failure.Of(err); err != nil {
+		if out.Error == nil {
+			return nil, err
+		}
+		return out, nil
 	}
 	now := said(page)
-	return at, page.Title, d.when.Judge(ctx, condition.Reading{Now: now, New: now.Entries, Named: d.Start == nil}).Findings, nil
+	out.Title, out.Warning, out.Content = page.Title, page.Warning, &now
+	out.Conditions = d.when.Judge(ctx, condition.Reading{Now: now, New: now.Entries, Named: d.Start == nil}).Findings
+	return out, nil
 }
 
 // Put writes a monitor whole. One that is there keeps what it holds. It is checked at

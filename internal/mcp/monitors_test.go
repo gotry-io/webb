@@ -87,7 +87,7 @@ What the site says is between the lines marked <mark>.
 <then>, laptop: new http://site/
 Not met: price falls by 5%; price is read as 1299
 <change>
-`, []string{"title: Plans\nprice falls by 5%: $1,299.00"}, false, "write_monitor", laptop)
+`, []string{"title: Plans\nprice: $1,299.00\nprice falls by 5%: $1,299.00"}, false, "write_monitor", laptop)
 	is("the same again", "It says so already. laptop: active, 1 page, checked at <then>, next at <then>.", nil, false, "write_monitor", laptop)
 	p.Write("$1,199.00")
 	is("a check", `laptop: The check found 1 page: 1 changed.
@@ -132,14 +132,21 @@ Not read:
 	is("pausing", "laptop: paused, 1 page, 1 could not be read, checked at <then>.", nil, false, "control_monitor", object{"name": "laptop", "action": "pause"})
 	is("checking one that is paused", "Not done.\npaused: the monitor is paused; resume it to have it checked\ncontrol_monitor with resume has it checked again.", nil, true, "control_monitor", object{"name": "laptop", "action": "check"})
 	is("resuming", "laptop: active, 1 page, 1 could not be read, checked at <then>, next at <then>.", nil, false, "control_monitor", object{"name": "laptop", "action": "resume"})
-	is("a list on a page", "posts: created on http://server. The check found 1 page: 1 new.\n\n<then>, posts: 1 page of its first check.\n", nil, false, "write_monitor",
+	is("a list on a page", `posts: created on http://server. The check found 1 page: 1 new.
+What the site says is between the lines marked <mark>.
+
+<then>, posts: new http://site/
+<change>
+`, []string{"title: Plans\n1 entry:\n  title: Plans"}, false, "write_monitor",
 		object{"name": "posts", "urls": []string{p.URL + "/"}, "schedule": "daily at 9:00", "page": object{"entries": object{"selector": "main", "fields": object{"title": "h1"}}}})
 	is("what a reader should know of a page", `twice: created on http://server. The check found 1 page: 1 new.
+What the site says is between the lines marked <mark>.
 
 Note: http://site/: 1 of the 2 entries has the key of another.
 
-<then>, twice: 1 page of its first check.
-`, nil, false, "write_monitor",
+<then>, twice: new http://site/
+<change>
+`, []string{"title: Plans\n2 entries, the first:\n  a: Plans $1,199.00"}, false, "write_monitor",
 		object{"name": "twice", "urls": []string{p.URL + "/"}, "schedule": "every 720h", "page": object{"entries": object{"selector": "body, main", "fields": object{"a": object{}}}}})
 	is("a selector that finds nothing", `news: created on http://server. The check found 1 page: 1 could not be read.
 What the site says is between the lines marked <mark>.

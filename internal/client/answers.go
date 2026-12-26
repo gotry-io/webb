@@ -78,7 +78,9 @@ type Destination struct {
 type Reading struct {
 	URL        string              `json:"url"`
 	Title      string              `json:"title"`
+	Content    *compare.Content    `json:"content"`
 	Conditions []condition.Finding `json:"conditions"`
+	Warning    string              `json:"warning"`
 	Error      *failure.Error      `json:"error"`
 }
 
@@ -152,6 +154,7 @@ type Change struct {
 	Model      *model.Verdict      `json:"model"` // what the server's language model said of it
 	Difference *compare.Difference `json:"difference"`
 	Error      *failure.Error      `json:"error"`
+	After      *compare.Content    `json:"after"` // what the page says since; nil in a list
 
 	Raw jsontext.Value `json:"-"`
 }

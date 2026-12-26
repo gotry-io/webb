@@ -312,13 +312,13 @@ func readChanges(ctx context.Context, c *call) ([]block, error) {
 	return text(words), err
 }
 
-// changes adds changes, the pages of a monitor's first check as one, unless there are
-// conditions to be seen.
+// changes adds changes, the pages of a monitor's first check as one, unless there is more
+// to be seen of them.
 func (r *reading) changes(all []client.Change) {
 	for i := 0; i < len(all); {
 		k := &all[i]
 		i++
-		if k.First && (k.Conditions == nil || i > maxFound) {
+		if k.First && (k.Conditions == nil && k.After == nil || i > maxFound) {
 			n := 1
 			for i < len(all) && all[i].First && all[i].Monitor == k.Monitor {
 				i, n = i+1, n+1
@@ -341,6 +341,9 @@ func (r *reading) change(k *client.Change) {
 	var theirs []string
 	if k.Title != "" {
 		theirs = append(theirs, "title: "+oneLine(k.Title))
+	}
+	if k.First && k.After != nil {
+		theirs = append(theirs, k.After.Taken()...)
 	}
 	if k.Error != nil {
 		own = append(own, "Why: "+string(k.Error.Code))
@@ -520,6 +523,13 @@ func (c *call) checked(ctx context.Context, name, did string, check func(ctx con
 	r.head = did + " The check found " + k.String() + "."
 	if err := c.aside(ctx, r, name, k); err != nil {
 		return nil, err
+	}
+	if len(found) > 0 && found[0].First {
+		one, err := c.Monitors.Change(ctx, found[0].ID)
+		if err != nil {
+			return nil, err
+		}
+		found[0] = *one
 	}
 	r.changes(found[:min(len(found), maxFound)])
 	if len(found) > maxFound {

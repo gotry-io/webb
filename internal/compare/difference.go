@@ -511,6 +511,36 @@ func ValueText(v jsontext.Value) string {
 	return text
 }
 
+// maxTaken is how much of a value is shown to who looks whether the rules are right.
+const maxTaken = 200
+
+// Taken is what rules took from a page, on lines for a person: each value, and of a list
+// how many entries it has, with the values of the first.
+func (c *Content) Taken() (lines []string) {
+	values := func(before string, all Values) {
+		for _, name := range slices.Sorted(maps.Keys(all)) {
+			value := []rune(ValueText(all[name]))
+			if len(value) > maxTaken {
+				value = append(value[:maxTaken-1], '…')
+			}
+			lines = append(lines, before+name+": "+string(value))
+		}
+	}
+	values("", c.Fields)
+	switch n := len(c.Entries); {
+	case c.Entries == nil:
+		return lines
+	case n == 0:
+		return append(lines, "no entries")
+	case n == 1:
+		lines = append(lines, "1 entry:")
+	default:
+		lines = append(lines, strconv.Itoa(n)+" entries, the first:")
+	}
+	values("  ", c.Entries[0].Fields)
+	return lines
+}
+
 func fieldLine(op Op, name, value string) Line {
 	return Line{Op: op, Text: name + ": " + ValueText(jsontext.Value(value))}
 }

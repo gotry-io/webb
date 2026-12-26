@@ -347,3 +347,16 @@ func (c *Client) Changes(ctx context.Context, q Query) ([]Change, string, error)
 	}
 	return page(ctx, c, "v1/changes", "changes", query, q.Wait, func(k *Change, raw jsontext.Value) { k.Raw = raw })
 }
+
+// Change is the one of a number, with what the page says since.
+func (c *Client) Change(ctx context.Context, id string) (*Change, error) {
+	var raw jsontext.Value
+	if err := c.ask(ctx, http.MethodGet, "v1/changes/"+url.PathEscape(id), nil, nil, 0, &raw); err != nil {
+		return nil, err
+	}
+	k := &Change{Raw: raw}
+	if err := json.Unmarshal(raw, k); err != nil || k.ID == "" {
+		return nil, &Unreachable{c.base.String(), "its answer is no change"}
+	}
+	return k, nil
+}

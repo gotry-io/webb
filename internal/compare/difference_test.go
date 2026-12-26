@@ -1,6 +1,7 @@
 package compare
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
 	"math/rand/v2"
@@ -322,6 +323,24 @@ func TestAnEntryIsSaidOnce(t *testing.T) {
 		}
 		if got := (&Difference{Entries: []Entry{e}}).Text(1000); got != want {
 			t.Errorf("%s: %q, want %q", fields, got, want)
+		}
+	}
+}
+
+func TestWhatRulesTook(t *testing.T) {
+	entry := func(title string) Entry {
+		return Entry{Key: title, Fields: Values{"url": jsontext.Value(`"https://example.com/1"`), "title": jsontext.Value(`"` + title + `"`)}}
+	}
+	for want, c := range map[string]Content{
+		"":                           {Markdown: "text"},
+		"no entries":                 {Entries: []Entry{}},
+		"name: Lamp; price: nothing": {Fields: Values{"price": jsontext.Value("null"), "name": jsontext.Value(`"Lamp\n"`)}},
+		"size: [1,2]; 1 entry:;   title: a;   url: https://example.com/1": {Fields: Values{"size": jsontext.Value("[1,2]")}, Entries: []Entry{entry("a")}},
+		"2 entries, the first:;   title: b;   url: https://example.com/1": {Entries: []Entry{entry("b"), entry("a")}},
+		"text: " + strings.Repeat("ä", 199) + "…":                         {Fields: Values{"text": jsontext.Value(`"` + strings.Repeat("ä", 300) + `"`)}},
+	} {
+		if got := strings.Join(c.Taken(), "; "); got != want {
+			t.Errorf("%q, want %q", got, want)
 		}
 	}
 }

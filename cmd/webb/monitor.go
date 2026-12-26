@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/gotry-io/webb/internal/client"
+	"github.com/gotry-io/webb/internal/compare"
 	"github.com/gotry-io/webb/internal/condition"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/file"
@@ -97,7 +98,7 @@ func addMonitor(ctx context.Context, c *call) error {
 	f.BoolVar(&d.NotifySummary, "notify-summary", false, "have the server's language model summarize each change")
 	f.IntVar(&d.KeepDays, "keep-days", d.KeepDays, "keep the history for this `number` of days")
 	replace := f.Bool("replace", false, "write it even if there is another monitor of this name")
-	dry := f.Bool("dry-run", false, "say what would be written, and what the conditions make of the page now")
+	dry := f.Bool("dry-run", false, "say what would be written, and what it takes from the page now")
 	args, err := c.parse(2, 1000)
 	if err != nil {
 		return err
@@ -128,7 +129,7 @@ func addMonitor(ctx context.Context, c *call) error {
 		return err
 	}
 	defer s.Close()
-	m, err := s.Try(ctx, name, definition, *dry && d.NotifyWhen != nil)
+	m, err := s.Try(ctx, name, definition, *dry)
 	if err != nil {
 		return err
 	}
@@ -179,15 +180,25 @@ func (c *call) firstCheck(ctx context.Context, s *client.Client, name string, la
 	for first < len(changes) && changes[first].First {
 		first++
 	}
-	if first > 0 && changes[0].Conditions != nil {
-		c.stands(changes[0].URL, changes[0].Title, changes[0].Conditions)
+	if first > 0 {
+		one, err := s.Change(ctx, changes[0].ID)
+		if err != nil {
+			return err
+		}
+		c.stands(one.URL, one.Title, one.After, one.Conditions)
 	}
 	return c.checked(ctx, s, name, k, changes[first:])
 }
 
-// stands says what conditions make of a page as it is.
-func (c *call) stands(url, title string, conditions []condition.Finding) {
+// stands says how a page stands: what the rules take from it, and what the conditions make
+// of that.
+func (c *call) stands(url, title string, content *compare.Content, conditions []condition.Finding) {
 	fmt.Fprintf(c.out, "  %s\n", strings.TrimSpace(oneLine(url)+"  "+oneLine(title)))
+	if content != nil {
+		for _, line := range content.Taken() {
+			fmt.Fprintf(c.out, "  %s\n", plain(line))
+		}
+	}
 	for _, f := range conditions {
 		fmt.Fprintf(c.out, "  %s\n", judged(f, "so already", "not so now"))
 	}
@@ -265,7 +276,10 @@ func (c *call) wrote(m, old *client.Monitor) error {
 		c.tell(oneLine(r.URL), errors.New(oneLine(r.Error.Error())))
 		return errReported
 	}
-	c.stands(r.URL, r.Title, r.Conditions)
+	c.stands(r.URL, r.Title, r.Content, r.Conditions)
+	if r.Warning != "" {
+		c.tell(oneLine(r.URL), errors.New(oneLine(r.Warning)))
+	}
 	return nil
 }
 

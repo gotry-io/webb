@@ -139,6 +139,12 @@ webb monitor add releases https://pypi.org/rss/updates.xml \
 
 ```text
 created    releases
+  https://pypi.org/rss/updates.xml  PyPI recent updates
+  100 entries, the first:
+    description: Read, transform, and write tabular data without surprises.
+    published: Sat, 26 Dec 2026 09:39:52 GMT
+    title: rowkeeper 2.4.1
+    url: https://pypi.org/project/rowkeeper/2.4.1/
 releases: 1 page: 1 new
 ```
 

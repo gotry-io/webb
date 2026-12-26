@@ -747,6 +747,7 @@
                       "reading": {
                         "url": "https://example.com/laptop",
                         "title": "Example Laptop",
+                        "content": {"at": "2026-12-01T08:00:00Z", "fields": {"price": "$1,299.00"}},
                         "conditions": [{"condition": "price falls by 5%", "met": false, "values": [{"name": "price", "new": "$1,299.00", "number": 1299}]}]
                       }
                     }
@@ -2193,11 +2194,13 @@
         "properties": {
           "url": {"type": "string"},
           "title": {"type": "string", "description": "The page's title"},
+          "content": {"$ref": "#/components/schemas/Content", "description": "What the monitor takes from the page and would compare"},
           "conditions": {
             "type": "array",
             "items": {"$ref": "#/components/schemas/ConditionResult"},
             "description": "What each of the monitor's conditions says of the page as it is: `met` when it is so already, which is not told"
           },
+          "warning": {"type": "string", "description": "What a reader of the page should know"},
           "error": {"$ref": "#/components/schemas/Failure", "description": "Why the page could not be read"}
         },
         "required": ["url"]

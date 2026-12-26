@@ -320,11 +320,11 @@ func TestWhatAMonitorWouldRead(t *testing.T) {
 	if read := try(`"urls": ["%s/"]`, ""); read["title"] != "Plans" || read["conditions"] != nil {
 		t.Errorf("without conditions: %v", read)
 	}
-	if read := try(`"urls": ["%s/"]`, `, "stock": ".stock"`); read["title"] != "Plans" || read["error"] != nil {
+	if read := try(`"urls": ["%s/"]`, `, "stock": ".stock"`); read["title"] != "Plans" || read["error"] != nil || fmt.Sprint(read["content"].(object)["fields"]) != "map[name:one price:$1,249.00 stock:<nil>]" {
 		t.Errorf("a field that is not there: %v", read)
 	}
 	p.write("")
-	if read := try(`"urls": ["%s/"]`+strings.ReplaceAll(conditions, "%", "%%"), ""); read["error"].(object)["code"] != "empty" || read["conditions"] != nil {
+	if read := try(`"urls": ["%s/"]`+strings.ReplaceAll(conditions, "%", "%%"), ""); read["error"].(object)["code"] != "empty" || read["conditions"] != nil || read["content"] != nil {
 		t.Errorf("fields that are not there: %v", read)
 	}
 	if _, body := ask(t, "GET", s.URL+"/v1/monitors", ""); len(list(body, "monitors")) != 0 {

@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gotry-io/webb/internal/condition"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/monitors"
 	"github.com/gotry-io/webb/internal/store"
@@ -77,18 +76,10 @@ type watching struct {
 // A trial is a monitor that was not written: how it would be shown, and what writing it
 // would do.
 type trial struct {
-	Name       string           `json:"name"`
-	Definition jsontext.Value   `json:",embed"`
-	Outcome    monitors.Outcome `json:"outcome"`
-	Reading    *reading         `json:"reading,omitzero"`
-}
-
-// A reading is what a trial read: a page as the monitor's first check would find it.
-type reading struct {
-	URL        string              `json:"url"`
-	Title      string              `json:"title,omitzero"`
-	Conditions []condition.Finding `json:"conditions,omitzero"`
-	Error      *failure.Error      `json:"error,omitzero"`
+	Name       string            `json:"name"`
+	Definition jsontext.Value    `json:",embed"`
+	Outcome    monitors.Outcome  `json:"outcome"`
+	Reading    *monitors.Reading `json:"reading,omitzero"`
 }
 
 // An undelivered is a destination that could not be told.
@@ -175,12 +166,9 @@ func (s *Server) tryMonitor(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		defer done()
-		var read reading
-		read.URL, read.Title, read.Conditions, err = s.Monitors.Read(r.Context(), text)
-		if read.Error = failure.Of(err); err != nil && read.Error == nil {
+		if out.Reading, err = s.Monitors.Read(r.Context(), text); err != nil {
 			return err
 		}
-		out.Reading = &read
 	default:
 		return failure.New(failure.InvalidRequest, "read: this is true or false, and not %q", reads)
 	}
