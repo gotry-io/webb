@@ -218,7 +218,7 @@ What a script puts into a text area, such as the example code of a manual, is no
 - **The lines are gone,** and nothing stands in their place. Headings are lines like the others, so `include_lines` keeps only those that it names.
 - **They are for the Markdown,** and for what is made of it: a [model's answer](language-models.md), what a [monitor compares](monitoring.md#what-its-user-leaves-out). They come after the choice of the [main content](#main-content) and of elements. HTML, links, a screenshot and [values](extraction.md) are as they would be without, and where no Markdown is asked for the options are refused.
 - **JSON** is [written in lines](monitoring.md#json) when lines are chosen, since a service answers on one.
-- **Nothing left:** when `exclude_lines` takes every line, the page is `empty`, since that is a pattern which takes too much. When no line has what `include_lines` names, the Markdown is empty and a `warning` says why. That is an answer: nothing on the page speaks of Frankfurt. In a monitor the first line that comes is then a change, and so is the last one that goes.
+- **Nothing left:** when `exclude_lines` takes every line that says something, the page is `empty`, since that is a pattern which takes too much. When no line has what `include_lines` names, the Markdown is empty and a `warning` says why. That is an answer: nothing on the page speaks of Frankfurt. In a monitor the first line that comes is then a change, and so is the last one that goes.
 
 There are at most 100 of both together. A line that is known by the element it stands in is better left out by `exclude`, which holds when its words change: `exclude: [".visitors"]`.
 

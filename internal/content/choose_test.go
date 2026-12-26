@@ -23,7 +23,7 @@ func TestLinesAreChosen(t *testing.T) {
 		"only these":         {[]string{"/frankfurt/i"}, nil, "| Frankfurt | up |\n\n- Frankfurt is new\n\n```sh\nping frankfurt\n```"},
 		"these but those":    {[]string{"frankfurt", `/^(Region|Status)\b/`}, []string{"is new", "ping"}, "# Status\n\n| Region | State |\n| --- | --- |\n| Frankfurt | up |"},
 		"nothing there":      {[]string{"London"}, nil, ""},
-		"all of it":          {nil, []string{"/./"}, "![](map.png)"},
+		"all that is said":   {nil, []string{"/./"}, ""}, // a picture without a word is no answer
 		"a block, left out":  {nil, []string{"ping", "trace"}, strings.Replace(status, "```sh\nping frankfurt\n\n\ntrace dublin\n```\n\n", "", 1)},
 		"a part of a block":  {nil, []string{"trace"}, strings.Replace(status, "\n\n\ntrace dublin", "", 1)},
 		"the end of a block": {nil, []string{"ping"}, strings.Replace(status, "ping frankfurt\n\n\n", "", 1)},
@@ -36,6 +36,17 @@ func TestLinesAreChosen(t *testing.T) {
 		if err != nil || got != test.want {
 			t.Errorf("%s: %v\n%s\nwant\n%s", name, err, got, test.want)
 		}
+	}
+}
+
+// A page that never had a word has lost none.
+func TestPicturesAreNotLeftOut(t *testing.T) {
+	c, err := ChooseLines(nil, []string{"/./"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _, err := c.Of(t.Context(), "![](a.png)\n\n![](b.png)"); err != nil || got != "![](a.png)\n\n![](b.png)" {
+		t.Errorf("%v: %q", err, got)
 	}
 }
 

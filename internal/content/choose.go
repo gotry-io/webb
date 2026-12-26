@@ -72,13 +72,15 @@ func (c *Choice) Includes() bool { return c != nil && c.include }
 
 // Of is a Markdown text without the lines that do not count, and what each of the rules
 // found. What stands around lines goes with them: the fence of a block of code, and the
-// rule below the head of a table.
+// rule below the head of a table. The text is empty when no word of the page is left, though
+// there be pictures.
 func (c *Choice) Of(ctx context.Context, markdown string) (string, []Found, error) {
 	found := make([]Found, len(c.rules))
 	for i, r := range c.rules {
 		found[i] = Found{Option: r.option, Text: r.text}
 	}
 	var out chosen
+	stays, goes := false, false // a line with words does
 	for l := range Lines(markdown) {
 		switch l.Part {
 		case Opens:
@@ -98,12 +100,17 @@ func (c *Choice) Of(ctx context.Context, markdown string) (string, []Found, erro
 			out.blank()
 		case c.counts(ctx, l.Seen, found):
 			out.keep(l.Text)
+			stays = stays || l.Seen != ""
 		default:
 			out.leave()
+			goes = true
 		}
 		if ctx.Err() != nil {
 			return "", nil, failure.New(failure.Timeout, "looking through the page's lines took longer than allowed")
 		}
+	}
+	if goes && !stays {
+		return "", found, nil
 	}
 	out.closes("")
 	return strings.Join(out.lines, "\n"), found, nil

@@ -523,7 +523,7 @@ func (p *Page) choose(ctx context.Context, markdown string, lines *content.Choic
 		return err
 	}
 	if !lines.Includes() {
-		return failure.New(failure.Empty, "exclude_lines leaves out every line of the page").WithStatus(p.Status)
+		return failure.New(failure.Empty, "exclude_lines leaves out every line of the page that says something").WithStatus(p.Status)
 	}
 	if slices.ContainsFunc(p.Lines, func(f content.Found) bool { return f.Option == content.IncludeLines && f.Found > 0 }) {
 		p.warn("exclude_lines leaves out every line that include_lines names")
