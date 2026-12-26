@@ -5,8 +5,6 @@ import (
 	"path"
 	"strings"
 
-	"golang.org/x/net/publicsuffix"
-
 	"github.com/gotry-io/webb/internal/address"
 )
 
@@ -33,14 +31,6 @@ func Key(u *url.URL, ignoreQuery bool) string {
 
 // bare is a host without www.
 func bare(host string) string { return strings.TrimPrefix(host, "www.") }
-
-// domain is the domain a host is registered under, or the host itself.
-func domain(host string) string {
-	if d, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil {
-		return d
-	}
-	return host
-}
 
 // files are the extensions of what is no page and no document.
 var files = map[string]bool{}

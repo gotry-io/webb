@@ -1,5 +1,5 @@
 // What an action asks of a page (docs/design/actions.md): to find its element, to say what
-// keeps it from being used, and to ready it. ask is {do, selector, text}. The answer has a
+// keeps it from being used, and to ready it. ask is {do, selector, text, on}. The answer has a
 // `why` when the element cannot be used, and is `idle` when there is nothing to use.
 (ask) => {
 	const matching = (root) => {
@@ -52,6 +52,7 @@
 		return {x, y};
 	}
 	case "fill": {
+		if (location.origin !== ask.on) return {why: "the page has just gone elsewhere"};
 		const typed = !["button", "checkbox", "file", "hidden", "image", "radio", "reset", "submit"].includes(e.type);
 		if (!e.isContentEditable && (e.readOnly || e.localName !== "textarea" && !(e.localName === "input" && typed))) return {why: "the element cannot be written in"};
 		if (e.localName === "input" && ["color", "date", "datetime-local", "month", "range", "time", "week"].includes(e.type)) {

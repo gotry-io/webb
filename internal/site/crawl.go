@@ -681,7 +681,7 @@ func (r *crawl) external(u *url.URL) bool {
 		return false
 	}
 	return r.Scope != ScopeDomain || !slices.ContainsFunc(r.hosts, func(h string) bool {
-		return domain((&url.URL{Host: h}).Hostname()) == domain((&url.URL{Host: host}).Hostname())
+		return address.Site((&url.URL{Host: h}).Hostname()) == address.Site((&url.URL{Host: host}).Hostname())
 	})
 }
 

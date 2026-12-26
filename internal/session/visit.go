@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/net/publicsuffix"
 
+	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/clock"
 	"github.com/gotry-io/webb/internal/failure"
 )
@@ -128,7 +129,7 @@ func (v *Visit) For(u *url.URL) bool { return slices.Contains(v.hosts, Host(u)) 
 func (v *Visit) Bars(u *url.URL) bool {
 	return !v.For(u) && slices.ContainsFunc(v.hosts, func(host string) bool {
 		to, err := url.Parse(host)
-		return err == nil && site(to.Hostname()) == site(u.Hostname())
+		return err == nil && address.Site(to.Hostname()) == address.Site(u.Hostname())
 	})
 }
 

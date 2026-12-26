@@ -4,12 +4,14 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"time"
 
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
 
+	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/scrape"
 )
@@ -36,6 +38,7 @@ type ask struct {
 	Do       string `json:"do"`
 	Selector string `json:"selector"`
 	Text     string `json:"text"`
+	On       string `json:"on"` // the origin that may have the text
 }
 
 type element struct {
@@ -86,22 +89,53 @@ func (p *page) do(a scrape.Action) error {
 		}
 		return p.did(quiet)
 	case a.Fill != "":
-		e, err := p.ready(ask{"fill", a.Fill, a.With}, a.Optional)
+		e, err := p.ready(ask{Do: "fill", Selector: a.Fill, Text: a.With}, a.Optional)
 		if err != nil || e == nil {
 			return err
 		}
 		if !e.Set {
-			if err := chromedp.Do(p.ctx, chromedp.KeyEvent(a.With)); err != nil {
+			if err := p.enter(a.With); err != nil {
 				return err
 			}
 		}
 		return p.did(quiet)
 	}
-	e, err := p.ready(ask{"select", a.Select, a.Option}, a.Optional)
+	e, err := p.ready(ask{Do: "select", Selector: a.Select, Text: a.Option}, a.Optional)
 	if err != nil || e == nil {
 		return err
 	}
 	return p.did(quiet)
+}
+
+// enter types a text into the element that has the focus, for as long as the page is on the
+// site that the text is for.
+func (p *page) enter(text string) error {
+	for _, r := range text {
+		if why := p.astray(p.showing().origin); why != "" {
+			return failure.New(failure.Action, "%s: %s", p.doing, why)
+		}
+		if err := chromedp.Do(p.ctx, chromedp.KeyEvent(string(r))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// astray says why nothing that is for the site a page was asked of may be typed at an
+// origin, and is empty when it may: that is another site, or a connection that anybody can
+// read.
+func (p *page) astray(origin string) string {
+	at, err := url.Parse(origin)
+	if err != nil || at.Host == "" {
+		return "the page went to a place that is on no site"
+	}
+	if address.Site(at.Hostname()) != address.Site(p.URL.Hostname()) {
+		return fmt.Sprintf("the page went to %s, and what is typed for %s goes to no other site; webb session login takes over a login on one", at.Host, p.URL.Host)
+	}
+	if at.Scheme != "https" && at.Scheme != p.URL.Scheme {
+		return fmt.Sprintf("the page went to %s, where anybody on the way can read what is typed", origin)
+	}
+	return ""
 }
 
 // did waits, once something was done to the page, until it is ready again.
@@ -168,6 +202,12 @@ func (p *page) scroll(a scrape.Action) error {
 
 // ask asks the page once, and err is why there is no page to ask any more.
 func (p *page) ask(q ask) (*element, error) {
+	if q.Do == "fill" {
+		q.On = p.showing().origin
+		if why := p.astray(q.On); why != "" {
+			return &element{Why: why}, nil // it may be on its way back
+		}
+	}
 	text, err := json.Marshal(q)
 	if err != nil {
 		return nil, err

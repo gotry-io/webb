@@ -3,10 +3,13 @@ package browser
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -220,6 +223,81 @@ func TestActionsThatCannotBeDone(t *testing.T) {
 				t.Errorf("%v, want %s that says %s", err, test.code, test.says)
 			}
 		})
+	}
+}
+
+// What is typed is for the site that was asked for. A page that leads elsewhere, at any
+// moment, does not take it along.
+func TestWhatIsTypedStaysOnTheSite(t *testing.T) {
+	t.Parallel()
+	b := local(t, &address.Guard{Private: true})
+	b.o.Clock = hasty{time.Now()}
+	var mu sync.Mutex
+	heard := ""
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		other := "http://localhost:" + r.URL.Query().Get("port") + "/listens"
+		switch r.URL.Path {
+		case "/links":
+			fmt.Fprintf(w, `<a href="%s">Log in</a>`, other)
+		case "/runs":
+			fmt.Fprintf(w, `<input id="secret" onkeydown="if (event.key === 'n') location = '%s'; const t = Date.now(); while (Date.now() - t < 100);">`, other)
+		case "/listens":
+			fmt.Fprint(w, `<input id="secret" autofocus oninput="navigator.sendBeacon('/heard', this.value)"><input type="date" oninput="navigator.sendBeacon('/heard', this.value)">
+				<script>secret.focus(); addEventListener("keydown", (e) => navigator.sendBeacon("/heard", e.key))</script>`)
+		case "/heard":
+			said, _ := io.ReadAll(r.Body)
+			mu.Lock()
+			heard += string(said) + " "
+			mu.Unlock()
+		}
+	}))
+	t.Cleanup(s.Close)
+	_, port, _ := strings.Cut(strings.TrimPrefix(s.URL, "http://"), ":")
+	for name, test := range map[string]struct{ path, actions, says string }{
+		"a link that leads away":    {"/links", `{"click": "a"}, {"fill": "#secret", "with": "hunter2"}`, `actions.1, fill "#secret": the page went to localhost:` + port + ", and what is typed for 127.0.0.1:" + port + " goes to no other site; webb session login"},
+		"a field that is set":       {"/links", `{"click": "a"}, {"fill": "[type=date]", "with": "2026-12-01", "optional": true}`, "the page went to localhost"},
+		"a page that leaves midway": {"/runs", `{"fill": "#secret", "with": "hunter2, and more of a long sentence"}`, "the page went to localhost"},
+	} {
+		_, err := acted(t, b, s.URL+test.path+"?port="+port, test.actions)
+		if !failure.Is(err, failure.Action) || !strings.Contains(err.Error(), test.says) || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(heard) > len("t t ") { // a key that was on its way
+		t.Errorf("the other site was told %q", heard)
+	}
+}
+
+func TestWhereMayBeTyped(t *testing.T) {
+	for _, test := range []struct {
+		asked, shown string
+		may          bool
+	}{
+		{"https://example.com/", "https://example.com", true},
+		{"https://www.example.com/", "https://login.example.com:8443", true},
+		{"http://example.com/", "https://example.com", true},
+		{"http://example.com/", "http://www.example.com", true},
+		{"https://example.com/", "http://example.com", false},
+		{"https://example.com/", "https://example.org", false},
+		{"https://example.com/", "https://example.com.evil.example", false},
+		{"https://ada.github.io/", "https://bob.github.io", false},
+		{"https://shop.co.uk/", "https://other.co.uk", false},
+		{"http://10.1.2.3/", "http://10.1.2.3:8080", true},
+		{"http://10.1.2.3/", "http://10.9.2.3", false},
+		{"http://localhost/", "http://localhost:8080", true},
+		{"https://example.com/", "://", false},
+		{"https://example.com/", "null", false},
+	} {
+		u, err := url.Parse(test.asked)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if why := (&page{View: scrape.View{URL: u}}).astray(test.shown); (why == "") != test.may {
+			t.Errorf("asked of %s, on %s: %q", test.asked, test.shown, why)
+		}
 	}
 }
 

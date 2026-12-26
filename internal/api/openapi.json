@@ -1778,7 +1778,7 @@
             "description": "Beside `click`: click again for as long as the element is there, up to 100 times in all"
           },
           "fill": {"type": "string", "description": "Type into the field that matches this selector, in place of what it holds", "examples": ["[name=q]"]},
-          "with": {"type": "string", "maxLength": 2000, "description": "Beside `fill`, which needs it: the text to type. It never appears in an answer"},
+          "with": {"type": "string", "maxLength": 2000, "description": "Beside `fill`, which needs it: the text to type, while the page is on the site of `url`. It never appears in an answer"},
           "select": {"type": "string", "description": "Choose an option of the `<select>` that matches this selector", "examples": ["#country"]},
           "option": {"type": "string", "description": "Beside `select`, which needs it: the option, by what it says or by its value"},
           "press": {

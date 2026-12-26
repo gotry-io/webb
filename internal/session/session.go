@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"golang.org/x/net/http/httpguts"
-	"golang.org/x/net/publicsuffix"
 
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/failure"
@@ -216,15 +215,4 @@ func (c Cookie) ended(now time.Time) bool {
 func numeric(host string) bool {
 	_, err := netip.ParseAddr(host)
 	return err == nil
-}
-
-// site is what the hosts of a domain have in common, or a host that has no domain.
-func site(host string) string {
-	if numeric(host) {
-		return host
-	}
-	if domain, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil {
-		return domain
-	}
-	return host
 }

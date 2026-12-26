@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"golang.org/x/net/idna"
+	"golang.org/x/net/publicsuffix"
 
 	"github.com/gotry-io/webb/internal/failure"
 )
@@ -55,6 +56,18 @@ func prefixes(texts ...string) []netip.Prefix {
 		out[i] = netip.MustParsePrefix(t)
 	}
 	return out
+}
+
+// Site is what the hosts of one owner have in common: the domain that is registered, by the
+// public suffix list, or a host that has none, as an address has.
+func Site(host string) string {
+	if _, err := netip.ParseAddr(host); err == nil {
+		return host
+	}
+	if domain, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil {
+		return domain
+	}
+	return host
 }
 
 // A Guard decides which addresses may be reached. The zero Guard allows the public
