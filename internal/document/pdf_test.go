@@ -2,10 +2,8 @@ package document
 
 import (
 	"bytes"
-	"compress/zlib"
 	"context"
 	"fmt"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -125,24 +123,6 @@ func TestPDFsThatCannotBeRead(t *testing.T) {
 	fails(t, pdfOf("", "", make([]string, pdfPages+1)...), "", failure.TooLarge, "has 5001 pages, more than 5000")
 }
 
-// What a page holds may be made to be hard to lay out.
-func TestPagesOfManyPieces(t *testing.T) {
-	scattered, crossed := strings.Builder{}, strings.Builder{}
-	for i := range 10_000 {
-		scattered.WriteString(say("R", 1, float64(i*7919%6000)/10, float64(i*104729%7900)/10, "a b"))
-		crossed.WriteString(say("R", 1, float64(i%200)*3, 780-float64(i/200)*3, "x"))
-	}
-	for name, content := range map[string]string{"scattered": scattered.String(), "in rows": crossed.String(), "in one line": say("R", 1, 0, 700, strings.Repeat("ab ", 10_000))} {
-		t.Run(name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-			defer cancel()
-			if _, err := reader.Read(ctx, pdfOf("", "", content), PDF, 0); err != nil {
-				t.Error(err)
-			}
-		})
-	}
-}
-
 func TestAPDFEndsWithItsTime(t *testing.T) {
 	small := pdfOf("", "", say("R", 11, 72, 700, "small"))
 	if _, err := reader.Read(t.Context(), small, PDF, 0); err != nil {
@@ -170,19 +150,6 @@ func TestAPDFEndsWithItsTime(t *testing.T) {
 	}
 }
 
-// hungryPDF is a PDF of a few kilobytes, whose text PDFium puts together from 8 MB of
-// spaces as often as it is said.
-func hungryPDF(times int) []byte {
-	var packed bytes.Buffer
-	z := zlib.NewWriter(&packed)
-	z.Write(bytes.Repeat([]byte(" "), 8<<20))
-	z.Write([]byte(say("R", 11, 72, 700, "much")))
-	z.Close()
-	body := pdfOf("", "", "packed")
-	body = bytes.Replace(body, []byte("/Contents 5 0 R"), []byte("/Contents["+strings.Repeat("5 0 R ", times)+"]"), 1)
-	return bytes.Replace(body, []byte("<</Length 6>>stream\npacked"), fmt.Appendf(nil, "<</Filter/FlateDecode/Length %d>>stream\n%s", packed.Len(), &packed), 1)
-}
-
 func TestClosingWhileAPDFIsRead(t *testing.T) {
 	var r Reader
 	if _, err := r.Read(t.Context(), pdfOf("", "", say("R", 11, 72, 700, "small")), PDF, 0); err != nil {
@@ -205,23 +172,6 @@ func TestClosingWhileAPDFIsRead(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Error("the document was still being read after Close")
-	}
-}
-
-func TestTheMemoryOfAPDF(t *testing.T) {
-	readAll(t, pdfOf("", "", say("R", 11, 72, 700, "loads PDFium")), "")
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-	_, got := readAll(t, hungryPDF(10), "") // which takes 170 MB
-	runtime.ReadMemStats(&after)
-	same(t, got, "<p>much</p>\n")
-	// Memory that is copied to grow leaves a multiple of it behind.
-	if left := after.TotalAlloc - before.TotalAlloc; left > 64<<20 {
-		t.Errorf("reading it left %d MB to the garbage collector", left>>20)
-	}
-	// PDFium goes on without a text it has no room for, and ends without one for a part of it.
-	for _, times := range []int{16, 40} {
-		fails(t, hungryPDF(times), "", failure.TooLarge, "the PDF document needs more than 256 MB of memory")
 	}
 }
 

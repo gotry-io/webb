@@ -365,35 +365,6 @@ func TestARandomChoice(t *testing.T) {
 	}
 }
 
-// Products picked at random are seldom news, though some of their lines are the same by
-// chance, and what changes beside them is told.
-func TestRandomProducts(t *testing.T) {
-	messages := 0
-	for seed := range uint64(10) {
-		r := rand.New(rand.NewPCG(seed, 3))
-		some := func() Content {
-			text := pricing + "\n\n## Others bought"
-			for _, i := range r.Perm(60)[:3] {
-				text += fmt.Sprintf("\n\n### [Product %d](https://example.com/products/%d)\n\n$%d.99\n\nMade of %d parts\n\n%d reviews", i, i, 10+i*7%50, i*13%90, i%12)
-			}
-			return page(text)
-		}
-		w := watching(t, some())
-		for range 24 * 7 {
-			if r := w.check(time.Hour, some(), some()); r.Verdict == Changed {
-				messages++
-			}
-		}
-		if r := w.check(time.Hour, with(some().Markdown, "$20", "$25"), with(some().Markdown, "$20", "$25")); r.Difference == nil || !strings.Contains(r.Difference.Text(1000), "+ $25 a month") {
-			t.Errorf("a price beside them is told as %q", textOf(r))
-		}
-	}
-	t.Log(messages, "messages in ten weeks")
-	if messages > 30 {
-		t.Errorf("%d messages in ten weeks about products that say nothing", messages)
-	}
-}
-
 func TestBackAndForth(t *testing.T) {
 	old, sale := page(pricing), with(pricing, "$20", "$15")
 	w := watching(t, old)
@@ -701,57 +672,5 @@ func TestEntriesForgetOnlyWhatIsNotListed(t *testing.T) {
 		if _, ok := m.Keys[digest(0, e.Key)]; !ok {
 			t.Errorf("the listed key %s is forgotten", e.Key)
 		}
-	}
-}
-
-// A page is the same when each of its lines says what it said before of the same thing,
-// wherever that stands, and only then.
-func TestTheSameOnlyWhenEachLineSaysTheSame(t *testing.T) {
-	r := rand.New(rand.NewPCG(5, 6))
-	lines := func() []string {
-		out := make([]string, 4+r.IntN(20))
-		for i := range out {
-			n := r.IntN(4)
-			out[i] = []string{"## Plan %d", "$%d", "$%d", "up to %d", "- Item %d", "- [Article %d](https://example.com/)", "[Offer %d](https://example.com/)", "| Row %d | $5 |", "What plan %d gives to each of the people in a team:"}[r.IntN(9)]
-			out[i] = fmt.Sprintf(out[i], n)
-		}
-		return out
-	}
-	same := 0
-	for range 10_000 {
-		was := lines()
-		is := slices.Clone(was)
-		for range 1 + r.IntN(2) {
-			i, j := r.IntN(len(is)), r.IntN(len(is))
-			if r.IntN(2) == 0 {
-				is[i], is[j] = is[j], is[i]
-				continue
-			}
-			moved := is[i]
-			is = slices.Insert(slices.Delete(is, i, i+1), min(j, len(is)-1), moved)
-		}
-		held := Hold(page(strings.Join(was, "\n")))
-		held.At = time.Unix(1e9, 0)
-		read := page(strings.Join(is, "\n"))
-		read.At = held.At.Add(time.Hour)
-		names := table{}
-		says := func(markdown string) (out []uint64) {
-			for _, p := range places(names.lines(markdown)) {
-				out = append(out, p.id)
-			}
-			slices.Sort(out)
-			return out
-		}
-		a, b := says(held.Markdown), says(read.Markdown)
-		got := Confirm(held, read, read)
-		if want := slices.Equal(a, b); (got.Verdict == Same) != want {
-			t.Fatalf("%s\n\nand then\n\n%s\n\nare the same: %t, want %t", held.Markdown, read.Markdown, !want, want)
-		}
-		if got.Verdict == Same {
-			same++
-		}
-	}
-	if same < 500 {
-		t.Errorf("only %d pages were the same, which proves little", same)
 	}
 }

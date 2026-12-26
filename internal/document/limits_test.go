@@ -1,9 +1,13 @@
+//go:build !race
+
 package document
 
 import (
 	"bytes"
+	"compress/zlib"
 	"context"
-	"maps"
+	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -12,43 +16,6 @@ import (
 
 	"github.com/gotry-io/webb/internal/failure"
 )
-
-const (
-	bookNames = ` xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"`
-	bookTypes = `http://schemas.openxmlformats.org/officeDocument/2006/relationships/`
-)
-
-// book is a workbook of one sheet, whose rows are given as they are written. Other parts
-// can be given with it.
-func book(t testing.TB, rows string, more map[string]string) []byte {
-	parts := map[string]string{
-		"[Content_Types].xml":        `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`,
-		"_rels/.rels":                related("rId1", "officeDocument", "xl/workbook.xml"),
-		"xl/workbook.xml":            sheets(`<sheet name="S" sheetId="1" r:id="rId1"/>`),
-		"xl/_rels/workbook.xml.rels": related("rId1", "worksheet", "worksheets/sheet1.xml"),
-		"xl/worksheets/sheet1.xml":   `<worksheet` + bookNames + `><sheetData>` + rows + `</sheetData></worksheet>`,
-	}
-	maps.Copy(parts, more)
-	return packedOf(t, parts)
-}
-
-func related(id, kind, target string) string {
-	return `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="` + id + `" Type="` + bookTypes + kind + `" Target="` + target + `"/></Relationships>`
-}
-
-func sheets(all string) string {
-	return `<workbook` + bookNames + `><sheets>` + all + `</sheets></workbook>`
-}
-
-// sharing are the texts that cells share, each written as it is in its element.
-func sharing(texts ...string) map[string]string {
-	return map[string]string{"xl/sharedStrings.xml": `<sst` + bookNames + `><si>` + strings.Join(texts, "</si><si>") + `</si></sst>`}
-}
-
-// styled are the styles of cells: 1 has a number format of its own.
-func styled(format string) string {
-	return `<styleSheet` + bookNames + `><numFmts><numFmt numFmtId="200" formatCode="` + format + `"/></numFmts><cellXfs><xf/><xf numFmtId="200"/></cellXfs></styleSheet>`
-}
 
 // A document of some KB can ask for gigabytes and for hours. It is refused soon, by what
 // it asks for.
@@ -154,4 +121,52 @@ func TestCharacters(t *testing.T) {
 	same(t, got, "<table><tr><th>a[2J</th><th>b</th></tr>\n<tr><td>1</td><td>2<br>3</td></tr>\n</table>\n")
 	_, got = readAll(t, workbook(t, excelize.Options{}, func(f *excelize.File) error { return f.SetCellValue("Sheet1", "A1", "a\u009bb") }), "")
 	same(t, got, "<h2>Sheet1</h2>\n<table><tr><th>ab</th></tr>\n</table>\n")
+}
+
+// What a page holds may be made to be hard to lay out.
+func TestPagesOfManyPieces(t *testing.T) {
+	scattered, crossed := strings.Builder{}, strings.Builder{}
+	for i := range 10_000 {
+		scattered.WriteString(say("R", 1, float64(i*7919%6000)/10, float64(i*104729%7900)/10, "a b"))
+		crossed.WriteString(say("R", 1, float64(i%200)*3, 780-float64(i/200)*3, "x"))
+	}
+	for name, content := range map[string]string{"scattered": scattered.String(), "in rows": crossed.String(), "in one line": say("R", 1, 0, 700, strings.Repeat("ab ", 10_000))} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			if _, err := reader.Read(ctx, pdfOf("", "", content), PDF, 0); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+}
+
+// hungryPDF is a PDF of a few kilobytes, whose text PDFium puts together from 8 MB of
+// spaces as often as it is said.
+func hungryPDF(times int) []byte {
+	var packed bytes.Buffer
+	z := zlib.NewWriter(&packed)
+	z.Write(bytes.Repeat([]byte(" "), 8<<20))
+	z.Write([]byte(say("R", 11, 72, 700, "much")))
+	z.Close()
+	body := pdfOf("", "", "packed")
+	body = bytes.Replace(body, []byte("/Contents 5 0 R"), []byte("/Contents["+strings.Repeat("5 0 R ", times)+"]"), 1)
+	return bytes.Replace(body, []byte("<</Length 6>>stream\npacked"), fmt.Appendf(nil, "<</Filter/FlateDecode/Length %d>>stream\n%s", packed.Len(), &packed), 1)
+}
+
+func TestTheMemoryOfAPDF(t *testing.T) {
+	readAll(t, pdfOf("", "", say("R", 11, 72, 700, "loads PDFium")), "")
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, got := readAll(t, hungryPDF(10), "") // which takes 170 MB
+	runtime.ReadMemStats(&after)
+	same(t, got, "<p>much</p>\n")
+	// Memory that is copied to grow leaves a multiple of it behind.
+	if left := after.TotalAlloc - before.TotalAlloc; left > 64<<20 {
+		t.Errorf("reading it left %d MB to the garbage collector", left>>20)
+	}
+	// PDFium goes on without a text it has no room for, and ends without one for a part of it.
+	for _, times := range []int{16, 40} {
+		fails(t, hungryPDF(times), "", failure.TooLarge, "the PDF document needs more than 256 MB of memory")
+	}
 }

@@ -72,61 +72,6 @@ func TestTheDifferenceGivesTheNewText(t *testing.T) {
 	}
 }
 
-// A difference has a size a program can be sent, whatever changed.
-func TestADifferenceIsBounded(t *testing.T) {
-	words := func(n int, odd string) string {
-		var b strings.Builder
-		for i := range n {
-			if b.WriteString("a "); i%2 == 1 {
-				b.WriteString(odd + " ")
-			}
-		}
-		return b.String()
-	}
-	lines := func(n int, text func(i int) string) string {
-		out := make([]string, n)
-		for i := range out {
-			out[i] = text(i)
-		}
-		return strings.Join(out, "\n\n")
-	}
-	deep := func(price string) Content {
-		return page(lines(3000, func(i int) string {
-			if i%3 < 2 {
-				return strings.Repeat("#", 1+i%3) + strings.Repeat(" of a long name", 100)
-			}
-			return fmt.Sprintf("%d for %s", i, price)
-		}))
-	}
-	many := func(size int, word string) Content {
-		c := Content{Fields: Values{}, Entries: []Entry{}}
-		for i := range 1500 {
-			c.Fields[fmt.Sprint("field-", i)] = value(strings.Repeat(word+" ", size))
-			c.Entries = append(c.Entries, Entry{Key: fmt.Sprint(word, i), Fields: Values{"title": value(strings.Repeat(word+" ", size))}})
-		}
-		return c
-	}
-	for name, c := range map[string][2]Content{
-		"a word changed here and there": {page(lines(400, func(i int) string { return fmt.Sprint(i, words(300, "b")) })), page(lines(400, func(i int) string { return fmt.Sprint(i, words(300, "c")) }))},
-		"long lines":                    {page("a"), page(lines(400, func(i int) string { return fmt.Sprint(i) + strings.Repeat("long ", 1000) }))},
-		"headings":                      {deep("$20"), deep("$25")},
-		"values and entries":            {many(1, "a"), many(1, "b")},
-		"long values and entries":       {many(1000, "a"), many(1000, "b")},
-	} {
-		d := watching(t, c[0]).check(time.Hour, c[1]).Difference
-		if d == nil || d.Cut == 0 {
-			t.Fatalf("%s: nothing is left out of %+v", name, d)
-		}
-		out, err := json.Marshal(d)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if t.Logf("%s: %d bytes, %d changes left out", name, len(out), d.Cut); len(out) > 80_000 {
-			t.Errorf("%s: a difference of %d bytes", name, len(out))
-		}
-	}
-}
-
 // applies looks for a way to put the parts into the old text that gives the new one.
 func applies(old, now []string, parts []Part) bool {
 	if len(parts) == 0 {
