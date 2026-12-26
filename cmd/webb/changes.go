@@ -213,6 +213,9 @@ func (c *call) show(k *client.Change, file string) {
 			fmt.Fprintf(c.out, "  %s\n", oneLine(line))
 		}
 	}
+	if k.Expired {
+		fmt.Fprintln(c.out, "  what changed is gone: the monitor holds too much that is newer")
+	}
 	if k.Difference == nil {
 		return
 	}

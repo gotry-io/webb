@@ -150,6 +150,7 @@ type Change struct {
 	First      bool                `json:"first"` // it is of the monitor's first check
 	Title      string              `json:"title"`
 	HeldBack   bool                `json:"held_back"` // it was not told
+	Expired    bool                `json:"expired"`   // what it held is gone
 	Conditions []condition.Finding `json:"conditions"`
 	Model      *model.Verdict      `json:"model"` // what the server's language model said of it
 	Difference *compare.Difference `json:"difference"`

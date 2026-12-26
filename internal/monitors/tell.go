@@ -121,7 +121,7 @@ func (r *Runner) attempt(ctx context.Context, d *store.Destination) (last int64,
 
 // said is a change as a message has it, with its time in a zone.
 func (r *Runner) said(c *store.Change, zone *time.Location) notify.Change {
-	return notify.Change{ID: c.ID, Cursor: r.store.Cursor(c.ID), URL: c.URL, Title: c.Title, Kind: string(c.Kind), At: c.At.In(zone), Conditions: []byte(c.Conditions), Model: []byte(c.Model), Difference: []byte(c.Difference), Failure: c.Failure}
+	return notify.Change{ID: c.ID, Cursor: r.store.Cursor(c.ID), URL: c.URL, Title: c.Title, Kind: string(c.Kind), At: c.At.In(zone), Conditions: []byte(c.Conditions), Model: []byte(c.Model), Difference: []byte(c.Difference), Expired: c.Expired, Failure: c.Failure}
 }
 
 // destination finds what is to be told in the monitor's definition.
@@ -164,6 +164,9 @@ func inWords(c *notify.Change) error {
 			return err
 		}
 		c.Why = append(c.Why, v.Lines()...)
+	}
+	if c.Expired {
+		c.Text = "webb holds too much that is newer to say what changed."
 	}
 	if c.Difference == nil {
 		return nil

@@ -270,6 +270,8 @@ What a page said is stored with each change, as the response the site served and
 - the last one of each page, since what it says there is what the monitor compares with;
 - one that a [destination](notifications.md#what-is-still-to-be-told) is still to be told of, for a week.
 
+**The changes of one monitor hold 500 MB at most,** as they are stored: compressed, and [pictures](screenshots.md#what-is-kept) as PNG. That is some 10,000 changes of texts, or 150 of long pages' pictures. A page that shows something else every minute would else fill a disk in days, whatever `keep_days` says. When there is more, the oldest changes are let go of what they hold before their time: the difference, the contents, the response, the pictures, and what conditions and a model said. The change stays in the list, with the address, the time, the kind and the title, and `"expired": true` says that the rest is gone. What a page says now always stays, and does not count.
+
 ## On a server
 
 - Ten monitors are checked at a time, and one never twice at once. Their pages are read under the same bound as those of [crawls](crawling.md#on-a-server). [Large](reading.md#limits) ones are read one at a time. They are compared one at a time too, and so are [pictures](screenshots.md#what-it-takes), since that takes as much memory.

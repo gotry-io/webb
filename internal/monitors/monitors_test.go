@@ -927,6 +927,25 @@ func TestTelling(t *testing.T) {
 	b.want("after a change was given up", strings.Join(got, "; "), "chat.example: changed /b; hook.example: changed /b")
 }
 
+// A change that waits for its destination is told when what it held is gone.
+func TestTellingOfWhatIsGone(t *testing.T) {
+	b := newBench(t, map[string]string{"/a": "one"})
+	b.put("m", `{"urls": ["@/a"], "schedule": "every 6h", "notify": ["`+chat+`"]}`)
+	b.comes("m")
+	for _, text := range []string{"two", "three"} {
+		b.show(map[string]string{"/a": text})
+		b.comes("m")
+	}
+	if err := b.store.ExpireChanges(t.Context(), "m", time.Time{}, time.Time{}, 0); err != nil {
+		t.Fatal(err)
+	}
+	b.want("both", b.tells(), "chat.example: changed /a, changed /a")
+	first, last := b.last.Changes[0], b.last.Changes[1]
+	if !first.Expired || first.Text != "webb holds too much that is newer to say what changed." || last.Expired || last.Text != "- two\n+ three" {
+		t.Errorf("told %+v and %+v", first, last)
+	}
+}
+
 func TestADestinationThatStaysDown(t *testing.T) {
 	b := newBench(t, map[string]string{"/a": "one"})
 	b.put("m", `{"urls": ["@/a"], "schedule": "every 720h", "notify": ["`+chat+`"]}`)

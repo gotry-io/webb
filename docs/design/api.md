@@ -252,7 +252,7 @@ It takes the options of a [crawl](#reading-many-pages), and:
 | `notify_when` | | [Conditions](monitoring.md#conditions), at most 20. A change has to meet one of them to be sent |
 | `notify_about` | | [In plain words](language-models.md#a-monitor), up to 1,000 characters, which changes matter. Your language model judges each that meets no condition, and one that does not matter is recorded and not sent |
 | `notify_summary` | `false` | Have your language model summarize each change |
-| `keep_days` | `30` | How long the history is kept, up to 3,650 days |
+| `keep_days` | `30` | How long the history is kept, up to 3,650 days, and [500 MB](monitoring.md#history) |
 
 The answer, and that of `GET`, is the monitor as it was written, without the values that may be secret, and how it stands:
 
@@ -323,6 +323,7 @@ The answer to a `PUT` also says its `outcome`: `created`, `changed`, or `unchang
 - `conditions` says what became of each of the monitor's [conditions](monitoring.md#what-is-held-back). A change that meets none has `"held_back": true`, and is not sent anywhere either.
 - `model` is what a [language model](language-models.md#a-monitor) said of the change, when the monitor asks one: its `name`, whether the change `matters` with the `reason`, the `summary`, the `error` that kept it from judging, and the tokens it used. A change that does not matter has `"held_back": true` too.
 - `difference` is [what changed](monitoring.md#what-is-compared), and `error` why a page cannot be read.
+- `"expired": true` stands in place of `difference`, `conditions` and `model`, and of all that a change can be asked for, once its monitor [holds too much that is newer](monitoring.md#history).
 - `next_cursor` is always there. A program keeps it and asks again with it later: it gets every change once, in order, and misses none that is still kept. The `cursor` of a change is where those after it begin, for a program that works through them one by one. A cursor holds for the data directory it came from. One that leads to changes this server never had, since it runs on another directory or on an older copy, is refused, or nobody would know what was missed. `?last=20` starts with the newest 20.
 - `?wait=30s`, up to a minute, has the server answer when there is something new, or with an empty list when nothing came in that time.
 - `GET /v1/changes/{id}` adds the page's content `before` and `after`. `GET /v1/changes/{id}/original` is the response it was found in, as the site served it and with its type; it comes as a file to be saved, so that a browser does not run it as a page of the server's.

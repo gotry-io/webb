@@ -338,6 +338,9 @@ func (r *reading) change(k *client.Change) {
 	case k.HeldBack:
 		own[0] += ", held back: it meets no condition, and was not sent"
 	}
+	if k.Expired {
+		own = append(own, "What changed is gone: the monitor holds too much that is newer.")
+	}
 	var theirs []string
 	if k.Title != "" {
 		theirs = append(theirs, "title: "+oneLine(k.Title))

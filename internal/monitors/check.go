@@ -27,6 +27,9 @@ const patience = 3
 // monitor keeps its history for less.
 const untold = 7 * 24 * time.Hour
 
+// history is how much the changes of a monitor may hold, in bytes as they are stored.
+const history = 500 << 20
+
 // A check is one reading of a monitor's pages. It is the log of the crawl that reads
 // them.
 type check struct {
@@ -557,5 +560,5 @@ func (c *check) end(why *failure.Error) error {
 	if len(changes) > 0 {
 		c.found.Ring()
 	}
-	return c.store.ExpireChanges(c.ctx, m.Name, now.AddDate(0, 0, -c.def.KeepDays), now.Add(-untold))
+	return c.store.ExpireChanges(c.ctx, m.Name, now.AddDate(0, 0, -c.def.KeepDays), now.Add(-untold), history)
 }

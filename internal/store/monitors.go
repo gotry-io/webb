@@ -100,6 +100,7 @@ type Change struct {
 	Conditions json.RawMessage // what became of each
 	Model      json.RawMessage // what a language model said of it
 	Difference json.RawMessage
+	Expired    bool // what it held is gone, all but that it happened
 	Failure    *failure.Error
 	Was, Shows string // the digests of the pictures that Before and After name, "" for none
 
@@ -406,8 +407,11 @@ func (s *Store) add(tx *sql.Tx, monitor string, c *Change) error {
 	if err != nil {
 		return err
 	}
-	done, err := tx.Exec(`INSERT INTO changes (monitor, url, at, kind, first, held_back, title, conditions, model, difference, error, before, after, original, type, final, was, shows) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, ''), nullif(?, ''))`,
-		monitor, c.URL, c.At.UnixMilli(), c.Kind, c.First, c.HeldBack, c.Title, text(c.Conditions), text(c.Model), text(c.Difference), why, s.pack(c.Before), s.pack(c.After), s.pack(c.Original), c.Type, c.Final, c.Was, c.Shows)
+	before, after, original := s.pack(c.Before), s.pack(c.After), s.pack(c.Original)
+	size := len(c.Title) + len(c.Conditions) + len(c.Model) + len(c.Difference) + len(before) + len(after) + len(original)
+	done, err := tx.Exec(`INSERT INTO changes (size, monitor, url, at, kind, first, held_back, title, conditions, model, difference, error, before, after, original, type, final, was, shows)
+		VALUES (?1 + coalesce((SELECT length(png) FROM pictures WHERE digest = ?19), 0), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, nullif(?18, ''), nullif(?19, ''))`,
+		size, monitor, c.URL, c.At.UnixMilli(), c.Kind, c.First, c.HeldBack, c.Title, text(c.Conditions), text(c.Model), text(c.Difference), why, before, after, original, c.Type, c.Final, c.Was, c.Shows)
 	if err != nil {
 		return err
 	}
@@ -526,13 +530,13 @@ func (s *Store) sweep(ctx context.Context, before bool) error {
 	return err
 }
 
-const changeColumns = "id, monitor, url, at, kind, first, held_back, title, conditions, model, difference, error, coalesce(was, ''), coalesce(shows, '')"
+const changeColumns = "id, monitor, url, at, kind, first, held_back, title, expired, conditions, model, difference, error, coalesce(was, ''), coalesce(shows, '')"
 
 func scanChange(row interface{ Scan(...any) error }, more ...any) (*Change, error) {
 	var c Change
 	var at int64
 	var conditions, model, difference, why sql.NullString
-	if err := row.Scan(append([]any{&c.ID, &c.Monitor, &c.URL, &at, &c.Kind, &c.First, &c.HeldBack, &c.Title, &conditions, &model, &difference, &why, &c.Was, &c.Shows}, more...)...); err != nil {
+	if err := row.Scan(append([]any{&c.ID, &c.Monitor, &c.URL, &at, &c.Kind, &c.First, &c.HeldBack, &c.Title, &c.Expired, &conditions, &model, &difference, &why, &c.Was, &c.Shows}, more...)...); err != nil {
 		return nil, err
 	}
 	c.At = timeOf(at)
@@ -618,11 +622,12 @@ func (s *Store) Change(ctx context.Context, id int64) (*Change, error) {
 	return c, err
 }
 
-// ExpireChanges deletes a monitor's changes from before a time, with the pictures that
-// nothing names any more, and gives their space back. Those stay whose responses are what
-// the monitor holds of its pages, and up to another time those that a destination is still
-// to be told of.
-func (s *Store) ExpireChanges(ctx context.Context, monitor string, before, untold time.Time) error {
+// ExpireChanges deletes a monitor's changes from before a time, and what the oldest others
+// hold where that is more than so many bytes for all of them. It deletes the pictures that
+// nothing names any more, and gives the space back. Those changes stay whose responses are
+// what the monitor holds of its pages, and up to another time those that a destination is
+// still to be told of.
+func (s *Store) ExpireChanges(ctx context.Context, monitor string, before, untold time.Time, most int) error {
 	done, err := s.write.ExecContext(ctx, `DELETE FROM changes WHERE monitor = ?1 AND at < ?2
 		AND id NOT IN (SELECT known FROM pages WHERE monitor = ?1)
 		AND (at < ?3 OR first OR held_back OR id <= (SELECT coalesce(min(change), 1 << 62) FROM destinations WHERE monitor = ?1))`,
@@ -634,5 +639,16 @@ func (s *Store) ExpireChanges(ctx context.Context, monitor string, before, untol
 	if err != nil {
 		return err
 	}
-	return s.sweep(ctx, n > 0)
+	done, err = s.write.ExecContext(ctx, `UPDATE changes SET expired = 1, size = 0, title = substr(title, 1, 300),
+		conditions = NULL, model = NULL, difference = NULL, before = NULL, after = NULL, original = NULL, was = NULL, shows = NULL
+		WHERE id IN (SELECT id FROM (SELECT id, size, sum(size) OVER (ORDER BY id DESC) AS newer FROM changes
+			WHERE monitor = ?1 AND id NOT IN (SELECT known FROM pages WHERE monitor = ?1)) WHERE newer > ?2 AND size > 0)`, monitor, most)
+	if err != nil {
+		return err
+	}
+	let, err := done.RowsAffected()
+	if err != nil {
+		return err
+	}
+	return s.sweep(ctx, n+let > 0)
 }

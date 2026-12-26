@@ -153,6 +153,8 @@ CREATE TABLE changes (
 	first      INTEGER NOT NULL, -- 1 for a page of the monitor's first check
 	held_back  INTEGER NOT NULL, -- 1 when it is not to be told, by the monitor's conditions or its user's language model
 	title      TEXT NOT NULL,
+	size       INTEGER NOT NULL, -- of what it holds, with the picture it shows, in bytes as they are stored
+	expired    INTEGER NOT NULL DEFAULT 0, -- 1 once all below but the error is gone for newer changes
 	conditions TEXT,             -- what became of each, as JSON
 	model      TEXT,             -- what a language model said of it, as JSON
 	difference TEXT,             -- as JSON
@@ -167,7 +169,7 @@ CREATE TABLE changes (
 ) STRICT;
 CREATE INDEX changes_by_was ON changes (was) WHERE was IS NOT NULL;
 CREATE INDEX changes_by_shows ON changes (shows) WHERE shows IS NOT NULL;
-CREATE INDEX changes_by_monitor ON changes (monitor, id);
+CREATE INDEX changes_by_monitor ON changes (monitor, id, size);
 CREATE INDEX changes_to_tell ON changes (monitor, id) WHERE first = 0 AND held_back = 0;
 
 -- Where a monitor's changes are sent, and how far each destination was told.

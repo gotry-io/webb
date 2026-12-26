@@ -127,7 +127,7 @@ Which destinations take it is in [notifications.md](notifications.md#pictures). 
 
 ## What is kept
 
-The PNG as it was taken, or put together from two, once for all that name it: what monitors hold, and their changes. With the last of these it is gone. A picture of a window is some 100 KB, and one of a long page with photographs up to 7 MB. A page that looks the same costs nothing more to keep.
+The PNG as it was taken, or put together from two, once for all that name it: what monitors hold, and their changes. With the last of these it is gone. The oldest go before their time when a monitor's changes hold [too much](monitoring.md#history). A picture of a window is some 100 KB, and one of a long page with photographs up to 7 MB. A page that looks the same costs nothing more to keep.
 
 ## What it takes
 

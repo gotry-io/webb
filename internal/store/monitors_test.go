@@ -1,9 +1,11 @@
 package store
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -116,7 +118,7 @@ func TestChanges(t *testing.T) {
 	if err != nil || string(whole.After) != `"x"` || string(whole.Original) != "<p>x" || whole.Type != "text/html" || whole.Before != nil {
 		t.Errorf("%+v, %v", whole, err)
 	}
-	check(t, s.ExpireChanges(t.Context(), "a", start.Add(time.Minute), start))
+	check(t, s.ExpireChanges(t.Context(), "a", start.Add(time.Minute), start, 1<<20))
 	if _, err := s.Change(t.Context(), first); !errors.Is(err, ErrNotFound) {
 		t.Errorf("an old change stays: %v", err)
 	}
@@ -178,7 +180,7 @@ func TestPictures(t *testing.T) {
 	}
 	left := func() (out string) {
 		t.Helper()
-		check(t, s.ExpireChanges(t.Context(), "a", now.Now(), now.Now()))
+		check(t, s.ExpireChanges(t.Context(), "a", now.Now(), now.Now(), 1<<20))
 		for _, digest := range []string{"one", "two", "three"} {
 			p, err := s.Picture(t.Context(), digest)
 			if errors.Is(err, ErrNotFound) {
@@ -218,6 +220,63 @@ func TestPictures(t *testing.T) {
 	}
 	if err := s.Watch(t.Context(), "b", &Watched{Key: "x", URL: "x", Status: Same, Picture: "none"}); err == nil {
 		t.Error("a page names a picture that is not there")
+	}
+}
+
+// The oldest changes of a monitor lose what they hold when there is too much of it, and stay
+// in the list. What the monitor holds of its pages is not among it.
+func TestAHistoryIsBounded(t *testing.T) {
+	s, now := open(t, t.TempDir())
+	put(t, s, "a", start)
+	put(t, s, "b", start)
+	noise := rand.New(rand.NewPCG(1, 1)) // which nothing makes smaller
+	some := func(size int) string {
+		out := make([]byte, size/2)
+		for i := range out {
+			out[i] = byte(noise.Uint32())
+		}
+		return hex.EncodeToString(out)
+	}
+	var ids []int64
+	change := func(monitor, page string, pictures ...string) {
+		t.Helper()
+		c := &Change{URL: page, At: now.Now(), Kind: PageChanged, HeldBack: true, Title: strings.Repeat("T", 1000), Conditions: json.RawMessage(`[]`), Model: json.RawMessage(`{}`),
+			Difference: json.RawMessage(`"` + some(2000) + `"`), Before: json.RawMessage(`"x"`), After: json.RawMessage(`"y"`), Original: []byte(some(20_000)), Type: "text/html", Final: page}
+		p := &Watched{Key: page, URL: page, Status: Changed, Pictures: map[string]Picture{}}
+		if len(pictures) > 0 {
+			c.Was, c.Shows, p.Picture = pictures[0], pictures[1], pictures[1]
+			for _, digest := range pictures {
+				p.Pictures[digest] = Picture{PNG: []byte(some(40_000)), Lines: json.RawMessage(`[]`)}
+			}
+		}
+		check(t, s.Watch(t.Context(), monitor, p, c))
+		ids = append(ids, c.ID)
+	}
+	const most = 130_000
+	change("a", "still") // held for a page that does not change again
+	change("b", "other")
+	for i := range 6 {
+		change("a", "busy", fmt.Sprint("picture ", i), fmt.Sprint("picture ", i+1))
+	}
+	check(t, s.ExpireChanges(t.Context(), "a", start, start, most))
+	for i, id := range ids {
+		c, err := s.Change(t.Context(), id)
+		check(t, err)
+		gone := i >= 2 && i < 5 // two of the changes that are not held any more fit
+		if c.Expired != gone || (c.Original == nil) != gone || (c.Difference == nil) != gone || (c.After == nil) != gone || (c.Shows == "") != (gone || i < 2) || (c.Model == nil) != gone || (len(c.Title) == 300) != gone {
+			t.Errorf("change %d: %+v", i, c)
+		}
+		if c.Kind != PageChanged || c.URL == "" || !c.HeldBack || !c.At.Equal(now.Now()) {
+			t.Errorf("change %d is not what it was: %+v", i, c)
+		}
+	}
+	if list, err := s.Changes(t.Context(), "a", 0, 1<<20); err != nil || len(list) != 7 || !list[1].Expired || list[4].Expired {
+		t.Errorf("%d changes are listed, %v", len(list), err)
+	}
+	for i := range 7 {
+		if _, err := s.Picture(t.Context(), fmt.Sprint("picture ", i)); (err == nil) != (i >= 3) {
+			t.Errorf("picture %d: %v", i, err)
+		}
 	}
 }
 

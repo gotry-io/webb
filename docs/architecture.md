@@ -41,7 +41,7 @@ A server keeps everything in one SQLite database, `webb.db` in its data director
 
 - The directory can be read by its user only. One server uses it at a time.
 - Crawls continue after a restart where they stopped.
-- A crawl is kept for 24 hours after it ended. A monitor's history is kept for as long as the monitor says, and the originals a change refers to stay with it.
+- A crawl is kept for 24 hours after it ended. A monitor's history is kept for as long as the monitor says and up to [a size](design/monitoring.md#history), and the originals a change refers to stay with it.
 - The space of what is deleted is given back to the disk.
 - [Sessions](design/sessions.md#it-is-a-credential) are logins and are not encrypted, so a copy of the directory is one of them too.
 - The commands `scrape`, `crawl` and `map` store nothing, but for the file of a session they were given, in which they keep what the site renewed.

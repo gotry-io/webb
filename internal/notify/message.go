@@ -62,6 +62,7 @@ type Change struct {
 	Model      jsontext.Value // for a program: what a language model said of it, nil when none was asked
 	Why        []string       // both for a person, a line each: the conditions that are met or cannot be judged, and the model's words
 	Difference jsontext.Value // for a program; nil when there is none
+	Expired    bool           // what the change held is gone
 	Entries    []compare.News // the same for a person: the new entries,
 	Others     string         // what is said of those that meet no condition, "" for none,
 	Text       string         // and the rest, in lines that begin with +, - or a space

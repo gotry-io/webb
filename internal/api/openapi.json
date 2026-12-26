@@ -2258,7 +2258,7 @@
                 "minimum": 1,
                 "maximum": 3650,
                 "default": 30,
-                "description": "How long the history is kept, up to 3,650 days"
+                "description": "How long the history is kept, up to 3,650 days, and [500 MB](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#history)"
               }
             },
             "required": ["schedule"]
@@ -2431,6 +2431,7 @@
           },
           "first": {"type": "boolean", "description": "The page is `new` because it is of the monitor's first check. It is not sent anywhere"},
           "held_back": {"type": "boolean", "description": "It meets none of the monitor's conditions, or does not matter by what a language model says. It is not sent anywhere"},
+          "expired": {"type": "boolean", "description": "Its monitor [holds too much that is newer](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#history), so that `difference`, `conditions`, `model`, `before`, `after`, the response and the pictures of this one are gone"},
           "title": {"type": "string", "description": "The page's title"},
           "conditions": {
             "type": "array",
