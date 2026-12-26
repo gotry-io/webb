@@ -257,7 +257,7 @@ The answer to a `PUT` also says its `outcome`: `created`, `changed`, or `unchang
 
 ### Pages and checks
 
-- `GET /v1/monitors/{name}/pages` lists each page under `pages`, with its `url`, `title`, `status` ([as in its last check](monitoring.md#a-check)), `read_at`, `changed_at`, the `error` when it could not be read, and `set_aside`: [what differed and was not told](monitoring.md#what-is-compared), with the reason.
+- `GET /v1/monitors/{name}/pages` lists each page under `pages`, in the order in which they were first read, with its `url`, `title`, `status` ([as in its last check](monitoring.md#a-check)), `read_at`, `changed_at`, the `error` when it could not be read, and `set_aside`: [what differed and was not told](monitoring.md#what-is-compared), with the reason.
 - `GET /v1/monitors/{name}/checks` lists the last hundred checks under `checks`, the newest first, with `started_at`, `ended_at`, under `pages` how many had each status, how many the limit `left` out, and the `error` that kept a site from being read at all.
 
 ### Changes

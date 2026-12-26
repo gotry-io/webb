@@ -158,7 +158,7 @@ func TestAMonitorThatCannotRead(t *testing.T) {
 	if out, _, _ := webb("monitor", "list"); !strings.HasSuffix(out, "  1 page could not be read\n") {
 		t.Errorf("%s", out)
 	}
-	if out, _, _ := webb("monitor", "show", "--pages", "terms"); !strings.HasPrefix(out, "error    -                 "+p.URL+"/missing\n         not_found: the page does not exist: status 404\n") {
+	if out, _, _ := webb("monitor", "show", "--pages", "terms"); !strings.Contains("\n"+out, "\nerror    -                 "+p.URL+"/missing\n         not_found: the page does not exist: status 404\n") {
 		t.Errorf("%s", out)
 	}
 }
