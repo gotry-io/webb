@@ -1405,7 +1405,7 @@
             "schema": {"$ref": "#/components/schemas/ErrorAnswer"},
             "examples": {
               "invalid_request": {"value": {"error": {"code": "invalid_request", "message": "webb has no option \"fromats\""}}},
-              "address_not_allowed": {"value": {"error": {"code": "address_not_allowed", "message": "10.0.0.1 is not a public address, and this webb reaches the public internet only"}}}
+              "address_not_allowed": {"value": {"error": {"code": "address_not_allowed", "message": "10.0.0.1 is not a public address, and this webb reaches the public internet only, unless it is started with --allow-host 10.0.0.1"}}}
             }
           }
         }

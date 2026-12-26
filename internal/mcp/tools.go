@@ -482,7 +482,7 @@ func (p *pages) over() error {
 // advice says what may help after each failure (docs/design/reading.md, Failures).
 var advice = map[failure.Code]string{
 	failure.InvalidRequest:    "Correct the options and call again.",
-	failure.AddressNotAllowed: "This webb reads the public internet only. Its user can allow a host by starting it with --allow-host and the host's name.",
+	failure.AddressNotAllowed: "Only the user can allow a host, as webb is started.",
 	failure.Network:           "Check the address. If it is right, trying once more may help.",
 	failure.Timeout:           "Trying once more may help.",
 	failure.RateLimited:       "Leave the site alone for some minutes.",

@@ -120,7 +120,7 @@ var remedies = map[failure.Code]string{
 	client.UnknownMonitor:     "list_monitors gives those there are.",
 	client.Paused:             "control_monitor with resume has it checked again.",
 	failure.InvalidRequest:    "Correct the options and call again.",
-	failure.AddressNotAllowed: "The user's server reads the public internet only. The user can allow a host by starting it with --allow-host and the host's name.",
+	failure.AddressNotAllowed: "Only the user can allow a host, as the server is started.",
 }
 
 // notDone says why the server did not do what a call asked for, and what may help. What a

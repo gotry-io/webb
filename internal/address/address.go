@@ -141,7 +141,7 @@ func (g *Guard) Check(u *url.URL) error {
 	host := u.Hostname()
 	if a, err := netip.ParseAddr(host); err == nil {
 		if !g.reaches(host, a) {
-			return notAllowed(host, "is not a public address")
+			return refuse(host, "is not a public address", a)
 		}
 		return nil
 	}
@@ -150,18 +150,24 @@ func (g *Guard) Check(u *url.URL) error {
 	}
 	dot := strings.LastIndexByte(host, '.')
 	if dot < 0 || slices.ContainsFunc(privateNames, func(s string) bool { return strings.HasSuffix(host, s) }) {
-		return notAllowed(host, "is a private network's name")
+		return refuse(host, "is a private network's name")
 	}
 	// A resolver may take a name that ends in a number, such as 127.1 or 0x7f000001, for
 	// an address.
 	if last := host[dot+1:]; last == "" || (last[0] >= '0' && last[0] <= '9') {
-		return notAllowed(host, "is not a public host's name")
+		return refuse(host, "is not a public host's name")
 	}
 	return nil
 }
 
-func notAllowed(host, why string) error {
-	return failure.New(failure.AddressNotAllowed, "%s %s, and this webb reaches the public internet only", host, why)
+// refuse says why a host is not reached, and what allows it. at is the address that is its
+// or that it led to, when that is known.
+func refuse(host, why string, at ...netip.Addr) error {
+	named := &Guard{Hosts: []string{host}}
+	if slices.ContainsFunc(at, func(a netip.Addr) bool { return !named.reaches(host, a) }) {
+		return failure.New(failure.AddressNotAllowed, "%s %s, and no webb reaches it", host, why)
+	}
+	return failure.New(failure.AddressNotAllowed, "%s %s, and this webb reaches the public internet only, unless it is started with --allow-host %[1]s", host, why)
 }
 
 func (g *Guard) named(host string) bool { return slices.Contains(g.Hosts, host) }
@@ -203,7 +209,7 @@ func (g *Guard) leads(host string, a netip.Addr) error {
 	case madeUp.Contains(a.Unmap()):
 		return failure.New(failure.AddressNotAllowed, "names lead to made-up addresses on this machine, as with a tunnel such as Surge or Clash, so webb cannot tell whether %s is public; --allow-private has it read them all, if it may also reach this machine and its network", host)
 	}
-	return notAllowed(host, "leads to an address that is not public")
+	return refuse(host, "leads to an address that is not public", a)
 }
 
 // Resolves refuses a host whose name leads to an address that may not be reached, as
@@ -212,7 +218,7 @@ func (g *Guard) leads(host string, a netip.Addr) error {
 func (g *Guard) Resolves(ctx context.Context, host string) error {
 	if a, err := netip.ParseAddr(host); err == nil {
 		if !g.reaches(host, a) {
-			return notAllowed(host, "is not a public address")
+			return refuse(host, "is not a public address", a)
 		}
 		return nil
 	}

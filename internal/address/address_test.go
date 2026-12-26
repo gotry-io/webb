@@ -60,8 +60,8 @@ func TestCheck(t *testing.T) {
 		"http://10.1.2.3", "http://192.168.1.5", "http://172.20.0.1", "http://100.64.0.1", "http://[::1]", "http://[fd00::1]",
 		"http://[::ffff:10.0.0.1]", "http://[64:ff9b::a00:1]", "http://[64:ff9b:1::a00:1]", "http://[2002:a00:1::1]"}
 	for _, raw := range privates {
-		if err := check(public, raw); !failure.Is(err, failure.AddressNotAllowed) {
-			t.Errorf("%s on a server: %v, want address_not_allowed", raw, err)
+		if err := check(public, raw); !failure.Is(err, failure.AddressNotAllowed) || !strings.Contains(err.Error(), "unless it is started with --allow-host ") {
+			t.Errorf("%s on a server: %v, want address_not_allowed and what would allow it", raw, err)
 		}
 		if err := check(open, raw); err != nil {
 			t.Errorf("%s with private addresses allowed: %v", raw, err)
@@ -79,8 +79,8 @@ func TestCheck(t *testing.T) {
 	for _, raw := range []string{"http://169.254.169.254/latest/meta-data", "http://[fe80::1]", "http://0.0.0.0", "http://[fd00:ec2::254]", "http://100.100.100.200", "http://[::ffff:169.254.169.254]",
 		"http://[64:ff9b::a9fe:a9fe]", "http://[64:ff9b:1::a9fe:a9fe]", "http://[2002:a9fe:a9fe::]", "http://[::a9fe:a9fe]", "http://[64:ff9b::6464:64c8]"} {
 		for _, g := range []*Guard{public, open} {
-			if err := check(g, raw); !failure.Is(err, failure.AddressNotAllowed) {
-				t.Errorf("%s with %+v: %v, want address_not_allowed", raw, g, err)
+			if err := check(g, raw); !failure.Is(err, failure.AddressNotAllowed) || !strings.Contains(err.Error(), "no webb reaches it") {
+				t.Errorf("%s with %+v: %v, want address_not_allowed for good", raw, g, err)
 			}
 		}
 	}
@@ -96,15 +96,20 @@ func lookup(names map[string]string) func(context.Context, string) ([]netip.Addr
 }
 
 func TestResolves(t *testing.T) {
-	g := &Guard{Lookup: lookup(map[string]string{"public.example": "93.184.215.14", "inside.example": "10.0.0.8"})}
+	g := &Guard{Lookup: lookup(map[string]string{"public.example": "93.184.215.14", "inside.example": "10.0.0.8", "clouds.example": "169.254.169.254"})}
 	if err := g.Resolves(t.Context(), "public.example"); err != nil {
 		t.Errorf("a public name: %v", err)
 	}
 	if err := g.Resolves(t.Context(), "unknown.example"); err != nil {
 		t.Errorf("a name only the proxy resolves: %v", err)
 	}
-	if err := g.Resolves(t.Context(), "inside.example"); !failure.Is(err, failure.AddressNotAllowed) {
-		t.Errorf("a public name of a private address: %v", err)
+	for name, want := range map[string]string{
+		"inside.example": "inside.example leads to an address that is not public, and this webb reaches the public internet only, unless it is started with --allow-host inside.example",
+		"clouds.example": "clouds.example leads to an address that is not public, and no webb reaches it",
+	} {
+		if err := g.Resolves(t.Context(), name); !failure.Is(err, failure.AddressNotAllowed) || failure.Of(err).Message != want {
+			t.Errorf("a public name of a private address: %v, want %s", err, want)
+		}
 	}
 }
 
