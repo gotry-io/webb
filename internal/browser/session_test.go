@@ -148,8 +148,9 @@ func TestASessionInTheBrowser(t *testing.T) {
 				new WebSocket("ws://live.example.test/data"); new WebSocket("ws://app.example.test/live");
 			</script>`)
 		case "api.example.test/me":
-			// It answers a stranger, and would have the browser be one everywhere.
-			w.Header().Add("Set-Cookie", "sid=anybody; Domain=example.test; Path=/; HttpOnly")
+			if r.Header.Get("Cookie") == "" { // it would have a stranger be one everywhere
+				w.Header().Add("Set-Cookie", "sid=anybody; Domain=example.test; Path=/; HttpOnly")
+			}
 			w.Header().Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
 			w.Header().Set("Access-Control-Allow-Credentials", "true")
 			fmt.Fprint(w, "you are ", cmp.Or(r.Header.Get("Cookie"), "nobody"))
