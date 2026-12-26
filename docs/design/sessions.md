@@ -129,6 +129,8 @@ These are the signs, each of which says so on any site:
 - `wait_for` names an element: `"wait_for": ".account-menu"`. Without it the page fails, and is no content.
 - A [required field](extraction.md#fields) does the same without Chromium.
 
+**Read without a session,** a page that led to a login's path is given with a `warning`. Its reader may have wanted the login page, and webb cannot know that another was meant. The warning says where a session comes from.
+
 ## A session that is renewed
 
 Sites give a new cookie before the old one ends, some at each answer. webb keeps what they change, or a monitor would end after the first cookie's days.

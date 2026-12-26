@@ -123,6 +123,7 @@ func (r *Reader) Read(ctx context.Context, at string, o Options) (*Page, error) 
 	if err != nil {
 		return nil, err
 	}
+	strange(u, page)
 	page.URL, page.ReadAt = at, r.client.Clock().Now().UTC().Truncate(time.Millisecond)
 	return page, nil
 }

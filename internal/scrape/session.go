@@ -117,12 +117,25 @@ func welcome(v *session.Visit, asked *url.URL, resp *fetch.Response, err error) 
 		return v.LedAway(asked, at).WithStatus(resp.Status)
 	case route(at) == route(asked):
 		return nil
-	case session.LogsIn(route(at)) && !session.LogsIn(route(asked)):
+	case ledToLogin(asked, at):
 		return failure.New(failure.Session, "%s led to its login, %s, so the session has run out; log in again", asked.Hostname(), failure.Said(route(at))).WithStatus(resp.Status)
 	case asksPassword(resp):
 		return failure.New(failure.Session, "%s led to %s, which asks for a password, so the session has run out; log in again", asked.Hostname(), failure.Said(route(at))).WithStatus(resp.Status)
 	}
 	return nil
+}
+
+// ledToLogin reports whether a page that was asked for is a login's in the end.
+func ledToLogin(asked, at *url.URL) bool {
+	return session.LogsIn(route(at)) && !session.LogsIn(route(asked))
+}
+
+// strange warns of a page read without a session that led to a login. The login's address
+// is the site's to choose, and is not repeated.
+func strange(asked *url.URL, page *Page) {
+	if at, err := address.Parse(page.FinalURL); err == nil && page.Session == "" && ledToLogin(asked, at) {
+		page.warn(asked.Hostname() + " led to its login, so this may not be the page that was asked for; webb session login makes a session to read that one with")
+	}
 }
 
 // route is the path of an address, and that which some scripts write behind a #.

@@ -109,6 +109,20 @@ func members(t *testing.T) (s *httptest.Server, elsewhere string) {
 	return s, strings.Replace(s.URL, "127.0.0.1", "localhost", 1)
 }
 
+func TestAPageThatLedToALogin(t *testing.T) {
+	s, _ := members(t)
+	for path, warned := range map[string]bool{"/ended": true, "/users/sign_in": false, "/ended/2": false, "/old": false, "/reports": false} {
+		page, err := read(t, nil, s.URL+path, nil)
+		if err != nil || page.Markdown == "" {
+			t.Errorf("%s: %+v, %v", path, page, err)
+			continue
+		}
+		if want := "127.0.0.1 led to its login, so this may not be the page that was asked for; webb session login makes a session to read that one with"; (page.Warning == want) != warned || !warned && page.Warning != "" {
+			t.Errorf("%s: warning %q", path, page.Warning)
+		}
+	}
+}
+
 func TestWhosePageItIs(t *testing.T) {
 	s, elsewhere := members(t)
 	with := func(name string) func(*Options) { return func(o *Options) { o.Session = name } }
