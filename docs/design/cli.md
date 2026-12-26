@@ -14,11 +14,10 @@ webb version             Print the version
 ## Output
 
 - Results go to standard output, and everything else to standard error, so output can be piped.
-- `webb scrape` prints Markdown, or the one thing it was asked for instead: another format, the [`--fields`](extraction.md) as a line of JSON, or the `--entries` as a line of JSON each. Asked for several, or with `--json`, it prints JSON as the API gives it.
-- `webb crawl` prints one JSON object per line as pages are read. With `--output <directory>` it writes a file per page instead, in folders that follow the addresses: Markdown, or what `webb scrape` would print.
+- `webb scrape` prints Markdown, or the one thing it was asked for instead: another format, the [`--fields`](extraction.md) as a line of JSON, or the `--entries` as a line of JSON each. Asked for several, or with `--json`, it prints JSON as the API gives it. With `--output <file>` it writes that to a file, which stays as it is when no page can be read.
+- `webb crawl` prints one JSON object per line as pages are read. With `--output <directory>` it writes a file per page instead, in folders that follow the addresses: Markdown, or what `webb scrape` would print. It then prints the name of each file once it is written.
 - `webb map` prints one address per line.
 - When a limit leaves pages or addresses out, a line on standard error says how many.
-- Progress is shown only when standard error is a terminal.
 
 ## The server
 

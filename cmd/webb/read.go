@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -40,14 +41,6 @@ func scrapePages(ctx context.Context, c *call) error {
 			return err
 		}
 	}
-	if *output != "" {
-		file, err := os.Create(*output)
-		if err != nil {
-			return err
-		}
-		defer file.Close()
-		c.out = file
-	}
 	t, err := reach(own(), 0)
 	if err != nil {
 		return err
@@ -57,8 +50,10 @@ func scrapePages(ctx context.Context, c *call) error {
 	if *asJSON {
 		parts = nil
 	}
-	wrong := false
-	for i, at := range args {
+	apart := len(parts) == 1 && slices.Contains([]string{scrape.Markdown, scrape.HTML, scrape.Raw, scrape.Links}, parts[0])
+	var file *os.File
+	wrong, first := false, true
+	for _, at := range args {
 		got, err := t.reader.Read(ctx, at, o)
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -71,10 +66,24 @@ func scrapePages(ctx context.Context, c *call) error {
 		if got.Warning != "" {
 			fmt.Fprintf(c.err, "webb: %s: %s\n", at, got.Warning)
 		}
-		if i > 0 && len(parts) == 1 && slices.Contains([]string{scrape.Markdown, scrape.HTML, scrape.Raw, scrape.Links}, parts[0]) {
+		if *output != "" && file == nil {
+			// Only now, so that the file stays as it is when no page can be read.
+			if file, err = os.Create(*output); err != nil {
+				return err
+			}
+			defer file.Close()
+			c.out = file
+		}
+		if apart && !first {
 			fmt.Fprintln(c.out)
 		}
+		first = false
 		if err := write(c.out, got.Document, parts); err != nil {
+			return err
+		}
+	}
+	if file != nil {
+		if err := file.Close(); err != nil {
 			return err
 		}
 	}
@@ -155,7 +164,7 @@ func crawlSite(ctx context.Context, c *call) error {
 	f.BoolVar(&o.IgnoreRobots, "ignore-robots", false, "do not follow robots.txt, on a site you are responsible for")
 	f.DurationVar(&o.Delay, "delay", 0, "wait this `time` between pages")
 	f.IntVar(&o.Concurrency, "concurrency", o.Concurrency, "read this `number` of pages at a time")
-	output := f.String("output", "", "write a file for each page to this `directory`")
+	output := f.String("output", "", "write a file for each page to this `directory`, and print its name")
 	args, err := c.parse(1, 1)
 	if err != nil {
 		return err
@@ -177,7 +186,7 @@ func crawlSite(ctx context.Context, c *call) error {
 	defer t.close()
 	p := &printer{call: c, parts: asked(o.Page), directory: *output, names: map[string]bool{}}
 	err = site.Crawler{Client: t.client, Reader: t.reader}.Crawl(ctx, start, o, nil, p)
-	p.sum()
+	p.sum(err == nil)
 	if err == nil && p.failed > 0 || p.toldLast(err) {
 		return errReported
 	}
@@ -229,19 +238,24 @@ func (p *printer) Read(r site.Result) error {
 // toldLast reports whether an error is the failure that was told last.
 func (p *printer) toldLast(err error) bool { return err != nil && err == p.last }
 
-func (p *printer) sum() {
+// sum says how many pages there were, and how many a crawl that came to its end left out.
+func (p *printer) sum(ended bool) {
 	if p.directory != "" || p.failed > 0 {
 		fmt.Fprintf(p.err, "webb: %d pages read, %d could not be\n", p.read, p.failed)
 	}
-	if p.left > 0 && p.read+p.failed > 0 {
+	if ended && p.left > 0 {
 		fmt.Fprintf(p.err, "webb: %d more pages were found; --limit reads more\n", p.left)
 	}
 }
 
-var unsafeName = regexp.MustCompile(`[^\p{L}\p{N}._=-]+`)
+var unsafeName = regexp.MustCompile(`[^\p{L}\p{M}\p{N}._=-]+`)
 
-// save writes a page to the file its address names: a directory for each part of the
-// path, below one for the host.
+// maxName is how many bytes of a part of an address name a file. File systems take 255,
+// with the extension and a number.
+const maxName = 120
+
+// save writes a page to the file its address names, a directory for each part of the path
+// below one for the host, and prints the file's name.
 func (p *printer) save(d scrape.Document) error {
 	u, err := url.Parse(d.FinalURL)
 	if err != nil {
@@ -264,7 +278,8 @@ func (p *printer) save(d scrape.Document) error {
 		if part == "" {
 			part = "-"
 		}
-		parts[i] = part[:min(len(part), 120)]
+		// What is left of a character that was cut is dropped: not every file system takes it.
+		parts[i] = strings.ToValidUTF8(part[:min(len(part), maxName)], "")
 	}
 	extension := ".json"
 	if len(p.parts) == 1 {
@@ -281,12 +296,16 @@ func (p *printer) save(d scrape.Document) error {
 	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 		return err
 	}
-	file, err := os.Create(name + extension)
+	name += extension
+	file, err := os.Create(name)
 	if err != nil {
 		return err
 	}
-	defer file.Close()
-	return write(file, d, p.parts)
+	if err := errors.Join(write(file, d, p.parts), file.Close()); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(p.out, name)
+	return err
 }
 
 // mapSite lists the addresses of a site.

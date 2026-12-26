@@ -26,7 +26,9 @@ func origin(t *testing.T) string {
 		switch r.URL.Path {
 		case "/":
 			fmt.Fprint(w, `<title>Home</title><main><h1>Home</h1><a href="/docs/a">A</a><a href="/docs/">Docs</a><a href="/missing">M</a><a href="/list?page=2">L</a></main>`)
-		case "/docs/a", "/docs/", "/list":
+		case "/long":
+			fmt.Fprintf(w, `<main><h1>Long</h1><a href="/%s">a</a></main>`, strings.Repeat("長", 50))
+		case "/docs/a", "/docs/", "/list", "/" + strings.Repeat("長", 50):
 			fmt.Fprintf(w, "<main><h1>%s</h1></main>", r.URL.RequestURI())
 		default:
 			http.NotFound(w, r)
@@ -54,6 +56,28 @@ func TestScrape(t *testing.T) {
 	out, errs, status = webb(t, "scrape", at+"/missing", at+"/docs/a")
 	if !strings.Contains(out, "# /docs/a") || errs != "webb: "+at+"/missing: not_found: the page does not exist: status 404\n" || status != failed {
 		t.Errorf("a page of two that is missing: %q, %q, %d", out, errs, status)
+	}
+}
+
+func TestScrapeToAFile(t *testing.T) {
+	at, file := origin(t), filepath.Join(t.TempDir(), "page.md")
+	for _, test := range []struct {
+		paths  []string
+		status int
+		want   string
+	}{
+		{[]string{"/docs/a"}, done, "# /docs/a\n"},
+		{[]string{"/missing"}, failed, "# /docs/a\n"}, // as it was
+		{[]string{"/missing", "/docs/", "/list"}, failed, "# /docs/\n\n# /list\n"},
+	} {
+		args := []string{"scrape", "--output", file}
+		for _, path := range test.paths {
+			args = append(args, at+path)
+		}
+		out, errs, status := webb(t, args...)
+		if got, err := os.ReadFile(file); string(got) != test.want || err != nil || out != "" || status != test.status {
+			t.Errorf("%v: %q, %v, %q, %q, %d; want %q", test.paths, got, err, out, errs, status, test.want)
+		}
 	}
 }
 
@@ -109,10 +133,14 @@ func TestCrawl(t *testing.T) {
 		t.Errorf("%d lines, %q, %d; want 4 pages and a failure", n, errs, status)
 	}
 	dir := t.TempDir()
-	if _, errs, status := webb(t, "crawl", at, "--output", dir, "--exclude-paths", "missing"); status != done || errs != "webb: 4 pages read, 0 could not be\n" {
+	names, errs, status := webb(t, "crawl", at, "--output", dir, "--exclude-paths", "missing")
+	if status != done || errs != "webb: 4 pages read, 0 could not be\n" {
 		t.Errorf("%q, %d", errs, status)
 	}
 	host := strings.NewReplacer("http://", "", ":", "-").Replace(at)
+	if want := filepath.Join(dir, host, "index.md") + "\n"; !strings.HasPrefix(names, want) || strings.Count(names, "\n") != 4 {
+		t.Errorf("it prints %q, want the names of the files, the first %q", names, want)
+	}
 	for name, want := range map[string]string{"index.md": "# Home", "docs/a.md": "# /docs/a\n", "docs/index.md": "# /docs/\n", "list_page=2.md": "# /list?page=2\n"} {
 		got, err := os.ReadFile(filepath.Join(dir, host, name))
 		if err != nil || !strings.HasPrefix(string(got), want) {
@@ -124,6 +152,26 @@ func TestCrawl(t *testing.T) {
 	}
 	if _, errs, status := webb(t, "crawl", at+"/missing"); status != failed || strings.Count(errs, "not_found") != 1 {
 		t.Errorf("a site that is not there: %q, %d", errs, status)
+	}
+}
+
+// A file system takes names of up to 255 bytes, and some take only whole characters.
+func TestCrawlOfALongAddress(t *testing.T) {
+	at, dir := origin(t), t.TempDir()
+	host := strings.NewReplacer("http://", "", ":", "-").Replace(at)
+	want := filepath.Join(dir, host, strings.Repeat("長", 40)+".md")
+	if out, errs, status := webb(t, "crawl", at+"/long", "--scope", "host", "--output", dir); !strings.Contains(out, want+"\n") || status != done {
+		t.Errorf("%q, %q, %d; want %q", out, errs, status, want)
+	}
+}
+
+func TestCrawlThatCannotBeWritten(t *testing.T) {
+	at, file := origin(t), filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, errs, status := webb(t, "crawl", at, "--output", file); out != "" || !strings.Contains(errs, "not a directory") || strings.Contains(errs, "--limit") || status != failed {
+		t.Errorf("%q, %q, %d; want why, and nothing of the pages that are left", out, errs, status)
 	}
 }
 
