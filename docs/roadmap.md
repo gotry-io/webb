@@ -5,7 +5,7 @@
 | [M1 Read](#m1-read) | done |
 | [M2 Keep reading](#m2-keep-reading) | in progress |
 | [M3 Easy to start](#m3-easy-to-start), first release | in progress |
-| [M4 Pages that need more](#m4-pages-that-need-more) | planned |
+| [M4 Pages that need more](#m4-pages-that-need-more) | in progress |
 | [M5 Language models](#m5-language-models) | planned |
 
 ## M1 Read
@@ -48,7 +48,7 @@ Done when a new user has a page's Markdown a minute after finding the project, a
 
 ## M4 Pages that need more
 
-- [ ] Page actions: click, type, scroll, wait, press
+- [x] [Page actions](design/actions.md): click, type, select, press, scroll, wait
 - [ ] Sessions: log in once, use the session in requests and monitors
 - [ ] Conditions: notify only when a value rises, falls, or matches
 - [ ] Times of day and days of the week in which a monitor runs

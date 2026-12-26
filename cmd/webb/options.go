@@ -142,10 +142,42 @@ func rules(fields []string, entries *string) (extract.Rules, error) {
 	return r, err
 }
 
+// actions reads those of a command line in the same way: each a name and what it is about,
+// or the API's JSON.
+func actions(given []string) ([]scrape.Action, error) {
+	var request struct {
+		Actions []any `json:"actions"`
+	}
+	for _, text := range given {
+		name, about, ok := strings.Cut(text, "=")
+		windows, wrong := strconv.Atoi(about)
+		switch {
+		case strings.HasPrefix(text, "{") && !json.Valid([]byte(text)):
+			return nil, usageError{"--actions: " + strconv.Quote(text) + " is not valid JSON"}
+		case strings.HasPrefix(text, "{"):
+			request.Actions = append(request.Actions, json.RawMessage(text))
+		case !ok:
+			return nil, usageError{"--actions takes name=value, such as click=.more, or the API's JSON"}
+		case name == "scroll" && wrong == nil:
+			request.Actions = append(request.Actions, map[string]int{name: windows})
+		default:
+			request.Actions = append(request.Actions, map[string]string{name: about})
+		}
+	}
+	var o struct {
+		Actions []scrape.Action `json:"actions"`
+	}
+	text, err := json.Marshal(request)
+	if err == nil {
+		err = wire.Read(text, &o)
+	}
+	return o.Actions, err
+}
+
 // page adds the options of a page, and returns what makes them of what was parsed.
 func (c *call) page() func() (scrape.Options, error) {
 	var formats, languages list
-	var headers, fields repeated
+	var headers, fields, acts repeated
 	var entries *string
 	o := scrape.Defaults()
 	f := c.flags
@@ -159,6 +191,7 @@ func (c *call) page() func() (scrape.Options, error) {
 	f.Var((*repeated)(&o.Include), "include", "take only the elements this `selector` matches; may be repeated")
 	f.Var((*repeated)(&o.Exclude), "exclude", "leave out the elements this `selector` matches; may be repeated")
 	f.StringVar((*string)(&o.Browser), "browser", string(o.Browser), "use the browser `when` a page needs it (auto), always or never")
+	f.Var(&acts, "actions", "in the browser, do something first, `name=value`: click=.more, press=Enter, scroll=10, or the API's JSON; may be repeated")
 	f.StringVar(&o.WaitFor, "wait-for", "", "in the browser, wait for an element that matches this `selector`")
 	f.DurationVar(&o.Wait, "wait", 0, "in the browser, wait this `time` once the page is ready")
 	f.BoolVar(&o.Mobile, "mobile", false, "in the browser, show the page as a phone does")
@@ -187,6 +220,9 @@ func (c *call) page() func() (scrape.Options, error) {
 		}
 		var err error
 		if o.Rules, err = rules(fields, entries); err != nil {
+			return o, err
+		}
+		if o.Actions, err = actions(acts); err != nil {
 			return o, err
 		}
 		err = o.Compile()

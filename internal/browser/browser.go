@@ -241,7 +241,11 @@ func (b *Browser) Show(ctx context.Context, v scrape.View) (*scrape.Rendering, e
 	case failure.Of(err) != nil:
 		return nil, err
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		return nil, failure.New(failure.Timeout, "%s took longer than allowed in the browser", host)
+		during := ""
+		if p.doing != "" {
+			during = ", which was at " + p.doing
+		}
+		return nil, failure.New(failure.Timeout, "%s took longer than allowed in the browser%s", host, during)
 	case ctx.Err() != nil:
 		return nil, ctx.Err()
 	}

@@ -6,6 +6,7 @@ User-visible changes by version. Versions follow [Semantic Versioning](https://s
 
 - `webb scrape` reads pages as Markdown, HTML, links or screenshots. A page with scripts is also read in Chrome or Chromium, and the fuller answer is given.
 - PDF, Word, Excel and PowerPoint documents, CSV files and RSS, Atom and JSON feeds are read as pages, with their headings, lists, tables and links.
+- `--actions` does something to a page before it is read: click, type, choose, press a key, scroll or wait, for pages behind a cookie banner, a "load more" or a search form.
 - `webb crawl` reads a site from its sitemaps and links, following `robots.txt`, and prints or saves each page.
 - `--fields` and `--entries` take values and lists from pages, JSON, feeds, sitemaps and `llms.txt` by CSS selector or JSON path, the same way each time.
 - `webb map` lists a site's addresses.

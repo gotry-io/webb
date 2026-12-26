@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"io"
+	"regexp"
 	"strings"
 
 	"github.com/gotry-io/webb/internal/store"
@@ -14,8 +15,11 @@ import (
 // hidden stands in place of what may be secret.
 const hidden = "…"
 
+// typed is what an action types, by its place in a definition.
+var typed = regexp.MustCompile(`^/page/actions/\d+/with$`)
+
 // Show is a monitor's definition as it was written, without what may be secret in it: the
-// values of headers, and what is secret in a destination.
+// values of headers, what actions type, and what is secret in a destination.
 func (r *Runner) Show(definition []byte) (jsontext.Value, error) {
 	var out bytes.Buffer
 	from, to := jsontext.NewDecoder(bytes.NewReader(definition)), jsontext.NewEncoder(&out)
@@ -32,7 +36,7 @@ func (r *Runner) Show(definition []byte) (jsontext.Value, error) {
 		in, n := from.StackIndex(from.StackDepth())
 		value := token.Kind() == '"' && (in != '{' || n%2 == 0)
 		switch {
-		case value && strings.HasPrefix(at, "/page/headers/"):
+		case value && (strings.HasPrefix(at, "/page/headers/") || typed.MatchString(at)):
 			token = jsontext.String(hidden)
 		case value && strings.HasPrefix(at, "/notify/"):
 			token = jsontext.String(r.shown(token.String()))

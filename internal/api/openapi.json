@@ -1076,7 +1076,8 @@
               "too_large": {"value": {"error": {"code": "too_large", "message": "example.com sent more than 32 MB", "status": 200}}},
               "unsupported_type": {"value": {"error": {"code": "unsupported_type", "message": "webb cannot read a response of type video/mp4"}}},
               "empty": {"value": {"error": {"code": "empty", "message": "no element of the page matches include, or those that do hold nothing", "status": 200}}},
-              "browser": {"value": {"error": {"code": "browser", "message": "this needs a browser, and no Chrome or Chromium was found; install one, or name it with --browser-path"}}}
+              "browser": {"value": {"error": {"code": "browser", "message": "this needs a browser, and no Chrome or Chromium was found; install one, or name it with --browser-path"}}},
+              "action": {"value": {"error": {"code": "action", "message": "actions.1, click \".load-more\": the element is covered by <div id=\"consent\">"}}}
             }
           }
         }
@@ -1159,6 +1160,13 @@
             "default": "auto",
             "description": "Whether to read [in Chromium](https://github.com/gotry-io/webb/blob/main/docs/design/reading.md#two-ways-to-read): as the page needs it, `\"always\"` or `\"never\"`"
           },
+          "actions": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/Action"},
+            "maxItems": 50,
+            "description": "In Chromium, what to do before the page is read: [click, fill, select, press, scroll and wait](https://github.com/gotry-io/webb/blob/main/docs/design/actions.md), one after the other. When one cannot be done, the page fails as `action`",
+            "examples": [[{"click": "#accept", "optional": true}, {"click": ".load-more", "times": 5}], [{"fill": "[name=q]", "with": "desk lamp"}, {"press": "Enter"}]]
+          },
           "wait_for": {
             "type": "string",
             "description": "In Chromium, wait for an element that matches this selector",
@@ -1218,6 +1226,45 @@
             "description": "Give up after this time: `\"1s\"` to `\"5m\"`"
           }
         }
+      },
+      "Action": {
+        "type": "object",
+        "description": "[Something to do](https://github.com/gotry-io/webb/blob/main/docs/design/actions.md#the-actions) on a page. It names one of `click`, `fill`, `select`, `press`, `scroll`, `wait_for` and `wait`, and what belongs to it",
+        "properties": {
+          "click": {"type": "string", "description": "Click the element that matches this selector", "examples": [".load-more"]},
+          "times": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 1,
+            "description": "Beside `click`: click again for as long as the element is there, up to 100 times in all"
+          },
+          "fill": {"type": "string", "description": "Type into the field that matches this selector, in place of what it holds", "examples": ["[name=q]"]},
+          "with": {"type": "string", "maxLength": 2000, "description": "Beside `fill`, which needs it: the text to type. It never appears in an answer"},
+          "select": {"type": "string", "description": "Choose an option of the `<select>` that matches this selector", "examples": ["#country"]},
+          "option": {"type": "string", "description": "Beside `select`, which needs it: the option, by what it says or by its value"},
+          "press": {
+            "type": "string",
+            "description": "Press this key: a character, or `Enter`, `Tab`, `Escape`, `Backspace`, `Delete`, `ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight`, `PageUp`, `PageDown`, `Home`, `End` or `Space`",
+            "examples": ["Enter", "a"]
+          },
+          "scroll": {"type": "integer", "minimum": 1, "maximum": 100, "description": "Go down the page by up to 100 windows, and stop at its end"},
+          "in": {"type": "string", "description": "Beside `scroll`: the element that has a scroll bar of its own, by a selector", "examples": [".results"]},
+          "wait_for": {"type": "string", "description": "Wait until an element matches this selector", "examples": [".results"]},
+          "wait": {
+            "type": "string",
+            "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
+            "description": "Wait this long: `\"1ms\"` to `\"1m\"`, all waiting of a page together, and less than its `timeout`"
+          },
+          "optional": {
+            "type": "boolean",
+            "default": false,
+            "description": "Beside `click`, `fill` and `select`: pass over it when the element does not show, or is disabled"
+          }
+        },
+        "minProperties": 1,
+        "examples": [{"click": ".load-more", "times": 5}],
+        "unevaluatedProperties": false
       },
       "Viewport": {
         "type": "object",
@@ -1878,10 +1925,10 @@
         "type": "string",
         "enum": [
           "invalid_request", "address_not_allowed", "network", "timeout", "rate_limited", "refused", "challenge", "not_found", "http_error",
-          "too_large", "unsupported_type", "empty", "browser", "robots", "internal",
+          "too_large", "unsupported_type", "empty", "browser", "action", "robots", "internal",
           "unauthorized", "forbidden", "unknown_route", "unknown_crawl", "unknown_monitor", "unknown_change", "ended", "paused", "busy"
         ],
-        "description": "What went wrong, for programs. Of a page, alone or in a crawl:\n\n- `invalid_request`: The request asks for something webb cannot do\n- `address_not_allowed`: The address is one this process may not reach\n- `network`: No answer, or only part of one: the name, the connection or TLS failed\n- `timeout`: The page took longer than allowed\n- `rate_limited`: 429, or 503 with `Retry-After`; says when to come back\n- `refused`: 401, 403 or 451, or a page known to be a denial\n- `challenge`: A page that asks for proof of being human\n- `not_found`: 404 or 410\n- `http_error`: Any other status outside 2xx\n- `too_large`: The body is over the limit\n- `unsupported_type`: A type webb cannot turn into what was asked for\n- `empty`: The page was read and holds no content, or nothing of what was asked for\n- `browser`: Chromium is missing, or failed to load the page\n- `robots`: In a crawl: the site's `robots.txt` asks not to read it\n- `internal`: webb itself failed on this page, which is a mistake to [report](https://github.com/gotry-io/webb/blob/main/CONTRIBUTING.md)\n\nOf a request:\n\n- `unauthorized`: The token is missing or wrong\n- `forbidden`: The request came from another site's page, or by a name that is not the server's\n- `unknown_route`, `unknown_crawl`, `unknown_monitor`, `unknown_change`: There is none\n- `ended`: The crawl to cancel has ended\n- `paused`: The monitor to check is paused\n- `busy`: The server has as much to do as it takes"
+        "description": "What went wrong, for programs. Of a page, alone or in a crawl:\n\n- `invalid_request`: The request asks for something webb cannot do\n- `address_not_allowed`: The address is one this process may not reach\n- `network`: No answer, or only part of one: the name, the connection or TLS failed\n- `timeout`: The page took longer than allowed\n- `rate_limited`: 429, or 503 with `Retry-After`; says when to come back\n- `refused`: 401, 403 or 451, or a page known to be a denial\n- `challenge`: A page that asks for proof of being human\n- `not_found`: 404 or 410\n- `http_error`: Any other status outside 2xx\n- `too_large`: The body is over the limit\n- `unsupported_type`: A type webb cannot turn into what was asked for\n- `empty`: The page was read and holds no content, or nothing of what was asked for\n- `browser`: Chromium is missing, or failed to load the page\n- `action`: One of the `actions` could not be done; says which, and [what was in the way](https://github.com/gotry-io/webb/blob/main/docs/design/actions.md#an-element-that-is-ready)\n- `robots`: In a crawl: the site's `robots.txt` asks not to read it\n- `internal`: webb itself failed on this page, which is a mistake to [report](https://github.com/gotry-io/webb/blob/main/CONTRIBUTING.md)\n\nOf a request:\n\n- `unauthorized`: The token is missing or wrong\n- `forbidden`: The request came from another site's page, or by a name that is not the server's\n- `unknown_route`, `unknown_crawl`, `unknown_monitor`, `unknown_change`: There is none\n- `ended`: The crawl to cancel has ended\n- `paused`: The monitor to check is paused\n- `busy`: The server has as much to do as it takes"
       }
     }
   }

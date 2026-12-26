@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -51,14 +52,24 @@ type page struct {
 	ctx    context.Context
 	clock  clock.Clock
 	client *fetch.Client
+	doing  string // the action under way, empty when none is
 
 	mu       sync.Mutex
 	frame    cdp.FrameID
-	at       string                          // the host the main frame is on, or on its way to
-	document *network.Response               // the main frame's last
-	complete time.Time                       // when the document was, zero until then
+	shown    document
+	before   document                        // the one that another is to take the place of
+	loading  network.RequestID               // of the document that is on its way
+	acted    time.Time                       // when the last action was done, zero when none was
 	underWay map[network.RequestID]time.Time // and when each last brought something
 	quietAt  time.Time
+}
+
+// A document is what the main frame shows, or is about to.
+type document struct {
+	host     string
+	response *network.Response // nil until it came
+	complete time.Time         // zero until then
+	failed   string            // why the browser shows a page of its own in its place
 }
 
 func (p *page) show(agent string) (*scrape.Rendering, error) {
@@ -71,9 +82,12 @@ func (p *page) show(agent string) (*scrape.Rendering, error) {
 		return nil, err
 	}
 	if to.ErrorText != "" {
-		return nil, failure.New(failure.Network, "%s could not be opened in the browser: %s", p.URL.Hostname(), to.ErrorText)
+		return nil, p.broken(to.ErrorText)
 	}
-	if err := p.settle(); err != nil {
+	if err := p.settle(quiet); err != nil {
+		return nil, err
+	}
+	if err := p.act(); err != nil {
 		return nil, err
 	}
 	if err := p.wait(); err != nil {
@@ -82,11 +96,24 @@ func (p *page) show(agent string) (*scrape.Rendering, error) {
 	return p.capture()
 }
 
+// broken is why the browser shows a page of its own in place of the one that was asked for.
+// It does so for an answer without a body too, whose status then says why.
+func (p *page) broken(text string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if r := p.shown.response; r != nil {
+		if err := fetch.Check(&fetch.Response{URL: r.URL, Status: int(r.Status)}); err != nil {
+			return err
+		}
+	}
+	return failure.New(failure.Network, "%s could not be opened in the browser: %s", p.shown.host, text)
+}
+
 // host is the host the page is on, which may not be the one it was asked for.
 func (p *page) host() string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.at
+	return p.shown.host
 }
 
 // prepare sets the page's window, name and requests before it loads.
@@ -148,20 +175,24 @@ func (p *page) listen(ev any) {
 		go p.passed(e)
 		return
 	case *devpage.EventJavascriptDialogOpening:
-		// A page waits for its dialog, which nobody will answer.
-		go chromedp.Call(p.ctx, devpage.HandleJavaScriptDialog, devpage.HandleJavaScriptDialogParams{Accept: false})
+		// A page waits for its dialog, which nobody will answer. Only the question whether
+		// to leave a page that was typed in is answered with yes.
+		go chromedp.Call(p.ctx, devpage.HandleJavaScriptDialog, devpage.HandleJavaScriptDialogParams{Accept: e.Type == devpage.DialogTypeBeforeunload})
 		return
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	switch e := ev.(type) {
 	case *devpage.EventDomContentEventFired:
-		p.complete = p.clock.Now()
+		p.shown.complete = p.clock.Now()
 	case *network.EventRequestWillBeSent:
 		if e.Type == network.ResourceTypeDocument && (p.frame == "" || p.frame == e.FrameID) {
-			p.frame, p.complete = e.FrameID, time.Time{}
+			if p.loading != e.RequestID { // or it is the same one, redirected
+				p.before, p.loading = p.shown, e.RequestID
+			}
+			p.frame, p.shown = e.FrameID, document{}
 			if to, err := url.Parse(e.Request.URL); err == nil {
-				p.at = to.Hostname()
+				p.shown.host = to.Hostname()
 			}
 		}
 		if e.Type != network.ResourceTypePing && e.Type != network.ResourceTypeEventSource && e.Type != network.ResourceTypeWebSocket {
@@ -169,7 +200,7 @@ func (p *page) listen(ev any) {
 		}
 	case *network.EventResponseReceived:
 		if e.Type == network.ResourceTypeDocument && e.FrameID == p.frame {
-			p.document = e.Response
+			p.shown.response = e.Response
 		}
 	case *network.EventDataReceived:
 		if _, ok := p.underWay[e.RequestID]; ok {
@@ -178,6 +209,13 @@ func (p *page) listen(ev any) {
 	case *network.EventLoadingFinished:
 		p.done(e.RequestID)
 	case *network.EventLoadingFailed:
+		switch {
+		case e.RequestID != p.loading || p.before.response == nil:
+		case e.Canceled:
+			p.shown = p.before // what is downloaded, or holds nothing, takes no page's place
+		default:
+			p.shown.failed, p.shown.complete = e.ErrorText, p.clock.Now()
+		}
 		p.done(e.RequestID)
 	}
 }
@@ -215,18 +253,21 @@ func (p *page) passed(e *devfetch.EventRequestPaused) {
 	chromedp.Call(p.ctx, devfetch.ContinueRequest, on)
 }
 
-// settle waits until the page's document is complete and it has made no request for a
-// moment. One that brings nothing, as those do that a page keeps open to be told news,
-// does not hold it up.
-func (p *page) settle() error {
+// settle waits until the page's document is complete, and it has made no request for a
+// time, which is counted from the last action. A request that brings nothing, as those do
+// that a page keeps open to be told news, does not hold it up.
+func (p *page) settle(still time.Duration) error {
 	for {
 		p.mu.Lock()
-		now, complete := p.clock.Now(), !p.complete.IsZero()
+		now, complete := p.clock.Now(), !p.shown.complete.IsZero()
 		maps.DeleteFunc(p.underWay, func(_ network.RequestID, last time.Time) bool { return now.Sub(last) >= stuck })
-		still := len(p.underWay) == 0 && now.Sub(p.quietAt) >= quiet && now.Sub(p.complete) >= quiet
-		over := now.Sub(p.complete) >= settling
+		since := now.Sub(p.shown.complete)
+		if !p.acted.IsZero() {
+			since = min(since, now.Sub(p.acted))
+		}
+		settled := len(p.underWay) == 0 && now.Sub(p.quietAt) >= still && since >= still
 		p.mu.Unlock()
-		if complete && (still || over) {
+		if complete && (settled || since >= settling) {
 			return nil
 		}
 		if err := p.clock.Sleep(p.ctx, poll); err != nil {
@@ -257,7 +298,7 @@ func (p *page) appears(selector string) error {
 			return failure.New(failure.Timeout, "no element matched wait_for %q in time", selector)
 		}
 		if found {
-			return p.settle()
+			return p.settle(quiet)
 		}
 		if err := p.clock.Sleep(p.ctx, poll); err != nil {
 			return failure.New(failure.Timeout, "no element matched wait_for %q in time", selector)
@@ -270,17 +311,24 @@ func (p *page) capture() (*scrape.Rendering, error) {
 	type view struct {
 		HTML, URL, Type string
 	}
+	typed := slices.ContainsFunc(p.Options.Actions, func(a scrape.Action) bool { return a.Fill != "" })
 	now, err := chromedp.Run(p.ctx, chromedp.Evaluate[view](fmt.Sprintf(`(() => {
+		// Some frameworks write what is typed into the page's HTML, and a password is not to be kept.
+		if (%t) for (const e of document.querySelectorAll("input[type=password]")) e.removeAttribute("value");
 		const html = document.documentElement.outerHTML;
 		return {HTML: html.length > %d ? "" : "<!DOCTYPE html>" + html, URL: document.location.href, Type: document.contentType};
-	})()`, content.MaxHTML)))
+	})()`, typed, content.MaxHTML)))
 	if err != nil {
 		return nil, err
 	}
 	p.mu.Lock()
-	document := p.document
+	shown := p.shown
 	p.mu.Unlock()
-	if document == nil {
+	document := shown.response
+	switch {
+	case shown.failed != "":
+		return nil, p.broken(shown.failed)
+	case document == nil:
 		return nil, failure.New(failure.Network, "%s gave the browser no answer", p.URL.Hostname())
 	}
 	out := &scrape.Rendering{Response: fetch.Response{URL: now.URL, Status: int(document.Status), Type: "text/html; charset=utf-8", Body: []byte(now.HTML), At: p.clock.Now()}}

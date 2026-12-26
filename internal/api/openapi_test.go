@@ -371,6 +371,14 @@ func constants(t *testing.T, dir, name string) []string {
 // with are the options that others need beside them.
 var with = map[string]object{
 	"wait":                {"timeout": "5m"},
+	"actions":             {"timeout": "5m"},
+	"actions[].times":     {"click": "a"},
+	"actions[].fill":      {"with": "a"},
+	"actions[].with":      {"fill": "a"},
+	"actions[].select":    {"option": "a"},
+	"actions[].option":    {"select": "a"},
+	"actions[].in":        {"scroll": 1},
+	"actions[].optional":  {"click": "a"},
 	"fields{}.required":   {"selector": "a"},
 	"entries.selector":    {"fields": object{"a": "a"}},
 	"entries.path":        {"fields": object{"a": object{"path": "a"}}},
@@ -580,7 +588,7 @@ func edges(t *testing.T, at string, s *schema) (taken, refused []any) {
 	case s.Type == "object":
 		for name, p := range s.Properties {
 			beside := func(v any) object {
-				out := least(s).(object)
+				out := needed(s)
 				maps.Copy(out, with[at[strings.IndexByte(at, '.')+1:]+"."+name])
 				out[name] = v
 				return out
@@ -612,14 +620,21 @@ func least(s *schema) any {
 		return s.Enum[0]
 	case s.Type == "integer":
 		return *s.Minimum
+	case s.Type == "object" && s.MinProperties != nil:
+		return s.Examples[0] // which of the members it needs is told in words
 	case s.Type == "object":
-		out := object{}
-		for _, name := range s.Required {
-			out[name] = least(s.Properties[name])
-		}
-		return out
+		return needed(s)
 	}
 	return "a"
+}
+
+// needed are the members that an object cannot be without.
+func needed(s *schema) object {
+	out := object{}
+	for _, name := range s.Required {
+		out[name] = least(s.Properties[name])
+	}
+	return out
 }
 
 func TestTheErrorsAreDescribed(t *testing.T) {

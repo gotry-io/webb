@@ -19,7 +19,7 @@ One page is read for an address and options, and gives formats, [values and entr
 | `refused`, `challenge`, `http_error` or `network` | Chromium tries once. If it fails too, the first failure is reported |
 | any other failure | that is the answer |
 
-An option that needs Chromium (`wait_for`, `wait`, `mobile`, `viewport`, a screenshot) skips the plain request, and so does `always`. `never` does without Chromium, and so does `auto` where none is found; a page that is empty until its scripts ran then carries a warning.
+An option that needs Chromium ([`actions`](actions.md), `wait_for`, `wait`, `mobile`, `viewport`, a screenshot) skips the plain request, and so does `always`. `never` does without Chromium, and so does `auto` where none is found; a page that is empty until its scripts ran then carries a warning.
 
 In a crawl, a site whose last five pages held the same both ways, the text within 2 % and each value and entry, is read plainly from then on, but for one page in ten. When that one differs, its pages are read both ways again. A [monitor](monitoring.md#what-is-compared) reads each page both ways every time.
 
@@ -49,7 +49,7 @@ When Chromium fails, and the plain answer holds what was asked for, that is give
 - webb uses the Chromium or Chrome it finds on the machine, or the one named by `--browser-path`. `--browser-url` connects to one running elsewhere, such as a container.
 - It is started for the first page that needs it and stopped after a minute without one. Each page has a context of its own, without cookies from another.
 - The page's requests go through a proxy inside webb, its only way out.
-- A page is ready when its document is complete and its requests have been quiet for 500 ms, for at most 10 seconds. A request that brought nothing for 4 seconds, such as one a page keeps open to be told news, is not waited for. `wait_for` then waits for a selector to match, and `wait` for a time to pass.
+- A page is ready when its document is complete and its requests have been quiet for 500 ms, for at most 10 seconds. A request that brought nothing for 4 seconds, such as one a page keeps open to be told news, is not waited for. Then the [`actions`](actions.md) are done, `wait_for` waits for a selector to match, and `wait` for a time to pass.
 - Images, fonts and media are loaded only for a screenshot.
 - Two pages are open at a time, or as many as `--browser-pages` says.
 
@@ -96,6 +96,7 @@ With them comes [what the page says about itself](api.md#reading-a-page): its ti
 | `unsupported_type` | A type webb cannot turn into what was asked for | no |
 | `empty` | The page was read and holds no content, or nothing of what was asked for | perhaps |
 | `browser` | Chromium is missing, or failed to load the page | perhaps |
+| `action` | One of the `actions` could not be done; says which, and [what was in the way](actions.md#an-element-that-is-ready) | perhaps |
 | `robots` | In a crawl: the site's `robots.txt` asks not to read it | no |
 | `internal` | webb itself failed on this page, which is a mistake to [report](../../CONTRIBUTING.md) | no |
 

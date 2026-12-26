@@ -56,6 +56,7 @@ prints the page's main content as Markdown, without its header, navigation and f
 | take only some elements, or leave some out | `--include ".plan"`, `--exclude ".banner"` |
 | get something else | `--formats html`, `raw`, `links` or `screenshot`; several give JSON |
 | wait for something to appear | `--wait-for ".price"` |
+| do something first: close a banner, load more, search | `--actions click=.load-more` ([all of them](docs/design/actions.md)) |
 | read a page behind a login | `--headers "Cookie: session=…"` |
 | take the page with its frame | `--content all` |
 

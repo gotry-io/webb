@@ -156,7 +156,7 @@ func TestScrape(t *testing.T) {
 		`{"url":"` + at + `/slow","timeout":"1s"}`:       {"status": 422, "code": "timeout"},
 		`{"url":"http://localhost:1/"}`:                  {"status": 400, "code": "address_not_allowed"},
 		`{"url":"` + at + `","formats":["summary"]}`:     {"status": 400, "code": "invalid_request"},
-		`{"url":"` + at + `","actions":[]}`:              {"status": 400, "code": "invalid_request"},
+		`{"url":"` + at + `","cookies":[]}`:              {"status": 400, "code": "invalid_request"},
 		`{"url":"ftp://a.example"}`:                      {"status": 400, "code": "invalid_request"},
 		`{}`:                                             {"status": 400, "code": "invalid_request"},
 		`[]`:                                             {"status": 400, "code": "invalid_request"},

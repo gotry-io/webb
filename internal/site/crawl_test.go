@@ -480,6 +480,7 @@ func TestOptions(t *testing.T) {
 		`{"concurrency": 51}`:                    "concurrency",
 		`{"page": {"formats": ["pdf"]}}`:         "formats",
 		`{"page": {"formats": ["raw"], "a": 1}}`: `"page.a"`,
+		`{"page": {"actions": [{"press": "Tab"}, {"fill": "#q", "with": "a"}]}}`: "actions.1.fill",
 	} {
 		o := Defaults()
 		err := wire.Read([]byte(text), &o)

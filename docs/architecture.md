@@ -78,7 +78,7 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/wire` | Requests as JSON: read strictly, with durations as text |
 | `internal/address` | Which addresses may be reached, and the one form each is written in |
 | `internal/fetch` | Every HTTP request, and every other connection: spacing, redirects, limits, and telling a refusal from a page |
-| `internal/browser` | Chromium: finding or connecting to it, loading a page, screenshots |
+| `internal/browser` | Chromium: finding or connecting to it, loading a page, acting on it, screenshots |
 | `internal/content` | Turning a response into Markdown, HTML, links and metadata |
 | `internal/document` | Turning PDF and Office documents, CSV files and feeds into HTML pages; the lists in feeds and sitemaps |
 | `internal/extract` | Values and lists of entries by rules |

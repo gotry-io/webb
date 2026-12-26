@@ -48,7 +48,7 @@ A failure is one line on standard error: `webb: https://example.com/a: refused: 
 
 Options have the API's names, defaults and [meaning](api.md), in the form of the command line: `include_paths` is `--include-paths`. Lists are given by repeating the option, and lists of plain words with commas too: `--formats markdown,links`.
 
-- of a page: `--formats`, `--content main|all`, `--include`, `--exclude`, `--browser auto|always|never`, `--wait-for`, `--wait`, `--mobile`, `--viewport 1280x800`, `--full-page`, `--inline-images`, `--pdf-pages`, `--headers "Name: value"`, `--languages`, `--insecure`, `--timeout`.
+- of a page: `--formats`, `--content main|all`, `--include`, `--exclude`, `--browser auto|always|never`, [`--actions`](actions.md), `--wait-for`, `--wait`, `--mobile`, `--viewport 1280x800`, `--full-page`, `--inline-images`, `--pdf-pages`, `--headers "Name: value"`, `--languages`, `--insecure`, `--timeout`.
 - of a page's [values and entries](extraction.md): `--fields`, `--entries`.
 - which addresses belong: `--scope path|host|domain`, `--external-links`, `--include-paths`, `--exclude-paths`, `--match-full-url`, `--sitemap include|only|skip`, `--ignore-query`.
 - `scrape`: those of a page, and `--json`, `--output`.
@@ -67,5 +67,12 @@ webb scrape https://example.com/blog --entries '{"selector": ".post", "fields": 
 ```
 
 What follows the `=` is the field as the API has it: a selector, or an object when it begins with `{`, as in `--fields 'price={"path": "offers.0.price"}'`. No selector begins so. `--entries` is an object with rules of its own, and is written as in the API. A longer one is kept in a file: `--entries "$(cat posts.json)"`.
+
+`--actions` takes one action, is repeated for others, and is done in this order. Before the `=` stands what to do and after it with what, or the action is the object the API has:
+
+```bash
+webb scrape https://example.com/shop --actions click=.show-all --actions scroll=10
+webb scrape https://example.com/shop --actions '{"fill": "[name=q]", "with": "desk lamp"}' --actions press=Enter
+```
 
 `WEBB_TOKEN`, `WEBB_PROXY`, `WEBB_BROWSER_PATH` and `WEBB_BROWSER_URL` can be set in the environment. The token is read from there only, since a command line can be seen by other users of the machine.

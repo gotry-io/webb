@@ -64,6 +64,7 @@ type Options struct {
 	Include      []string          `json:"include"`
 	Exclude      []string          `json:"exclude"`
 	Browser      Mode              `json:"browser"`
+	Actions      []Action          `json:"actions,omitzero"` // done before the page is read
 	WaitFor      string            `json:"wait_for"`
 	Wait         time.Duration     `json:"wait"`
 	Mobile       bool              `json:"mobile"`
@@ -116,8 +117,8 @@ func (o *Options) Compile() error {
 	if o.Timeout < minTimeout || o.Timeout > maxTimeout {
 		return invalid("timeout: %s is not between %s and %s", wire.Duration(o.Timeout), wire.Duration(minTimeout), wire.Duration(maxTimeout))
 	}
-	if o.Wait < 0 || o.Wait > maxWait || o.Wait >= o.Timeout {
-		return invalid("wait: %s is not between 0s and %s, and less than the timeout", wire.Duration(o.Wait), wire.Duration(maxWait))
+	if err := o.act(); err != nil {
+		return err
 	}
 	if v := o.Viewport; v != nil && (v.Width < 240 || v.Width > 7680 || v.Height < 240 || v.Height > 4320) {
 		return invalid("viewport: a window is 240 to 7680 pixels wide and 240 to 4320 high")
@@ -132,7 +133,7 @@ func (o *Options) Compile() error {
 		return invalid("browser: %q is not auto, always or never", o.Browser)
 	}
 	if o.Browser == Never && o.needsBrowser() {
-		return invalid("browser: a screenshot, wait_for, wait, mobile and viewport need the browser")
+		return invalid("browser: a screenshot, actions, wait_for, wait, mobile and viewport need the browser")
 	}
 	if len(o.Include)+len(o.Exclude) > maxSelectors {
 		return invalid("include and exclude: at most %d selectors", maxSelectors)
@@ -145,23 +146,14 @@ func (o *Options) Compile() error {
 	if o.selection, err = content.Select(o.Content == Main, o.Include, o.Exclude); err != nil {
 		return err
 	}
-	if o.WaitFor != "" {
-		s, err := content.ParseSelector(o.WaitFor)
-		if err != nil {
-			return invalid("wait_for: %q is not a selector: %w", o.WaitFor, err)
-		}
-		if s.Own {
-			return invalid("wait_for: %q holds what only webb's own selectors have, and the browser looks for this one", o.WaitFor)
-		}
-	}
-	return nil
+	return known("wait_for", o.WaitFor)
 }
 
 func (o *Options) wants(format string) bool { return slices.Contains(o.Formats, format) }
 
 // needsBrowser reports whether an option can be done in Chromium only.
 func (o *Options) needsBrowser() bool {
-	return o.wants(Screenshot) || o.WaitFor != "" || o.Wait > 0 || o.Mobile || o.Viewport != nil
+	return o.wants(Screenshot) || len(o.Actions) > 0 || o.WaitFor != "" || o.Wait > 0 || o.Mobile || o.Viewport != nil
 }
 
 func (o *Options) header() http.Header {

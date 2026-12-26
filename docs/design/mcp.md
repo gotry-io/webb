@@ -33,7 +33,7 @@ Three, with the API's names for the operations and their options:
 | `crawl` | Reads part of a site, page after page | `url`, `limit`, `scope`, `include_paths`, `exclude_paths`, `max_depth`, `part` |
 
 - All but `part` mean what they mean in the [API](api.md), with its defaults. An option the tool does not have is refused by name, and the answer lists those it has.
-- **The options are those an assistant chooses well.** Others are left to webb, which reads with Chromium when a page needs it, or to a person: headers can hold secrets, which do not belong in a conversation; `ignore_robots` and `insecure` are for whoever answers for them.
+- **The options are those an assistant chooses well.** Others are left to webb, which reads with Chromium when a page needs it, or to a person: headers can hold secrets, which do not belong in a conversation; `ignore_robots` and `insecure` are for whoever answers for them. [`actions`](actions.md) can change something on a site, and what a page says must not lead an assistant to that: these tools are marked as only reading, and clients do not ask before each call.
 - **Several pages that are known** are several calls of `scrape`. The tools are marked as only reading, so that clients may run them side by side.
 - Each tool is marked `readOnlyHint` and `openWorldHint`: it changes nothing, and what it brings comes from outside.
 - The descriptions are short, and what a tool is for comes first: clients show an assistant the first 512 (Codex) to 4,096 characters (Claude Code) of a server's instructions, and choose among tools by the start of their descriptions.

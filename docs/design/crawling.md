@@ -25,7 +25,7 @@ An address is taken when all of these hold:
 
 Two addresses are the same page when they agree after this: the scheme and `www.` are set aside, the host is in lower case, the default port, the fragment, a trailing slash and `index.html` are removed, and query parameters are sorted, without those that only track visitors (`utm_*`, `gclid`, `fbclid` and the like). With `ignore_query` the query is set aside whole.
 
-A page whose redirect ends on a page already read is not counted again.
+A page whose redirect ends on a page already read is not counted again, and neither is one whose [actions](actions.md#where-actions-are-done) lead there.
 
 ## Order and limits
 

@@ -164,6 +164,11 @@ func (o *Options) Compile() error {
 	if err := o.Choice.compile(); err != nil {
 		return err
 	}
+	for i, a := range o.Page.Actions {
+		if a.Fill != "" {
+			return invalid("actions.%d.fill: a crawl goes where links lead, and what is typed may be secret; it is for pages that are named", i)
+		}
+	}
 	return o.Reading.Compile()
 }
 

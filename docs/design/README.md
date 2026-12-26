@@ -3,6 +3,7 @@
 | Document | Topic |
 |---|---|
 | [reading.md](reading.md) | Reading a page: requests, Chromium, main content, formats, failures |
+| [actions.md](actions.md) | What is done to a page before it is read: click, fill, scroll, wait |
 | [documents.md](documents.md) | PDF and Office documents, CSV files and feeds as pages |
 | [extraction.md](extraction.md) | Values and lists of entries by rules |
 | [crawling.md](crawling.md) | Reading a site: sitemaps, links, `robots.txt`, limits |

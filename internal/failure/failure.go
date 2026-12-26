@@ -26,6 +26,7 @@ const (
 	UnsupportedType   Code = "unsupported_type"
 	Empty             Code = "empty"
 	Browser           Code = "browser"
+	Action            Code = "action"
 	Robots            Code = "robots"
 	Internal          Code = "internal"
 )

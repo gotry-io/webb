@@ -127,6 +127,17 @@ func TestCrawl(t *testing.T) {
 	}
 }
 
+func TestActions(t *testing.T) {
+	got, err := actions([]string{"click=a[href='/x=y']", "scroll=5", "wait=2s", "press=5", `{"fill": "#q", "with": "a=b"}`})
+	var said []string
+	for _, a := range got {
+		said = append(said, a.String())
+	}
+	if want := `click "a[href='/x=y']", scroll 5, wait 2s, press 5, fill "#q"`; err != nil || strings.Join(said, ", ") != want {
+		t.Errorf("%s, %v; want %s", strings.Join(said, ", "), err, want)
+	}
+}
+
 func TestMap(t *testing.T) {
 	at := origin(t)
 	out, _, status := webb(t, "map", at, "--search", "docs")
@@ -166,6 +177,12 @@ func TestCommandsThatAreNotUnderstood(t *testing.T) {
 		{[]string{"scrape", "example.com", "--entries", ".post"}, "--entries takes JSON"},
 		{[]string{"scrape", "example.com", "--entries", ""}, "--entries takes JSON"},
 		{[]string{"crawl", "example.com", "--entries", `{"selector": ".post"}`}, "name the fields"},
+		{[]string{"scrape", "example.com", "--actions", ".more"}, "name=value"},
+		{[]string{"scrape", "example.com", "--actions", "press=Enter", "--actions", "clik=.more"}, `no option "actions.1.clik"`},
+		{[]string{"scrape", "example.com", "--actions", "{click: .more}"}, "is not valid JSON"},
+		{[]string{"scrape", "example.com", "--actions", "scroll=down"}, "actions.0.scroll: this option takes a whole number"},
+		{[]string{"scrape", "example.com", "--actions", "fill=#q"}, "actions.0.with"},
+		{[]string{"crawl", "example.com", "--actions", `{"fill": "#q", "with": "a"}`}, "actions.0.fill"},
 		{[]string{"map", "example.com", "--limit", "0"}, "limit"},
 		{[]string{"scrape", "example.com", "--proxy", "ftp://proxy"}, "--proxy"},
 		{[]string{"serve", "--listen", "0.0.0.0:9322"}, "set a token in WEBB_TOKEN"},
