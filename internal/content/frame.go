@@ -279,7 +279,7 @@ func skipping(doc *html.Node, page string) []*html.Node {
 		switch {
 		case unseen[n.DataAtom]:
 			return true
-		case n.DataAtom == atom.A && placeOf(n, page) != "":
+		case n.DataAtom == atom.A && placeOf(n, page) != "" && !stands(n, placeOf(n, page)):
 			found = append(found, n)
 			return true
 		case n.FirstChild == nil:

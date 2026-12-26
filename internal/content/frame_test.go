@@ -52,8 +52,8 @@ func TestWhatStandsWithinTheMainContent(t *testing.T) {
 			`<main>` + text + `<p>You can <a href="/w?action=edit">improve it</a>.</p></main>`,
 			said + "\n\nYou can [improve it](https://example.com/w?action=edit)."},
 		"what leads further down, before a page without a main": {
-			`<body><a href="#content">Skip to the content</a><div id="content">` + text + `<a href="#content">Up</a></div>`,
-			said + "\n\n[Up](https://example.com/docs/page#content)"},
+			`<body><a href="#content">Skip to the content</a><div id="content">` + text + `<a href="#note">Note</a></div>`,
+			said + "\n\n[Note](https://example.com/docs/page#note)"},
 	} {
 		if got := of(t, test.page, selection(t, true, nil, nil)).Markdown; got != test.want {
 			t.Errorf("%s:\n%q, want\n%q", name, got, test.want)

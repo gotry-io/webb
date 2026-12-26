@@ -197,7 +197,7 @@ func ofHTML(ctx context.Context, body []byte, contentType, address string, s Sel
 	roots, whole := s.of(ctx, doc, page, c.Metadata.Title)
 	c.Whole = whole
 	for _, root := range roots {
-		tidy(b, root)
+		tidy(b, root, page)
 	}
 	if b.Goes(); b.Err() != nil {
 		return nil, b.Err()
@@ -532,30 +532,63 @@ func anchors(b *Budget, roots ...*html.Node) []Anchor {
 var symbols = regexp.MustCompile(`^[^\p{L}\p{N}]*$`)
 
 // tidy takes out what stands in a page for its reader's convenience and says nothing:
-// the sign that links a heading to itself, links that hold nothing, and the attributes
-// that only a browser acts on.
-func tidy(b *Budget, root *html.Node) {
+// links that hold nothing or lead nowhere else, and the attributes that only a browser
+// acts on. page is the page's address.
+func tidy(b *Budget, root *html.Node, page string) {
 	var out []*html.Node
+	passed := map[string]bool{} // the places that are before what is looked at, or around it
+	pass := func(n *html.Node) {
+		for _, a := range n.Attr {
+			if a.Key == "id" || a.Key == "name" && n.DataAtom == atom.A {
+				passed[a.Val] = true
+			}
+		}
+	}
+	pass(root)
 	for n := range root.Descendants() {
 		if n.Type != html.ElementNode {
 			continue
 		}
+		pass(n)
 		if n.DataAtom == atom.A && attribute(n, "href") != "" {
 			if !b.Goes() {
 				return
 			}
-			if !shows(n) || (within(n, headings...) && strings.Contains(attribute(n, "href"), "#") && symbols.MatchString(TextOf(n)) && !hasImage(n)) {
+			to := attribute(n, "href")
+			sign := symbols.MatchString(TextOf(n)) && !hasImage(n)
+			switch place := placeOf(n, page); {
+			case !shows(n),
+				sign && within(n, headings...) && strings.Contains(to, "#"),
+				sign && passed[place],
+				sign && nowhere(to, page):
 				out = append(out, n)
 				continue
+			case nowhere(to, page), passed[place] && stands(n, place):
+				n.Attr = slices.DeleteFunc(n.Attr, func(a html.Attribute) bool { return a.Key == "href" })
 			}
 		}
 		n.Attr = slices.DeleteFunc(n.Attr, func(a html.Attribute) bool {
-			return strings.HasPrefix(a.Key, "on") || a.Key == "style" || a.Key == "srcset" || a.Key == "sizes" || strings.HasPrefix(a.Key, "data-")
+			return strings.HasPrefix(a.Key, "on") || a.Key == "style" || a.Key == "srcset" || a.Key == "sizes" ||
+				strings.HasPrefix(a.Key, "data-") && !slices.Contains(languages, a.Key)
 		})
 	}
-	for _, n := range out {
-		n.Parent.RemoveChild(n)
+	remove(out)
+}
+
+// nowhere reports whether an address leads to no other place: to the page as it is, or to
+// a script.
+func nowhere(address, page string) bool {
+	return address == page || strings.HasPrefix(address, "javascript:")
+}
+
+// stands reports whether an element is a place on the page or stands within it.
+func stands(n *html.Node, place string) bool {
+	for ; n != nil; n = n.Parent {
+		if attribute(n, "id") == place {
+			return true
+		}
 	}
+	return false
 }
 
 func hasImage(n *html.Node) bool {

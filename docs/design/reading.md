@@ -120,6 +120,8 @@ A response that is Markdown or plain text is its own Markdown. JSON and XML beco
 
 With them comes [what the page says about itself](api.md#reading-a-page): its title, description, language, author, the site's name, an image. When it was `published` and `modified` is given as the page writes it, in Open Graph, in JSON-LD or under one of the names libraries and news sites use.
 
+A link that leads nowhere else is none, in each format: one to the place where it stands, such as the text of a heading, one to the page as it is, and one to a script. Its text stays. One that is only a sign goes, as do the `¶` at a heading and the `↑` that leads from a note back to where it is mentioned.
+
 ### Characters
 
 What webb makes of a page holds only characters a text needs: the Markdown, the HTML, titles, links, values, entries and the messages of failures. A page's author chooses its characters, and where they end up they can do something: a terminal takes some for commands that change its title, clear it or write to its clipboard. So they are dropped once, where a text is made, and not in each place that shows one.
