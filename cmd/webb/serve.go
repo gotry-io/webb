@@ -84,7 +84,7 @@ func serve(ctx context.Context, c *call) error {
 		return err
 	}
 	crawler := site.Crawler{Client: t.client, Reader: t.reader}
-	many := site.Crawler{Client: t.client, Reader: site.Bounded(t.reader, maxPages)}
+	many := site.Crawler{Client: t.client, Reader: site.Bounded(site.Wary(t.reader, s), maxPages)}
 	runner := crawls.Start(s, many, log)
 	defer runner.Close()
 	watcher := monitors.Start(s, many, named, notify.New(t.client), log)

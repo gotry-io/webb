@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -128,6 +129,45 @@ func until(t *testing.T, s *store.Store, id string, ok func(*store.Crawl) bool) 
 }
 
 func ended(c *store.Crawl) bool { return c.State != store.Running }
+
+func TestAPageThatEndsTheServerIsLeftOut(t *testing.T) {
+	at, dir := newSite(t, 3), t.TempDir()
+	c := fetch.New(fetch.Options{Version: "1", Guard: &address.Guard{Private: true}, Spacing: time.Microsecond})
+	server := func() (*store.Store, *Runner) {
+		s, err := store.Open(dir, clock.System{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s, Start(s, site.Crawler{Client: c, Reader: site.Wary(scrape.NewReader(c, nil), s)}, slog.New(slog.DiscardHandler))
+	}
+	// What a server leaves that was killed while it read a page.
+	killed := func(times int) {
+		for range times {
+			s, r := server()
+			r.Close()
+			if _, err := s.Begin(at + "/1"); err != nil {
+				t.Fatal(err)
+			}
+			s.Close()
+		}
+	}
+	for _, test := range []struct{ killed, read, failed int }{{1, 4, 0}, {2, 3, 1}, {0, 4, 0}} {
+		killed(test.killed)
+		s, r := server()
+		id := crawl(t, r, of(at)).ID
+		if got := until(t, s, id, ended); got.State != store.Completed || got.Read != test.read || got.Failed != test.failed {
+			t.Errorf("killed %d times: %+v, want %d pages read and %d failed", test.killed, got, test.read, test.failed)
+		}
+		if pages, _, _, err := s.Pages(t.Context(), id, 0, 1<<20); test.failed > 0 {
+			i := slices.IndexFunc(pages, func(p store.Page) bool { return p.Failure != nil })
+			if err != nil || i < 0 || pages[i].URL != at+"/1" || pages[i].Failure.Code != failure.Internal {
+				t.Errorf("%+v, %v; want /1 to have failed", pages, err)
+			}
+		}
+		r.Close()
+		s.Close()
+	}
+}
 
 func TestACrawlGoesOnAfterARestart(t *testing.T) {
 	const pages = 40

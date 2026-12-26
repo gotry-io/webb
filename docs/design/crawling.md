@@ -56,6 +56,7 @@ A crawl that is given a list reads those pages, each address once, and follows n
 ## On a server
 
 A crawl's options, the addresses it knows and the pages it has read are stored as it goes, so after a restart it goes on with what is left. A page being read when the server stopped is read again.
+- A server can be ended suddenly by a page it reads, one that takes all of its memory for example. A page whose reading was cut short so twice in a row is not read a third time: it fails with `internal`, and the crawl goes on. The next crawl or check that comes to it tries it again.
 
 - Ten crawls run at a time, and others wait their turn in the order they came. At most 1,000 unfinished ones are taken.
 - Together with [monitors](monitoring.md#on-a-server), they read at most 50 pages at a time.

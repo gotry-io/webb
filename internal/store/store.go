@@ -59,6 +59,14 @@ CREATE TABLE results (
 CREATE INDEX results_in_order ON results (crawl, id);
 CREATE INDEX results_by_kind ON results (crawl, kind);
 
+-- The pages that are being read for crawls and monitors. Those a server finds here when it
+-- starts are the ones that the sudden end of the last one cut short.
+CREATE TABLE reading (
+	url TEXT PRIMARY KEY,
+	now INTEGER NOT NULL DEFAULT 1, -- 0 since a server's end cut it short
+	cut INTEGER NOT NULL DEFAULT 0  -- how often that happened in a row
+) STRICT;
+
 CREATE TABLE monitors (
 	name       TEXT PRIMARY KEY,
 	definition TEXT NOT NULL,              -- as it was written, as JSON
@@ -187,6 +195,9 @@ func (s *Store) open(dir string) error {
 	}
 	s.write.SetMaxOpenConns(1)
 	if err := s.migrate(); err != nil {
+		return err
+	}
+	if err := s.change(context.Background(), cutShort); err != nil {
 		return err
 	}
 	if s.reads, err = sql.Open("sqlite", "file:"+escaped(path)+pragmas+"&_pragma=query_only(1)"); err != nil {

@@ -91,6 +91,45 @@ func (b *bounded) Read(ctx context.Context, at string, o scrape.Options) (*scrap
 	return b.Reader.Read(ctx, at, o)
 }
 
+// Notes are where a server keeps which pages it is reading, for the server that is started
+// after a sudden end of this one.
+type Notes interface {
+	// Begin is a page about to be read. It returns how many readings of it in a row a
+	// server's end has cut short.
+	Begin(url string) (cut int, err error)
+	// End is a page that was read, whatever came of it.
+	End(url string) error
+}
+
+// maxCut is how many readings of a page may be cut short before the page is taken for the
+// reason.
+const maxCut = 2
+
+// Wary is a reader that does not read a page again and again whose reading ends the
+// server, as one can that takes all of its memory.
+func Wary(r Reader, n Notes) Reader { return &wary{r, n} }
+
+type wary struct {
+	Reader
+	notes Notes
+}
+
+func (w *wary) Read(ctx context.Context, at string, o scrape.Options) (page *scrape.Page, err error) {
+	cut, err := w.notes.Begin(at)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if end := w.notes.End(at); err == nil && end != nil {
+			page, err = nil, end
+		}
+	}()
+	if cut >= maxCut {
+		return nil, failure.New(failure.Internal, "webb was ended %d times in a row while it read this page, and leaves it out this time", cut)
+	}
+	return w.Reader.Read(ctx, at, o)
+}
+
 // A Crawler reads sites.
 type Crawler struct {
 	Client *fetch.Client
