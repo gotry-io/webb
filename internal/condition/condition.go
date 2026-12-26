@@ -1,0 +1,293 @@
+// Package condition says whether something happened that a monitor's user waits for
+// (docs/design/monitoring.md, Conditions). It is told what a page said and says, and asks
+// for nothing.
+package condition
+
+import (
+	"maps"
+	"math/big"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/gotry-io/webb/internal/failure"
+)
+
+// The limits of a monitor's conditions.
+const (
+	MaxConditions = 20
+	maxLength     = 1_000 // characters of each
+)
+
+// thePage names the text of the whole page.
+const thePage = "page"
+
+// Names are what conditions can be about.
+type Names struct {
+	Page bool // the text of the page is compared
+	// Fields are those of the page, and Entries those of its entries, by name. They say
+	// whether a program wrote the value, for programs.
+	Fields, Entries map[string]bool
+}
+
+// Conditions are those of a monitor. A change that meets one of them is told.
+type Conditions []*condition
+
+// A condition is so when all of its statements are.
+type condition struct {
+	text      string
+	ofEntries bool
+	all       []statement
+}
+
+type verb string
+
+const (
+	falls   verb = "falls"
+	rises   verb = "rises"
+	below   verb = "below"
+	above   verb = "above"
+	has     verb = "has"
+	lacks   verb = "lacks"
+	matches verb = "matches"
+)
+
+// A statement is about one value, or about the text of the page.
+type statement struct {
+	name    string // of the field, "" for the page
+	verb    verb
+	written bool // a program wrote the value
+
+	number *big.Rat // the limit, or by how much, nil for any
+	share  bool     // of the number before
+	text   string   // in lower case
+	expr   *regexp.Regexp
+}
+
+// moves says whether a statement compares a number with one from before.
+func (s *statement) moves() bool { return s.verb == falls || s.verb == rises }
+
+func (s *statement) numeric() bool { return s.moves() || s.verb == below || s.verb == above }
+
+func wrong(text, format string, args ...any) error {
+	return failure.New(failure.InvalidRequest, "notify_when: "+strconv.Quote(text)+": "+format, args...)
+}
+
+// Parse reads conditions about what has these names. It returns nil when there are none.
+func Parse(texts []string, names Names) (Conditions, error) {
+	if len(texts) > MaxConditions {
+		return nil, failure.New(failure.InvalidRequest, "notify_when: at most %d conditions", MaxConditions)
+	}
+	var out Conditions
+	for _, text := range texts {
+		if utf8.RuneCountInString(text) > maxLength {
+			return nil, wrong(string([]rune(text)[:50])+"…", "a condition has at most 1,000 characters")
+		}
+		text = strings.TrimSpace(text)
+		c := &condition{text: text}
+		words, why := wordsOf(text)
+		for why == "" {
+			var s statement
+			if s, words, why = c.statement(words, names); why != "" {
+				break
+			}
+			c.all = append(c.all, s)
+			if len(words) == 0 {
+				break
+			}
+			switch next := words[0]; {
+			case next.is("and"):
+				words = words[1:]
+			case next.is("or"):
+				why = "one of the conditions is enough: write them as two"
+			default:
+				why = strconv.Quote(next.text) + " is not understood: conditions that must be so together are joined by and"
+			}
+		}
+		if why != "" {
+			return nil, wrong(text, "%s", why)
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+// statement reads one from the words that come next, and says which words are left or
+// what is wrong.
+func (c *condition) statement(words []word, names Names) (s statement, rest []word, why string) {
+	if len(words) == 0 {
+		return s, nil, names.begin()
+	}
+	s.name = words[0].text
+	ofPage, inPage := names.Fields[s.name]
+	ofEntry, inEntry := names.Entries[s.name]
+	switch {
+	case inPage && inEntry:
+		return s, nil, "both the page and its entries have a field " + strconv.Quote(s.name) + "; give one of them another name"
+	case inPage || inEntry:
+		s.written = ofPage || ofEntry
+	case words[0].is(thePage) && names.Page:
+		s.name = ""
+	case words[0].is(thePage):
+		return s, nil, "the text of the page is compared only with markdown in page.formats"
+	default:
+		return s, nil, "there is no " + strconv.Quote(s.name) + ": " + names.begin()
+	}
+	if len(c.all) > 0 && c.ofEntries != inEntry {
+		return s, nil, "a condition is about the page or about its entries, and not about both"
+	}
+	c.ofEntries = inEntry
+
+	const verbs = "falls, rises, below, above, has, lacks and matches"
+	if len(words) == 1 {
+		return s, nil, "it does not say what is asked of " + words[0].text + ": one of " + verbs
+	}
+	s.verb, rest = verb(strings.ToLower(words[1].text)), words[2:]
+	if words[1].quoted {
+		s.verb = ""
+	}
+	switch {
+	case !slices.Contains([]verb{falls, rises, below, above, has, lacks, matches}, s.verb):
+		return s, nil, strconv.Quote(words[1].text) + " is none of " + verbs
+	case s.name == "" && s.numeric():
+		return s, nil, "a number is taken from a field, and not from the whole page"
+	case s.moves() && inEntry:
+		return s, nil, "an entry is told of when it is new, so nothing of it " + string(s.verb) + "; below and above are for its numbers"
+	case s.moves():
+		rest, why = s.by(rest)
+	case s.numeric():
+		if len(rest) == 0 {
+			return s, nil, "write a number behind " + string(s.verb) + ", as in 499.90"
+		}
+		if s.number = rest[0].number(); s.number == nil {
+			return s, nil, strconv.Quote(rest[0].text) + " is no number here: write it as in 499.90"
+		}
+		rest = rest[1:]
+	default:
+		rest, why = s.words(rest)
+	}
+	return s, rest, why
+}
+
+// by reads by how much a number has to move.
+func (s *statement) by(words []word) (rest []word, why string) {
+	if len(words) == 0 || words[0].is("and") || words[0].is("or") {
+		return words, ""
+	}
+	if !words[0].is("by") {
+		return nil, strconv.Quote(words[0].text) + " is not understood: " + string(s.verb) + " stands alone or goes on with by, as in " + string(s.verb) + " by 5%"
+	}
+	const form = "write a number behind by, as in 5% or 10"
+	if len(words) == 1 {
+		return nil, form
+	}
+	amount := words[1]
+	rest = words[2:]
+	if len(rest) > 0 && rest[0].is("%") {
+		amount.text += "%"
+		rest = rest[1:]
+	}
+	said := amount.text
+	amount.text, s.share = strings.CutSuffix(said, "%")
+	if s.number = amount.number(); s.number == nil {
+		return nil, strconv.Quote(said) + " is no number here: " + form
+	}
+	if s.number.Sign() <= 0 {
+		return nil, "a number " + string(s.verb) + " by more than 0"
+	}
+	return rest, ""
+}
+
+// words reads what a text has to hold.
+func (s *statement) words(words []word) (rest []word, why string) {
+	if len(words) == 0 || !words[0].quoted {
+		return nil, "the text behind " + string(s.verb) + " stands in quotation marks, as in 'In stock'"
+	}
+	text := words[0].text
+	if s.text = strings.ToLower(oneLine(text)); s.text == "" {
+		return nil, "the text is empty"
+	}
+	if s.verb == matches {
+		var err error
+		if s.expr, err = regexp.Compile(text); err != nil {
+			return nil, strconv.Quote(text) + " is no regular expression: " + strings.TrimPrefix(err.Error(), "error parsing regexp: ")
+		}
+	}
+	return words[1:], ""
+}
+
+// begin says how a condition can begin.
+func (n Names) begin() string {
+	var all []string
+	for _, name := range slices.Sorted(maps.Keys(n.Fields)) {
+		all = append(all, strconv.Quote(name))
+	}
+	for _, name := range slices.Sorted(maps.Keys(n.Entries)) {
+		all = append(all, strconv.Quote(name))
+	}
+	if n.Page {
+		all = append(all, strconv.Quote(thePage))
+	}
+	if len(all) > 1 {
+		all[0] = "one of " + all[0]
+	}
+	return "it begins with what it is about: " + strings.Join(all, ", ")
+}
+
+// A word of a condition is what stands between white space, or between quotation marks.
+type word struct {
+	text   string
+	quoted bool
+}
+
+func (w word) is(text string) bool { return !w.quoted && strings.EqualFold(w.text, text) }
+
+// number is the number a word is, nil when it is none.
+func (w word) number() *big.Rat {
+	if w.quoted || len(w.text) > maxDigits || !plain.MatchString(w.text) {
+		return nil
+	}
+	n, _ := new(big.Rat).SetString(w.text)
+	return n
+}
+
+// wordsOf takes a condition apart. A mark that is written twice between marks of its kind
+// is one that belongs to the text.
+func wordsOf(text string) (out []word, why string) {
+	for {
+		text = strings.TrimLeftFunc(text, unicode.IsSpace)
+		if text == "" {
+			return out, ""
+		}
+		mark := text[0]
+		if mark != '\'' && mark != '"' {
+			end := strings.IndexFunc(text, unicode.IsSpace)
+			if end < 0 {
+				end = len(text)
+			}
+			out = append(out, word{text: text[:end]})
+			text = text[end:]
+			continue
+		}
+		var b strings.Builder
+		for text = text[1:]; ; {
+			end := strings.IndexByte(text, mark)
+			if end < 0 {
+				return nil, "a quotation mark is not closed"
+			}
+			b.WriteString(text[:end])
+			if text = text[end+1:]; text == "" || text[0] != mark {
+				break
+			}
+			b.WriteByte(mark)
+			text = text[1:]
+		}
+		out = append(out, word{b.String(), true})
+	}
+}
+
+// oneLine is a text with its white space collapsed.
+func oneLine(text string) string { return strings.Join(strings.Fields(text), " ") }

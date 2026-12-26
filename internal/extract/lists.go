@@ -14,8 +14,8 @@ import (
 	"github.com/gotry-io/webb/internal/failure"
 )
 
-// listed are the fields that lists without a rule have.
-var listed = []string{"id", "url", "title", "author", "published", "modified", "description", "section"}
+// Listed are the fields that lists without a rule have.
+var Listed = []string{"id", "url", "title", "author", "published", "modified", "description", "section"}
 
 // An item is an entry of such a list: its fields by name, those it does not have empty.
 type item map[string]string

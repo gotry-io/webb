@@ -181,7 +181,7 @@ func (e *Entries) compile() (*entries, error) {
 			return nil, err
 		}
 	}
-	names := listed
+	names := Listed
 	switch in := inElement; {
 	case e.Selector == "" && e.Path == nil:
 		if e.Fields != nil {
