@@ -4,6 +4,7 @@
 package condition
 
 import (
+	"fmt"
 	"maps"
 	"math/big"
 	"regexp"
@@ -73,7 +74,7 @@ func (s *statement) moves() bool { return s.verb == falls || s.verb == rises }
 func (s *statement) numeric() bool { return s.moves() || s.verb == below || s.verb == above }
 
 func wrong(text, format string, args ...any) error {
-	return failure.New(failure.InvalidRequest, "notify_when: "+strconv.Quote(text)+": "+format, args...)
+	return failure.New(failure.InvalidRequest, "notify_when: %q: %s", text, fmt.Sprintf(format, args...))
 }
 
 // Parse reads conditions about what has these names. It returns nil when there are none.

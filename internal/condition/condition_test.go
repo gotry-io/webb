@@ -66,8 +66,9 @@ func TestWhatAConditionIs(t *testing.T) {
 		"stock has 'a'b":                   "is not understood",
 		"stock matches '('":                "is no regular expression",
 		"stock matches '" + strings.Repeat("a", 1000) + "'": "1,000 characters",
-		"page below 5": "a number is taken from a field",
-		"page falls":   "a number is taken from a field",
+		"page below 5":      "a number is taken from a field",
+		"page falls":        "a number is taken from a field",
+		"prise falls by 5%": `notify_when: "prise falls by 5%": there is no "prise"`,
 	} {
 		_, err := Parse([]string{"price falls", text}, shop)
 		if !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), "notify_when: ") || !strings.Contains(err.Error(), want) {
