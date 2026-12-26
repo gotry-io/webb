@@ -255,6 +255,46 @@ func TestWhatWritingAMonitorDoes(t *testing.T) {
 	}
 }
 
+func TestWhatAMonitorWouldRead(t *testing.T) {
+	s, p := server(t, ""), newPage(t, `<b>$1,249.00</b> <i>one</i>`)
+	at := s.URL + "/v1/monitors/laptop"
+	try := func(more, rest string) object {
+		t.Helper()
+		status, body := ask(t, "POST", at+"/try?read=true", fmt.Sprintf(`{%s, "page": {"fields": {"price": "b", "name": "i"%s}}, "schedule": "every 720h"}`, fmt.Sprintf(more, p.URL), rest))
+		if status != http.StatusOK || body["outcome"] != "created" {
+			t.Fatalf("%d %v", status, body)
+		}
+		return body["reading"].(object)
+	}
+	const conditions = `, "notify_when": ["price below 1300", "price falls by 5%", "name rises"]`
+	for _, more := range []string{`"urls": ["%s/a", "http://127.0.0.1:1/"]`, `"url": "%s/a"`} {
+		read := try(more+strings.ReplaceAll(conditions, "%", "%%"), "")
+		found := list(read, "conditions")
+		if read["url"] != p.URL+"/a" || read["title"] != "Plans" || read["error"] != nil || len(found) != 3 {
+			t.Fatalf("%v", read)
+		}
+		if fmt.Sprint(found[0]) != "map[condition:price below 1300 met:true values:[map[name:price new:$1,249.00 number:1249]]]" {
+			t.Errorf("%v", found[0])
+		}
+		if fall, name := found[1].(object), found[2].(object); fall["met"] != false || fall["unclear"] != nil || name["unclear"] == nil {
+			t.Errorf("%v", found)
+		}
+	}
+	if read := try(`"urls": ["%s/"]`, ""); read["title"] != "Plans" || read["conditions"] != nil {
+		t.Errorf("without conditions: %v", read)
+	}
+	if read := try(`"urls": ["%s/"]`, `, "stock": ".stock"`); read["title"] != "Plans" || read["error"] != nil {
+		t.Errorf("a field that is not there: %v", read)
+	}
+	p.write("")
+	if read := try(`"urls": ["%s/"]`+strings.ReplaceAll(conditions, "%", "%%"), ""); read["error"].(object)["code"] != "empty" || read["conditions"] != nil {
+		t.Errorf("fields that are not there: %v", read)
+	}
+	if _, body := ask(t, "GET", s.URL+"/v1/monitors", ""); len(list(body, "monitors")) != 0 {
+		t.Errorf("a trial left something: %v", body)
+	}
+}
+
 func TestADestinationThatCannotBeTold(t *testing.T) {
 	s, p := server(t, ""), newPage(t, "one")
 	at := s.URL + "/v1/monitors/plans"
@@ -278,6 +318,7 @@ func TestWhatMonitorsRefuse(t *testing.T) {
 	}{
 		"no schedule":              {"PUT", "/monitors/a", `{"urls": ["https://example.com/"]}`, 400, "invalid_request"},
 		"a trial without schedule": {"POST", "/monitors/a/try", `{"urls": ["https://example.com/"]}`, 400, "invalid_request"},
+		"a trial that reads maybe": {"POST", "/monitors/a/try?read=1", `{"urls": ["https://example.com/"], "schedule": "every 1h"}`, 400, "invalid_request"},
 		"a trial with a mark":      {"POST", "/monitors/a/try", `{"urls": ["https://example.com/"], "schedule": "every 1h", "page": {"headers": {"X-Key": "…"}}}`, 400, "invalid_request"},
 		"a name of another kind":   {"PUT", "/monitors/a%20b", `{"urls": ["https://example.com/"], "schedule": "every 1h"}`, 400, "invalid_request"},
 		"an unknown destination":   {"PUT", "/monitors/a", `{"urls": ["https://example.com/"], "schedule": "every 1h", "notify": ["none"]}`, 400, "invalid_request"},

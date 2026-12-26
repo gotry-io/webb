@@ -89,7 +89,7 @@ func (s *Server) routes() []route {
 		{"DELETE /v1/monitors/{name}", s.deleteMonitor, nil},
 		{"GET /v1/monitors/{name}/pages", s.monitorPages, []string{"cursor"}},
 		{"GET /v1/monitors/{name}/checks", s.monitorChecks, nil},
-		{"POST /v1/monitors/{name}/try", s.tryMonitor, nil},
+		{"POST /v1/monitors/{name}/try", s.tryMonitor, []string{"read"}},
 		{"POST /v1/monitors/{name}/check", s.checkMonitor, nil},
 		{"POST /v1/monitors/{name}/pause", s.pauseMonitor, nil},
 		{"POST /v1/monitors/{name}/resume", s.resumeMonitor, nil},

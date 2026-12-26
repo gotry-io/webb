@@ -645,8 +645,15 @@
         "operationId": "tryMonitor",
         "tags": ["Monitors"],
         "summary": "Try a monitor without writing it",
-        "description": "Checks a monitor as writing it does, and writes nothing. The answer says what writing it would do.",
-        "parameters": [{"$ref": "#/components/parameters/MonitorName"}],
+        "description": "Checks a monitor as writing it does, and writes nothing. The answer says what writing it would do and, with `read`, what the monitor finds on a page now.",
+        "parameters": [
+          {"$ref": "#/components/parameters/MonitorName"},
+          {
+            "name": "read", "in": "query",
+            "description": "Also read the first of `urls`, or the start page of a site, and say what the monitor's conditions make of it",
+            "schema": {"type": "boolean", "default": false}
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -683,6 +690,23 @@
                       "notify": ["team"],
                       "outcome": "changed"
                     }
+                  },
+                  "read": {
+                    "summary": "The number a condition takes from the page",
+                    "value": {
+                      "name": "laptop",
+                      "urls": ["https://example.com/laptop"],
+                      "page": {"fields": {"price": ".price"}},
+                      "schedule": "every 1h",
+                      "notify": ["team"],
+                      "notify_when": ["price falls by 5%"],
+                      "outcome": "created",
+                      "reading": {
+                        "url": "https://example.com/laptop",
+                        "title": "Example Laptop",
+                        "conditions": [{"condition": "price falls by 5%", "met": false, "values": [{"name": "price", "new": "$1,299.00", "number": 1299}]}]
+                      }
+                    }
                   }
                 }
               }
@@ -691,6 +715,7 @@
           "400": {"$ref": "#/components/responses/InvalidRequest"},
           "401": {"$ref": "#/components/responses/Unauthorized"},
           "403": {"$ref": "#/components/responses/Forbidden"},
+          "429": {"$ref": "#/components/responses/Busy"},
           "500": {"$ref": "#/components/responses/Internal"}
         }
       }
@@ -1783,11 +1808,27 @@
             "type": "object",
             "properties": {
               "name": {"type": "string"},
-              "outcome": {"$ref": "#/components/schemas/Outcome"}
+              "outcome": {"$ref": "#/components/schemas/Outcome"},
+              "reading": {"$ref": "#/components/schemas/TrialReading"}
             },
             "required": ["name", "outcome"]
           }
         ]
+      },
+      "TrialReading": {
+        "type": "object",
+        "description": "What the monitor finds on its first page, when `read` asked for it. Nothing of it is kept",
+        "properties": {
+          "url": {"type": "string"},
+          "title": {"type": "string", "description": "The page's title"},
+          "conditions": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/ConditionResult"},
+            "description": "What each of the monitor's conditions says of the page as it is: `met` when it is so already, which is not told"
+          },
+          "error": {"$ref": "#/components/schemas/Failure", "description": "Why the page could not be read"}
+        },
+        "required": ["url"]
       },
       "Outcome": {
         "type": "string",

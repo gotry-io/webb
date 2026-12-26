@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gotry-io/webb/internal/condition"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/monitors"
 	"github.com/gotry-io/webb/internal/store"
@@ -79,6 +80,15 @@ type trial struct {
 	Name       string           `json:"name"`
 	Definition jsontext.Value   `json:",embed"`
 	Outcome    monitors.Outcome `json:"outcome"`
+	Reading    *reading         `json:"reading,omitzero"`
+}
+
+// A reading is what a trial read: a page as the monitor's first check would find it.
+type reading struct {
+	URL        string              `json:"url"`
+	Title      string              `json:"title,omitzero"`
+	Conditions []condition.Finding `json:"conditions,omitzero"`
+	Error      *failure.Error      `json:"error,omitzero"`
 }
 
 // An undelivered is a destination that could not be told.
@@ -150,16 +160,31 @@ func (s *Server) tryMonitor(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	name := r.PathValue("name")
-	outcome, err := s.Monitors.Try(r.Context(), name, text)
-	if err != nil {
+	out := trial{Name: r.PathValue("name")}
+	if out.Outcome, err = s.Monitors.Try(r.Context(), out.Name, text); err != nil {
 		return err
 	}
-	shown, err := s.Monitors.Show(text)
-	if err != nil {
+	if out.Definition, err = s.Monitors.Show(text); err != nil {
 		return err
 	}
-	return answer(w, http.StatusOK, trial{name, shown, outcome})
+	switch reads := r.URL.Query().Get("read"); reads {
+	case "", "false":
+	case "true":
+		done, err := s.atOnce()
+		if err != nil {
+			return err
+		}
+		defer done()
+		var read reading
+		read.URL, read.Title, read.Conditions, err = s.Monitors.Read(r.Context(), text)
+		if read.Error = failure.Of(err); err != nil && read.Error == nil {
+			return err
+		}
+		out.Reading = &read
+	default:
+		return failure.New(failure.InvalidRequest, "read: this is true or false, and not %q", reads)
+	}
+	return answer(w, http.StatusOK, out)
 }
 
 type monitorList struct {

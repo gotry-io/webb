@@ -10,6 +10,7 @@ import (
 
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/clock"
+	"github.com/gotry-io/webb/internal/condition"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/notify"
 	"github.com/gotry-io/webb/internal/site"
@@ -164,6 +165,27 @@ func (r *Runner) Try(ctx context.Context, name string, text []byte) (Outcome, er
 		return "", err
 	}
 	return w.outcome, nil
+}
+
+// Read reads the first page of a monitor, the start page of a site, and returns what its
+// conditions say of it as it is. Nothing of it is kept. The address is returned in any case.
+func (r *Runner) Read(ctx context.Context, text []byte) (at, title string, says []condition.Finding, err error) {
+	d, err := read(text)
+	if err != nil {
+		return "", "", nil, err
+	}
+	at = d.pages()[0].URL
+	ctx, cancel := context.WithTimeout(ctx, d.Page.Timeout)
+	defer cancel()
+	page, err := r.crawler.Reader.Read(ctx, at, d.Page)
+	if err == nil && page.Missing != nil {
+		err = page.Missing
+	}
+	if err != nil {
+		return at, "", nil, err
+	}
+	now := said(page)
+	return at, page.Title, d.when.Judge(condition.Reading{Now: now, New: now.Entries, Named: d.Start == nil}).Findings, nil
 }
 
 // Put writes a monitor whole. One that is there keeps what it holds. It is checked at

@@ -133,6 +133,7 @@ A monitor tells of every change. With `notify_when` it tells only of those that 
 - **It begins with the name** of a [field](extraction.md#fields), or of a field of the [entries](extraction.md#entries). `page` is the text of the whole page, for a monitor that compares its Markdown. A name with a space in it stands in quotation marks.
 - **A text is looked for** in the value, or in each line of the page, as a reader sees it: without the marks of the Markdown and the addresses of its links. It stands in quotation marks of either kind, and one that belongs to the text is written twice.
 - A condition that cannot be meant, such as one about a field the monitor does not have, is refused when the monitor is written, and the message names it. There are at most 20, each of up to 1,000 characters.
+- What it makes of a page can be [tried](api.md#monitoring) before the monitor is written: whether it is so now, and which number it takes.
 
 ### When one is met
 

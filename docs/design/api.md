@@ -243,7 +243,15 @@ The names of headers are shown with `…` for their values, and so is what [acti
 
 The answer to a `PUT` also says its `outcome`: `created`, `changed`, or `unchanged` when the monitor says the same already, in whatever order.
 
-`POST /v1/monitors/{name}/try` takes what `PUT` takes, checks it as strictly and writes nothing. It answers with the name, the definition as it would be shown, and the `outcome` that writing it would have.
+`POST /v1/monitors/{name}/try` takes what `PUT` takes, checks it as strictly and writes nothing. It answers with the name, the definition as it would be shown, and the `outcome` that writing it would have. With `?read=true` it also reads the first of the `urls`, or the start page of a site, and answers under `reading` what the monitor's conditions make of the page as it is, with the numbers they take from it, or the `error` that kept it from being read:
+
+```json
+"reading": {
+  "url": "https://example.com/laptop",
+  "title": "Example Laptop",
+  "conditions": [{"condition": "price falls by 5%", "met": false, "values": [{"name": "price", "new": "$1,299.00", "number": 1299}]}]
+}
+```
 
 `POST /v1/monitors/{name}/check` has it checked now, with the pages that wait after failures; `pause` ends a check under way and `resume` takes the schedule up again. All three answer with the monitor, and `DELETE` with nothing (204): its history is gone too.
 
