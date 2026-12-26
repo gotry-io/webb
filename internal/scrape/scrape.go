@@ -33,10 +33,11 @@ type Document struct {
 	Warning    string   `json:"warning,omitempty"`
 }
 
-// A Page is a document and what a crawl needs of it.
+// A Page is a document, and what a crawl and a monitor need of it.
 type Page struct {
 	Document
-	Anchors []content.Anchor
+	Anchors  []content.Anchor
+	Original []byte // the response as it was served, or as Chromium rendered it
 }
 
 // A View is a page asked of Chromium.
@@ -200,7 +201,7 @@ func (r *Reader) document(ctx context.Context, resp *fetch.Response, image []byt
 		return nil, held{}, err
 	}
 	h := held{Scripts: c.Scripts && kind == "", Shell: c.Shell, Letters: c.Letters}
-	page := &Page{Anchors: c.Anchors, Document: Document{
+	page := &Page{Anchors: c.Anchors, Original: resp.Body, Document: Document{
 		FinalURL: resp.URL, Status: resp.Status, ContentType: resp.Type, Metadata: c.Metadata, PDFPages: pages, Warning: warning,
 	}}
 	if c.Empty && (o.wants(Markdown) || o.wants(HTML) || o.wants(Links)) {
