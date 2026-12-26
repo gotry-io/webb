@@ -35,7 +35,8 @@ const (
 	stuck    = 4 * time.Second        // a request that brought nothing for this long is not waited for
 	settling = 10 * time.Second       // the longest a page is given to
 	poll     = 100 * time.Millisecond
-	maxImage = 20_000 // pixels of a screenshot's height
+	tallest  = 20_000 // pixels of a screenshot's height
+	widest   = 7_680  // and of its width, which is that of the widest window
 )
 
 // The windows a page is shown in unless its options say otherwise.
@@ -509,7 +510,7 @@ func (p *page) picture() ([]byte, error) {
 			return nil, err
 		}
 		shot.CaptureBeyondViewport = new(true)
-		shot.Clip = &devpage.Viewport{Width: size.Width, Height: min(size.Height, maxImage), Scale: 1}
+		shot.Clip = &devpage.Viewport{Width: min(size.Width, widest), Height: min(size.Height, tallest), Scale: 1}
 	}
 	got, err := chromedp.Call(p.ctx, devpage.CaptureScreenshot, shot)
 	if err != nil {

@@ -1,7 +1,9 @@
 package browser
 
 import (
+	"bytes"
 	"fmt"
+	"image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -76,6 +78,28 @@ func TestAPageDoesNotAnswerForTheBrowser(t *testing.T) {
 	</script>`), o))
 	if err != nil || !strings.Contains(string(got.Body), `<button onclick="this.id = 'clicked'" id="clicked">`) {
 		t.Errorf("%v, %v; want the page as it is", got, err)
+	}
+}
+
+// The browser draws a picture in one piece, and ends when one is too large for it, with
+// every page it shows.
+func TestAPictureIsBounded(t *testing.T) {
+	t.Parallel()
+	b := local(t, &address.Guard{Private: true})
+	o := scrape.Defaults()
+	o.Formats, o.FullPage = []string{scrape.Screenshot}, true
+	for name, page := range map[string]string{
+		"a page of that size":         `<body style="margin:0"><div style="width:1000000px;height:1000000px">Text</div>`,
+		"a page that claims the size": `<body style="margin:0"><div style="width:7680px;height:20000px">Text</div><script>for (const name of ["scrollWidth", "scrollHeight"]) Object.defineProperty(document.documentElement, name, {get: () => 1e7})</script>`,
+	} {
+		got, err := b.Show(t.Context(), view(t, written(t, page), o))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if image, err := png.DecodeConfig(bytes.NewReader(got.Image)); err != nil || image.Width != widest || image.Height != tallest {
+			t.Errorf("%s: %+v, %v", name, image, err)
+		}
 	}
 }
 

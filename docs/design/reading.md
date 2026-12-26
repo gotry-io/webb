@@ -79,7 +79,7 @@ The rule reads what the page itself declares. It does not score text, so the sam
 | `html` | The content as HTML, without scripts and styles, with absolute links |
 | `raw` | The page as it was sent, or as Chromium rendered it |
 | `links` | The addresses the content links to, each once, in order |
-| `screenshot` | A PNG of the window, or of the whole page with `full_page` |
+| `screenshot` | A PNG of the window, or of the whole page with `full_page`: its first 7,680 pixels across and 20,000 down |
 
 A response that is Markdown or plain text is its own Markdown. JSON and XML become a fenced block. PDF and Office documents, CSV files and feeds become pages ([documents.md](documents.md)).
 
