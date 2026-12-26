@@ -73,7 +73,7 @@ var inline = []atom.Atom{atom.A, atom.B, atom.Strong, atom.I, atom.Em, atom.S, a
 // readyTables makes each table one that Markdown can write: one that lays out the page
 // gives way to its cells, each a block, and a cell's blocks to lines. A table the
 // converter would not take is written with its cells run together, their values with them.
-func readyTables(doc *html.Node) {
+func readyTables(b *Budget, doc *html.Node) {
 	var tables []*html.Node
 	for n := range doc.Descendants() {
 		if n.DataAtom == atom.Table {
@@ -87,16 +87,21 @@ func readyTables(doc *html.Node) {
 		layout[t] = !tabular(t) || within(t, inline...)
 	}
 	for _, t := range tables {
+		if !b.Goes() {
+			return
+		}
 		if layout[t] {
 			for _, n := range partsOf(t) {
 				becomes(n, atom.Div)
 			}
 			continue
 		}
-		holdSpans(t)
+		if !holdSpans(b, t) {
+			return
+		}
 		for _, n := range partsOf(t) {
 			if isCell(n) {
-				readyCell(n)
+				readyCell(b, n)
 			}
 		}
 	}
@@ -106,9 +111,9 @@ func becomes(n *html.Node, a atom.Atom) { n.DataAtom, n.Data, n.Attr = a, a.Stri
 
 // readyCell writes a cell's content as a table's row can hold it: its blocks as lines, a
 // break between two of them, and its headings strong.
-func readyCell(cell *html.Node) {
+func readyCell(b *Budget, cell *html.Node) {
 	content := &html.Node{Type: html.ElementNode, DataAtom: atom.Span, Data: "span"}
-	(&flat{}).move(cell, content, false)
+	(&flat{budget: b}).move(cell, content, false)
 	for c := content.FirstChild; c != nil; c = content.FirstChild {
 		content.RemoveChild(c)
 		cell.AppendChild(c)
@@ -116,7 +121,14 @@ func readyCell(cell *html.Node) {
 }
 
 // A flat is content being written without blocks.
-type flat struct{ begun, breaks bool }
+type flat struct {
+	budget        *Budget
+	begun, breaks bool
+}
+
+// perLine is what a line takes that was one of many in a text and becomes a text of its
+// own, with a break before it.
+const perLine = 200
 
 // move moves a node's children into another, which takes each block's content in its place.
 func (f *flat) move(from, into *html.Node, pre bool) {
@@ -124,8 +136,12 @@ func (f *flat) move(from, into *html.Node, pre bool) {
 		from.RemoveChild(c)
 		switch {
 		case c.Type == html.TextNode && pre:
-			for i, line := range strings.Split(c.Data, "\n") {
-				f.breaks = f.breaks || i > 0
+			first := true
+			for line := range strings.SplitSeq(c.Data, "\n") {
+				if !first && !f.budget.Take(perLine) {
+					return
+				}
+				f.breaks, first = f.breaks || !first, false
 				f.text(line, into)
 			}
 		case c.Type == html.TextNode:
@@ -170,13 +186,17 @@ func (f *flat) gap(into *html.Node) {
 	f.breaks = false
 }
 
-// maxSpanned is how many cells a table's spans may add to it.
-const maxSpanned = 10_000
+const (
+	maxSpanned = 10_000      // cells that a table's spans may add to it
+	maxShifted = 100_000_000 // cells that may move aside for those, one for each before which one is added
+	perCell    = 32          // bytes an empty cell takes
+)
 
 // holdSpans holds what a table's cells say they span to the table's own rows and
 // columns, and drops it altogether when that is still more than a table has: each cell
-// spanned is written.
-func holdSpans(table *html.Node) {
+// spanned is written. It reports whether there is a budget for the cells that make the
+// table's rows as wide as the widest.
+func holdSpans(b *Budget, table *html.Node) bool {
 	var rows [][]*html.Node
 	columns := 0
 	for _, n := range partsOf(table) {
@@ -194,21 +214,24 @@ func holdSpans(table *html.Node) {
 		}
 		wide = max(wide, min(n, 2*columns))
 	}
-	added := 0
+	added, cells := 0, 0
 	for i, row := range rows {
+		cells += len(row)
 		for _, c := range row {
 			across, down := span(c, "colspan", wide), span(c, "rowspan", len(rows)-i)
 			setSpan(c, across, down)
 			added += across*down - 1
 		}
 	}
-	if added > maxSpanned {
+	if added > maxSpanned || added*wide > maxShifted {
+		wide = columns
 		for _, row := range rows {
 			for _, c := range row {
 				setSpan(c, 1, 1)
 			}
 		}
 	}
+	return b.Take(max(len(rows)*wide-cells, 0) * perCell)
 }
 
 // span is how many rows or columns a cell says it spans, at least 1 and at most most.

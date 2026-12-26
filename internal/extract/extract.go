@@ -123,7 +123,7 @@ func (r *reading) whole(asJSON bool) (place, error) {
 		}
 		r.json = body
 	case !asJSON && r.doc == nil:
-		doc, _, err := content.Parse(r.page.Body, r.page.Type, r.address)
+		doc, _, err := content.Parse(content.NewBudget(r.ctx, content.MaxBuilt), r.page.Body, r.page.Type, r.address)
 		if err != nil {
 			return place{}, err
 		}

@@ -10,6 +10,7 @@ User-visible changes by version. Versions follow [Semantic Versioning](https://s
 - `webb crawl` reads a site from its sitemaps and links, following `robots.txt`, and prints or saves each page.
 - `--fields` and `--entries` take values and lists from pages, JSON, feeds, sitemaps and `llms.txt` by CSS selector or JSON path, the same way each time.
 - `webb map` lists a site's addresses.
+- What is made of a page or a document is bounded in size and time, whatever its author repeats in it: one that goes over fails as `too_large` or `timeout`. Control characters, with which a page could steer a terminal, are in no output but `raw`.
 - `webb serve` offers the same over an HTTP API: pages, maps, and crawls of a site or of a list of addresses, which go on after a restart.
 - The server describes its API in OpenAPI 3.1 at `GET /v1/openapi.json`, for generating clients.
 - Monitors read pages or a site on a schedule and tell what changed, confirmed by a second reading: the text by line, values by name, and new entries of a list. A number that keeps on growing, such as the stars of a repository, is told once a day. A page that is gone, or cannot be read, is told as that. Neither an update of webb nor other options such as `exclude` look like a change of a page, or hide one.

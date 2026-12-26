@@ -284,6 +284,9 @@ const (
 )
 
 func (c chain) at(ctx context.Context, n *html.Node) verdict {
+	if ctx.Err() != nil {
+		return never // what an element holds can take long to look at
+	}
 	last, before := c[len(c)-1], c[:len(c)-1]
 	if n.Type != html.ElementNode || !last.fits(ctx, n) {
 		return no

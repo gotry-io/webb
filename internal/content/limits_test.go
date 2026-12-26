@@ -1,0 +1,108 @@
+package content
+
+import (
+	"context"
+	"fmt"
+	"runtime"
+	"runtime/metrics"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gotry-io/webb/internal/failure"
+)
+
+// numbered are texts with a number each.
+func numbered(format string, n int) string {
+	var b strings.Builder
+	for i := range n {
+		fmt.Fprintf(&b, format, i)
+	}
+	return b.String()
+}
+
+// heap is how many MB are in use while something is done, at most.
+func heap(do func()) int {
+	used := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+	runtime.GC()
+	most, done, ended := uint64(0), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(ended)
+		for {
+			metrics.Read(used)
+			most = max(most, used[0].Value.Uint64())
+			select {
+			case <-done:
+				return
+			case <-time.After(2 * time.Millisecond):
+			}
+		}
+	}()
+	do()
+	close(done)
+	<-ended
+	return int(most >> 20)
+}
+
+// A page of some KB can ask for gigabytes and for hours. What it gets is an answer or a
+// failure, soon, and out of little memory.
+func TestPagesThatAskForMuch(t *testing.T) {
+	r := strings.Repeat
+	const large, late = failure.TooLarge, failure.Timeout
+	for _, c := range []struct {
+		name, page string
+		ends       []failure.Code // none for a page that is read
+	}{
+		{"elements that are repeated in each paragraph", "<p>" + numbered("<i a=%d>", 450) + "</p>" + r("<p>x", 4000), []failure.Code{large}},
+		{"attributes that are repeated in each paragraph", "<p><b" + numbered(" a%d", 4000) + "></p>" + r("<p>x", 4000), []failure.Code{large}},
+		{"elements that are repeated where they are closed", "<p>" + r(r("<b>", 60)+r("<div>", 300)+r("</b>", 60)+r("</div>", 300), 4), nil},
+		{"attributes added to the body", "<body" + numbered(" a%d", 4000) + ">" + r("<body a>", 1000), []failure.Code{large}},
+		{"links in one another", "<p>text<svg>" + numbered("<a href=/%d>", 480) + r("word ", 40_000), []failure.Code{large}},
+		{"links to a long address", "<base href=http://example.com/" + r("a", 100_000) + "/>" + r("<a href=b>c</a>", 2000), []failure.Code{large}},
+		{"quotations in one another", r("<blockquote>", 400) + r("a<br>", 100_000), []failure.Code{large, late}},
+		{"lists in one another", r("<ul><li>", 200) + r("a<br>", 100_000), []failure.Code{large, late}},
+		{"elements that others look for around them", r("<div><b>", 200) + r("<i>a</i>", 100_000), []failure.Code{large, late, ""}},
+		{"code in code", r("<code><u>", 240) + r("<br>", 500_000) + "x", []failure.Code{large, late}},
+		{"tables in one another", r("<table><tr><td>", 120) + r("a<br>", 50_000), []failure.Code{large, late, ""}},
+		{"a wide row over many narrow ones", "<table><tr>" + r("<td>x", 10_000) + r("<tr><td>x<td>y", 10_000) + "</table>", []failure.Code{large}},
+		{"cells across a table that is not as wide", "<table><tr>" + r("<td colspan=1000 rowspan=65534>x", 3000) + r("<tr><td>x<td>y", 300) + "</table>", nil},
+		{"elements too deep in one another", r("<div>", 5000), []failure.Code{large}},
+		{"brackets that nothing closes", "<p>" + r("[", 200_000), nil},
+		{"brackets that one closes", "<p>" + r("[", 200_000) + "]", nil},
+		{"comments between texts", r("a<!---->", 50_000), nil},
+		{"lines of spaces", "<pre>" + r(" ", 200_000) + "a" + r("\n ", 200_000), nil},
+		{"JSON of many things", `<script type="application/ld+json">[` + r("{},", 200_000) + "{}]</script>a", nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			limit := time.Minute
+			if slices.Contains(c.ends, late) {
+				limit = time.Second
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), limit)
+			defer cancel()
+			start := time.Now()
+			var err error
+			most := heap(func() {
+				_, err = Of(ctx, []byte(c.page), "text/html", "https://example.com/", Selection{}, false)
+			})
+			took := time.Since(start)
+			code := failure.Code("")
+			if f := failure.Of(err); f != nil {
+				code = f.Code
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			if c.ends == nil {
+				c.ends = []failure.Code{""}
+			}
+			t.Logf("%d KB: %q after %v and %d MB", len(c.page)>>10, code, took.Round(time.Millisecond), most)
+			if !slices.Contains(c.ends, code) {
+				t.Errorf("it ends with %q, want one of %q", code, c.ends)
+			}
+			if took > limit+10*time.Second || most > 800 {
+				t.Errorf("it took %v and %d MB", took, most)
+			}
+		})
+	}
+}

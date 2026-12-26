@@ -246,7 +246,7 @@ func TestDocumentsAreLookedAtAsPages(t *testing.T) {
 }
 
 func TestHostilePages(t *testing.T) {
-	refuses(t, "elements nested too deep", `{"fields": {"a": "b"}}`, strings.Repeat("<div>", 5000)+"<b>1</b>", htmlDoc, failure.UnsupportedType, "is not HTML that can be read")
+	refuses(t, "elements nested too deep", `{"fields": {"a": "b"}}`, strings.Repeat("<div>", 5000)+"<b>1</b>", htmlDoc, failure.TooLarge, "nested too deep")
 	refuses(t, "a page that is too large", `{"fields": {"a": "b"}}`, strings.Repeat("<b>1</b>", 2<<20), htmlDoc, failure.TooLarge, "10 MB")
 	refuses(t, "JSON nested too deep", `{"fields": {"a": {"path": "0"}}}`, strings.Repeat("[", 100_000)+strings.Repeat("]", 100_000), jsonDoc, failure.UnsupportedType, "is not JSON")
 	refuses(t, "a huge list", `{"entries": {"selector": "b", "fields": {"a": {}}}}`, strings.Repeat("<b>1</b>", maxEntries+1), htmlDoc, failure.TooLarge, "more than 100000 entries")

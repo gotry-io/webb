@@ -8,6 +8,8 @@ import (
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+
+	"github.com/gotry-io/webb/internal/chars"
 )
 
 // Metadata is what a page says about itself. Its JSON is the API's.
@@ -91,26 +93,52 @@ var (
 // its parts, such as a comment, are not the page's.
 func datesOf(text string) map[string]string {
 	type thing struct {
-		Published any `json:"datePublished"`
-		Modified  any `json:"dateModified"`
-	}
-	var all []thing
-	var one struct {
-		thing
-		Graph []thing `json:"@graph"`
-	}
-	if json.Unmarshal([]byte(text), &one) == nil {
-		all = append(one.Graph, one.thing)
-	} else if json.Unmarshal([]byte(text), &all) != nil {
-		return nil
+		Published json.RawMessage `json:"datePublished"`
+		Modified  json.RawMessage `json:"dateModified"`
 	}
 	dates := map[string]string{}
-	for _, t := range all {
-		for name, date := range map[string]any{"datepublished": t.Published, "datemodified": t.Modified} {
-			if text, ok := date.(string); ok && dates[name] == "" {
-				dates[name] = text
+	add := func(t thing) {
+		for name, value := range map[string]json.RawMessage{"datepublished": t.Published, "datemodified": t.Modified} {
+			var date string
+			if dates[name] == "" && json.Unmarshal(value, &date) == nil {
+				dates[name] = chars.Clean(date) // JSON has a way to write any character
 			}
 		}
 	}
+	// each goes through a list one by one: a page can hold millions of them.
+	each := func(list string) error {
+		d := json.NewDecoder(strings.NewReader(list))
+		if _, err := d.Token(); err != nil {
+			return err
+		}
+		for d.More() {
+			var t thing
+			if err := d.Decode(&t); err != nil {
+				return err
+			}
+			add(t)
+		}
+		return nil
+	}
+	var one struct {
+		thing
+		Graph json.RawMessage `json:"@graph"`
+	}
+	if text = strings.TrimSpace(text); !json.Valid([]byte(text)) {
+		return nil
+	}
+	if strings.HasPrefix(text, "[") {
+		if each(text) != nil {
+			return nil
+		}
+		return dates
+	}
+	if json.Unmarshal([]byte(text), &one) != nil {
+		return nil
+	}
+	if one.Graph != nil && string(one.Graph) != "null" && each(string(one.Graph)) != nil {
+		return nil
+	}
+	add(one.thing)
 	return dates
 }

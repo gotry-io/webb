@@ -212,3 +212,29 @@ func TestEncodings(t *testing.T) {
 		t.Errorf("a page that names its encoding itself: %+v, %v", c, err)
 	}
 }
+
+// Characters that tell a terminal something, or turn letters around, reach no output. What
+// marks the direction of a text and what joins its characters stays.
+func TestCharacters(t *testing.T) {
+	c := of(t, "<html lang=\"e\x1bn\"><head><title>A \x1b]0;b\x07&#27;[31mc\u009b</title><meta name=description content=\"d&#x202e;e\"></head>"+
+		"<body title=\"f&#8;\"><main><p>g\x1b[2Jh&#13;&#10;i\tj</p><pre>k\tl\r\nm\x00\x7f</pre><p>\u202en\u200f\u2067o\u2069\u200dp\u00adq</p>"+
+		"<a href=\"/r\x1bs\" title=\"t\x07\">u\x1b[0mv</a></main></body></html>", selection(t, true, nil, nil))
+	if want := "g[2Jh i j\n\n```\nk\tl\nm\n```\n\nn\u200f\u2067o\u2069\u200dp\u00adq\n\n[u\\[0mv](https://example.com/r%1Bs \"t\")"; c.Markdown != want {
+		t.Errorf("Markdown: %q, want %q", c.Markdown, want)
+	}
+	if want := (Metadata{Title: "A ]0;b[31mc", Description: "de", Language: "en"}); c.Metadata != want {
+		t.Errorf("metadata: %+q, want %+q", c.Metadata, want)
+	}
+	if len(c.Anchors) != 1 || c.Anchors[0] != (Anchor{"https://example.com/r%1Bs", "u[0mv"}) || c.Links[0] != c.Anchors[0].URL {
+		t.Errorf("links: %q, %q", c.Anchors, c.Links)
+	}
+	if strings.ContainsFunc(c.HTML, func(r rune) bool { return r < ' ' && r != '\n' && r != '\t' || r == 0x7f || r == 0x9b || r == 0x202e }) {
+		t.Errorf("HTML: %q", c.HTML)
+	}
+	for kind, want := range map[string]string{"text/plain": "a[2Jb\nc", "text/markdown": "a[2Jb\nc", "application/json": "```json\na[2Jb\nc\n```"} {
+		c, err := Of(t.Context(), []byte("a\x1b[2Jb\r\n\u202ec"), kind, address, selection(t, true, nil, nil), false)
+		if err != nil || c.Markdown != want {
+			t.Errorf("%s: %+v, %v, want %q", kind, c, err, want)
+		}
+	}
+}

@@ -18,6 +18,7 @@ import (
 	"golang.org/x/net/html/atom"
 	"golang.org/x/net/html/charset"
 
+	"github.com/gotry-io/webb/internal/chars"
 	"github.com/gotry-io/webb/internal/failure"
 )
 
@@ -132,31 +133,34 @@ func utf8(body []byte, contentType string) []byte {
 	return bytes.TrimPrefix(out, []byte("\ufeff"))
 }
 
-// plain is a text with plain line endings and no space at the ends of its lines.
+// plain is a text of what a text may hold, without space at the ends of its lines.
 func plain(body []byte) string {
-	lines := strings.Split(strings.ReplaceAll(string(body), "\r\n", "\n"), "\n")
-	for i, l := range lines {
-		lines[i] = strings.TrimRight(l, " \t\r")
+	text := chars.Clean(string(body))
+	var b strings.Builder
+	b.Grow(len(text))
+	for line := range strings.Lines(text) {
+		said, ended := strings.CutSuffix(line, "\n")
+		b.WriteString(strings.TrimRight(said, " \t"))
+		if ended {
+			b.WriteByte('\n')
+		}
 	}
-	return strings.Trim(strings.Join(lines, "\n"), "\n")
+	return strings.Trim(b.String(), "\n")
 }
-
-var ticks = regexp.MustCompile("(?m)^`{3,}")
 
 // fenced is a text as a code block, its fence longer than any the text holds.
 func fenced(text, language string) string {
-	fence := "```"
-	for _, run := range ticks.FindAllString(text, -1) {
-		if len(run) >= len(fence) {
-			fence = strings.Repeat("`", len(run)+1)
-		}
+	longest := 2
+	for line := range strings.Lines(text) {
+		longest = max(longest, len(line)-len(strings.TrimLeft(line, "`")))
 	}
+	fence := strings.Repeat("`", longest+1)
 	return fence + language + "\n" + text + "\n" + fence
 }
 
 // Parse reads an HTML page and the address its links are relative to. Its links and
 // images have their addresses in full.
-func Parse(body []byte, contentType, address string) (*html.Node, *url.URL, error) {
+func Parse(b *Budget, body []byte, contentType, address string) (*html.Node, *url.URL, error) {
 	if kind := TypeOf(body, contentType); !isHTML(kind) {
 		return nil, nil, failure.New(failure.UnsupportedType, "a response of type %s has no elements to select", failure.Said(kind))
 	}
@@ -164,29 +168,30 @@ func Parse(body []byte, contentType, address string) (*html.Node, *url.URL, erro
 	if len(body) > MaxHTML {
 		return nil, nil, failure.New(failure.TooLarge, "the page's HTML is larger than %d MB", MaxHTML>>20)
 	}
-	doc, err := html.Parse(bytes.NewReader(body))
+	doc, err := ParseHTML(b.ctx, body)
 	if err != nil {
-		return nil, nil, failure.New(failure.UnsupportedType, "the page is not HTML that can be read: %w", err)
+		return nil, nil, err
 	}
 	base := baseOf(doc, address)
-	absolute(doc, base)
-	return doc, base, nil
+	absolute(b, doc, base)
+	return doc, base, b.Err()
 }
 
 func ofHTML(ctx context.Context, body []byte, contentType, address string, s Selection, keepImages bool) (*Content, error) {
-	doc, base, err := Parse(body, contentType, address)
+	b := NewBudget(ctx, MaxBuilt)
+	doc, base, err := Parse(b, body, contentType, address)
 	if err != nil {
 		return nil, err
 	}
 	c := &Content{Metadata: metadataOf(doc, base), Scripts: scripted(doc)}
 	c.Shell = c.Scripts && letters(cascadia.Query(doc, cascadia.MustCompile("body"))) < fewLetters
-	c.Anchors = anchors(doc)
+	c.Anchors = anchors(b, doc)
 	roots := s.of(ctx, doc)
-	if ctx.Err() != nil {
-		return nil, failure.New(failure.Timeout, "finding the page's content took longer than allowed")
-	}
 	for _, root := range roots {
-		tidy(root)
+		tidy(b, root)
+	}
+	if b.Goes(); b.Err() != nil {
+		return nil, b.Err()
 	}
 	c.Empty = !slices.ContainsFunc(roots, shows)
 	if c.Empty {
@@ -195,14 +200,16 @@ func ofHTML(ctx context.Context, body []byte, contentType, address string, s Sel
 	for _, root := range roots {
 		c.Letters += letters(root)
 	}
-	for _, a := range anchors(roots...) {
+	for _, a := range anchors(b, roots...) {
 		c.Links = append(c.Links, a.URL)
 	}
-	if c.HTML, err = render(roots); err != nil {
+	if c.HTML, err = render(b, roots); err != nil {
 		return nil, err
 	}
-	c.Markdown, err = markdown(roots, keepImages)
-	return c, err
+	if c.Markdown, err = markdown(b, roots, keepImages); err != nil {
+		return nil, err
+	}
+	return c, nil
 }
 
 // unseen are the elements a reader sees nothing of, or nothing that is text.
@@ -353,23 +360,37 @@ func setAttribute(n *html.Node, key, value string) {
 // TextOf is an element's text on one line, without that of the elements in it a reader
 // sees nothing of.
 func TextOf(n *html.Node) string {
-	var b strings.Builder
+	var out strings.Builder
+	gap := false // white space stands before what comes next
 	var walk func(*html.Node)
 	walk = func(n *html.Node) {
 		if n.Type == html.TextNode {
-			b.WriteString(n.Data)
+			for text := n.Data; text != ""; {
+				word := strings.TrimLeftFunc(text, unicode.IsSpace)
+				gap = gap || len(word) < len(text)
+				end := strings.IndexFunc(word, unicode.IsSpace)
+				if end < 0 {
+					end = len(word)
+				}
+				if end > 0 {
+					if gap && out.Len() > 0 {
+						out.WriteByte(' ')
+					}
+					gap = false
+					out.WriteString(word[:end])
+				}
+				text = word[end:]
+			}
 		}
 		for c := range n.ChildNodes() {
 			if !unseen[c.DataAtom] {
 				walk(c)
 			}
 		}
-		if blocks[n.DataAtom] {
-			b.WriteByte(' ')
-		}
+		gap = gap || blocks[n.DataAtom]
 	}
 	walk(n)
-	return strings.Join(strings.Fields(b.String()), " ")
+	return out.String()
 }
 
 // fewLetters is how little text a page that is still to be built by its scripts holds.
@@ -427,13 +448,16 @@ func baseOf(doc *html.Node, address string) *url.URL {
 // addresses are the attributes that hold one.
 var addresses = []string{"href", "src", "poster", "action", "formaction", "cite"}
 
-// absolute writes the addresses in a page's attributes in full.
-func absolute(doc *html.Node, base *url.URL) {
+// lateSource is where a page that loads its images late holds their addresses meanwhile.
+const lateSource = "data-src"
+
+// absolute writes the addresses in a page's attributes in full, as long as there is a
+// budget for it: each may take over what its base says.
+func absolute(b *Budget, doc *html.Node, base *url.URL) {
 	for n := range doc.Descendants() {
 		if n.DataAtom == atom.Img {
 			src := strings.TrimSpace(attribute(n, "src"))
-			// A page that loads its images late holds the address elsewhere meanwhile.
-			if late := strings.TrimSpace(attribute(n, "data-src")); late != "" && (src == "" || strings.HasPrefix(src, "data:")) {
+			if late := strings.TrimSpace(attribute(n, lateSource)); late != "" && (src == "" || strings.HasPrefix(src, "data:")) {
 				setAttribute(n, "src", late)
 			}
 		}
@@ -442,37 +466,48 @@ func absolute(doc *html.Node, base *url.URL) {
 				if to, err := base.Parse(text); err == nil {
 					n.Attr[i].Val = to.String()
 				}
+				if !b.Take(len(n.Attr[i].Val)) {
+					return
+				}
 			}
 		}
 	}
 }
 
-// anchors are the links within the elements, each address once, in order.
-func anchors(roots ...*html.Node) []Anchor {
+// anchors are the links within the elements, each address once, in order, as far as the
+// budget goes: links can be in one another, and each says what is in it.
+func anchors(b *Budget, roots ...*html.Node) []Anchor {
 	var out []Anchor
 	at := map[string]int{}
 	for _, root := range roots {
-		visit := func(n *html.Node) {
+		visit := func(n *html.Node) bool {
 			if n.DataAtom != atom.A && n.DataAtom != atom.Area {
-				return
+				return true
 			}
 			to, err := url.Parse(attribute(n, "href"))
 			if err != nil || (to.Scheme != "http" && to.Scheme != "https") || to.Host == "" {
-				return
+				return b.Goes()
 			}
-			text := TextOf(n)
-			i, known := at[to.String()]
+			address, text := to.String(), TextOf(n)
+			i, known := at[address]
 			switch {
 			case !known:
-				at[to.String()] = len(out)
-				out = append(out, Anchor{URL: to.String(), Text: text})
+				at[address] = len(out)
+				out = append(out, Anchor{URL: address, Text: text})
+				return b.Take(len(address) + len(text))
 			case out[i].Text == "":
 				out[i].Text = text
+				return b.Take(len(text))
 			}
+			return b.Goes()
 		}
-		visit(root)
+		if !visit(root) {
+			break
+		}
 		for n := range root.Descendants() {
-			visit(n)
+			if !visit(n) {
+				break
+			}
 		}
 	}
 	return out
@@ -483,13 +518,16 @@ var symbols = regexp.MustCompile(`^[^\p{L}\p{N}]*$`)
 // tidy takes out what stands in a page for its reader's convenience and says nothing:
 // the sign that links a heading to itself, links that hold nothing, and the attributes
 // that only a browser acts on.
-func tidy(root *html.Node) {
+func tidy(b *Budget, root *html.Node) {
 	var out []*html.Node
 	for n := range root.Descendants() {
 		if n.Type != html.ElementNode {
 			continue
 		}
 		if n.DataAtom == atom.A && attribute(n, "href") != "" {
+			if !b.Goes() {
+				return
+			}
 			if !shows(n) || (within(n, headings...) && strings.Contains(attribute(n, "href"), "#") && symbols.MatchString(TextOf(n)) && !hasImage(n)) {
 				out = append(out, n)
 				continue
@@ -513,17 +551,30 @@ func hasImage(n *html.Node) bool {
 	return false
 }
 
-func render(roots []*html.Node) (string, error) {
-	var b strings.Builder
+func render(b *Budget, roots []*html.Node) (string, error) {
+	out := &bounded{budget: b}
 	for i, root := range roots {
 		if i > 0 {
-			b.WriteByte('\n')
+			out.text.WriteByte('\n')
 		}
-		if err := html.Render(&b, root); err != nil {
+		if err := html.Render(out, root); err != nil {
 			return "", err
 		}
 	}
-	return b.String(), nil
+	return out.text.String(), nil
+}
+
+// A bounded is a text that is written within a budget.
+type bounded struct {
+	text   strings.Builder
+	budget *Budget
+}
+
+func (w *bounded) Write(p []byte) (int, error) {
+	if !w.budget.Take(len(p)) {
+		return 0, w.budget.Err()
+	}
+	return w.text.Write(p)
 }
 
 // blocks start a line of their own.

@@ -40,7 +40,7 @@ When Chromium fails, and the plain answer holds what was asked for, that is give
 - **Identity:** `User-Agent: Mozilla/5.0 (compatible; webb/<version>; +https://github.com/gotry-io/webb)`. In Chromium, `webb/<version>` follows the browser's own. `headers` in the options are sent to the scheme and host the page's address names, and not on to others after a redirect.
 - **Spacing:** requests to one host start at least 250 ms apart. A crawl keeps its [`delay`, and the site's `Crawl-delay`](crawling.md#order-and-limits), between its pages. After `429` or `503` with `Retry-After`, the host is left alone until then, for at most 7 days, whether a plain request or Chromium was told so. A request that has the time waits for it; one that has not is `rate_limited` at once, with `retry_at`.
 - **Retries:** a connection that failed before an answer came is tried once more. An answer is never asked for again.
-- **Limits:** 10 redirects, 32 MB of body and 10 MB of HTML, 60 seconds for the whole page unless `timeout` says otherwise. In a crawl or a monitor, waiting for Chromium while it shows other pages is not part of it: a page is not slow because webb is busy. Whoever asks for one page over the API waits for the answer, so there it is. A `robots.txt` or a sitemap has 60 seconds too.
+- **Limits:** 10 redirects, 32 MB of body, 60 seconds for the whole page unless `timeout` says otherwise, and [what is made of the page](#limits). In a crawl or a monitor, waiting for Chromium while it shows other pages is not part of it: a page is not slow because webb is busy. Whoever asks for one page over the API waits for the answer, so there it is. A `robots.txt` or a sitemap has 60 seconds too.
 - **Addresses:** [ADR 0006](../adr/0006-addresses-it-may-reach.md).
 - **Language:** `languages` sets `Accept-Language`.
 
@@ -99,6 +99,37 @@ What webb makes of a page holds only characters a text needs: the Markdown, the 
 
 `raw` is the page as it was sent, with every character it has. A program that shows it in a terminal takes care of them itself.
 
+## Limits
+
+A page of some KB can ask for gigabytes. Its author leaves 400 elements open, which a browser then repeats in each paragraph; puts a line into 400 quotations, each of which writes two characters before it; or names one long address as the base of 100,000 links. What webb builds of a page is therefore counted while it is built, and has one limit however it comes about:
+
+| | At most |
+|---|---|
+| HTML that is taken apart, sent or rendered, or made of a [document](documents.md#safety) | 10 MB |
+| Elements, texts and attributes, those among them that HTML has a reader add | 2 million |
+| Elements in one another | 512 |
+| What is written: addresses in full, the texts of links, HTML, Markdown, and the cells that fill a table up | 64 MB together |
+
+- **What goes over one fails** as `too_large`. Nothing is cut short without a word.
+- **Every step ends with the page's `timeout`,** the conversion to Markdown among them. None goes on by itself after the answer was given: a step that takes long looks at the time in between.
+- **They are far from real pages.** Of 36 public ones, among them specifications and long encyclopedia articles of up to 2 MB, none held more than 75,000 elements, texts and attributes, and none took more than 3 MB to write.
+- **In memory,** a page at its limits takes several hundred MB for a moment.
+
+### Why a total
+
+The parser and the Markdown converter know no limits of their own but for the depth, and neither can be interrupted. How others keep hostile input small, by their documentation in December 2026:
+
+| | Limit |
+|---|---|
+| Apache Tika | what is written may be 100 times what was read, once it is over a threshold, and elements 100 deep |
+| Expat | entities may make 100 times of what was read, from 8 MB on, and its memory be 100 times as much, from 64 MB on |
+| Apache POI | a ZIP file's part may unpack to 100 times its size |
+| Pandoc | none. It advises a time limit around it, and a memory limit of its runtime |
+
+- **A total and not a ratio.** 100 times 10 MB is 1 GB. A total says what a server needs, whatever is sent.
+- **Counted where it is built,** and not measured by the process, which reads other pages meanwhile. A process of its own for each page could be killed from outside, but costs time for every page and needs another way to do it on each system.
+- **Between two steps of the libraries.** The parser is given the page tag by tag, so that between two of them webb sees what it has repeated and what the next one can make it repeat. The converter calls webb for each element, and is left there. Tests hold both to give what the libraries give by themselves.
+
 ## Failures
 
 | Code | Meaning | Worth trying again |
@@ -112,7 +143,7 @@ What webb makes of a page holds only characters a text needs: the Markdown, the 
 | `challenge` | A page that asks for proof of being human | rarely |
 | `not_found` | 404 or 410 | no |
 | `http_error` | Any other status outside 2xx | yes |
-| `too_large` | The body is over the limit | no |
+| `too_large` | The body, or what is made of it, is over the limit | no |
 | `unsupported_type` | A type webb cannot turn into what was asked for | no |
 | `empty` | The page was read and holds no content, or nothing of what was asked for | perhaps |
 | `browser` | Chromium is missing, or failed to load the page | perhaps |
