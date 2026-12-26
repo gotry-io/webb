@@ -1,0 +1,8 @@
+{
+  "name": "acceptance",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@mendable/firecrawl-js": "4.61.0"
+  }
+}

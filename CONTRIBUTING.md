@@ -13,8 +13,9 @@ Thanks for your interest. People act on what webb tells them a page says, so cha
 You need Go, in the version `go.mod` names, and Chrome or Chromium for the tests that use a browser.
 
 ```bash
-make build    # ./webb
-make check    # everything CI checks
+make build       # ./webb
+make check       # what every change passes
+make acceptance  # for changes to the API: runs the Firecrawl SDKs, with Node and Python 3
 ```
 
 [docs/architecture.md](docs/architecture.md#packages) says which package owns what.
