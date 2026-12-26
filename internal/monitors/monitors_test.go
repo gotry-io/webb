@@ -774,6 +774,8 @@ func TestADefinitionAsItWasShownIsRefused(t *testing.T) {
 	for definition, want := range map[string]string{
 		`{"urls": ["@/a"], "schedule": "every 1h", "page": {"headers": {"Cookie": "…"}}}`:               "page.headers.Cookie: ",
 		`{"urls": ["@/a"], "schedule": "every 1h", "page": {"actions": [{"fill": "#q", "with": "…"}]}}`: "page.actions.0.with: ",
+		`{"urls": ["@/a", "@/a?key=…"], "schedule": "every 1h"}`:                                        "urls.1: ",
+		`{"url": "@/a?key=…", "schedule": "every 1h"}`:                                                  "url: ",
 	} {
 		_, err := b.Put(t.Context(), "m", []byte(strings.ReplaceAll(definition, "@", b.site)))
 		if !failure.Is(err, failure.InvalidRequest) || !strings.HasPrefix(failure.Of(err).Message, want) {

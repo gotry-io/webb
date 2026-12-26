@@ -243,7 +243,7 @@ The answer, and that of `GET`, is the monitor as it was written, without the val
 - `pages` counts those it holds, and `failing` those of them that could not be read the last time. `error` is why a site could not be read at all.
 - `undelivered` lists the destinations that could not be told the last time, each with `to`, the `error`, and `next_try_at`.
 
-The names of headers are shown with `…` for their values, and so is what [actions](actions.md) type, and destinations [without their secrets](notifications.md#secrets). A definition that holds this mark is refused, so that one that was shown is not written back without its secrets.
+The names of headers are shown with `…` for their values, and so is what [actions](actions.md) type, and destinations [without their secrets](notifications.md#secrets). A definition that holds this mark in one of these places, or in an address, is refused, so that one that was shown is not written back without its secrets.
 
 The answer to a `PUT` also says its `outcome`: `created`, `changed`, or `unchanged` when the monitor says the same already, in whatever order.
 

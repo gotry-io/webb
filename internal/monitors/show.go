@@ -39,8 +39,12 @@ func (r *Runner) Show(definition []byte) (jsontext.Value, error) {
 // unhidden refuses a definition as it was shown, whose secrets would be lost.
 func unhidden(definition []byte) error {
 	_, err := each(definition, func(at, value string) (string, error) {
-		if secret(at) && value == hidden {
-			return "", invalid("%s: %s stands for a value that webb does not show; write the value itself", strings.ReplaceAll(at[1:], "/", "."), hidden)
+		where := strings.ReplaceAll(at[1:], "/", ".")
+		switch {
+		case secret(at) && value == hidden:
+			return "", invalid("%s: %s stands for a value that webb does not show; write the value itself", where, hidden)
+		case (at == "/url" || strings.HasPrefix(at, "/urls/")) && strings.Contains(value, hidden):
+			return "", invalid("%s: %s stands for something left out; write the whole address, and %%E2%%80%%A6 where the character belongs to it", where, hidden)
 		}
 		return value, nil
 	})

@@ -206,7 +206,7 @@ A backup holds the password and the tokens of its server, those in notification 
 - **Headers** and what `fill` types stand as `…`. webb [refuses a file](cli.md#the-commands) in which one still does, and names it. A few whose values are no secrets are written out, such as `Accept-Language` and `User-Agent`.
 - **A login** that is a cookie or is typed ends with the old program. [`webb session login`](sessions.md) makes one that webb renews, and the top of the file says so where a watch has either.
 - **Notification addresses** are not printed, only their kind.
-- **Addresses of pages:** a user name and password are taken out. A parameter whose name says that it is a secret, such as `token` or `api_key`, stands as `…`, and the monitor is not watched until it is filled in. webb cannot know every secret in an address, and the top of the file asks to look through them.
+- **Addresses of pages:** a user name and password are taken out. A parameter whose name says that it is a secret, such as `token` or `api_key`, stands as `…`, which webb refuses in an address, and the monitor is written as comments until it is filled in. webb cannot know every secret in an address, and the top of the file asks to look through them.
 - **Not shown, only named:** the body of a request, scripts, proxies, and the text of messages.
 - The settings are read by name. Its password, its tokens and the keys of language models are not among them.
 
