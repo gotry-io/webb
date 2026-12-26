@@ -14,11 +14,15 @@ import (
 	"time"
 
 	"github.com/gotry-io/webb/internal/client"
+	"github.com/gotry-io/webb/internal/condition"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/file"
 	"github.com/gotry-io/webb/internal/monitors"
 	"github.com/gotry-io/webb/internal/wire"
 )
+
+// patience is how long the command that writes a monitor waits for its check.
+const patience = 30 * time.Second
 
 // server adds the option of which server is asked, and returns what makes its client once
 // it is parsed.
@@ -138,18 +142,55 @@ func addMonitor(ctx context.Context, c *call) error {
 			return errReported
 		}
 	}
-	if !*dry {
-		if m, err = s.Write(ctx, name, definition); err != nil {
-			return err
-		}
+	if *dry {
+		return c.wrote(m, old)
 	}
-	if err := c.wrote(m, old); err != nil {
+	var checked time.Time
+	if old != nil {
+		checked = old.CheckedAt
+	}
+	since, err := s.Newest(ctx)
+	if err != nil {
 		return err
 	}
-	if m.Outcome == client.Created && !*dry {
-		fmt.Fprintf(c.err, "Its first check is under way: \"webb monitor check %s\" waits for it and says what was found.\n", name)
+	if m, err = s.Write(ctx, name, definition); err != nil {
+		return err
 	}
-	return nil
+	if err := c.wrote(m, old); err != nil || m.Outcome == client.Unchanged || !s.Due(m) {
+		return err
+	}
+	return c.firstCheck(ctx, s, name, checked, since, patience)
+}
+
+// firstCheck says what the check found that follows from writing a monitor, as far as it
+// ends in a time: the one after its last, whose changes come after a cursor.
+func (c *call) firstCheck(ctx context.Context, s *client.Client, name string, last time.Time, since string, within time.Duration) error {
+	waiting, cancel := context.WithTimeout(ctx, within)
+	defer cancel()
+	k, changes, err := s.Wait(waiting, name, last, since)
+	if waiting.Err() != nil && ctx.Err() == nil {
+		fmt.Fprintf(c.err, "The check is still under way: \"webb monitor check %s\" waits for it and says what was found.\n", name)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	first := 0
+	for first < len(changes) && changes[first].First {
+		first++
+	}
+	if first > 0 && changes[0].Conditions != nil {
+		c.stands(changes[0].URL, changes[0].Title, changes[0].Conditions)
+	}
+	return c.checked(ctx, s, name, k, changes[first:])
+}
+
+// stands says what conditions make of a page as it is.
+func (c *call) stands(url, title string, conditions []condition.Finding) {
+	fmt.Fprintf(c.out, "  %s\n", strings.TrimSpace(oneLine(url)+"  "+oneLine(title)))
+	for _, f := range conditions {
+		fmt.Fprintf(c.out, "  %s\n", judged(f, "so already", "not so now"))
+	}
 }
 
 // given is what a value says that another does not, as JSON in its order: of a monitor
@@ -224,10 +265,7 @@ func (c *call) wrote(m, old *client.Monitor) error {
 		c.tell(oneLine(r.URL), errors.New(oneLine(r.Error.Error())))
 		return errReported
 	}
-	fmt.Fprintf(c.out, "  %s\n", strings.TrimSpace(oneLine(r.URL)+"  "+oneLine(r.Title)))
-	for _, f := range r.Conditions {
-		fmt.Fprintf(c.out, "  %s\n", judged(f, "so already", "not so now"))
-	}
+	c.stands(r.URL, r.Title, r.Conditions)
 	return nil
 }
 
@@ -505,22 +543,31 @@ func checkMonitors(ctx context.Context, c *call) error {
 		if err != nil {
 			return err
 		}
-		c.showAll(changes)
-		fmt.Fprintf(c.out, "%s: %s\n", name, found(k))
-		if k.Error == nil && k.Pages["error"] == 0 {
-			return nil
-		}
-		pages, err := s.Pages(ctx, name)
-		if err != nil {
-			return err
-		}
-		for _, p := range pages {
-			if p.Error != nil && p.Status == "error" {
-				c.tell(oneLine(p.URL), errors.New(oneLine(p.Error.Error())))
-			}
-		}
-		return errReported
+		return c.checked(ctx, s, name, k, changes)
 	})
+}
+
+// checked says what a check came to: the changes it found, how many pages it read, and
+// what is to be known of them. It fails when one could not be read.
+func (c *call) checked(ctx context.Context, s *client.Client, name string, k *client.Check, changes []client.Change) error {
+	c.showAll(changes)
+	fmt.Fprintf(c.out, "%s: %s\n", name, found(k))
+	pages, err := s.Pages(ctx, name)
+	if err != nil {
+		return err
+	}
+	for _, p := range pages {
+		switch {
+		case p.Error != nil && p.Status == "error":
+			c.tell(oneLine(p.URL), errors.New(oneLine(p.Error.Error())))
+		case p.Warning != "":
+			c.tell(oneLine(p.URL), errors.New(oneLine(p.Warning)))
+		}
+	}
+	if k.Error != nil || k.Pages["error"] > 0 {
+		return errReported
+	}
+	return nil
 }
 
 func pauseMonitors(ctx context.Context, c *call) error {

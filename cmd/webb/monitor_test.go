@@ -51,12 +51,16 @@ func TestMonitors(t *testing.T) {
   not so now: page has 'gone, sold'
 `, "", done, append(add, "--dry-run")...)
 	is("still none", "", "There are no monitors. \"webb monitor add\" makes one.\n", done, "monitor", "list")
-	is("adding", "created    plans\n", "Its first check is under way: \"webb monitor check plans\" waits for it and says what was found.\n", done, add...)
+	is("adding", `created    plans
+  http://site/pro  Plans
+  not so now: price falls by 5%: $20 a month, read as 20
+  not so now: page has 'gone, sold'
+plans: 1 page: 1 new
+`, "", done, add...)
 	is("the same again", "unchanged  plans\n", "", done, add...)
 	is("another of its name", "", "webb: plans: there is a monitor of this name, and writing this one replaces it whole. --replace says that this is meant. What changes: "+
 		`notify_when (no longer price falls by 5%, page has 'gone, sold'), page.fields (no longer {"price":{"selector":"p"}}), page.formats (no longer markdown), page.headers (no longer {"X-Key":"…"}), schedule (every 720h, now daily at 9:00), urls (http://site/pro, now http://site/)`+"\n", failed,
 		"monitor", "add", "plans", p.URL+"/", "--schedule", "daily at 9:00")
-	webb("monitor", "check", "plans") // ends with the first check, or after it
 	is("a list", `NAME   STATE   PAGES  CHECKED           NEXT
 plans  active  1      <then>  <then>
 `, "", done, "monitor", "list")
@@ -144,6 +148,7 @@ monitors:
 	is("checking one that is paused", "", "webb: plans: paused: the monitor is paused; resume it to have it checked\n", failed, "monitor", "check", "plans")
 	is("resuming", "resumed  plans: next check <then>\n", "", done, "monitor", "resume", "plans")
 	is("replacing", "changed    plans: schedule (every 720h, now every 1h)\n", "", done, append(add, "--schedule", "every 1h", "--replace")...)
+	is("replacing what is read", "changed    plans: page.exclude (now h1)\nplans: 1 page: 1 same\n", "", done, append(add, "--schedule", "every 1h", "--exclude", "h1", "--replace")...)
 	is("deleting", "deleted  plans\n", "", done, "monitor", "delete", "plans")
 	is("the changes of none", "", "webb: unknown_monitor: there is no such monitor\n", failed, "changes", "plans")
 }
@@ -166,9 +171,13 @@ func TestChangesThatAreJudged(t *testing.T) {
 
 func TestAMonitorThatCannotRead(t *testing.T) {
 	p, webb := watching(t, "text")
-	webb("monitor", "add", "terms", p.URL+"/missing", p.URL+"/", "--schedule", "daily at 9:00")
-	out, errs, status := webb("monitor", "check", "terms")
-	if !strings.HasSuffix(out, "terms: 2 pages: 1 new, 1 could not be read\n") && !strings.HasSuffix(out, "terms: 2 pages: 1 same, 1 could not be read\n") || errs != "webb: "+p.URL+"/missing: not_found: the page does not exist: status 404\n" || status != failed {
+	missing := "webb: " + p.URL + "/missing: not_found: the page does not exist: status 404\n"
+	out, errs, status := webb("monitor", "add", "terms", p.URL+"/missing", p.URL+"/", "--schedule", "daily at 9:00")
+	if out != "created    terms\nterms: 2 pages: 1 new, 1 could not be read\n" || errs != missing || status != failed {
+		t.Errorf("adding it: %d %s\n%s", status, errs, out)
+	}
+	out, errs, status = webb("monitor", "check", "terms")
+	if out != "terms: 2 pages: 1 same, 1 could not be read\n" || errs != missing || status != failed {
 		t.Errorf("%d %s\n%s", status, errs, out)
 	}
 	if out, _, _ := webb("monitor", "list"); !strings.HasSuffix(out, "  1 page could not be read\n") {
@@ -176,6 +185,39 @@ func TestAMonitorThatCannotRead(t *testing.T) {
 	}
 	if out, _, _ := webb("monitor", "show", "--pages", "terms"); !strings.Contains("\n"+out, "\nerror    -                 "+p.URL+"/missing\n         not_found: the page does not exist: status 404\n") {
 		t.Errorf("%s", out)
+	}
+}
+
+// What a reader should know of a page is said with its check, too.
+func TestAMonitorWithAWarning(t *testing.T) {
+	p, webb := watching(t, "text")
+	warning := "webb: " + p.URL + "/: 1 of the 2 entries has the key of another\n"
+	if out, errs, status := webb("monitor", "add", "twice", p.URL+"/", "--schedule", "daily at 9:00", "--entries", `{"selector": "body, main", "fields": {"a": {}}}`); out != "created    twice\ntwice: 1 page: 1 new\n" || errs != warning || status != done {
+		t.Errorf("adding it: %d %s\n%s", status, errs, out)
+	}
+	if out, errs, status := webb("monitor", "check", "twice"); out != "twice: 1 page: 1 same\n" || errs != warning || status != done {
+		t.Errorf("checking it: %d %s\n%s", status, errs, out)
+	}
+}
+
+// A first check that takes long goes on without the command.
+func TestAFirstCheckThatTakesLong(t *testing.T) {
+	hold := make(chan struct{})
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-hold }))
+	defer site.Close()
+	defer close(hold)
+	s, err := client.New(client.Options{Server: apitest.Server(t, "")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.Write(t.Context(), "slow", []byte(`{"urls": ["`+site.URL+`"], "schedule": "every 1h"}`)); err != nil {
+		t.Fatal(err)
+	}
+	var out, errs bytes.Buffer
+	c := &call{out: &out, err: &errs}
+	if err := c.firstCheck(t.Context(), s, "slow", time.Time{}, "", 10*time.Millisecond); err != nil || out.Len() > 0 || errs.String() != "The check is still under way: \"webb monitor check slow\" waits for it and says what was found.\n" {
+		t.Errorf("%v, %q, %q", err, out.String(), errs.String())
 	}
 }
 

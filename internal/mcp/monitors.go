@@ -22,9 +22,6 @@ const (
 	maxFound = 5
 	// lastChecks are how many are listed of a monitor.
 	lastChecks = 10
-	// soon is how near a check is that follows from writing a monitor. The server's clock
-	// need not be this one.
-	soon = 10 * time.Second
 )
 
 const (
@@ -450,7 +447,7 @@ func writeMonitor(ctx context.Context, c *call) ([]block, error) {
 		return nil, err
 	}
 	did := fmt.Sprintf("%s: %s on %s.", m.Name, m.Outcome, written(c.Monitors.Server()))
-	if m.State != client.Checking && m.NextCheckAt.After(c.Crawler.Client.Clock().Now().Add(soon)) {
+	if !c.Monitors.Due(m) {
 		return text(did + " It reads what it read before. " + standing(m)), nil
 	}
 	return c.checked(ctx, q.Name, did, func(ctx context.Context) (*client.Check, []client.Change, error) {
@@ -505,10 +502,8 @@ func (c *call) checked(ctx context.Context, name, did string, check func(ctx con
 	}
 	r := newReading()
 	r.head = did + " The check found " + k.String() + "."
-	if k.Pages["error"] > 0 || k.Error != nil {
-		if err := c.unread(ctx, r, name, k); err != nil {
-			return nil, err
-		}
+	if err := c.aside(ctx, r, name, k); err != nil {
+		return nil, err
 	}
 	r.changes(found[:min(len(found), maxFound)])
 	if len(found) > maxFound {
@@ -518,9 +513,9 @@ func (c *call) checked(ctx context.Context, name, did string, check func(ctx con
 	return text(r.whole()), nil
 }
 
-// unread adds why pages could not be read.
-func (c *call) unread(ctx context.Context, r *reading, name string, k *client.Check) error {
-	var lines []string
+// aside adds why pages could not be read, and what a reader should know of the others.
+func (c *call) aside(ctx context.Context, r *reading, name string, k *client.Check) error {
+	var lines, notes []string
 	if k.Error != nil {
 		lines = append(lines, said(k.Error))
 	}
@@ -532,6 +527,12 @@ func (c *call) unread(ctx context.Context, r *reading, name string, k *client.Ch
 		if p.Status == "error" && p.Error != nil && len(lines) < maxFound {
 			lines = append(lines, written(p.URL)+": "+said(p.Error))
 		}
+		if p.Warning != "" && len(notes) < maxFound {
+			notes = append(notes, "Note: "+written(p.URL)+": "+p.Warning+".")
+		}
+	}
+	if notes != nil {
+		r.say(strings.Join(notes, "\n"))
 	}
 	if lines != nil {
 		r.add("Not read:", "message", strings.Join(lines, "\n"))

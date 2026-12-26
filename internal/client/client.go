@@ -189,6 +189,13 @@ func (c *Client) Write(ctx context.Context, name string, definition []byte) (*Mo
 	return c.one(ctx, http.MethodPut, at(name), nil, definition)
 }
 
+// Due reports whether a monitor is being checked, or is about to be. A check follows from
+// writing one that reads anything else than before.
+func (c *Client) Due(m *Monitor) bool {
+	const soon = 10 * time.Second // the server's clock need not be this one
+	return m.State == Checking || m.State != Paused && m.NextCheckAt.Before(c.fetch.Clock().Now().Add(soon))
+}
+
 // Try writes nothing, and returns the name, the definition and the outcome that writing
 // it would have. If read is set, it also has the first page read.
 func (c *Client) Try(ctx context.Context, name string, definition []byte, read bool) (*Monitor, error) {

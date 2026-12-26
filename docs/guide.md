@@ -131,7 +131,12 @@ webb monitor add releases https://pypi.org/rss/updates.xml \
   --entries '{}' --schedule "every 1m" --notify phone
 ```
 
-`--entries '{}'` has the feed compared entry by entry. The first check takes in what is there already and tells nobody. The next one that finds something new sends a message, usually within two minutes:
+```text
+created    releases
+releases: 1 page: 1 new
+```
+
+`--entries '{}'` has the feed compared entry by entry. The first check, which you just saw, takes in what is there already and tells nobody. The next one that finds something new sends a message, usually within two minutes:
 
 ```text
 releases: PyPI recent updates changed
@@ -156,12 +161,12 @@ Now a page that matters to you:
 webb monitor add pricing https://example.com/pricing --schedule "every 30m" --notify phone
 ```
 
-You hear of it when its text changes, with the lines from before and after. A page that differs is read a second time first, so that a passing glitch is not told as a change. When the page cannot be read three times in a row, you are told that too.
+webb says at once when it cannot read the page. After that you hear of it when its text changes, with the lines from before and after. A page that differs is read a second time first, so that a passing glitch is not told as a change. When the page cannot be read three times in a row, you are told that too.
 
 | To | Do |
 |---|---|
 | see your monitors | `webb monitor list` |
-| check one now, and see whether the page can be read | `webb monitor check pricing` |
+| check one now | `webb monitor check pricing` |
 | see what changed | `webb changes pricing` |
 | watch a value and not the text | add `--fields price=.price` |
 | hear only of what matters | add `--notify-when "price falls by 5%"` ([conditions](design/monitoring.md#conditions)) |

@@ -24,13 +24,22 @@ webb monitor add lamp https://shop.example.com/lamp \
 ```
 
 ```text
+created    lamp
+  https://shop.example.com/lamp  Desk lamp Arc
+  not so now: price below 50 and stock has 'In stock': price €64.00, stock In stock, read as 64
+lamp: 1 page: 1 new
+```
+
+webb has read the page once, and says how things stand and which number it takes for the price. When it comes to be so, you are told:
+
+```text
 lamp: Desk lamp Arc changed
 
 https://shop.example.com/lamp · 26 Dec 2026, 09:44 UTC
 price below 50 and stock has 'In stock': price €59.00 → €49.00, stock In stock → In stock
 ```
 
-- You are told when it comes to be so. With `--dry-run` nothing is written, and webb says whether it is so already and which number it takes for the price.
+- What is so already is not told: you hear of it when it comes to be so anew. With `--dry-run` webb says how things stand and writes nothing.
 - `price falls by 5%` counts from the highest price since you were last told, so many small steps count too. `stock has 'In stock'` alone tells when a product is back. [All conditions](../design/monitoring.md#conditions).
 - Nothing on the page to name the price by? Most shops describe their products to search engines, in JSON that often stays the same when the page is redesigned:
 

@@ -134,6 +134,13 @@ Not read:
 	is("resuming", "laptop: active, 1 page, 1 could not be read, checked at <then>, next at <then>.", nil, false, "control_monitor", object{"name": "laptop", "action": "resume"})
 	is("a list on a page", "posts: created on http://server. The check found 1 page: 1 new.\n\n<then>, posts: 1 page of its first check.\n", nil, false, "write_monitor",
 		object{"name": "posts", "urls": []string{p.URL + "/"}, "schedule": "daily at 9:00", "page": object{"entries": object{"selector": "main", "fields": object{"title": "h1"}}}})
+	is("what a reader should know of a page", `twice: created on http://server. The check found 1 page: 1 new.
+
+Note: http://site/: 1 of the 2 entries has the key of another.
+
+<then>, twice: 1 page of its first check.
+`, nil, false, "write_monitor",
+		object{"name": "twice", "urls": []string{p.URL + "/"}, "schedule": "every 720h", "page": object{"entries": object{"selector": "body, main", "fields": object{"a": object{}}}}})
 	is("a selector that finds nothing", `news: created on http://server. The check found 1 page: 1 could not be read.
 What the site says is between the lines marked <mark>.
 
