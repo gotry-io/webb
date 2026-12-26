@@ -233,13 +233,14 @@ func TestARandomChoice(t *testing.T) {
 func TestBackAndForth(t *testing.T) {
 	old, sale := page(pricing), with(pricing, "$20", "$15")
 	w := watching(t, old)
-	there := w.check(time.Hour, sale)
-	if there.Verdict != Changed {
-		t.Fatal("a sale is no change")
-	}
-	// The way back is a change like the first.
-	if back := w.check(time.Hour, old); back.Verdict != Changed || !strings.Contains(back.Difference.Text(1000), "+ $20 a month") {
-		t.Fatalf("a price put back is told as %q", textOf(back))
+	// The way back is a change like the first, and so is a second time.
+	for range 2 {
+		if there := w.check(time.Hour, sale); there.Verdict != Changed || !strings.Contains(there.Difference.Text(1000), "+ $15 a month") {
+			t.Fatalf("a sale is told as %q", textOf(there))
+		}
+		if back := w.check(time.Hour, old); back.Verdict != Changed || !strings.Contains(back.Difference.Text(1000), "+ $20 a month") {
+			t.Fatalf("a price put back is told as %q", textOf(back))
+		}
 	}
 	// From then on the page is known to go back and forth.
 	for range 5 {
@@ -273,8 +274,10 @@ func TestBackAndForth(t *testing.T) {
 func TestBackAndForthWithNews(t *testing.T) {
 	folded := strings.Replace(pricing, "Unlimited projects", "Show more", 1)
 	w := watching(t, page(pricing))
-	w.check(time.Hour, page(folded))
-	w.check(time.Hour, page(pricing))
+	for range 2 {
+		w.check(time.Hour, page(folded))
+		w.check(time.Hour, page(pricing))
+	}
 	r := w.check(time.Hour, with(folded, "$50", "$60"))
 	w.tells(r, `Pricing > Team
 - $50 a month
@@ -388,10 +391,12 @@ func TestFields(t *testing.T) {
 	if r.asideFor(Unstable) != "- price: $20\n+ price: $25" {
 		t.Errorf("unstable: %q", r.asideFor(Unstable))
 	}
-	// A price that goes back and forth is told both ways, and then once it stays.
+	// A price that goes back and forth is told twice, and then once it stays.
 	w = watching(t, fields("$20", "In stock"))
-	w.tells(w.check(time.Hour, fields("$15", "In stock")), "price: $20 → $15")
-	w.tells(w.check(time.Hour, fields("$20", "In stock")), "price: $15 → $20")
+	for range 2 {
+		w.tells(w.check(time.Hour, fields("$15", "In stock")), "price: $20 → $15")
+		w.tells(w.check(time.Hour, fields("$20", "In stock")), "price: $15 → $20")
+	}
 	r = w.check(time.Hour, fields("$15", "In stock"))
 	w.tells(r, "")
 	if r.asideFor(Waiting) != "- price: $20\n+ price: $15" {

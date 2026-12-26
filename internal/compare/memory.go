@@ -23,8 +23,8 @@ const (
 // Memory is what comparing has learned about a page. It holds digests, which are of use to
 // this package only, with times in seconds.
 type Memory struct {
-	// Seen are the lines and values that come and go, and the words that never stay, each
-	// with the time it last did.
+	// Seen are the lines and values that went once, those that come and go, and the words
+	// that never stay, each with the time it last did.
 	Seen map[uint64]int64 `json:"seen,omitzero"`
 	// Waiting are those that the page shows and that are not told yet, since when it does.
 	Waiting map[uint64]int64 `json:"waiting,omitzero"`
@@ -62,6 +62,16 @@ func (m *mind) knows(id uint64) bool {
 func (m *mind) mark(ids ...uint64) {
 	for _, id := range ids {
 		m.Seen[id] = m.now
+	}
+}
+
+// went notes that the page stopped saying something, which was told. Once is a change, and
+// so is the way back; what goes a second time comes and goes.
+func (m *mind) went(id uint64) {
+	if once := digest(id, "went"); m.knows(once) {
+		m.mark(id)
+	} else {
+		m.mark(once)
 	}
 }
 

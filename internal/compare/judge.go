@@ -133,7 +133,7 @@ func (j *judge) changes(hunks []hunk) []change {
 			fresh := slices.Contains(c.gone, news) || slices.Contains(c.came, news)
 			for i, m := range c.gone {
 				if m != moved {
-					j.mark(j.heldMark[c.a0+i].here)
+					j.went(j.heldMark[c.a0+i].here)
 				}
 				if m == known && !fresh {
 					c.gone[i] = news

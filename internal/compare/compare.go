@@ -254,7 +254,7 @@ func (c *comparison) fields() {
 			}
 		}
 		c.changed = true
-		c.mark(idOf(old))
+		c.went(idOf(old))
 		fields[name] = is
 		c.difference.field(name, was, is)
 	}
