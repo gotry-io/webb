@@ -1,0 +1,185 @@
+package content
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/gotry-io/webb/internal/failure"
+)
+
+const address = "https://example.com/docs/page"
+
+func selection(t *testing.T, main bool, include, exclude []string) Selection {
+	t.Helper()
+	s, err := Select(main, include, exclude)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func of(t *testing.T, page string, s Selection) *Content {
+	t.Helper()
+	c, err := Of([]byte(page), "text/html; charset=utf-8", address, s, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestMainContent(t *testing.T) {
+	for name, test := range map[string]struct{ page, want string }{
+		"the main element": {
+			`<header>Site</header><nav>Menu</nav><main><h1>Title</h1><nav>On this page</nav><p>Text</p></main><footer>Legal</footer>`,
+			"# Title\n\nText"},
+		"a main element without text gives way": {
+			`<main><img></main><article><p>Text</p></article>`, "Text"},
+		"the one article": {
+			`<div>Teaser</div><article><header>By Ann</header><p>Text</p></article><aside>More</aside>`, "By Ann\n\nText"},
+		"several articles are a list, read with what is around them": {
+			`<header>Site</header><h1>News</h1><article>One</article><article><footer>Two's date</footer></article><footer>Legal</footer>`,
+			"# News\n\nOne\n\nTwo's date"},
+		"the body without its frame": {
+			`<div role="banner">Site</div><div><p>Text</p></div><div role="contentinfo">Legal</div>`, "Text"},
+	} {
+		if got := of(t, test.page, selection(t, true, nil, nil)).Markdown; got != test.want {
+			t.Errorf("%s:\n%q, want\n%q", name, got, test.want)
+		}
+	}
+}
+
+func TestSelections(t *testing.T) {
+	page := `<header><a href="/">Site</a></header><main><h1>Plans</h1><div class="plan">Free</div><div class="plan">Pro <span class="old">$20</span> $10</div></main>`
+	for name, test := range map[string]struct {
+		selection Selection
+		want      string
+	}{
+		"the whole page":              {selection(t, false, nil, nil), "[Site](https://example.com/)\n\n# Plans\n\nFree\n\nPro $20 $10"},
+		"included elements, in order": {selection(t, true, []string{".plan"}, nil), "Free\n\nPro $20 $10"},
+		"an included frame":           {selection(t, true, []string{"header"}, nil), "[Site](https://example.com/)"},
+		"without what is excluded":    {selection(t, true, []string{".plan"}, []string{".old"}), "Free\n\nPro $10"},
+	} {
+		if got := of(t, page, test.selection).Markdown; got != test.want {
+			t.Errorf("%s:\n%q, want\n%q", name, got, test.want)
+		}
+	}
+	if c := of(t, page, selection(t, true, []string{".missing"}, nil)); !c.Empty {
+		t.Errorf("a selector that matches nothing gives %+v, want empty", c)
+	}
+	if _, err := Select(true, []string{"div["}, nil); !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), "includeTags") {
+		t.Errorf("a broken selector: %v", err)
+	}
+}
+
+func TestMarkdown(t *testing.T) {
+	for name, test := range map[string]struct{ page, want string }{
+		"links and images in full": {
+			`<p><a href="../a?b=1">A</a> <img src="i.png" alt="Picture"></p>`,
+			"[A](https://example.com/a?b=1) ![Picture](https://example.com/docs/i.png)"},
+		"an image that loads late": {
+			`<img src="data:image/gif;base64,R0lGOD" data-src="/late.png" alt="Late">`, "![Late](https://example.com/late.png)"},
+		"an image held in the page": {
+			`<p><img src="data:image/png;base64,iVBORw0KGgo" alt="A chart of prices"></p>`, "A chart of prices"},
+		"a heading's link to itself": {
+			`<h2>Install <a href="#install">#</a></h2><h2><a href="#use">Use</a></h2>`, "## Install\n\n## [Use](https://example.com/docs/page#use)"},
+		"links that hold nothing": {
+			`<p>Text<a href="/x"></a><a href="/y"><svg><title>Icon</title></svg></a><a href="/z"><i></i></a></p>`, "Text"},
+		"an anchor that leads nowhere": {
+			`<p>Tags: <a class="tag">change</a> <a href="">thinking</a> <a name="top"></a></p>`, "Tags: change thinking"},
+		"code": {
+			`<pre><code class="language-go">a := 1
+if a &lt; 2 {}</code></pre>`, "```go\na := 1\nif a < 2 {}\n```"},
+		"a table of values": {
+			`<table><tr><th>Plan</th><th>Price</th></tr><tr><td>Pro</td><td><p>$10</p><p>a month</p></td></tr></table>`,
+			"| Plan | Price |\n|---|---|\n| Pro | $10  <br />a month |"},
+		"a table that lays out the page": {
+			`<table><tr><td><h1>Title</h1></td></tr><tr><td><p>Text</p></td></tr></table>`, "# Title\n\nText"},
+		"what nobody sees": {
+			`<p>Text</p><script>var a</script><style>p{}</style><noscript>Enable JavaScript</noscript><template>T</template><!-- c -->`, "Text"},
+	} {
+		if got := of(t, test.page, selection(t, true, nil, nil)).Markdown; got != test.want {
+			t.Errorf("%s:\n%q, want\n%q", name, got, test.want)
+		}
+	}
+}
+
+func TestLinks(t *testing.T) {
+	c := of(t, `<nav><a href="/home">Home</a></nav><main><a href="/a"><img src="x.png"></a><a href="/a">Page A</a><a href="mailto:a@example.com">Mail</a>
+		<a href="https://other.example/b#c">B</a><a href="javascript:void(0)">Open</a></main>`, selection(t, true, nil, nil))
+	if got, want := strings.Join(c.Links, " "), "https://example.com/a https://other.example/b#c"; got != want {
+		t.Errorf("the content's links: %s, want %s", got, want)
+	}
+	if len(c.Anchors) != 3 || c.Anchors[0] != (Anchor{"https://example.com/home", "Home"}) || c.Anchors[1] != (Anchor{"https://example.com/a", "Page A"}) {
+		t.Errorf("the page's links: %+v", c.Anchors)
+	}
+	c = of(t, `<head><base href="https://cdn.example/root/"></head><a href="x">X</a>`, selection(t, true, nil, nil))
+	if len(c.Links) != 1 || c.Links[0] != "https://cdn.example/root/x" {
+		t.Errorf("a page with a base: %v", c.Links)
+	}
+}
+
+func TestHTML(t *testing.T) {
+	c := of(t, `<main><p class="a" style="color:red" onclick="x()" data-id="1">Text <a href="/b">B</a></p><script>1</script></main>`, selection(t, true, nil, nil))
+	if want := `<main><p class="a">Text <a href="https://example.com/b">B</a></p></main>`; c.HTML != want {
+		t.Errorf("%s, want %s", c.HTML, want)
+	}
+}
+
+func TestMetadata(t *testing.T) {
+	c := of(t, `<html lang="en"><head><title> A
+		page </title><meta name="Description" content="What it is"><meta property="og:image" content="https://example.com/i.png">
+		<link rel="canonical" href="/docs/page/"></head><body><svg><title>Icon</title></svg>Text</body></html>`, selection(t, true, nil, nil))
+	want := Metadata{Title: "A page", Description: "What it is", Language: "en", OGImage: "https://example.com/i.png", CanonicalURL: "https://example.com/docs/page/"}
+	if c.Metadata != want {
+		t.Errorf("%+v, want %+v", c.Metadata, want)
+	}
+}
+
+func TestShell(t *testing.T) {
+	long := strings.Repeat("Words that say something. ", 20)
+	for name, test := range map[string]struct {
+		page string
+		want bool
+	}{
+		"a page its scripts build":          {`<div id="root"></div><noscript>` + long + `</noscript><script src="/app.js"></script>`, true},
+		"a page with text and scripts":      {`<p>` + long + `</p><script src="/app.js"></script>`, false},
+		"a short page without scripts":      {`<h1>It works</h1>`, false},
+		"a short page with data for search": {`<h1>It works</h1><script type="application/ld+json">{}</script>`, false},
+	} {
+		if got := of(t, test.page, selection(t, true, nil, nil)).Shell; got != test.want {
+			t.Errorf("%s: shell is %v", name, got)
+		}
+	}
+}
+
+func TestOtherTypes(t *testing.T) {
+	s := selection(t, true, nil, nil)
+	for _, test := range []struct{ kind, body, want string }{
+		{"text/markdown", "# Title  \r\n\r\nText\n", "# Title\n\nText"},
+		{"text/plain; charset=iso-8859-1", "caf\xe9", "café"},
+		{"application/json", `{"a": 1}`, "```json\n{\"a\": 1}\n```"},
+		{"text/css", "a{}\n```\nb{}", "````css\na{}\n```\nb{}\n````"},
+		{"", "<!doctype html><p>Text", "Text"},
+		{"application/octet-stream", "just text", "just text"},
+	} {
+		c, err := Of([]byte(test.body), test.kind, address, s, false)
+		if err != nil || c.Markdown != test.want {
+			t.Errorf("%q: %+v, %v; want %q", test.kind, c, err, test.want)
+		}
+	}
+	for _, kind := range []string{"image/png", "application/zip", ""} {
+		if _, err := Of([]byte("\x89PNG\x00\x01"), kind, address, s, false); !failure.Is(err, failure.UnsupportedType) {
+			t.Errorf("%q: %v, want unsupported_type", kind, err)
+		}
+	}
+	if _, err := Of([]byte("# T"), "text/markdown", address, selection(t, true, []string{"p"}, nil), false); !failure.Is(err, failure.UnsupportedType) {
+		t.Errorf("elements of a Markdown file: %v", err)
+	}
+}
+
+func TestEncodings(t *testing.T) {
+	c, err := Of([]byte("<meta charset=gbk><p>\xc4\xe3\xba\xc3"), "text/html", address, selection(t, true, nil, nil), false)
+	if err != nil || c.Markdown != "你好" {
+		t.Errorf("a page that names its encoding itself: %+v, %v", c, err)
+	}
+}

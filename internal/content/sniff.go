@@ -1,0 +1,33 @@
+package content
+
+import "bytes"
+
+// htmlTags begin a body a browser takes for HTML when it is served without a type, each
+// followed by a space or a ">" (WHATWG MIME Sniffing, identifying an unknown type).
+var htmlTags = []string{"<!DOCTYPE HTML", "<HTML", "<HEAD", "<SCRIPT", "<IFRAME", "<H1", "<DIV", "<FONT", "<TABLE", "<A",
+	"<STYLE", "<TITLE", "<B", "<BODY", "<BR", "<P", "<!--"}
+
+// sniff is the type a body served without one shows, as a browser identifies it.
+func sniff(body []byte) string {
+	head := body[:min(len(body), 1445)]
+	rest := bytes.TrimLeft(head, "\t\n\f\r ")
+	for _, tag := range htmlTags {
+		if len(rest) > len(tag) && bytes.EqualFold(rest[:len(tag)], []byte(tag)) && (rest[len(tag)] == ' ' || rest[len(tag)] == '>') {
+			return "text/html"
+		}
+	}
+	for prefix, kind := range map[string]string{"<?xml": "text/xml", "%PDF-": "application/pdf", "%!PS-Adobe-": "application/postscript"} {
+		if bytes.HasPrefix(head, []byte(prefix)) {
+			return kind
+		}
+	}
+	if len(head) == 0 {
+		return "text/plain"
+	}
+	for _, b := range head {
+		if b <= 0x08 || b == 0x0B || (b >= 0x0E && b <= 0x1A) || (b >= 0x1C && b <= 0x1F) {
+			return "application/octet-stream"
+		}
+	}
+	return "text/plain"
+}

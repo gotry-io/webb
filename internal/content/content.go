@@ -1,0 +1,474 @@
+// Package content turns a response into what is wanted of it: Markdown, HTML, links and
+// metadata (docs/design/reading.md, Main content and Formats). It decides by what the
+// page declares, so the same page gives the same answer.
+package content
+
+import (
+	"bytes"
+	"mime"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/andybalholm/cascadia"
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
+	"golang.org/x/net/html/charset"
+
+	"github.com/gotry-io/webb/internal/failure"
+)
+
+// MaxHTML is the largest page that is taken apart.
+const MaxHTML = 10 << 20
+
+// A Selection says which part of a page is its content.
+type Selection struct {
+	Main    bool // the main content, without the page's frame
+	Include []cascadia.Matcher
+	Exclude []cascadia.Matcher
+}
+
+// Select compiles a selection. It fails on a selector that is none.
+func Select(main bool, include, exclude []string) (Selection, error) {
+	s := Selection{Main: main}
+	for _, list := range []struct {
+		name string
+		from []string
+		to   *[]cascadia.Matcher
+	}{{"includeTags", include, &s.Include}, {"excludeTags", exclude, &s.Exclude}} {
+		for _, text := range list.from {
+			m, err := cascadia.ParseGroup(text)
+			if err != nil {
+				return s, failure.New(failure.InvalidRequest, "%s: %q is not a selector: %w", list.name, text, err)
+			}
+			*list.to = append(*list.to, m)
+		}
+	}
+	return s, nil
+}
+
+// A Content is what a response holds.
+type Content struct {
+	Markdown string
+	HTML     string   // empty for a response that is no HTML
+	Links    []string // of the content, each once
+	Metadata Metadata
+	Anchors  []Anchor // of the whole page, its frame included
+	Empty    bool     // the selection holds nothing a reader would see
+	Shell    bool     // the page holds scripts and next to no text: they are to build it
+}
+
+// An Anchor is a link of a page and what it says.
+type Anchor struct {
+	URL  string
+	Text string
+}
+
+// Of takes a response apart. contentType is its header, and address where it came from.
+// keepImages keeps, in the Markdown, images whose data the page itself holds.
+func Of(body []byte, contentType, address string, s Selection, keepImages bool) (*Content, error) {
+	kind, params, _ := mime.ParseMediaType(contentType)
+	if kind == "" || kind == "application/octet-stream" {
+		kind, params, _ = mime.ParseMediaType(sniff(body))
+	}
+	if isHTML(kind) {
+		return ofHTML(utf8(body, contentType), address, s, keepImages)
+	}
+	if len(s.Include) > 0 {
+		return nil, failure.New(failure.UnsupportedType, "a response of type %s has no elements to include", kind)
+	}
+	var fence string
+	switch {
+	case kind == "text/markdown" || kind == "text/x-markdown" || kind == "text/plain":
+	case kind == "application/json" || kind == "text/json" || strings.HasSuffix(kind, "+json"):
+		fence = "json"
+	case kind == "application/xml" || kind == "text/xml" || strings.HasSuffix(kind, "+xml"):
+		fence = "xml"
+	case strings.HasPrefix(kind, "text/"):
+		fence = strings.TrimPrefix(kind, "text/")
+	default:
+		return nil, failure.New(failure.UnsupportedType, "webb cannot read a response of type %s", kind)
+	}
+	if params["charset"] != "" {
+		body = utf8(body, contentType)
+	}
+	text := plain(body)
+	c := &Content{Markdown: text, Empty: text == ""}
+	if fence != "" && text != "" {
+		c.Markdown = fenced(text, fence)
+	}
+	return c, nil
+}
+
+func isHTML(kind string) bool { return kind == "text/html" || kind == "application/xhtml+xml" }
+
+// IsHTML reports whether a response is an HTML page.
+func IsHTML(body []byte, contentType string) bool {
+	kind, _, _ := mime.ParseMediaType(contentType)
+	if kind == "" {
+		kind, _, _ = mime.ParseMediaType(sniff(body))
+	}
+	return isHTML(kind)
+}
+
+// UTF8 is a text response in UTF-8, by its header, its byte order mark or its own meta
+// element.
+func UTF8(body []byte, contentType string) string { return string(utf8(body, contentType)) }
+
+func utf8(body []byte, contentType string) []byte {
+	encoding, _, _ := charset.DetermineEncoding(body[:min(len(body), 1024)], contentType)
+	out, err := encoding.NewDecoder().Bytes(body)
+	if err != nil {
+		return body
+	}
+	return bytes.TrimPrefix(out, []byte("\ufeff"))
+}
+
+// plain is a text with plain line endings and no space at the ends of its lines.
+func plain(body []byte) string {
+	lines := strings.Split(strings.ReplaceAll(string(body), "\r\n", "\n"), "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimRight(l, " \t\r")
+	}
+	return strings.Trim(strings.Join(lines, "\n"), "\n")
+}
+
+var ticks = regexp.MustCompile("(?m)^`{3,}")
+
+// fenced is a text as a code block, its fence longer than any the text holds.
+func fenced(text, language string) string {
+	fence := "```"
+	for _, run := range ticks.FindAllString(text, -1) {
+		if len(run) >= len(fence) {
+			fence = strings.Repeat("`", len(run)+1)
+		}
+	}
+	return fence + language + "\n" + text + "\n" + fence
+}
+
+func ofHTML(body []byte, address string, s Selection, keepImages bool) (*Content, error) {
+	if len(body) > MaxHTML {
+		return nil, failure.New(failure.TooLarge, "the page's HTML is larger than %d MB", MaxHTML>>20)
+	}
+	doc, err := html.Parse(bytes.NewReader(body))
+	if err != nil {
+		return nil, failure.New(failure.UnsupportedType, "the page is not HTML that can be read: %w", err)
+	}
+	base := baseOf(doc, address)
+	c := &Content{Metadata: metadataOf(doc, base), Shell: shell(doc)}
+	absolute(doc, base)
+	c.Anchors = anchors(doc)
+	roots := s.of(doc)
+	for _, root := range roots {
+		tidy(root)
+	}
+	c.Empty = !slices.ContainsFunc(roots, shows)
+	if c.Empty {
+		return c, nil
+	}
+	for _, a := range anchors(roots...) {
+		c.Links = append(c.Links, a.URL)
+	}
+	if c.HTML, err = render(roots); err != nil {
+		return nil, err
+	}
+	c.Markdown, err = markdown(roots, keepImages)
+	return c, err
+}
+
+// unseen are the elements a reader sees nothing of, or nothing that is text.
+var unseen = map[atom.Atom]bool{atom.Script: true, atom.Style: true, atom.Template: true, atom.Noscript: true, atom.Iframe: true,
+	atom.Object: true, atom.Embed: true, atom.Svg: true, atom.Canvas: true, atom.Link: true, atom.Meta: true, atom.Title: true,
+	atom.Noembed: true, atom.Noframes: true, atom.Input: true, atom.Select: true, atom.Textarea: true}
+
+var (
+	navigation = cascadia.MustCompile(`nav, [role="navigation"]`)
+	mains      = cascadia.MustCompile(`main, [role="main"]`)
+	articles   = cascadia.MustCompile(`article`)
+	// frame are the elements around a page's content, when they are the page's own and
+	// not an article's or a section's.
+	frame = cascadia.MustCompile(`header, footer, aside, [role="banner"], [role="contentinfo"], [role="complementary"], [role="search"]`)
+)
+
+// of are the elements the content is in, in the page's order, with what is not part of
+// it taken out.
+func (s Selection) of(doc *html.Node) []*html.Node {
+	remove := func(m cascadia.Matcher, unless func(*html.Node) bool) {
+		for _, n := range cascadia.QueryAll(doc, m) {
+			if n.Parent != nil && (unless == nil || !unless(n)) {
+				n.Parent.RemoveChild(n)
+			}
+		}
+	}
+	for _, m := range s.Exclude {
+		remove(m, nil)
+	}
+	var hidden []*html.Node
+	for n := range doc.Descendants() {
+		if n.Type == html.CommentNode || unseen[n.DataAtom] {
+			hidden = append(hidden, n)
+		}
+	}
+	for _, n := range hidden {
+		n.Parent.RemoveChild(n)
+	}
+	switch {
+	case len(s.Include) > 0:
+		return outermost(doc, s.Include...)
+	case !s.Main:
+		return []*html.Node{doc}
+	}
+	remove(navigation, nil)
+	withText := func(m cascadia.Matcher) []*html.Node {
+		return slices.DeleteFunc(outermost(doc, m), func(n *html.Node) bool { return !shows(n) })
+	}
+	if found := withText(mains); len(found) > 0 {
+		return found
+	}
+	if found := withText(articles); len(found) == 1 {
+		return found
+	}
+	remove(frame, func(n *html.Node) bool { return within(n, atom.Article, atom.Section) })
+	return []*html.Node{doc}
+}
+
+// outermost are the elements any of the selectors match, in the page's order, without
+// the ones inside another of them.
+func outermost(doc *html.Node, selectors ...cascadia.Matcher) []*html.Node {
+	var found []*html.Node
+	var walk func(n *html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.ElementNode && slices.ContainsFunc(selectors, func(m cascadia.Matcher) bool { return m.Match(n) }) {
+			found = append(found, n)
+			return
+		}
+		for c := range n.ChildNodes() {
+			walk(c)
+		}
+	}
+	walk(doc)
+	return found
+}
+
+// shows reports whether a reader sees something of an element: text or an image.
+func shows(n *html.Node) bool {
+	if n.Type == html.TextNode {
+		return strings.TrimSpace(n.Data) != ""
+	}
+	if n.DataAtom == atom.Img {
+		return attribute(n, "src") != ""
+	}
+	if unseen[n.DataAtom] {
+		return false
+	}
+	for c := range n.ChildNodes() {
+		if shows(c) {
+			return true
+		}
+	}
+	return false
+}
+
+func within(n *html.Node, elements ...atom.Atom) bool {
+	for p := n.Parent; p != nil; p = p.Parent {
+		if slices.Contains(elements, p.DataAtom) {
+			return true
+		}
+	}
+	return false
+}
+
+func attribute(n *html.Node, key string) string {
+	for _, a := range n.Attr {
+		if a.Key == key && a.Namespace == "" {
+			return a.Val
+		}
+	}
+	return ""
+}
+
+func setAttribute(n *html.Node, key, value string) {
+	for i, a := range n.Attr {
+		if a.Key == key && a.Namespace == "" {
+			n.Attr[i].Val = value
+			return
+		}
+	}
+	n.Attr = append(n.Attr, html.Attribute{Key: key, Val: value})
+}
+
+// textOf is an element's text on one line.
+func textOf(n *html.Node) string {
+	var b strings.Builder
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.TextNode {
+			b.WriteString(n.Data)
+		}
+		if unseen[n.DataAtom] && n.DataAtom != atom.Title {
+			return
+		}
+		for c := range n.ChildNodes() {
+			walk(c)
+		}
+		if blocks[n.DataAtom] {
+			b.WriteByte(' ')
+		}
+	}
+	walk(n)
+	return strings.Join(strings.Fields(b.String()), " ")
+}
+
+// fewLetters is how little text a page that is still to be built by its scripts holds.
+const fewLetters = 200
+
+// shell reports whether a page is empty until its scripts have run.
+func shell(doc *html.Node) bool {
+	scripts := false
+	for n := range doc.Descendants() {
+		if n.DataAtom == atom.Script && (attribute(n, "src") != "" || n.FirstChild != nil) {
+			if t := attribute(n, "type"); t == "" || t == "module" || strings.Contains(t, "javascript") {
+				scripts = true
+				break
+			}
+		}
+	}
+	if !scripts {
+		return false
+	}
+	body := cascadia.Query(doc, cascadia.MustCompile("body"))
+	return body == nil || len([]rune(textOf(body))) < fewLetters
+}
+
+// baseOf is the address a page's links are relative to.
+func baseOf(doc *html.Node, address string) *url.URL {
+	base, err := url.Parse(address)
+	if err != nil {
+		base = &url.URL{}
+	}
+	for n := range doc.Descendants() {
+		if n.DataAtom == atom.Base {
+			if href := strings.TrimSpace(attribute(n, "href")); href != "" {
+				if to, err := base.Parse(href); err == nil && (to.Scheme == "http" || to.Scheme == "https") {
+					return to
+				}
+			}
+		}
+	}
+	return base
+}
+
+// absolute writes the addresses of a page's links and images in full.
+func absolute(doc *html.Node, base *url.URL) {
+	for n := range doc.Descendants() {
+		switch n.DataAtom {
+		case atom.A, atom.Area:
+			if href := strings.TrimSpace(attribute(n, "href")); href != "" {
+				if to, err := base.Parse(href); err == nil {
+					setAttribute(n, "href", to.String())
+				}
+			}
+		case atom.Img:
+			src := strings.TrimSpace(attribute(n, "src"))
+			// A page that loads its images late holds the address elsewhere meanwhile.
+			if late := strings.TrimSpace(attribute(n, "data-src")); late != "" && (src == "" || strings.HasPrefix(src, "data:")) {
+				src = late
+			}
+			if src != "" {
+				if to, err := base.Parse(src); err == nil {
+					setAttribute(n, "src", to.String())
+				}
+			}
+		}
+	}
+}
+
+// anchors are the links within the elements, each address once, in order.
+func anchors(roots ...*html.Node) []Anchor {
+	var out []Anchor
+	at := map[string]int{}
+	for _, root := range roots {
+		visit := func(n *html.Node) {
+			if n.DataAtom != atom.A && n.DataAtom != atom.Area {
+				return
+			}
+			to, err := url.Parse(attribute(n, "href"))
+			if err != nil || (to.Scheme != "http" && to.Scheme != "https") || to.Host == "" {
+				return
+			}
+			text := textOf(n)
+			i, known := at[to.String()]
+			switch {
+			case !known:
+				at[to.String()] = len(out)
+				out = append(out, Anchor{URL: to.String(), Text: text})
+			case out[i].Text == "":
+				out[i].Text = text
+			}
+		}
+		visit(root)
+		for n := range root.Descendants() {
+			visit(n)
+		}
+	}
+	return out
+}
+
+var symbols = regexp.MustCompile(`^[^\p{L}\p{N}]*$`)
+
+// tidy takes out what stands in a page for its reader's convenience and says nothing:
+// the sign that links a heading to itself, links that hold nothing, and the attributes
+// that only a browser acts on.
+func tidy(root *html.Node) {
+	var out []*html.Node
+	for n := range root.Descendants() {
+		if n.Type != html.ElementNode {
+			continue
+		}
+		if n.DataAtom == atom.A && attribute(n, "href") != "" {
+			if !shows(n) || (within(n, headings...) && strings.Contains(attribute(n, "href"), "#") && symbols.MatchString(textOf(n)) && !hasImage(n)) {
+				out = append(out, n)
+				continue
+			}
+		}
+		n.Attr = slices.DeleteFunc(n.Attr, func(a html.Attribute) bool {
+			return strings.HasPrefix(a.Key, "on") || a.Key == "style" || a.Key == "srcset" || a.Key == "sizes" || strings.HasPrefix(a.Key, "data-")
+		})
+	}
+	for _, n := range out {
+		n.Parent.RemoveChild(n)
+	}
+}
+
+func hasImage(n *html.Node) bool {
+	for c := range n.Descendants() {
+		if c.DataAtom == atom.Img {
+			return true
+		}
+	}
+	return false
+}
+
+func render(roots []*html.Node) (string, error) {
+	var b strings.Builder
+	for i, root := range roots {
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		if err := html.Render(&b, root); err != nil {
+			return "", err
+		}
+	}
+	return b.String(), nil
+}
+
+// blocks start a line of their own.
+var blocks = map[atom.Atom]bool{
+	atom.Address: true, atom.Article: true, atom.Aside: true, atom.Blockquote: true, atom.Br: true, atom.Caption: true,
+	atom.Dd: true, atom.Details: true, atom.Div: true, atom.Dl: true, atom.Dt: true, atom.Fieldset: true, atom.Figcaption: true,
+	atom.Figure: true, atom.Footer: true, atom.Form: true, atom.H1: true, atom.H2: true, atom.H3: true, atom.H4: true,
+	atom.H5: true, atom.H6: true, atom.Header: true, atom.Hr: true, atom.Li: true, atom.Main: true, atom.Nav: true,
+	atom.Ol: true, atom.P: true, atom.Pre: true, atom.Section: true, atom.Summary: true, atom.Table: true, atom.Tbody: true,
+	atom.Tfoot: true, atom.Thead: true, atom.Tr: true, atom.Td: true, atom.Th: true, atom.Ul: true, atom.Body: true,
+}

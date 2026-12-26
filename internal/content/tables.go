@@ -1,0 +1,271 @@
+package content
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
+)
+
+// tableOf is the table an element is in, itself when it is one, or nil.
+func tableOf(n *html.Node) *html.Node {
+	for n != nil && n.DataAtom != atom.Table {
+		n = n.Parent
+	}
+	return n
+}
+
+// tableParts are the elements a table is made of.
+var tableParts = []atom.Atom{atom.Table, atom.Caption, atom.Colgroup, atom.Col, atom.Thead, atom.Tbody, atom.Tfoot, atom.Tr, atom.Td, atom.Th}
+
+// partsOf are a table and its own parts, in order, without those of a table within it.
+func partsOf(table *html.Node) []*html.Node {
+	own := []*html.Node{table}
+	for n := range table.Descendants() {
+		if n.DataAtom != atom.Table && slices.Contains(tableParts, n.DataAtom) && tableOf(n) == table {
+			own = append(own, n)
+		}
+	}
+	return own
+}
+
+func isCell(n *html.Node) bool { return n.DataAtom == atom.Td || n.DataAtom == atom.Th }
+
+// cellsOf are a row's cells.
+func cellsOf(row *html.Node) []*html.Node {
+	var out []*html.Node
+	for c := range row.ChildNodes() {
+		if isCell(c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// tabular reports whether a table holds rows of values, and is not there to lay out a
+// page: it has a row of more than one cell, no table within it, and does not say itself
+// that it is for presentation.
+func tabular(table *html.Node) bool {
+	for _, a := range table.Attr {
+		if a.Key == "role" && (a.Val == "presentation" || a.Val == "none") {
+			return false
+		}
+	}
+	columns := 0
+	for n := range table.Descendants() {
+		switch n.DataAtom {
+		case atom.Table:
+			return false
+		case atom.Tr:
+			columns = max(columns, len(cellsOf(n)))
+		}
+	}
+	return columns > 1
+}
+
+var headings = []atom.Atom{atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6}
+
+// inline are the elements a table cannot be in as Markdown.
+var inline = []atom.Atom{atom.A, atom.B, atom.Strong, atom.I, atom.Em, atom.S, atom.Strike, atom.Del}
+
+// readyTables makes each table one that Markdown can write: one that lays out the page
+// gives way to its cells, each a block, and a cell's blocks to lines. A table the
+// converter would not take is written with its cells run together, their values with them.
+func readyTables(doc *html.Node) {
+	var tables []*html.Node
+	for n := range doc.Descendants() {
+		if n.DataAtom == atom.Table {
+			tables = append(tables, n)
+		}
+	}
+	// What each is stands before any is changed: a table is no longer within one that
+	// gave way.
+	layout := map[*html.Node]bool{}
+	for _, t := range tables {
+		layout[t] = !tabular(t) || within(t, inline...)
+	}
+	for _, t := range tables {
+		if layout[t] {
+			for _, n := range partsOf(t) {
+				becomes(n, atom.Div)
+			}
+			continue
+		}
+		holdSpans(t)
+		for _, n := range partsOf(t) {
+			if isCell(n) {
+				readyCell(n)
+			}
+		}
+	}
+}
+
+func becomes(n *html.Node, a atom.Atom) { n.DataAtom, n.Data, n.Attr = a, a.String(), nil }
+
+// readyCell writes a cell's content as a table's row can hold it: its blocks as lines, a
+// break between two of them, and its headings strong.
+func readyCell(cell *html.Node) {
+	content := &html.Node{Type: html.ElementNode, DataAtom: atom.Span, Data: "span"}
+	(&flat{}).move(cell, content, false)
+	for c := content.FirstChild; c != nil; c = content.FirstChild {
+		content.RemoveChild(c)
+		cell.AppendChild(c)
+	}
+}
+
+// A flat is content being written without blocks.
+type flat struct{ begun, breaks bool }
+
+// move moves a node's children into another, which takes each block's content in its place.
+func (f *flat) move(from, into *html.Node, pre bool) {
+	for c := from.FirstChild; c != nil; c = from.FirstChild {
+		from.RemoveChild(c)
+		switch {
+		case c.Type == html.TextNode && pre:
+			for i, line := range strings.Split(c.Data, "\n") {
+				f.breaks = f.breaks || i > 0
+				f.text(line, into)
+			}
+		case c.Type == html.TextNode:
+			f.text(c.Data, into)
+		case c.Type != html.ElementNode:
+		case blocks[c.DataAtom]:
+			f.breaks = true
+			to := into
+			if slices.Contains(headings, c.DataAtom) {
+				to = &html.Node{Type: html.ElementNode, DataAtom: atom.Strong, Data: "strong"}
+				f.gap(into)
+				into.AppendChild(to)
+			}
+			f.move(c, to, pre || c.DataAtom == atom.Pre)
+			f.breaks = true
+		default:
+			if c.FirstChild == nil { // such as an image
+				f.gap(into)
+				f.begun = true
+			}
+			to := &html.Node{Type: c.Type, DataAtom: c.DataAtom, Data: c.Data, Attr: c.Attr}
+			into.AppendChild(to)
+			f.move(c, to, pre)
+		}
+	}
+}
+
+func (f *flat) text(text string, into *html.Node) {
+	if strings.TrimSpace(text) == "" && (f.breaks || !f.begun) {
+		return
+	}
+	f.gap(into)
+	f.begun = true
+	into.AppendChild(&html.Node{Type: html.TextNode, Data: text})
+}
+
+// gap writes the break due before what comes next.
+func (f *flat) gap(into *html.Node) {
+	if f.breaks && f.begun {
+		into.AppendChild(&html.Node{Type: html.ElementNode, DataAtom: atom.Br, Data: "br"})
+	}
+	f.breaks = false
+}
+
+// maxSpanned is how many cells a table's spans may add to it.
+const maxSpanned = 10_000
+
+// holdSpans holds what a table's cells say they span to the table's own rows and
+// columns, and drops it altogether when that is still more than a table has: each cell
+// spanned is written.
+func holdSpans(table *html.Node) {
+	var rows [][]*html.Node
+	columns := 0
+	for _, n := range partsOf(table) {
+		if n.DataAtom == atom.Tr {
+			rows = append(rows, cellsOf(n))
+			columns = max(columns, len(rows[len(rows)-1]))
+		}
+	}
+	// A row of one cell across the table says how wide it is, so spans count too, once.
+	wide := columns
+	for _, row := range rows {
+		n := 0
+		for _, c := range row {
+			n += span(c, "colspan", 2*columns)
+		}
+		wide = max(wide, min(n, 2*columns))
+	}
+	added := 0
+	for i, row := range rows {
+		for _, c := range row {
+			across, down := span(c, "colspan", wide), span(c, "rowspan", len(rows)-i)
+			setSpan(c, across, down)
+			added += across*down - 1
+		}
+	}
+	if added > maxSpanned {
+		for _, row := range rows {
+			for _, c := range row {
+				setSpan(c, 1, 1)
+			}
+		}
+	}
+}
+
+// span is how many rows or columns a cell says it spans, at least 1 and at most most.
+func span(cell *html.Node, key string, most int) int {
+	for _, a := range cell.Attr {
+		if a.Key == key {
+			n, err := strconv.Atoi(strings.TrimSpace(a.Val))
+			if err != nil {
+				return 1
+			}
+			return max(1, min(n, most))
+		}
+	}
+	return 1
+}
+
+func setSpan(cell *html.Node, across, down int) {
+	cell.Attr = slices.DeleteFunc(cell.Attr, func(a html.Attribute) bool { return a.Key == "colspan" || a.Key == "rowspan" })
+	for key, n := range map[string]int{"colspan": across, "rowspan": down} {
+		if n > 1 {
+			cell.Attr = append(cell.Attr, html.Attribute{Key: key, Val: strconv.Itoa(n)})
+		}
+	}
+}
+
+// standing are documents that hold each root alone, taken out of the page: a table's
+// rows in a table and a list's items in a list, those of one table or list together, and
+// a cell as a block.
+func standing(roots []*html.Node) []*html.Node {
+	var docs []*html.Node
+	var from, into *html.Node // the table or list the last roots were in, and what holds them now
+	for _, root := range roots {
+		var holder *html.Node
+		switch root.DataAtom {
+		case atom.Tr, atom.Thead, atom.Tbody, atom.Tfoot:
+			holder = tableOf(root)
+		case atom.Li:
+			if p := root.Parent; p != nil && (p.DataAtom == atom.Ul || p.DataAtom == atom.Ol) {
+				holder = p
+			}
+		case atom.Td, atom.Th, atom.Caption:
+			becomes(root, atom.Div)
+		}
+		if root.Parent != nil {
+			root.Parent.RemoveChild(root)
+		}
+		if holder != nil && holder == from {
+			into.AppendChild(root)
+			continue
+		}
+		doc := &html.Node{Type: html.DocumentNode}
+		docs = append(docs, doc)
+		if from, into = holder, doc; holder != nil {
+			into = &html.Node{Type: html.ElementNode, DataAtom: holder.DataAtom, Data: holder.Data}
+			doc.AppendChild(into)
+		}
+		into.AppendChild(root)
+	}
+	return docs
+}
