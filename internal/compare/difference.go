@@ -21,7 +21,7 @@ type Difference struct {
 	Removed int `json:"removed,omitzero"` // and that went
 	Cut     int `json:"cut,omitzero"`     // lines, fields and entries that changed and are left out here
 
-	size int // of the texts, in bytes
+	size int // in bytes
 }
 
 // A Part is a stretch of a page in which lines changed, with some that did not around
@@ -68,7 +68,9 @@ type Field struct {
 const (
 	around     = 2      // lines that did not change, on either side
 	mostLines  = 300    // with those around
-	mostText   = 60_000 // bytes of all lines, fields and entries
+	mostText   = 60_000 // bytes of all lines, fields and entries, about as JSON has them
+	mostWords  = 100    // pieces of a line; one that changed in more places is shown whole
+	bytesEach  = 30     // of JSON around each of them, and around each piece of a line
 	longLine   = 2_000  // bytes of a line or a value
 	longAround = 300    // bytes of a line that did not change
 	longSame   = 120    // bytes of what did not change within a line that did
@@ -151,13 +153,20 @@ func (d *Difference) show(held, now []line, changes []change) {
 			continue
 		}
 		if !open {
-			d.Parts = append(d.Parts, Part{Under: above.headings(s.line.said)})
+			p := Part{Under: above.headings(s.line.said)}
+			for _, h := range p.Under {
+				d.size += len(h) + bytesEach
+			}
+			d.Parts = append(d.Parts, p)
 			open = true
 		}
 		l := s.shorten()
 		p := &d.Parts[len(d.Parts)-1]
 		p.Lines = append(p.Lines, l)
-		d.size += len(l.Text)
+		d.size += len(l.Text) + bytesEach
+		for _, w := range l.Words {
+			d.size += len(w.Text) + bytesEach
+		}
 		lines++
 	}
 }
@@ -204,6 +213,9 @@ func (s shown) shorten() Line {
 		l.Words, l.Cut = shortened(changedWords(s.line.text, s.other.text))
 		for _, w := range l.Words {
 			l.Text += w.Text
+		}
+		if len(l.Words) > mostWords {
+			l.Words = nil
 		}
 	}
 	return l
@@ -339,15 +351,27 @@ func headingText(said string) string {
 }
 
 func (d *Difference) field(name string, was, is jsontext.Value) {
+	if d.size > mostText {
+		d.Cut++
+		return
+	}
 	f := Field{Name: name, Old: was, New: is}
 	if len(was)+len(is) > longLine {
 		f.Old, f.New, f.Cut = shortValues(was, is)
 	}
-	if d.size += len(f.Old) + len(f.New); d.size > mostText {
-		d.Cut++
-		return
+	if d.fits(len(name) + len(f.Old) + len(f.New)) {
+		d.Fields = append(d.Fields, f)
 	}
-	d.Fields = append(d.Fields, f)
+}
+
+// fits says whether there is room for a value or an entry of so many bytes. Where there is
+// none, it and all that follow are left out.
+func (d *Difference) fits(size int) bool {
+	if d.size += size + bytesEach; d.size > mostText {
+		d.Cut++
+		return false
+	}
+	return true
 }
 
 // shortValues shortens two long values around what differs in them.
@@ -371,6 +395,10 @@ func shortValues(was, is jsontext.Value) (old, now jsontext.Value, cut bool) {
 }
 
 func (d *Difference) entry(e Entry) {
+	if d.size > mostText {
+		d.Cut++
+		return
+	}
 	short := Entry{Key: e.Key, Fields: Values{}}
 	size := len(e.Key)
 	for name, value := range e.Fields {
@@ -381,11 +409,9 @@ func (d *Difference) entry(e Entry) {
 		short.Fields[name] = value
 		size += len(name) + len(value)
 	}
-	if d.size += size; d.size > mostText {
-		d.Cut++
-		return
+	if d.fits(size) {
+		d.Entries = append(d.Entries, short)
 	}
-	d.Entries = append(d.Entries, short)
 }
 
 // name is what a person knows an entry by.
