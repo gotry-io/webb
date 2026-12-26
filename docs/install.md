@@ -218,4 +218,5 @@ Pages with scripts run in Chromium, and Chromium keeps each of them in a sandbox
 
 - **In a container** Docker refuses the calls the sandbox is made with. `seccomp.json` is Docker's own list of rules with those three allowed. Where you cannot name a file, as in some web interfaces, the capability `SYS_ADMIN` together with `no-new-privileges` works too, at the price of [more allowed calls](design/release.md#the-sandbox).
 - **On a Linux host** it works as installed on most systems. Ubuntu allows it only to programs it knows, which Google Chrome's package is and a Chromium you downloaded is not.
+- **`--browser never`** reads a page without Chromium, as the server sends it.
 - **`--no-sandbox`** starts Chromium without it. A page that breaks out of Chromium then has what webb has: the token, the data and the network. Use it for pages you trust.

@@ -106,7 +106,7 @@ func (b *Browser) take() (context.Context, string, error) {
 func notStarted(err error) error {
 	text := err.Error()
 	if strings.Contains(text, "No usable sandbox") {
-		return failure.New(failure.Browser, "the browser may not set up its sandbox on this machine; in a container, --no-sandbox starts it without one")
+		return failure.New(failure.Browser, "the browser may not set up its sandbox on this machine: https://github.com/gotry-io/webb/blob/main/docs/install.md#the-sandbox says what to do")
 	}
 	lines := strings.FieldsFunc(text, func(r rune) bool { return r == '\n' || r == '\r' })
 	return failure.New(failure.Browser, "the browser did not start: %s", strings.TrimSpace(strings.Join(lines[:min(len(lines), 2)], " ")))

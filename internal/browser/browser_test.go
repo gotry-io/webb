@@ -267,7 +267,7 @@ func TestABrowserGoesOutThroughTheUsersProxy(t *testing.T) {
 
 func TestWhyABrowserDidNotStart(t *testing.T) {
 	for text, want := range map[string]string{
-		"chrome failed to start:\n[1:1:ERROR:zygote_host_impl_linux.cc:130] No usable sandbox! If this is a Debian system\n": "browser: the browser may not set up its sandbox on this machine; in a container, --no-sandbox starts it without one",
+		"chrome failed to start:\n[1:1:ERROR:zygote_host_impl_linux.cc:130] No usable sandbox! If this is a Debian system\n": "browser: the browser may not set up its sandbox on this machine: https://github.com/gotry-io/webb/blob/main/docs/install.md#the-sandbox says what to do",
 		"chrome failed to start:\nlibnss3.so: cannot open shared object file\nmore\n":                                        "browser: the browser did not start: chrome failed to start: libnss3.so: cannot open shared object file",
 		"exec: no such file": "browser: the browser did not start: exec: no such file",
 	} {

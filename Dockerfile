@@ -42,8 +42,6 @@ RUN apt-get update \
 	&& install --directory --owner webb --group webb --mode 700 /data
 COPY --from=program /src/webb /usr/local/bin/
 COPY --from=program /src/LICENSE /src/LICENSES.txt /usr/share/doc/webb/
-# The program itself, since the script of that name in /usr/bin does not pass a signal on.
-ENV WEBB_BROWSER_PATH=/usr/lib/chromium/chromium-headless-shell
 LABEL org.opencontainers.image.source=https://github.com/gotry-io/webb \
 	org.opencontainers.image.description="Reads web pages and sites as Markdown, once or continuously" \
 	org.opencontainers.image.licenses=Apache-2.0
