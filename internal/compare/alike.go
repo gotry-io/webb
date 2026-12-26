@@ -2,6 +2,7 @@ package compare
 
 import (
 	"slices"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -17,8 +18,9 @@ const (
 
 // pairs finds which lines of b took the place of which of a: those most alike, in the
 // order of both. It gives the place in b for each line of a, or -1. Where there is too
-// much to compare none are found, and the lines are told as gone and new.
-func pairs(a, b []line) []int {
+// much to compare none are found, and the lines are told as gone and new. With numbers, a
+// line that says nothing but one is like any other such line.
+func pairs(a, b []line, numbers bool) []int {
 	to := make([]int, len(a))
 	for i := range to {
 		to[i] = -1
@@ -27,8 +29,8 @@ func pairs(a, b []line) []int {
 		return to
 	}
 	names := table{}
-	inA, na := spoken(a, names)
-	inB, nb := spoken(b, names)
+	inA, na := spoken(a, names, numbers)
+	inB, nb := spoken(b, names, numbers)
 	if na*len(b)+nb*len(a) > readings {
 		return to
 	}
@@ -60,13 +62,18 @@ func pairs(a, b []line) []int {
 }
 
 // spoken gives the words of lines as sorted numbers, without white space and signs.
-func spoken(lines []line, names table) (out [][]int32, total int) {
+func spoken(lines []line, names table, numbers bool) (out [][]int32, total int) {
 	for _, l := range lines {
 		var said []int32
+		number := false
 		for _, w := range words(plain(l.text)) {
 			if first, _ := utf8.DecodeRuneInString(w); kindOf(first) == 'w' || kindOf(first) == 'c' {
 				said = append(said, names.number(w))
+				number = unicode.IsDigit(first)
 			}
+		}
+		if numbers && number && len(said) == 1 {
+			said[0] = names.number("0")
 		}
 		slices.Sort(said)
 		out = append(out, said)

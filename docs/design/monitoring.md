@@ -60,15 +60,16 @@ A message about nothing teaches its reader to ignore the next one, and a change 
 
 | `reason` | What differs |
 |---|---|
-| `unstable` | The two reads disagree about it: a counter, a test with variants, a block that did not load, a random choice. The page is taken to say what two of three say, the two reads and what is held |
+| `unstable` | The two reads disagree about it: a number that never stands still, a test with variants, a block that did not load, a random choice. The page is taken to say what two of three say, the two reads and what is held |
 | `waiting` | What is new here comes and goes: within 7 days the page has twice stopped saying it, or two reads each had something of their own in this place. It is told once it has stayed for a day, and `since` says from when. What a [condition](#conditions) is about does not wait |
+| `counter` | Only whole numbers grew in the line, such as the stars of a repository, and it was told of that three times within the last 7 days. From then on it is told once a day |
 | `order` | A line stands elsewhere and says the same there: below the same headings, in the same table or list |
 | `clock` | The line names the same moment as before: "3 hours ago", and two hours later "5 hours ago" |
 
 - **Order counts where it says something.** `$20` below another plan is a change, whether the price moved or the names of the plans did. So is a short line that no longer follows the same words, an item of a numbered list in another place, and a line of code.
 - **Clocks are read by the moment they name.** "Last incident: 2 minutes ago" after "94 days ago" is a new incident. Times to come are read in the same way, such as "ends in 2 days". The time in the one line that says when the page was updated does not count, nor the years beside a ©. webb knows such words in English, German, French, Spanish, Portuguese, Italian, Dutch, Chinese, Japanese and Korean, and tells the others as a change.
 - **Not listed** are white space, characters that are not seen, the numbers of a list's items, and tracking parameters in links.
-- **A number that grows slowly,** such as the stars of a repository, is a change, since both reads agree on it. `exclude` leaves it out, or [fields](extraction.md#fields) name what matters.
+- **A counter only grows.** `1,903 stars` after `1,900 stars` is a change like any other until it has shown that it goes on like that. A number that falls is told at once each time, since fewer seats left may be the last ones. So is one of money or of percent, one with decimals such as a version, one in the address of a link, and whatever else changes in the line. What a [condition](#conditions) is about is told each time, too. To leave a counter out for good, name it in `exclude`, or name what matters as [fields](extraction.md#fields).
 
 Of values, what comes and goes and what names the same moment is left out in the same way, and an entry that only one of the two reads has waits for the next check.
 

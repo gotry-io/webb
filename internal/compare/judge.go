@@ -11,7 +11,7 @@ type fate byte
 
 const (
 	dropped fate = iota // it says the same
-	waits               // the page has said this before: told once it stays
+	waits               // the page has said this before, or counts on: told later
 	told
 )
 
@@ -19,9 +19,10 @@ const (
 type state byte
 
 const (
-	news  state = iota
-	known       // it comes and goes
-	moved       // it stands elsewhere and says the same there
+	news   state = iota
+	known        // it comes and goes
+	moved        // it stands elsewhere and says the same there
+	counts       // only its numbers grew, and it was told of that often enough lately
 )
 
 // A change is a stretch in which the page differs from what is held.
@@ -30,6 +31,7 @@ type change struct {
 	fate       fate
 	gone, came []state // of each line
 	pairs      []int   // for each line gone, the one that came in its place, or -1
+	counters   []uint64
 }
 
 // A judge compares what a page says with what is held.
@@ -139,14 +141,17 @@ func (j *judge) changes(hunks []hunk) []change {
 				if m != moved {
 					j.went(j.heldMark[c.a0+i].here)
 				}
-				if m == known && !fresh {
+				if m != moved && !fresh {
 					c.gone[i] = news
 				}
 			}
 			for i, m := range c.came {
-				if m == known && !fresh {
+				if m != moved && !fresh {
 					c.came[i] = news
 				}
+			}
+			for _, id := range c.counters {
+				j.tells(id)
 			}
 		}
 	}
@@ -227,7 +232,7 @@ func below(places []place, marked []bool) {
 func (j *judge) tracked(c *change) []uint64 {
 	var out []uint64
 	for i, m := range c.came {
-		if m != moved && len(out) < maxTracked {
+		if m == known && len(out) < maxTracked {
 			out = append(out, digest(j.nowMark[c.b0+i].here, "came"))
 		}
 	}
@@ -235,7 +240,7 @@ func (j *judge) tracked(c *change) []uint64 {
 		return out
 	}
 	for i, m := range c.gone {
-		if m != moved && len(out) < maxTracked {
+		if m == known && len(out) < maxTracked {
 			out = append(out, digest(j.heldMark[c.a0+i].here, "gone"))
 		}
 	}
@@ -270,7 +275,7 @@ func (j *judge) fateOf(c *change) fate {
 		return dropped
 	}
 	paired := make([]bool, len(c.came))
-	for n, to := range pairs(goneLines, cameLines) {
+	for n, to := range pairs(goneLines, cameLines, true) {
 		if to >= 0 {
 			c.pairs[gone[n]] = came[to]
 			paired[came[to]] = true
@@ -284,6 +289,14 @@ func (j *judge) fateOf(c *change) fate {
 		if to >= 0 && j.settled(j.heldMark[c.a0+i].here, j.held[c.a0+i], j.now[c.b0+to]) {
 			c.gone[i], c.came[to] = known, known
 			continue
+		}
+		if to >= 0 && j.grew(j.held[c.a0+i], j.now[c.b0+to]) {
+			id := j.counter(c.b0 + to)
+			c.counters = append(c.counters, id)
+			if j.rests(id) {
+				c.gone[i], c.came[to] = counts, counts
+				continue
+			}
 		}
 		if j.knows(whole(j.heldMark[c.a0+i].here)) {
 			c.gone[i] = known
@@ -301,7 +314,9 @@ func (j *judge) fateOf(c *change) fate {
 	}
 	if others <= unsettled {
 		for _, i := range came {
-			c.came[i] = known
+			if c.came[i] == news {
+				c.came[i] = known
+			}
 		}
 	}
 	if slices.Contains(c.gone, news) || slices.Contains(c.came, news) {

@@ -106,7 +106,7 @@ func places(lines []line) []place {
 
 // A mark is what a line is remembered by when it comes and goes.
 type mark struct {
-	here uint64 // with the two lines of words before it, where it says little by itself
+	here uint64 // with its context
 	near uint64 // anywhere under its heading
 }
 
@@ -124,18 +124,24 @@ func marks(lines []line) []mark {
 		if len(l.moments) > 0 {
 			said = plain(l.text) // an incident of another day is another one
 		}
-		with := said
-		if !speaks(said) {
-			for before, n := i-1, 0; before >= max(0, i-5) && n < 2; before-- {
-				if letters(lines[before].said) > 2 {
-					with = lines[before].said + "\n" + with
-					n++
-				}
-			}
-		}
-		out[i] = mark{digest(0, with), digest(1, section+"\n"+said)}
+		out[i] = mark{digest(0, context(lines, i, said)), digest(1, section+"\n"+said)}
 	}
 	return out
+}
+
+// context is what a line says, with the two lines of words before it where that says
+// little by itself.
+func context(lines []line, at int, said string) string {
+	if speaks(said) {
+		return said
+	}
+	for before, n := at-1, 0; before >= max(0, at-5) && n < 2; before-- {
+		if letters(lines[before].said) > 2 {
+			said = lines[before].said + "\n" + said
+			n++
+		}
+	}
+	return said
 }
 
 // A form is what kind of a line of Markdown one is.

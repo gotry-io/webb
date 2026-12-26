@@ -243,15 +243,17 @@ func (c *comparison) leftOut(j *judge, ch *change) {
 	for _, id := range j.tracked(ch) {
 		c.setAside(Waiting).since(j.Waiting[id])
 	}
-	pick := func(of []line, states []state) (out []line) {
+	pick := func(of []line, states []state, which state) (out []line) {
 		for i, m := range states {
-			if m != moved {
+			if m == which {
 				out = append(out, of[i])
 			}
 		}
 		return out
 	}
-	c.setAsideLines(Waiting, pick(j.held[ch.a0:ch.a1], ch.gone), pick(j.now[ch.b0:ch.b1], ch.came))
+	gone, came := j.held[ch.a0:ch.a1], j.now[ch.b0:ch.b1]
+	c.setAsideLines(Waiting, pick(gone, ch.gone, known), pick(came, ch.came, known))
+	c.setAsideLines(Counter, pick(gone, ch.gone, counts), pick(came, ch.came, counts))
 }
 
 func (c *comparison) fields() {

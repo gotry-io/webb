@@ -264,8 +264,8 @@ func (d *dispute) replace() {
 		return out
 	}
 	gone := from(d.held[d.h0:d.h1], d.gone)
-	toA := pairs(gone, from(d.a[d.a0:d.a1], d.onlyA))
-	toB := pairs(gone, from(d.b[d.b0:d.b1], d.onlyB))
+	toA := pairs(gone, from(d.a[d.a0:d.a1], d.onlyA), false)
+	toB := pairs(gone, from(d.b[d.b0:d.b1], d.onlyB), false)
 	var others []int
 	for g, i := range d.gone {
 		if toA[g] < 0 || toB[g] < 0 {

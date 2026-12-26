@@ -185,6 +185,117 @@ func TestACounterInASentence(t *testing.T) {
 	w.tells(w.check(time.Hour, line(30, 1351), line(30, 1351)), "Pro\n- Pro costs $25 a month and is used by 1301 teams this very minute.\n+ Pro costs $30 a month and is used by 1351 teams this very minute.")
 }
 
+// A repository's stars grow by the hour. Each number is news at first, and then one a day.
+func TestACounter(t *testing.T) {
+	repo := func(stars, forks int) Content {
+		return page(fmt.Sprintf("# webb\n\nReads pages\n\n%d stars\n\nForks\n\n%d\n\n$20 a month", stars, forks))
+	}
+	w := watching(t, repo(1900, 7))
+	var told []int
+	for hour := 1; hour <= 24*10; hour++ {
+		r := w.check(time.Hour, repo(1900+hour, 7))
+		switch {
+		case r.Verdict == Changed:
+			told = append(told, hour)
+			if got, want := textOf(r), fmt.Sprintf("+ %d stars", 1900+hour); !strings.Contains(got, want) {
+				t.Errorf("hour %d: told %q, want %q", hour, got, want)
+			}
+		case r.asideFor(Counter) != fmt.Sprintf("- %d stars\n+ %d stars", 1900+told[len(told)-1], 1900+hour):
+			t.Errorf("hour %d: set aside %+v", hour, r.Aside)
+		}
+	}
+	if want := []int{1, 2, 3, 27, 51, 75, 99, 123, 147, 171, 195, 219}; !slices.Equal(told, want) {
+		t.Errorf("told after hours %v, want %v", told, want)
+	}
+	// Another counter is one of its own, also where a line is nothing but a number.
+	for forks := 8; forks < 11; forks++ {
+		w.tells(w.check(time.Second, repo(2141, forks)), fmt.Sprintf("webb\n  2119 stars\n  Forks\n- %d\n+ %d\n  $20 a month", forks-1, forks))
+	}
+	w.tells(w.check(time.Second, repo(2141, 11)), "")
+	// What else happens to it is told at once.
+	w.tells(w.check(time.Second, repo(2100, 11)), "webb\n  Reads pages\n- 2119 stars\n+ 2100 stars\n  Forks\n  10")
+}
+
+// Lines that say the same of nothing in particular count as one, once for each check.
+func TestCountersThatLookAlike(t *testing.T) {
+	list := func(n int) Content {
+		text := "# Talk"
+		for i := range 6 {
+			text += fmt.Sprintf("\n\nReply\n\n%d likes", n*(i+1))
+		}
+		return page(text)
+	}
+	w := watching(t, list(10))
+	for n := 11; n < 16; n++ {
+		r := w.check(time.Hour, list(n))
+		if n < 14 && r.asideFor(Counter) != "" || n >= 14 && r.Verdict != Same {
+			t.Errorf("%d likes are %s, set aside %+v", n, r.Verdict, r.Aside)
+		}
+	}
+}
+
+func TestACounterBesideNews(t *testing.T) {
+	repo := func(stars int, about string) Content {
+		return page(fmt.Sprintf("# webb\n\n%d stars\n\n%s", stars, about))
+	}
+	w := watching(t, repo(1, "Reads pages"))
+	for n := 2; n < 6; n++ {
+		w.check(time.Hour, repo(n, "Reads pages"))
+	}
+	w.tells(w.check(time.Hour, repo(6, "Reads sites")), "webb\n- 4 stars\n+ 6 stars\n- Reads pages\n+ Reads sites")
+	w.tells(w.check(time.Hour, repo(7, "Reads sites")), "")
+	// A page that is checked once a day tells it each time, and so does one whose user
+	// waits for it.
+	w.check(23*time.Hour, repo(8, "Reads sites"))
+	for n := 9; n < 20; n++ {
+		if r := w.check(day, repo(n, "Reads sites")); r.Verdict != Changed {
+			t.Errorf("%d stars are not told a day later: %+v", n, r.Aside)
+		}
+	}
+	w.held.Awaited.Page = true
+	for n := 20; n < 30; n++ {
+		if r := w.check(time.Minute, repo(n, "Reads sites")); r.Verdict != Changed {
+			t.Errorf("%d stars are not told to somebody who waits for them: %+v", n, r.Aside)
+		}
+	}
+}
+
+func TestGrew(t *testing.T) {
+	for _, c := range []struct {
+		was, is string
+		want    bool
+	}{
+		{"1,903 stars", "1,950 stars", true},
+		{"999 stars", "1,000 stars", true},
+		{"1.903 Sterne", "2.001 Sterne", true},
+		{"999 stars", "1.2k stars", true},
+		{"45.1k", "45.2k", true},
+		{"9.9M views, 7 today", "10M views, 9 today", true},
+		{"| Posts | 7 |", "| Posts | 8 |", true},
+		{"[8 replies](https://example.com/7)", "[9 replies](https://example.com/7)", true},
+		{"[8 forks](https://example.com/?of=a%2Fb)", "[9 forks](https://example.com/?of=a%2Fb)", true},
+		{"7 replies, 2 hours ago", "8 replies, 3 hours ago", true},
+		{"7 replies, 2 hours ago", "8 replies, 1 minute ago", false},
+		{"1,950 stars", "1,903 stars", false},
+		{"8 replies, 2 likes", "9 replies, 1 likes", false},
+		{"3 plans", "4 cheap plans", false},
+		{"Pro: $20", "Pro: $25", false},
+		{"Pro: 20 USD", "Pro: 25 USD", false},
+		{"每月 20 元", "每月 25 元", false},
+		{"Save 20%", "Save 25%", false},
+		{"Rated 4.5 by readers", "Rated 4.6 by readers", false},
+		{"Version 1.2.3", "Version 1.2.4", false},
+		{"At 13:45", "At 13:55", false},
+		{"[Next](https://example.com/7)", "[Next](https://example.com/8)", false},
+	} {
+		names := table{}
+		j := judge{passed: time.Hour}
+		if got := j.grew(names.lines(c.was)[0], names.lines(c.is)[0]); got != c.want {
+			t.Errorf("%q after %q only counts on: %t, want %t", c.is, c.was, got, c.want)
+		}
+	}
+}
+
 // A block that failed to load once is no news, and neither is its return.
 func TestABlockThatFailsToLoad(t *testing.T) {
 	without := page(pricing[:strings.Index(pricing, "## Team")])

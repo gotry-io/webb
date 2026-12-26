@@ -11,6 +11,7 @@ Pages differ from one read to the next without having changed: a server under te
 
 - When a monitor finds a page different from what it holds, it reads the page once more. The change is what two of the three say: the two reads, and what is held. Where each read says something else, what is held stays.
 - What comes and goes waits, and is told once it has stayed for a day. That is what the page has twice stopped saying within 7 days, and a place in which two reads each had something of their own. That one read has it and the other says what is held is no sign yet: a site whose servers take over a change one by one looks the same. What a [condition](../design/monitoring.md#conditions) is about does not wait: its user has said that it matters.
+- A line in which only whole numbers grow is told once a day after the third time within 7 days. Both reads agree on such a number, and it tells its reader the same each time.
 - What only moved, and a clock that names the same moment, is no change ([monitoring.md](../design/monitoring.md#what-does-not-count)).
 - **Whenever in doubt, it is a change.** What is not told is listed with its reason.
 - A failed read is never a change. It is reported as a failure, and what the monitor holds stays.
@@ -36,4 +37,5 @@ What others do is taken from their documentation in December 2026.
 
 - A page that shows something different on every read never reports that part. Its monitor lists it as unstable.
 - The third time that a page moves between the same two states within a week is told a day late. A product that sells out and comes back twice is told of at once each time.
+- A number that somebody waits for and that grows several times a week is told up to a day late, unless a condition names it.
 - A change that lasts for less than one check is never seen, as with any schedule.
