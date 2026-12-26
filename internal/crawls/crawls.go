@@ -12,7 +12,6 @@ import (
 
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/failure"
-	"github.com/gotry-io/webb/internal/scrape"
 	"github.com/gotry-io/webb/internal/site"
 	"github.com/gotry-io/webb/internal/store"
 	"github.com/gotry-io/webb/internal/wire"
@@ -21,7 +20,6 @@ import (
 const (
 	maxRunning = 10
 	maxTaken   = 1000 // crawls that have not ended
-	maxPages   = 50   // read at a time by all crawls together
 	// Kept is how long a crawl can be read after it ended.
 	Kept = 24 * time.Hour
 )
@@ -50,7 +48,6 @@ type Runner struct {
 // Start returns a Runner, and goes on with the crawls that have not ended.
 func Start(s *store.Store, c site.Crawler, log *slog.Logger) *Runner {
 	r := &Runner{store: s, crawler: c, log: log, running: map[string]context.CancelFunc{}}
-	r.crawler.Reader = &shared{reader: c.Reader, slots: make(chan struct{}, maxPages)}
 	r.ctx, r.stop = context.WithCancel(context.Background())
 	r.busy.Go(r.expire)
 	r.next()
@@ -63,22 +60,6 @@ func (r *Runner) Close() {
 	r.stop()
 	r.mu.Unlock()
 	r.busy.Wait()
-}
-
-// shared is a reader that all crawls together read a bounded number of pages with.
-type shared struct {
-	reader site.Reader
-	slots  chan struct{}
-}
-
-func (s *shared) Read(ctx context.Context, at string, o scrape.Options) (*scrape.Page, error) {
-	select {
-	case s.slots <- struct{}{}:
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-	defer func() { <-s.slots }()
-	return s.reader.Read(ctx, at, o)
 }
 
 // expire deletes the crawls that ended long ago, every so often.

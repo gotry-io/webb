@@ -38,6 +38,15 @@ type Log interface {
 	Read(r Result) error
 }
 
+// A Rereader is a Log that may want more pages read once all that were found were: some a
+// second time, or some that were not found.
+type Rereader interface {
+	Log
+	// Again returns those pages, or none. It is asked until it returns none. left is how
+	// many pages were found and left out for the limit.
+	Again(left int) ([]Target, error)
+}
+
 // Progress is where an interrupted crawl stands, as its log kept it.
 type Progress struct {
 	Waiting []Target // found and not read
@@ -57,6 +66,24 @@ type Reader interface {
 	Read(ctx context.Context, at string, o scrape.Options) (*scrape.Page, error)
 }
 
+// Bounded is a reader that reads at most so many pages at a time, whoever asks it to.
+func Bounded(r Reader, most int) Reader { return &bounded{r, make(chan struct{}, most)} }
+
+type bounded struct {
+	reader Reader
+	slots  chan struct{}
+}
+
+func (b *bounded) Read(ctx context.Context, at string, o scrape.Options) (*scrape.Page, error) {
+	select {
+	case b.slots <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	defer func() { <-b.slots }()
+	return b.reader.Read(ctx, at, o)
+}
+
 // A Crawler reads sites.
 type Crawler struct {
 	Client *fetch.Client
@@ -74,6 +101,7 @@ type crawl struct {
 	seen   map[string]bool
 	queue  []Target
 	pages  int
+	again  bool              // the log's pages are being read
 	pauses map[string]*pause // by host
 }
 
@@ -225,7 +253,7 @@ func (r *crawl) run(ctx context.Context) error {
 	underWay := 0
 	for {
 		var ready time.Time
-		for underWay < r.Concurrency && r.pages+underWay < r.Limit {
+		for underWay < r.Concurrency && (r.again || r.pages+underWay < r.Limit) {
 			var t Target
 			var ok bool
 			if t, ready, ok = r.next(); !ok {
@@ -247,7 +275,10 @@ func (r *crawl) run(ctx context.Context) error {
 		}
 		if underWay == 0 {
 			if ready.IsZero() {
-				return nil
+				if more, err := r.more(ctx); err != nil || !more {
+					return err
+				}
+				continue
 			}
 			if err := r.Client.Clock().Sleep(ctx, ready.Sub(r.Client.Clock().Now())); err != nil {
 				return err
@@ -267,6 +298,57 @@ func (r *crawl) run(ctx context.Context) error {
 			return ctx.Err()
 		}
 	}
+}
+
+// more queues the pages the log wants read again, and reports whether there are any.
+func (r *crawl) more(ctx context.Context) (bool, error) {
+	log, ok := r.log.(Rereader)
+	if !ok {
+		return false, nil
+	}
+	targets, err := log.Again(len(r.queue))
+	if err != nil || len(targets) == 0 {
+		return false, err
+	}
+	r.again, r.queue = true, nil
+	for _, t := range targets {
+		if u, err := address.Parse(t.URL); err == nil && r.start != nil {
+			if err := r.allowed(ctx, u); failure.Is(err, failure.Robots) {
+				if err := log.Read(Result{Target: t, Err: err}); err != nil {
+					return false, err
+				}
+				continue
+			} else if err != nil {
+				return false, err
+			}
+		}
+		r.queue = append(r.queue, t)
+	}
+	return true, nil
+}
+
+// allowed returns the failure of a page that the robots.txt of its host asks not to read.
+func (r *crawl) allowed(ctx context.Context, u *url.URL) error {
+	if r.IgnoreRobots {
+		return nil
+	}
+	robots, known := r.robots[u.Host]
+	if !known {
+		// A host whose rules cannot be learned is left alone.
+		var err error
+		if robots, err = r.robotsOf(ctx, u); ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err != nil {
+			robots = &Robots{rules: []rule{{pattern: "/"}}}
+		}
+		r.robots[u.Host] = robots
+		r.space(u.Host)
+	}
+	if !robots.Allows(u) {
+		return failure.New(failure.Robots, "the robots.txt of %s asks not to read this page", u.Host)
+	}
+	return nil
 }
 
 // next takes the first page that waits and whose host does not ask to be left alone.
@@ -334,7 +416,7 @@ func (r *crawl) took(ctx context.Context, result Result) error {
 	if r.later(result) {
 		return nil
 	}
-	if r.start == nil {
+	if r.start == nil || r.again {
 		r.pages++
 		return r.log.Read(result)
 	}
@@ -381,29 +463,17 @@ func (r *crawl) add(ctx context.Context, targets []Target) error {
 		if key := Key(u, r.IgnoreQuery); r.seen[key] || len(r.seen) >= maxSitemapped+r.Limit {
 			continue
 		}
-		if !r.IgnoreRobots {
-			robots, known := r.robots[u.Host]
-			if !known {
-				// A host whose rules cannot be learned is left alone.
-				if robots, err = r.robotsOf(ctx, u); ctx.Err() != nil {
-					return ctx.Err()
-				}
-				if err != nil {
-					robots = &Robots{rules: []rule{{pattern: "/"}}}
-				}
-				r.robots[u.Host] = robots
-				r.space(u.Host)
-			}
-			if !robots.Allows(u) {
-				r.mark(u.String())
-				err := failure.New(failure.Robots, "the robots.txt of %s asks not to read this page", u.Host)
-				if err := r.log.Read(Result{Target: t, Err: err}); err != nil {
-					return err
-				}
-				continue
-			}
+		err = r.allowed(ctx, u)
+		if err != nil && !failure.Is(err, failure.Robots) {
+			return err
 		}
 		r.mark(u.String())
+		if err != nil {
+			if err := r.log.Read(Result{Target: t, Err: err}); err != nil {
+				return err
+			}
+			continue
+		}
 		fresh = append(fresh, Target{URL: u.String(), Depth: t.Depth})
 	}
 	if len(fresh) == 0 {

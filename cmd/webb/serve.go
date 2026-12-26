@@ -19,8 +19,12 @@ import (
 	"github.com/gotry-io/webb/internal/store"
 )
 
-// goodbye is how long the requests under way have when the server stops.
-const goodbye = 10 * time.Second
+const (
+	// goodbye is how long the requests under way have when the server stops.
+	goodbye = 10 * time.Second
+	// maxPages are read at a time by all crawls and monitors together.
+	maxPages = 50
+)
 
 // serve runs the server until ctx ends.
 func serve(ctx context.Context, c *call) error {
@@ -68,7 +72,8 @@ func serve(ctx context.Context, c *call) error {
 		return err
 	}
 	crawler := site.Crawler{Client: t.client, Reader: t.reader}
-	runner := crawls.Start(s, crawler, log)
+	many := site.Crawler{Client: t.client, Reader: site.Bounded(t.reader, maxPages)}
+	runner := crawls.Start(s, many, log)
 	defer runner.Close()
 	answers := &api.Server{Crawler: crawler, Crawls: runner, Store: s, Token: token, Log: log}
 	server := &http.Server{

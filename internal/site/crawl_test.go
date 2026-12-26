@@ -488,3 +488,62 @@ func TestSitemaps(t *testing.T) {
 		t.Errorf("a list of addresses: %v", pages)
 	}
 }
+
+// A careful log wants pages read again.
+type careful struct {
+	memory
+	again [][]string // paths, for each time it is asked
+	left  []int
+	at    string
+}
+
+func (c *careful) Again(left int) ([]Target, error) {
+	c.left = append(c.left, left)
+	if len(c.left) > len(c.again) {
+		return nil, nil
+	}
+	var out []Target
+	for _, path := range c.again[len(c.left)-1] {
+		out = append(out, Target{URL: c.at + path})
+	}
+	return out, nil
+}
+
+func TestPagesAreReadAgain(t *testing.T) {
+	f := newFake(t, map[string]string{
+		"/robots.txt": "User-agent: *\nDisallow: /private",
+		"/":           links("/a", "/b", "/c"),
+		"/a":          links("/new"), "/b": links(), "/c": links(), "/old": links("/new"), "/private": links(),
+	})
+	c, _ := crawler()
+	log := &careful{at: f.URL, again: [][]string{{"/a", "/old", "/private"}, {"/a"}}}
+	o := Defaults()
+	o.Limit, o.Concurrency, o.Page.Headers = 3, 1, map[string]string{"X-Key": "k"}
+	if err := o.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Crawl(t.Context(), parse(t, f.URL+"/"), o, nil, log); err != nil {
+		t.Fatal(err)
+	}
+	read, failed := log.read(f)
+	if want := []string{"/", "/a", "/b", "/a", "/old", "/a"}; !slices.Equal(read, want) {
+		t.Errorf("read %q, want %q", read, want)
+	}
+	if len(failed) != 1 || failed["/private"] != failure.Robots {
+		t.Errorf("failed: %v", failed)
+	}
+	if want := []int{2, 0, 0}; !slices.Equal(log.left, want) {
+		t.Errorf("%v pages were left, want %v", log.left, want)
+	}
+	if f.heads["/old"].Get("X-Key") != "k" {
+		t.Error("a page read again is asked for without the headers")
+	}
+
+	list := &careful{at: f.URL, again: [][]string{{"/b"}}}
+	if err := c.List(t.Context(), []Target{{URL: f.URL + "/a"}}, o.Reading, list); err != nil {
+		t.Fatal(err)
+	}
+	if read, _ := list.read(f); !slices.Equal(read, []string{"/a", "/b"}) {
+		t.Errorf("of a list: %q", read)
+	}
+}
