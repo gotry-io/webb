@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"context"
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"strings"
 	"time"
@@ -35,6 +37,17 @@ Long answers come in parts: the same call with part gives the others. Stop when 
 
 webb reads the public internet, and other hosts only when its user allowed them. It is not logged in anywhere.`
 
+// watching is said beside them when there are the tools for monitors, and unwatched when
+// there are not.
+const (
+	watching = `
+
+write_monitor has the user's webb server read pages again and again; read_changes tells what changed on them. A monitor goes on after this conversation: write, replace or delete one only when the user asks for it.`
+	unwatched = `
+
+webb can also watch pages and tell what changed on them. For that its user runs a server, webb serve, and gives webb mcp its address with --server.`
+)
+
 // A tool is one of webb's operations.
 type tool struct {
 	Name        string         `json:"name"`
@@ -43,11 +56,13 @@ type tool struct {
 	InputSchema jsontext.Value `json:"inputSchema"`
 	Annotations jsontext.Value `json:"annotations"`
 
+	needs   []string // the options that have to be given
 	options []string
 	run     func(ctx context.Context, c *call) ([]block, error)
+	sorry   func(c *call, err error) string // says why a call brought nothing
 }
 
-// Every tool reads the world outside, and changes nothing in it.
+// reads marks a tool that reads the world outside, and changes nothing in it.
 var reads = jsontext.Value(`{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":true}`)
 
 // options are a tool's, each a name and its JSON schema. Their meaning is that of the
@@ -58,17 +73,24 @@ func (t tool) with(options ...[2]string) tool {
 		t.options = append(t.options, o[0])
 		properties = append(properties, `"`+o[0]+`":`+o[1])
 	}
-	t.InputSchema = jsontext.Value(`{"type":"object","properties":{` + strings.Join(properties, ",") + `},"required":["url"],"additionalProperties":false}`)
-	t.Annotations = reads
+	needs := ""
+	if t.needs != nil {
+		needs = `,"required":["` + strings.Join(t.needs, `","`) + `"]`
+	}
+	t.InputSchema = jsontext.Value(`{"type":"object","properties":{` + strings.Join(properties, ",") + `}` + needs + `,"additionalProperties":false}`)
 	return t
 }
 
-var tools = []tool{
+// pageTools read pages.
+var pageTools = []tool{
 	tool{
 		Name:        "scrape",
 		Title:       "Read a web page",
 		Description: "Read a web page as Markdown: its main content, whole and in its own words, not a summary. Pages that scripts build are read in a browser. Also reads PDF, Word, Excel and PowerPoint files, CSV and feeds.",
+		Annotations: reads,
+		needs:       []string{"url"},
 		run:         scrapePage,
+		sorry:       notRead,
 	}.with(
 		[2]string{"url", `{"type":"string","description":"The page's address"}`},
 		[2]string{"formats", `{"type":"array","items":{"type":"string","enum":["markdown","html","raw","links","screenshot"]},"default":["markdown"],"description":"What to give of the page. html is the content without scripts, for choosing selectors; raw is the page as it was sent"}`},
@@ -82,7 +104,10 @@ var tools = []tool{
 		Name:        "map",
 		Title:       "List a site's addresses",
 		Description: "List the addresses of a website, with titles where they are known, from its sitemap and its start page. Use it with search to find the page of a site that holds something, then read that page with scrape.",
+		Annotations: reads,
+		needs:       []string{"url"},
 		run:         mapSite,
+		sorry:       notRead,
 	}.with(
 		[2]string{"url", `{"type":"string","description":"The site's address, or that of the part of it to list"}`},
 		[2]string{"search", `{"type":"string","description":"Words of which an address or its title holds at least one, the best match first"}`},
@@ -94,7 +119,10 @@ var tools = []tool{
 		Name:        "crawl",
 		Title:       "Read part of a site",
 		Description: "Read many pages of a website as Markdown, from a start address along its links and its sitemap, as robots.txt allows. The pages come in parts, and are read as further parts are asked for. For one page, or a few whose addresses are known, use scrape.",
+		Annotations: reads,
+		needs:       []string{"url"},
 		run:         crawlSite,
+		sorry:       notRead,
 	}.with(
 		[2]string{"url", `{"type":"string","description":"The address to start from"}`},
 		[2]string{"limit", `{"type":"integer","minimum":1,"default":100,"description":"Read at most so many pages"}`},
@@ -117,13 +145,22 @@ type call struct {
 	tell      func(message string)
 }
 
-// read reads the call's options into a value that holds the defaults.
+// read reads the call's options into a value that holds the defaults. A client may write
+// null for an option, or for all, to say that it gives none.
 func (c *call) read(into any) error {
-	text := c.arguments
-	if text == nil {
-		text = jsontext.Value("{}")
+	var options map[string]jsontext.Value
+	switch kind := c.arguments.Kind(); {
+	case c.arguments == nil || kind == 'n':
+		c.arguments = jsontext.Value("{}")
+	case kind == '{' && json.Unmarshal(c.arguments, &options) == nil:
+		maps.DeleteFunc(options, func(_ string, value jsontext.Value) bool { return value.Kind() == 'n' })
+		text, err := wire.Write(options)
+		if err != nil {
+			return err
+		}
+		c.arguments = text
 	}
-	if err := wire.Read(text, into); err != nil {
+	if err := wire.Read(c.arguments, into); err != nil {
 		return failure.New(failure.InvalidRequest, "%s; %s has %s", failure.Of(err).Message, c.Name, strings.Join(c.options, ", "))
 	}
 	return nil
@@ -480,8 +517,8 @@ func why(err error) (own, whole string) {
 	return own, whole
 }
 
-// sorry says why a call brought nothing, and what may help.
-func sorry(about string, err error) string {
+// notRead says why a call read nothing, and what may help.
+func notRead(c *call, err error) string {
 	f := failed(err)
 	if f.Code == failure.InvalidRequest {
 		// What is wrong with a call is said in the words of the call.
@@ -492,7 +529,7 @@ func sorry(about string, err error) string {
 	if f.Code == failure.RateLimited && !f.RetryAt.IsZero() {
 		help = "Leave the site alone until " + when(f.RetryAt) + "."
 	}
-	lines := []string{"Not read: " + written(about), own, help}
+	lines := []string{"Not read: " + written(c.about), own, help}
 	if whole != "" {
 		mark := newMark()
 		lines = append(lines, "The whole message, in which the site's words may stand, is between the lines marked "+mark+".", "", between("message", mark, whole))

@@ -84,8 +84,8 @@ func (w *website) answer(out http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// A client is what drives a server over pipes. It takes only messages of the protocol.
-type client struct {
+// An assistant is what drives a server over pipes. It takes only messages of the protocol.
+type assistant struct {
 	t     *testing.T
 	in    *io.PipeWriter
 	ended chan error
@@ -97,8 +97,8 @@ type client struct {
 	strays  chan object // answers nobody waits for
 }
 
-// connect starts a server that may read this machine, and a client of it.
-func connect(t *testing.T, guard *address.Guard) *client {
+// connect starts a server that may read this machine, and an assistant that uses it.
+func connect(t *testing.T, guard *address.Guard) *assistant {
 	t.Helper()
 	pages := fetch.New(fetch.Options{Version: "1", Guard: guard, Spacing: time.Microsecond})
 	reader := scrape.NewReader(pages, nil)
@@ -107,10 +107,10 @@ func connect(t *testing.T, guard *address.Guard) *client {
 
 func here() *address.Guard { return &address.Guard{Hosts: []string{"127.0.0.1"}} }
 
-func serve(t *testing.T, s *Server) *client {
+func serve(t *testing.T, s *Server) *assistant {
 	in, toServer := io.Pipe()
 	fromServer, out := io.Pipe()
-	c := &client{t: t, in: toServer, ended: make(chan error, 1), waits: map[string]chan object{}, notices: make(chan object, 1000), strays: make(chan object, 1000)}
+	c := &assistant{t: t, in: toServer, ended: make(chan error, 1), waits: map[string]chan object{}, notices: make(chan object, 1000), strays: make(chan object, 1000)}
 	go func() {
 		c.ended <- s.Serve(t.Context(), in, out)
 		out.Close()
@@ -131,7 +131,7 @@ func serve(t *testing.T, s *Server) *client {
 	return c
 }
 
-func (c *client) take(line []byte) {
+func (c *assistant) take(line []byte) {
 	var m object
 	if err := json.Unmarshal(line, &m); err != nil || m["jsonrpc"] != "2.0" {
 		c.t.Errorf("standard output holds what is no message: %.200s", line)
@@ -152,7 +152,7 @@ func (c *client) take(line []byte) {
 	wait <- m
 }
 
-func (c *client) write(line string) {
+func (c *assistant) write(line string) {
 	c.t.Helper()
 	if _, err := io.WriteString(c.in, line+"\n"); err != nil {
 		c.t.Fatalf("the server takes no more: %v", err)
@@ -161,7 +161,7 @@ func (c *client) write(line string) {
 
 // send sends a request in the current revision and returns its number and what brings
 // its answer.
-func (c *client) send(method string, params object) (int, chan object) {
+func (c *assistant) send(method string, params object) (int, chan object) {
 	c.t.Helper()
 	meta := object{"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": object{}}
 	if given, ok := params["_meta"].(object); ok {
@@ -178,7 +178,7 @@ func (c *client) send(method string, params object) (int, chan object) {
 	return c.sendPlain(method, all)
 }
 
-func (c *client) sendPlain(method string, params object) (int, chan object) {
+func (c *assistant) sendPlain(method string, params object) (int, chan object) {
 	c.t.Helper()
 	c.mu.Lock()
 	c.next++
@@ -193,7 +193,7 @@ func (c *client) sendPlain(method string, params object) (int, chan object) {
 	return id, wait
 }
 
-func (c *client) await(wait chan object) object {
+func (c *assistant) await(wait chan object) object {
 	c.t.Helper()
 	select {
 	case m := <-wait:
@@ -204,19 +204,19 @@ func (c *client) await(wait chan object) object {
 	}
 }
 
-func (c *client) ask(method string, params object) object {
+func (c *assistant) ask(method string, params object) object {
 	c.t.Helper()
 	_, wait := c.send(method, params)
 	return c.await(wait)
 }
 
 // call calls a tool and returns the text of its answer, and whether it is an error.
-func (c *client) call(tool string, arguments object) (string, bool) {
+func (c *assistant) call(tool string, arguments object) (string, bool) {
 	c.t.Helper()
 	return c.text(c.ask("tools/call", object{"name": tool, "arguments": arguments}))
 }
 
-func (c *client) text(m object) (string, bool) {
+func (c *assistant) text(m object) (string, bool) {
 	c.t.Helper()
 	result, _ := m["result"].(object)
 	content, _ := result["content"].([]any)

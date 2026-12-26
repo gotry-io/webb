@@ -488,25 +488,10 @@ func (c *call) showChecks(ctx context.Context, s *client.Client, name string, as
 
 // found is what a check came to, on one line.
 func found(k *client.Check) string {
-	total := 0
-	var counts []string
-	for _, status := range []struct{ name, words string }{{"same", "same"}, {"changed", "changed"}, {"new", "new"}, {"removed", "removed"}, {"error", "could not be read"}} {
-		if n := k.Pages[status.name]; n > 0 {
-			total += n
-			counts = append(counts, fmt.Sprintf("%d %s", n, status.words))
-		}
+	if k.Error == nil {
+		return k.String()
 	}
-	out := count(total, "page")
-	if counts != nil {
-		out += ": " + strings.Join(counts, ", ")
-	}
-	if k.Left > 0 {
-		out += fmt.Sprintf(", and %d more than its limit", k.Left)
-	}
-	if k.Error != nil {
-		out += "; " + oneLine(k.Error.Error())
-	}
-	return out
+	return k.String() + "; " + oneLine(k.Error.Error())
 }
 
 func checkMonitors(ctx context.Context, c *call) error {

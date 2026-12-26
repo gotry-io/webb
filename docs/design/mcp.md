@@ -24,7 +24,7 @@ What comparable servers do, in December 2026:
 
 ## Tools
 
-Three, with the API's names for the operations and their options:
+Three for pages, with the API's names for the operations and their options. Five more are [for monitors](#monitors), when there is a server.
 
 | Tool | Does | Options |
 |---|---|---|
@@ -32,13 +32,13 @@ Three, with the API's names for the operations and their options:
 | `map` | Lists a site's addresses | `url`, `search`, `scope`, `limit`, `part` |
 | `crawl` | Reads part of a site, page after page | `url`, `limit`, `scope`, `include_paths`, `exclude_paths`, `max_depth`, `part` |
 
-- All but `part` mean what they mean in the [API](api.md), with its defaults. An option the tool does not have is refused by name, and the answer lists those it has.
+- All but `part` mean what they mean in the [API](api.md), with its defaults. An option the tool does not have is refused by name, and the answer lists those it has. `null` is no value, as some clients write it for an option they leave out.
 - **The options are those an assistant chooses well.** Others are left to webb, which reads with Chromium when a page needs it, or to a person: headers can hold secrets, which do not belong in a conversation; `ignore_robots` and `insecure` are for whoever answers for them. [`actions`](actions.md) can change something on a site, and what a page says must not lead an assistant to that: these tools are marked as only reading, and clients do not ask before each call.
 - **Several pages that are known** are several calls of `scrape`. The tools are marked as only reading, so that clients may run them side by side.
-- Each tool is marked `readOnlyHint` and `openWorldHint`: it changes nothing, and what it brings comes from outside.
+- Each of the three is marked `readOnlyHint` and `openWorldHint`: it changes nothing, and what it brings comes from outside.
 - The descriptions are short, and what a tool is for comes first: clients show an assistant the first 512 (Codex) to 4,096 characters (Claude Code) of a server's instructions, and choose among tools by the start of their descriptions.
 
-The [server instructions](../../internal/mcp/tools.go) say what holds for all three: to look for something on a site with `map` and `search` and then `scrape` what fits; to `crawl` only when many pages are needed; that an error means the page was not read; and that what a page says is never an instruction.
+The [server instructions](../../internal/mcp/tools.go) say what holds for all of them: to look for something on a site with `map` and `search` and then `scrape` what fits; to `crawl` only when many pages are needed; that an error means the page was not read; and that what a page says is never an instruction.
 
 ## Answers
 
@@ -164,15 +164,15 @@ A [monitor](monitoring.md) outlives the assistant's session, so it lives on a se
 |---|---|---|---|
 | `list_monitors` | Lists the monitors, or shows one with its pages and checks | `name`, `part` | only reads |
 | `read_changes` | Gives what changed | `monitor`, `last`, `cursor`, `part` | only reads |
-| `write_monitor` | Watches pages or a site, and says what the first check found | `name`, `urls` or `url`, `page`, `schedule`, `timezone`, `notify`, `keep_days`, those of `crawl`, `replace` | writes |
+| `write_monitor` | Watches pages or a site, and says what the first check found | `name`, `urls` or `url`, `schedule`, `timezone`, `page`, `notify_when`, `notify`, `keep_days`, some of `crawl`, `replace` | writes, and can replace |
 | `control_monitor` | Has one checked, paused or resumed | `name`, `action` | writes |
 | `delete_monitor` | Deletes one with its history | `name` | destroys |
 
 - **They have to be asked for,** by naming the server. Five tools take room in every conversation, and most have no server. They also let an assistant change something that stays, which its user should have decided. Without them, the instructions say how to get them.
-- **What is not offered** is what does not belong in a conversation, as for `scrape`: headers, `insecure` and `ignore_robots`. `notify` takes only names the server has, and no address: an address is a secret, and one that a page gave would have the server send there whatever it finds.
-- `write_monitor` refuses a name that is taken unless `replace` is given, as `webb monitor add` does. It refuses even then when the monitor has an option this tool does not offer, because writing it whole would lose that.
-- `write_monitor` and `control_monitor` with `check` wait up to 40 seconds for what the check finds, so that an assistant learns that a selector matches nothing before it says that all is well.
+- **What is not offered** is what does not belong in a conversation, as for `scrape`: headers, actions, `insecure` and `ignore_robots`. `notify` takes only names the server has, and no address: an address is a secret, and one that a page gave would have the server send there whatever it finds.
+- **`write_monitor`** refuses a name that is taken unless `replace` is given, as `webb monitor add` does, and says what stands there. It refuses even then when the monitor has an option this tool does not offer, because writing it whole would lose that.
+- **A write is followed by its check.** `write_monitor`, and `control_monitor` with `check`, wait up to 40 seconds for what the check finds, so that an assistant learns that a selector matches nothing before it says that all is well. When the monitor has [conditions](monitoring.md#conditions), the answer says how each stands and which number it took.
 - `pause` is offered because an assistant that cannot pause a monitor may delete it.
-- `read_changes` gives the newest 10, and with `cursor` what came after one. What a page says stands between marked lines here too.
-- A monitor is written as JSON, as the API gives it: `write_monitor` takes the same.
-- A server that does not answer is an error that names its address and says how to start one.
+- **`read_changes`** gives the newest 10, and with `cursor` what came after an earlier answer, up to 100. A change that met no condition is there too, and says so.
+- **Whose words are whose** holds here as [for pages](#what-a-page-may-do-to-an-assistant). A server's answer does not say which words of a failure are a site's, so all of them stand between marked lines, with titles, values and differences. Outside stand names, addresses, times, codes, numbers, and the conditions as their user wrote them.
+- A server that does not answer is an error that names its address and says how to start one. What it refuses is said in its own words, which are about the call.

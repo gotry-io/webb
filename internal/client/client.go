@@ -57,6 +57,9 @@ func New(o Options) (*Client, error) {
 	return &Client{base, o.Token, fetch.New(fetch.Options{Version: o.Version, Guard: guard, Spacing: spacing, Clock: o.Clock})}, nil
 }
 
+// Server is the address of the server it asks.
+func (c *Client) Server() string { return c.base.String() }
+
 // Close ends the connections no request uses.
 func (c *Client) Close() { c.fetch.Close() }
 

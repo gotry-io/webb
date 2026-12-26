@@ -154,11 +154,18 @@ func (r *reading) part(ctx context.Context, n int, patience time.Duration, tell 
 	case !last:
 		lines = append(lines, fmt.Sprintf("Part %d. The same call with part: %d gives the next.", n, n+1))
 	}
-	text := r.parts[n-1]
+	return r.under(lines, r.parts[n-1]), nil
+}
+
+// whole is all of a reading that has ended, in one answer.
+func (r *reading) whole() string { return r.under([]string{r.head}, strings.Join(r.parts, "")) }
+
+// under is an answer: what is said above a text, and the text.
+func (r *reading) under(lines []string, text string) string {
 	if strings.Contains(text, r.mark) {
 		lines = append(lines, "What the site says is between the lines marked "+r.mark+".")
 	}
-	return strings.Join(lines, "\n") + "\n" + text, nil
+	return strings.Join(lines, "\n") + "\n" + text
 }
 
 // A shelf holds the readings whose parts may be asked for, the last used first.

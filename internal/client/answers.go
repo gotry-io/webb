@@ -2,6 +2,8 @@ package client
 
 import (
 	"encoding/json/jsontext"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/gotry-io/webb/internal/compare"
@@ -13,8 +15,11 @@ import (
 // server wrote it, with what this webb may not know.
 
 // Paused is the state of a monitor that is not checked, and the code of the failure to
-// check one.
-const Paused = "paused"
+// check one. Checking is that of one whose check is under way.
+const (
+	Paused   = "paused"
+	Checking = "checking"
+)
 
 // The codes of other failures that are of no page.
 const (
@@ -84,6 +89,29 @@ type Check struct {
 	Error     *failure.Error `json:"error"`
 
 	Raw jsontext.Value `json:"-"`
+}
+
+// String is how many pages the check read, by what became of them.
+func (k *Check) String() string {
+	total := 0
+	var counts []string
+	for _, status := range []struct{ name, words string }{{"same", "same"}, {"changed", "changed"}, {"new", "new"}, {"removed", "removed"}, {"error", "could not be read"}} {
+		if n := k.Pages[status.name]; n > 0 {
+			total += n
+			counts = append(counts, fmt.Sprintf("%d %s", n, status.words))
+		}
+	}
+	out := fmt.Sprintf("%d pages", total)
+	if total == 1 {
+		out = "1 page"
+	}
+	if counts != nil {
+		out += ": " + strings.Join(counts, ", ")
+	}
+	if k.Left > 0 {
+		out += fmt.Sprintf(", and %d more than its limit", k.Left)
+	}
+	return out
 }
 
 // A Change is what happened to a page.

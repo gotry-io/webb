@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gotry-io/webb/internal/client"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/site"
 )
@@ -41,9 +42,10 @@ const (
 
 // A Server answers one assistant.
 type Server struct {
-	Crawler site.Crawler
-	Version string // webb's
-	Log     *slog.Logger
+	Crawler  site.Crawler
+	Monitors *client.Client // the server whose monitors it has, nil for none
+	Version  string         // webb's
+	Log      *slog.Logger
 
 	patience time.Duration // how long a crawl's call waits for its part, waitForPart when 0
 
@@ -135,6 +137,21 @@ func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 	}
 }
 
+// tools are those an assistant has: for monitors only with a server.
+func (s *Server) tools() []tool {
+	if s.Monitors == nil {
+		return pageTools
+	}
+	return slices.Concat(pageTools, monitorTools)
+}
+
+func (s *Server) instructions() string {
+	if s.Monitors == nil {
+		return instructions + unwatched
+	}
+	return instructions + watching
+}
+
 // take takes one line, and begins to answer it.
 func (s *Server) take(line []byte) {
 	if len(bytes.TrimSpace(line)) == 0 {
@@ -178,7 +195,7 @@ func (s *Server) answer(m message, p params) *mistake {
 		if !slices.Contains(handshakes, agreed) {
 			agreed = handshakes[0]
 		}
-		s.complete(m.ID, map[string]any{"protocolVersion": agreed, "capabilities": capabilities, "serverInfo": s.who(), "instructions": instructions})
+		s.complete(m.ID, map[string]any{"protocolVersion": agreed, "capabilities": capabilities, "serverInfo": s.who(), "instructions": s.instructions()})
 		return nil
 	case m.Method == "ping" && p.Meta.Version == "":
 		s.send(reply{ID: m.ID, Result: struct{}{}})
@@ -191,9 +208,10 @@ func (s *Server) answer(m message, p params) *mistake {
 	}
 	// The tools and the instructions stay what they are while webb runs.
 	const hour = 3_600_000
+	tools := s.tools()
 	switch m.Method {
 	case "server/discover":
-		s.complete(m.ID, map[string]any{"supportedVersions": []string{revision}, "capabilities": capabilities, "instructions": instructions, "ttlMs": hour, "cacheScope": "public"})
+		s.complete(m.ID, map[string]any{"supportedVersions": []string{revision}, "capabilities": capabilities, "instructions": s.instructions(), "ttlMs": hour, "cacheScope": "public"})
 	case "tools/list":
 		s.complete(m.ID, map[string]any{"tools": tools, "ttlMs": hour, "cacheScope": "public"})
 	case "tools/call":
@@ -254,7 +272,7 @@ func (s *Server) begin(id jsontext.Value, t tool, p params) {
 			if failure.Of(err) == nil && ctx.Err() == nil {
 				s.Log.Error("a call failed", "tool", t.Name, "error", err)
 			}
-			result = map[string]any{"isError": true, "content": []block{{Type: "text", Text: sorry(c.about, err)}}}
+			result = map[string]any{"isError": true, "content": []block{{Type: "text", Text: t.sorry(c, err)}}}
 		}
 		s.mu.Lock()
 		delete(s.underWay, string(id))

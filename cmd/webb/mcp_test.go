@@ -7,11 +7,13 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gotry-io/webb/internal/apitest"
 )
 
-// assistant runs webb mcp with one call of scrape, and returns what it answers and what
+// assistant runs webb mcp with one call of a tool, and returns what it answers and what
 // it writes beside.
-func assistant(t *testing.T, at string, args ...string) (answer, errs string) {
+func assistant(t *testing.T, tool, arguments string, args ...string) (answer, errs string) {
 	t.Helper()
 	in, client, err := os.Pipe()
 	if err != nil {
@@ -26,7 +28,7 @@ func assistant(t *testing.T, at string, args ...string) (answer, errs string) {
 		ended <- run(t.Context(), append([]string{"mcp"}, args...), out, log, nil)
 	}()
 	fmt.Fprintln(client, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}`)
-	fmt.Fprintf(client, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"scrape","arguments":{"url":%q}}}`+"\n", at)
+	fmt.Fprintf(client, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":%q,"arguments":%s}}`+"\n", tool, arguments)
 	for i := 0; strings.Count(out.String(), "\n") < 2; i++ {
 		if i == 2000 {
 			t.Fatalf("no answers came: %s", log)
@@ -49,8 +51,8 @@ func assistant(t *testing.T, at string, args ...string) (answer, errs string) {
 }
 
 func TestMCP(t *testing.T) {
-	at := origin(t) + "/docs/a"
-	answer, errs := assistant(t, at)
+	page := `{"url":"` + origin(t) + `/docs/a"}`
+	answer, errs := assistant(t, "scrape", page)
 	if !strings.Contains(answer, "address_not_allowed") {
 		t.Errorf("this machine is read without being allowed: %s", answer)
 	}
@@ -58,9 +60,18 @@ func TestMCP(t *testing.T) {
 		t.Errorf("the log: %s", errs)
 	}
 	for _, option := range [][]string{{"--allow-host", "127.0.0.1"}, {"--allow-private"}} {
-		if answer, _ := assistant(t, at, option...); !strings.Contains(answer, `# /docs/a`) {
+		if answer, _ := assistant(t, "scrape", page, option...); !strings.Contains(answer, `# /docs/a`) {
 			t.Errorf("%v: %s", option, answer)
 		}
+	}
+	if answer, _ := assistant(t, "list_monitors", "{}", "--server", apitest.Server(t, "")); !strings.Contains(answer, "0 monitors on http://127.0.0.1:") {
+		t.Errorf("the monitors of a server: %s", answer)
+	}
+	if answer, _ := assistant(t, "list_monitors", "{}"); !strings.Contains(answer, "webb has no tool") {
+		t.Errorf("monitors without a server: %s", answer)
+	}
+	if _, errs, status := webb(t, "mcp", "--server", "elsewhere"); status != mistaken || !strings.Contains(errs, "the address of a server") {
+		t.Errorf("%q, %d", errs, status)
 	}
 	if _, errs, status := webb(t, "mcp", "--browser-pages", "0"); status != mistaken || errs == "" {
 		t.Errorf("%q, %d", errs, status)

@@ -84,8 +84,10 @@ func TestTheToolsAreListed(t *testing.T) {
 	if fmt.Sprint(names) != "[scrape map crawl]" {
 		t.Errorf("tools: %v", names)
 	}
-	if len(instructions) > 2000 {
-		t.Errorf("the instructions are %d characters long", len(instructions))
+	for _, all := range []string{instructions + unwatched, instructions + watching} {
+		if len(all) > 2000 {
+			t.Errorf("the instructions are %d characters long", len(all))
+		}
 	}
 }
 
@@ -277,7 +279,7 @@ func TestFailures(t *testing.T) {
 	}
 	later := failure.New(failure.RateLimited, "example.com is asked too often")
 	later.RetryAt = time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
-	if text := sorry("u", later); !strings.Contains(text, "2026-12-01T08:00:00Z") {
+	if text := notRead(&call{about: "u"}, later); !strings.Contains(text, "2026-12-01T08:00:00Z") {
 		t.Errorf("when to ask again is not said: %s", text)
 	}
 }

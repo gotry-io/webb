@@ -65,7 +65,25 @@ Ask as you would anyway:
 - "Find what the documentation at docs.example.com says about backups."
 - "Go through the guide at docs.example.com/guide and list what changed for version 3."
 
-The assistant has three tools: `scrape` reads a page or a document, `map` finds pages on a site, and `crawl` reads many pages. Their options are those of the [command line and the API](design/api.md). Long pages reach the assistant in parts, so it takes no more than it needs.
+The assistant has three tools for this: `scrape` reads a page or a document, `map` finds pages on a site, and `crawl` reads many pages. Their options are those of the [command line and the API](design/api.md). Long pages reach the assistant in parts, so it takes no more than it needs.
+
+## Let it watch pages
+
+A monitor goes on when the conversation has ended, so it lives on a [server](../README.md#run-a-server). Name yours, and the assistant can also write and read its [monitors](design/monitoring.md):
+
+```bash
+claude mcp add --scope user webb -- webb mcp --server http://127.0.0.1:9322
+```
+
+- "Watch the price on https://example.com/laptop and tell the team when it falls below 1,000."
+- "What has changed on the pages I watch since yesterday?"
+- "Which of my monitors cannot read their page, and why?"
+
+It gets five more tools: to list monitors, read what changed, write a monitor, have one checked or paused, and delete one. Your client may ask you before each that changes something.
+
+- **Where messages go is yours to say.** The server holds the address under a name, such as `WEBB_NOTIFY_TEAM`, and the assistant only uses that name ([destinations](design/notifications.md#destinations)).
+- A server that wants a token gets it from `WEBB_TOKEN` in the environment of `webb mcp`. A file has a place for it, `"env": {"WEBB_TOKEN": "…"}`.
+- Headers, such as the cookies for a page behind a login, are not for a conversation. Write such a monitor with [`webb monitor`](../README.md#watch-pages).
 
 ## Your own machine and network
 
@@ -86,4 +104,5 @@ webb sends no cookies and is logged in nowhere. What a page tells your assistant
 - **The assistant does not show webb's tools.** Run `webb mcp` in a terminal. It should print one line and wait; Ctrl-C ends it. If it does, the path in the configuration is the likely reason.
 - **Every page is refused as `address_not_allowed`.** A VPN client on your machine gives names made-up addresses, so webb cannot tell a public one from your own machine. [What to do](install.md#behind-a-tunnel).
 - **Pages built by scripts come out empty.** webb found no browser. Install Chrome or Chromium, or name one with `--browser-path`.
+- **The tools for monitors are missing.** `webb mcp` was started without `--server` and without `WEBB_SERVER`.
 - **An answer is cut or given as a file.** Your client allows less than webb sends in one answer, which is up to 30,000 bytes. Its documentation says how to allow more.
