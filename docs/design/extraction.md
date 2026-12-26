@@ -2,6 +2,8 @@
 
 A page's Markdown is for reading. A program often needs one price, or the list of posts, and a monitor needs to compare exactly that. Two [options of a page](api.md#reading-a-page), `fields` and `entries`, give them by rules, without a language model ([ADR 0007](../adr/0007-optional-language-models.md)), so the same page always gives the same answer. What they give stands in the answer under the same name, beside the formats, or alone when `formats` is left out.
 
+Rules look at the whole page, as it was sent or as Chromium rendered it, whatever `content`, `include` and `exclude` choose for the formats: a rule names its element itself, and a price may well stand in the page's head. [Documents and feeds](documents.md) are looked at as the pages they become.
+
 ## Fields
 
 ```json
@@ -16,9 +18,24 @@ A page's Markdown is for reading. A program often needs one price, or the list o
 
 gives `"fields": {"price": "$20", "buy": "https://example.com/buy/pro"}`.
 
-- A field is a selector, or an object with a `selector`, the `attribute` to take instead of the text, and `required`.
-- A value is the first match's text with its white space collapsed. An address is made absolute.
-- A field that matches nothing is `null`. When a `required` one does, or all of them, the read fails as `empty`: the page changed its form, or the rule is wrong.
+- A field is a CSS selector, or an object with a `selector`, the `attribute` to take instead of the text, a [`path`](#json-within-a-page) into JSON that stands there, and `required`.
+- A value is the text a reader sees in the first element that matches, with its white space collapsed, or that element's attribute. An address is made absolute.
+- A field is `null` when nothing matches or the match holds nothing. When a `required` one is, or all of them are, the read fails as `empty`: the page changed its form, or the rule is wrong.
+
+Beside the selectors of CSS, `:contains("text")` matches an element by its text, in any case, and `:has(selector)` by what is in it. With these and `attribute`, most of a page can be reached:
+
+| On the page | Its rule |
+|---|---|
+| The address of a link or an image | `attribute` `href` or `src`. An image that is loaded late gives the address it will have |
+| `<meta itemprop="price" content="20">` | `attribute` `content` |
+| `<time datetime="2026-12-01">today</time>` | `attribute` `datetime` |
+| `<li data-price="20">` | `attribute` `data-price` |
+| What a form's `<input>` holds | `attribute` `value` |
+| The choice of a `<select>` | The selector `select option[selected]` |
+| A cell of a table, by its row | The selector `tr:has(th:contains("Price")) td` |
+| What occurs many times, such as a table's rows | [Entries](#entries) |
+
+An attribute is what the page's HTML says. What a script or a visitor has typed or chosen since is not in it.
 
 ## Entries
 
@@ -39,13 +56,70 @@ gives `"fields": {"price": "$20", "buy": "https://example.com/buy/pro"}`.
 
 gives `"entries"`, a list with these fields for each element that matches, in the page's order.
 
-- `key` names the field or fields that tell one entry from another. An entry without its key fails the read as `empty`.
-- **What is a list already needs no rule.** `"entries": {}` gives the entries of an RSS, Atom or JSON feed, the addresses of a sitemap, and the links of an `llms.txt`, each with its own key: the feed's identifier or the address.
+- Fields are looked for within the element. One without a selector is of the element itself: `{"attribute": "href"}` where each entry is a link.
+- `key` names the field, or the list of fields, that tell one entry from another. Without it, all of them together do. An entry without its key fails the read as `empty`, and so does one without a `required` field.
+- Entries that share a key are all given, and `warning` says how many there are: the key may be the wrong one.
 - A list without entries fails as `empty`, unless `allow_empty` says that it may be.
+
+### Lists that need no rule
+
+`"entries": {}` gives what a feed, a sitemap or an [`llms.txt`](https://llmstxt.org) lists, with those of these fields that it says:
+
+| List | Fields | Key |
+|---|---|---|
+| RSS, Atom and JSON feeds | `id`, `url`, `title`, `author`, `published`, `modified`, `description` | `id`, or else `url`, or else `title` and `published` |
+| Sitemap | `url`, `modified` | `url` |
+| `llms.txt` | `url`, `title`, `description`, `section` | `url` |
+
+- `description` is text: a feed's summary of the entry, or its content when there is none. Times are as the list writes them.
+- An index of sitemaps lists sitemaps, and these are its entries.
+- `llms.txt` is known by its form and not by its name: Markdown or plain text that begins with a heading. Its entries are the list items that begin with a link, and `section` is the heading of the second level they stand under.
+- `key` may name others of these fields, for a feed that gives its entries a new identifier each time.
+- Any other response fails as `unsupported_type`, `allow_empty` or not.
 
 ## JSON
 
-For a response that is JSON, `path` stands where `selector` does: names and positions with dots between them, as in `data.items` or `offers.0.price`. An empty `path` is the whole document.
+For a response that is JSON, whatever type the server names, `path` stands where `selector` does: names and positions with dots between them, as in `data.items` or `offers.0.price`.
+
+```json
+{
+  "url": "https://api.example.com/releases",
+  "entries": {"path": "data.items", "key": "id", "fields": {"id": {"path": "id"}, "version": {"path": "version"}}}
+}
+```
+
+- Positions are counted from 0. `*` stands for every name or position. A field takes the first value a path leads to, and entries take all.
+- An empty `path` is the whole document. A dot, a star or a backslash that belongs to a name has a backslash before it: `models.v1\.5.price`, which JSON writes as `"models.v1\\.5.price"`.
+- A value is given as the JSON has it: a text, a number, a list or an object. `null` and an empty text are nothing.
+- The entries are the items of the list that `path` leads to. What it leads to that is no list is an entry itself, since many sources write a list of one that way. A path that leads nowhere fails as `empty` even with `allow_empty`: an empty list is still there.
+
+### JSON within a page
+
+Shops describe their products to search engines in JSON-LD, and many frameworks leave a page's data in it as JSON, often with more than the page shows. `selector` and `path` together lead there:
+
+```json
+{"price": {"selector": "script[type='application/ld+json']", "path": "offers.price"}}
+```
+
+- The first element that matches, holds JSON and has something at `path` gives the value, so it does not matter which of a page's scripts describes the product. Where they are parts of one, the path is `@graph.*.offers.price`.
+- With `attribute`, the JSON is read from there: `{"selector": "#app", "attribute": "data-page", "path": "props.price"}`.
+- `entries` takes a `selector` and a `path` too, and its fields are then paths: `{"selector": "#__NEXT_DATA__", "path": "props.pageProps.posts", "fields": {"title": {"path": "title"}}}`.
+- A script that assigns its data to a variable is a program and not JSON. What it builds is on the page as Chromium renders it.
+
+## Limits
+
+Up to 100 fields, and 100 more of entries; a selector or a path of up to 2,000 characters, a path of up to 100 parts; 100,000 entries, and 32 MB of names and values. A page that gives more fails as `too_large`: a list is not cut short without a word. The page's own limits and its `timeout` hold here too.
+
+A rule that cannot be meant, such as a selector that is none, a key that no field has, or paths beside selectors that would need the response to be both JSON and HTML, is an `invalid_request` before anything is read.
+
+## Why these rules
+
+Firecrawl's `parse`, ScrapingBee's `extract_rules`, Crawl4AI 0.9 and changedetection.io, all as documented in December 2026, take values by rules too.
+
+- **No XPath.** All of them but Firecrawl take it beside CSS. What it adds to CSS is finding an element by its text, by what is in it, and reaching an attribute, and `:contains`, `:has` and `attribute` do that. A second language would do the same things twice.
+- **Paths, not JSONPath or jq,** which changedetection.io takes. A rule points at a value. What computes one is a program, with its own errors, limits and risks, and the program that asks can do it better.
+- **JSON within a page is named.** changedetection.io looks through all the JSON of a page and takes the first match. Here the selector says which element is meant, so a value cannot come from somewhere else.
+- **The whole page.** Firecrawl looks in what is left after its choice of the main content. A page that is laid out anew would then lose a value that is still there.
 
 ## In a monitor
 

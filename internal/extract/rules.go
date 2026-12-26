@@ -1,0 +1,301 @@
+// Package extract takes values and lists of entries from a page by rules
+// (docs/design/extraction.md). It is given what was read, and asks for nothing.
+package extract
+
+import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/andybalholm/cascadia"
+
+	"github.com/gotry-io/webb/internal/failure"
+)
+
+// The limits of rules.
+const (
+	maxFields = 100   // of a page, and of an entry
+	maxRule   = 2_000 // bytes of a selector or a path
+	maxParts  = 100   // of a path
+)
+
+// Rules are the options of a page that say what to take of it. Their JSON is the API's.
+type Rules struct {
+	Fields map[string]Field `json:"fields,omitzero"`
+	// An Entries without rules asks for a list that needs none, so that it is not the
+	// same as nil.
+	Entries *Entries `json:"entries,omitzero"`
+}
+
+// A Field says where a value is. In JSON it is an object, or its selector alone.
+type Field struct {
+	Selector  string `json:"selector,omitzero"`
+	Attribute string `json:"attribute,omitzero"`
+	// Path leads into JSON. The empty one is all of it, and nil is none.
+	Path     *string `json:"path,omitzero"`
+	Required bool    `json:"required,omitzero"`
+}
+
+// Entries say where a list is and what to take of each entry.
+type Entries struct {
+	Selector   string           `json:"selector,omitzero"`
+	Path       *string          `json:"path,omitzero"` // as a Field's
+	Key        Key              `json:"key,omitzero"`
+	Fields     map[string]Field `json:"fields,omitzero"`
+	AllowEmpty bool             `json:"allow_empty,omitzero"`
+}
+
+// A Key names the fields that tell an entry from others. In JSON it is a list, or a
+// name alone.
+type Key []string
+
+var errKind = errors.New("neither of the forms it has")
+
+// UnmarshalJSONFrom reads a field in either form.
+func (f *Field) UnmarshalJSONFrom(d *jsontext.Decoder) error {
+	type object Field
+	switch d.PeekKind() {
+	case '"':
+		return json.UnmarshalDecode(d, &f.Selector)
+	case '{':
+		return json.UnmarshalDecode(d, (*object)(f))
+	}
+	return errKind
+}
+
+// Takes says in which forms a field is written.
+func (Field) Takes() string { return "a selector or an object" }
+
+// UnmarshalJSONFrom reads a key in either form.
+func (k *Key) UnmarshalJSONFrom(d *jsontext.Decoder) error {
+	switch d.PeekKind() {
+	case '"':
+		*k = Key{""}
+		return json.UnmarshalDecode(d, &(*k)[0])
+	case '[':
+		return json.UnmarshalDecode(d, (*[]string)(k))
+	}
+	return errKind
+}
+
+// Takes says in which forms a key is written.
+func (Key) Takes() string { return "a field's name or a list of them" }
+
+// An Extraction is rules that were checked. It is safe for concurrent use.
+type Extraction struct {
+	fields  []field
+	json    bool // the fields are in a response that is JSON
+	entries *entries
+}
+
+// A field is where a value is, within a page, an entry's element or an entry's JSON.
+type field struct {
+	name      string
+	selector  cascadia.Matcher // nil for the element itself
+	attribute string
+	path      path // nil for the text or the attribute as it is
+	required  bool
+}
+
+type entries struct {
+	selector   cascadia.Matcher // nil when the response is JSON, or a list itself
+	path       path             // nil when the entries are elements, or the list's own
+	key        []string         // nil for all of the fields, or the list's own
+	fields     []field
+	allowEmpty bool
+}
+
+// A holder is what a field is looked for in.
+type holder int
+
+const (
+	inPage holder = iota
+	inElement
+	inJSON
+)
+
+// Compile checks rules whole. It returns nil for those that ask for nothing.
+func Compile(r Rules) (*Extraction, error) {
+	if r.Fields == nil && r.Entries == nil {
+		return nil, nil
+	}
+	x := &Extraction{}
+	var err error
+	if r.Fields != nil {
+		if x.fields, err = compile("fields", r.Fields, inPage); err != nil {
+			return nil, err
+		}
+		x.json = x.fields[0].selector == nil
+		for _, f := range x.fields {
+			if (f.selector == nil) != x.json {
+				return nil, invalid("fields: %s reads a response that is JSON and %s one that is HTML; JSON within a page needs a selector too", jsonFirst(x.fields[0], f)...)
+			}
+		}
+	}
+	if r.Entries != nil {
+		if x.entries, err = r.Entries.compile(); err != nil {
+			return nil, err
+		}
+		e := x.entries
+		if ofJSON := e.selector == nil && e.path != nil; len(x.fields) > 0 && (ofJSON && !x.json || x.json && e.selector != nil) {
+			return nil, invalid("entries: fields and entries read the same response, which cannot be both JSON and HTML; JSON within a page needs a selector too")
+		}
+	}
+	return x, nil
+}
+
+func jsonFirst(a, b field) []any {
+	if a.selector != nil {
+		a, b = b, a
+	}
+	return []any{a.name, b.name}
+}
+
+func (e *Entries) compile() (*entries, error) {
+	out := &entries{key: e.Key, allowEmpty: e.AllowEmpty}
+	var err error
+	if e.Selector != "" {
+		if out.selector, err = selector("entries.selector", e.Selector); err != nil {
+			return nil, err
+		}
+	}
+	if e.Path != nil {
+		if out.path, err = parsePath("entries.path", *e.Path); err != nil {
+			return nil, err
+		}
+	}
+	names := listed
+	switch in := inElement; {
+	case e.Selector == "" && e.Path == nil:
+		if e.Fields != nil {
+			return nil, invalid("entries.fields: these need a selector or a path that says what an entry is")
+		}
+	case e.Fields == nil:
+		return nil, invalid("entries: name the fields to take of each entry")
+	default:
+		if e.Path != nil {
+			in = inJSON
+		}
+		if out.fields, err = compile("entries.fields", e.Fields, in); err != nil {
+			return nil, err
+		}
+		names = slices.Collect(maps.Keys(e.Fields))
+	}
+	if e.Key != nil && len(e.Key) == 0 {
+		return nil, invalid("entries.key: it names no field")
+	}
+	for _, name := range e.Key {
+		if !slices.Contains(names, name) {
+			return nil, invalid("entries.key: the entries have no field %q", name)
+		}
+	}
+	return out, nil
+}
+
+// compile checks fields and puts them in the order of their names.
+func compile(option string, rules map[string]Field, in holder) ([]field, error) {
+	if len(rules) == 0 || len(rules) > maxFields {
+		return nil, invalid("%s: from 1 to %d fields", option, maxFields)
+	}
+	var out []field
+	for _, name := range slices.Sorted(maps.Keys(rules)) {
+		rule, at := rules[name], option+"."+name
+		f := field{name: name, attribute: strings.ToLower(rule.Attribute), required: rule.Required}
+		switch {
+		case name == "":
+			return nil, invalid("%s: a field needs a name", option)
+		case in == inJSON && (rule.Path == nil || rule.Selector != "" || rule.Attribute != ""):
+			return nil, invalid(`%s: these entries are JSON, where a field is a path, as in {"path": "title"}`, at)
+		case in == inPage && rule.Selector == "" && (rule.Path == nil || rule.Attribute != ""):
+			return nil, invalid("%s: a field needs a selector, or a path when the response is JSON", at)
+		}
+		var err error
+		if rule.Selector != "" {
+			if f.selector, err = selector(at, rule.Selector); err != nil {
+				return nil, err
+			}
+		}
+		if rule.Path != nil {
+			if f.path, err = parsePath(at, *rule.Path); err != nil {
+				return nil, err
+			}
+		}
+		out = append(out, f)
+	}
+	return out, nil
+}
+
+func selector(option, text string) (cascadia.Matcher, error) {
+	if len(text) > maxRule {
+		return nil, invalid("%s: a selector has at most %d characters", option, maxRule)
+	}
+	m, err := cascadia.ParseGroup(text)
+	if err != nil {
+		return nil, invalid("%s: %q is not a selector: %w", option, text, err)
+	}
+	return m, nil
+}
+
+// A path leads into JSON by names and positions. The empty one is not nil.
+type path []step
+
+type step struct {
+	name string
+	at   int  // the position it may be in a list, -1 when it is none
+	any  bool // every name or position
+}
+
+func parsePath(option, text string) (path, error) {
+	if len(text) > maxRule {
+		return nil, invalid("%s: a path has at most %d characters", option, maxRule)
+	}
+	p := path{}
+	if text == "" {
+		return p, nil
+	}
+	var name strings.Builder
+	plain := true // no backslash was in it
+	end := func() error {
+		s := step{name: name.String(), at: -1, any: plain && name.String() == "*"}
+		if s.name == "" {
+			return invalid("%s: a part of the path %q is empty", option, text)
+		}
+		if at, err := strconv.ParseUint(s.name, 10, 31); err == nil {
+			s.at = int(at)
+		}
+		if p = append(p, s); len(p) > maxParts {
+			return invalid("%s: a path has at most %d parts", option, maxParts)
+		}
+		name.Reset()
+		plain = true
+		return nil
+	}
+	for i := 0; i < len(text); i++ {
+		switch c := text[i]; {
+		case c == '\\' && i+1 < len(text):
+			i++
+			plain = false
+			name.WriteByte(text[i])
+		case c == '\\':
+			return nil, invalid("%s: the path %q ends in a backslash", option, text)
+		case c == '.':
+			if err := end(); err != nil {
+				return nil, err
+			}
+		default:
+			name.WriteByte(c)
+		}
+	}
+	if err := end(); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+func invalid(format string, args ...any) error {
+	return failure.New(failure.InvalidRequest, format, args...)
+}

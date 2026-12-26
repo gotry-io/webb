@@ -57,7 +57,8 @@ func Read(text []byte, into any) error {
 	return failure.New(failure.InvalidRequest, "%s: this option takes %s", name, takes(wrong.GoType))
 }
 
-// takes says what a value of a type is written as.
+// takes says what a value of a type is written as. A type with forms of its own says so
+// itself.
 func takes(t reflect.Type) string {
 	if t == nil {
 		return "something else"
@@ -67,6 +68,9 @@ func takes(t reflect.Type) string {
 	}
 	if t == reflect.TypeFor[time.Duration]() {
 		return `a duration such as "30s"`
+	}
+	if own, ok := reflect.Zero(t).Interface().(interface{ Takes() string }); ok {
+		return own.Takes()
 	}
 	switch t.Kind() {
 	case reflect.Bool:

@@ -1,6 +1,7 @@
 package wire
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -73,6 +74,22 @@ func TestWhatIsWrittenIsRead(t *testing.T) {
 	var out request
 	if err := Read(text, &out); err != nil || out.Page.Timeout != in.Page.Timeout || out.Limit != in.Limit {
 		t.Errorf("%s: %+v, %v", text, out, err)
+	}
+}
+
+// colour is a type with forms of its own.
+type colour struct{}
+
+func (c *colour) UnmarshalJSON([]byte) error { return errors.New("neither") }
+func (colour) Takes() string                 { return "a name or three numbers" }
+
+func TestATypeSaysWhatItTakes(t *testing.T) {
+	var r struct {
+		Colour *colour `json:"colour"`
+	}
+	const want = "colour: this option takes a name or three numbers"
+	if err := Read([]byte(`{"colour": 1}`), &r); !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), want) {
+		t.Errorf("got %v, want %s", err, want)
 	}
 }
 

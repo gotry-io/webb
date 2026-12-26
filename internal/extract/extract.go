@@ -1,0 +1,478 @@
+package extract
+
+import (
+	"bytes"
+	"context"
+	jsonv1 "encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"fmt"
+	"strings"
+
+	"github.com/andybalholm/cascadia"
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
+
+	"github.com/gotry-io/webb/internal/content"
+	"github.com/gotry-io/webb/internal/failure"
+)
+
+// The limits of what a page gives.
+const (
+	maxEntries = 100_000
+	maxValues  = 32 << 20 // bytes of names and values
+)
+
+// A Response is a body and the type its server names.
+type Response struct {
+	Body []byte
+	Type string
+}
+
+// Values are what fields hold, by name, each as JSON. One that holds nothing is null.
+type Values map[string]jsontext.Value
+
+// A Result is what rules gave. Its JSON is the API's.
+type Result struct {
+	Fields  Values   `json:"fields,omitzero"`
+	Entries []Values `json:"entries,omitzero"` // nil when they were not asked for
+	Keys    []string `json:"-"`                // what tells each entry from the others, in their order
+	Warning string   `json:"-"`                // what a reader should know, empty for nothing
+}
+
+// Of applies the rules to a response. sent is the response as it was sent, and page the
+// same one, or the page that a document or a feed was turned into: what content.Of is
+// given. address is where it came from. A rule that finds nothing, where it is to find
+// something, is a failure.
+func (x *Extraction) Of(ctx context.Context, sent, page Response, address string) (*Result, error) {
+	r := &reading{ctx: ctx, sent: sent, page: page, address: address}
+	out := &r.out
+	if x.fields != nil {
+		in, err := r.whole(x.json)
+		if err != nil {
+			return nil, err
+		}
+		if out.Fields, err = r.values(in, x.fields); err != nil {
+			return nil, err
+		}
+		if out.Fields.empty() {
+			return nil, failure.New(failure.Empty, "none of the fields matched anything: the page has another form, or the rules are wrong")
+		}
+	}
+	if e := x.entries; e != nil {
+		take := r.ruled
+		if e.selector == nil && e.path == nil {
+			take = r.listed
+		}
+		if err := take(e); err != nil {
+			return nil, err
+		}
+		if len(out.Entries) == 0 {
+			if !e.allowEmpty {
+				return nil, failure.New(failure.Empty, "the list has no entries: the page has another form, or the rule is wrong; allow_empty says that it may be")
+			}
+			out.Entries = []Values{}
+		}
+		out.Warning = repeated(out.Keys)
+	}
+	return out, nil
+}
+
+// repeated says how many keys stand for more than one entry.
+func repeated(keys []string) string {
+	seen := map[string]bool{}
+	for _, k := range keys {
+		seen[k] = true
+	}
+	if n := len(keys) - len(seen); n > 0 {
+		return fmt.Sprintf("%d of the %d entries have the key of another", n, len(keys))
+	}
+	return ""
+}
+
+// A reading is the state of applying rules to one response.
+type reading struct {
+	ctx        context.Context
+	sent, page Response
+	address    string
+
+	doc  *html.Node     // the page, once it was asked for
+	json jsontext.Value // the response, once it was asked for
+	size int            // of the values so far
+	out  Result
+}
+
+// A place is where values are looked for: an element, or JSON when there is none.
+type place struct {
+	node *html.Node
+	json jsontext.Value
+}
+
+// whole is the response as rules look at it.
+func (r *reading) whole(asJSON bool) (place, error) {
+	switch {
+	case asJSON && r.json == nil:
+		body := jsontext.Value(bytes.TrimSpace(content.Decode(r.sent.Body, r.sent.Type)))
+		if !body.IsValid(lenient) {
+			return place{}, failure.New(failure.UnsupportedType, "the response is not JSON, which a path without a selector reads; for JSON within a page, name its element with a selector")
+		}
+		r.json = body
+	case !asJSON && r.doc == nil:
+		doc, _, err := content.Parse(r.page.Body, r.page.Type, r.address)
+		if err != nil {
+			return place{}, err
+		}
+		// What a template holds is not on the page until a script puts it there.
+		for n := range doc.Descendants() {
+			if n.DataAtom == atom.Template {
+				n.FirstChild, n.LastChild = nil, nil
+			}
+		}
+		r.doc = doc
+	}
+	if asJSON {
+		return place{json: r.json}, nil
+	}
+	return place{node: r.doc}, nil
+}
+
+// late is a failure when the page's time is up.
+func (r *reading) late() error {
+	if r.ctx.Err() != nil {
+		return failure.New(failure.Timeout, "taking values from the page took longer than allowed")
+	}
+	return nil
+}
+
+// null is the value of a field that holds nothing.
+var null = jsontext.Value("null")
+
+func (v Values) empty() bool {
+	for _, value := range v {
+		if value.Kind() != 'n' {
+			return false
+		}
+	}
+	return true
+}
+
+// values are those of the fields in a place.
+func (r *reading) values(in place, fields []field) (Values, error) {
+	out := make(Values, len(fields))
+	for _, f := range fields {
+		v, err := r.value(in, f)
+		if err != nil {
+			return nil, err
+		}
+		if v == nil {
+			if v = null; f.required {
+				return nil, failure.New(failure.Empty, "%s is required and matched nothing: the page has another form, or the rule is wrong", f.name)
+			}
+		}
+		if err := r.count(f.name, v); err != nil {
+			return nil, err
+		}
+		out[f.name] = v
+	}
+	return out, nil
+}
+
+// count adds a value to what the page gives.
+func (r *reading) count(name string, v jsontext.Value) error {
+	if r.size += len(name) + len(v); r.size > maxValues {
+		return failure.New(failure.TooLarge, "the values are larger than %d MB together", maxValues>>20)
+	}
+	return nil
+}
+
+// value is that of a field in a place, nil when it holds nothing.
+func (r *reading) value(in place, f field) (jsontext.Value, error) {
+	var out jsontext.Value
+	first := func(v jsontext.Value) (bool, error) {
+		var err error
+		out, err = clean(v)
+		return out == nil, err
+	}
+	if in.node == nil {
+		_, err := r.walk(in.json, f.path, first)
+		return out, err
+	}
+	look := func(n *html.Node) (bool, error) {
+		if f.path != nil {
+			return r.walk(held(n, f.attribute), f.path, first)
+		}
+		text := attribute(n, f.attribute)
+		if f.attribute == "" {
+			text = content.TextOf(n)
+		}
+		out = quoted(text)
+		return false, nil
+	}
+	var err error
+	if f.selector == nil {
+		_, err = look(in.node)
+	} else {
+		err = r.each(in.node, f.selector, look)
+	}
+	return out, err
+}
+
+// each visits the elements within one that a selector matches, in the page's order,
+// until visit wants no more of them.
+func (r *reading) each(root *html.Node, m cascadia.Matcher, visit func(*html.Node) (more bool, err error)) error {
+	for n := range root.Descendants() {
+		if n.Type != html.ElementNode {
+			continue
+		}
+		// One look at one element may take long, on a page made for it.
+		if err := r.late(); err != nil {
+			return err
+		}
+		if m.Match(n) {
+			if more, err := visit(n); !more || err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func attribute(n *html.Node, name string) string {
+	for _, a := range n.Attr {
+		if a.Namespace == "" && strings.EqualFold(a.Key, name) {
+			return a.Val
+		}
+	}
+	return ""
+}
+
+// quoted is a text as JSON, nil when it is empty.
+func quoted(text string) jsontext.Value {
+	if text == "" {
+		return nil
+	}
+	// It fails only on what is no UTF-8, which it replaces.
+	v, _ := jsontext.AppendQuote(nil, text)
+	return v
+}
+
+// lenient reads JSON as browsers do, which take the last of the members of one name.
+var lenient = json.JoinOptions(jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
+
+// held is the JSON that an element's text or attribute is, nil when it is none.
+func held(n *html.Node, name string) jsontext.Value {
+	text := attribute(n, name)
+	if name == "" {
+		var b strings.Builder
+		for c := range n.Descendants() {
+			if c.Type == html.TextNode {
+				b.WriteString(c.Data)
+			}
+		}
+		text = b.String()
+	}
+	if v := jsontext.Value(strings.TrimSpace(text)); v.IsValid(lenient) {
+		return v
+	}
+	return nil
+}
+
+// clean is a value on its own, written in one way. It is nil for null and an empty text.
+func clean(v jsontext.Value) (jsontext.Value, error) {
+	switch v.Kind() {
+	case 'n':
+		return nil, nil
+	case '"':
+		// It fails only on what is no UTF-8, which it replaces.
+		text, _ := jsontext.AppendUnquote(nil, v)
+		return quoted(string(text)), nil
+	}
+	v = v.Clone()
+	if err := v.Compact(lenient); err != nil {
+		return nil, err
+	}
+	if v.IsValid() {
+		return v, nil
+	}
+	return strict(v)
+}
+
+// strict writes a value anew that names a member twice or is not all UTF-8, which no
+// answer may hold. The first version of the package takes it apart: the second adds the
+// members of one name together.
+func strict(v jsontext.Value) (jsontext.Value, error) {
+	d := jsonv1.NewDecoder(bytes.NewReader(v))
+	d.UseNumber()
+	var all any
+	if err := d.Decode(&all); err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	e := jsonv1.NewEncoder(&out)
+	e.SetEscapeHTML(false)
+	err := e.Encode(all)
+	return bytes.TrimSpace(out.Bytes()), err
+}
+
+// walk visits the values a path leads to in JSON, in its order, until visit wants no
+// more of them. It reports whether more are wanted.
+func (r *reading) walk(v jsontext.Value, p path, visit func(jsontext.Value) (more bool, err error)) (bool, error) {
+	if v == nil {
+		return true, nil
+	}
+	if len(p) == 0 {
+		return visit(v)
+	}
+	var last jsontext.Value
+	more := true
+	err := r.members(v, func(name string, at int, member jsontext.Value) (bool, error) {
+		switch {
+		case p[0].any:
+			var err error
+			more, err = r.walk(member, p[1:], visit)
+			return more, err
+		case at >= 0:
+			if at != p[0].at {
+				return at < p[0].at, nil
+			}
+			last = member
+			return false, nil
+		case name == p[0].name:
+			last = member // the last of one name counts
+		}
+		return true, nil
+	})
+	if err != nil || last == nil {
+		return more, err
+	}
+	return r.walk(last, p[1:], visit)
+}
+
+// members visits what a list or an object holds, with its position or with its name and
+// -1, until visit wants no more.
+func (r *reading) members(v jsontext.Value, visit func(name string, at int, member jsontext.Value) (more bool, err error)) error {
+	d := jsontext.NewDecoder(bytes.NewBuffer(v), lenient)
+	open, err := d.ReadToken()
+	if err != nil {
+		return err
+	}
+	if open.Kind() != '{' && open.Kind() != '[' {
+		return nil
+	}
+	for i := 0; d.PeekKind() != '}' && d.PeekKind() != ']'; i++ {
+		if err := r.late(); err != nil {
+			return err
+		}
+		name, at := "", i
+		if open.Kind() == '{' {
+			token, err := d.ReadToken()
+			if err != nil {
+				return err
+			}
+			name, at = token.String(), -1
+		}
+		member, err := d.ReadValue()
+		if err != nil {
+			return err
+		}
+		// The decoder's own value lasts until it reads on, and this one as long as v.
+		end := int(d.InputOffset())
+		if more, err := visit(name, at, v[end-len(member):end]); !more || err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ruled takes the entries that rules describe.
+func (r *reading) ruled(e *entries) error {
+	key := e.key
+	if key == nil {
+		for _, f := range e.fields {
+			key = append(key, f.name)
+		}
+	}
+	add := func(in place) error {
+		values, err := r.values(in, e.fields)
+		if f := failure.Of(err); f != nil && f.Code == failure.Empty {
+			return failure.New(failure.Empty, "entry %d of the list: %s", len(r.out.Entries)+1, f.Message)
+		}
+		if err != nil {
+			return err
+		}
+		return r.add(values, key, e.key != nil)
+	}
+	in, err := r.whole(e.selector == nil)
+	if err != nil {
+		return err
+	}
+	if e.path == nil {
+		return r.each(in.node, e.selector, func(n *html.Node) (bool, error) { return true, add(place{node: n}) })
+	}
+	led := false // to something, a null or an empty list too
+	items := func(v jsontext.Value) (bool, error) {
+		led = true
+		switch v.Kind() {
+		case 'n':
+			return true, nil
+		case '[':
+			return true, r.members(v, func(_ string, _ int, item jsontext.Value) (bool, error) {
+				return true, add(place{json: item})
+			})
+		}
+		return true, add(place{json: v})
+	}
+	if e.selector == nil {
+		_, err = r.walk(in.json, e.path, items)
+	} else {
+		err = r.each(in.node, e.selector, func(n *html.Node) (bool, error) { return r.walk(held(n, ""), e.path, items) })
+	}
+	if err == nil && !led {
+		return failure.New(failure.Empty, "the path of the entries leads nowhere: the response has another form, or the rule is wrong")
+	}
+	return err
+}
+
+// add adds an entry, whose key the fields named are: every one of them, or those it has.
+func (r *reading) add(values Values, key []string, every bool) error {
+	at := len(r.out.Entries) + 1
+	if at > maxEntries {
+		return failure.New(failure.TooLarge, "the list holds more than %d entries", maxEntries)
+	}
+	parts, found := make([]jsontext.Value, len(key)), false
+	for i, name := range key {
+		v, ok := values[name]
+		switch has := ok && v.Kind() != 'n'; {
+		case has:
+			found = true
+		case every:
+			return failure.New(failure.Empty, "entry %d of the list has no %s, which its key is made of", at, name)
+		default:
+			v = null
+		}
+		parts[i] = v
+	}
+	if !found {
+		return failure.New(failure.Empty, "entry %d of the list has none of %s: the page has another form, or the rules are wrong", at, strings.Join(key, ", "))
+	}
+	r.out.Entries, r.out.Keys = append(r.out.Entries, values), append(r.out.Keys, joined(parts))
+	return nil
+}
+
+// joined is a key of one text as it is, and any other as JSON.
+func joined(parts []jsontext.Value) string {
+	if len(parts) == 1 {
+		if text, err := jsontext.AppendUnquote(nil, parts[0]); err == nil {
+			return string(text)
+		}
+		return parts[0].String()
+	}
+	text := []byte("[")
+	for i, p := range parts {
+		if i > 0 {
+			text = append(text, ',')
+		}
+		text = append(text, p...)
+	}
+	return string(append(text, ']'))
+}
