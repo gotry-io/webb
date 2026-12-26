@@ -13,8 +13,6 @@ import (
 const (
 	// changeTokens are what an answer about a change may have, with what the model thinks.
 	changeTokens = 8_000
-	// ChangeTime is how long a model has for a change.
-	ChangeTime = 2 * time.Minute
 
 	maxReason  = 500 // characters
 	maxSummary = 800 // with the model's name, less than a line of a message

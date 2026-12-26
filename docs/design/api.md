@@ -130,7 +130,7 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
 | `session` | | Read the page as the user of this [session](sessions.md) |
 | `languages` | | The languages to ask for, the best first, as in `["de-DE", "en"]` |
 | `insecure` | `false` | Take the site's certificate as it is |
-| `timeout` | `"1m"` | Give up after this time: `"1s"` to `"5m"`. A language model has as long again |
+| `timeout` | `"1m"` | Give up after this time: `"1s"` to `"5m"`. A language model has [its own time](language-models.md#bounds) |
 
 | Field | Contents |
 |---|---|

@@ -182,7 +182,7 @@ To have a model help with the rules is something else, and good: an assistant th
 | Of a page | `--model-input`: 100,000 bytes, about 25,000 to 35,000 tokens | The model is given the beginning, up to the end of a line, and is told so. `"cut": true` stands beside the answer |
 | Of a change | the same, and what [a difference holds](monitoring.md#the-difference) | It is told, not judged. A summary is of its beginning, with `cut` |
 | Of an answer | 16,000 tokens for a page and 8,000 for a change, with what the model thinks | The answer has failed |
-| Time | a page's `timeout`, once more for the model; 2 minutes for a change, and 10 minutes for all of one check | The page has failed; the change is told, not judged |
+| Time | 5 minutes for a page or a change, whatever the page's `timeout` is, and 10 minutes for all changes of one check | The page has failed; the change is told, not judged |
 | Attempts | 3, within that time | The last failure counts |
 | At a time | 4 requests of one webb | The others wait |
 | Of a day | `webb serve --model-daily-tokens`: 1,000,000, read and written together | Pages fail and say when to ask again; changes are told, not judged. A line in the log says so |

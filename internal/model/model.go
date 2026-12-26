@@ -31,6 +31,11 @@ const (
 	MaxInput     = 10_000_000
 )
 
+// AnswerTime is how long a model has for what is asked of a page or a change. One that
+// runs on a machine without much to run it on reads a long page in a minute, and thinks
+// for another.
+const AnswerTime = 5 * time.Minute
+
 const (
 	maxAtOnce = 4 // requests
 	maxTries  = 3

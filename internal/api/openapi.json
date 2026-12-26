@@ -1665,7 +1665,7 @@
             "type": "string",
             "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
             "default": "1m",
-            "description": "Give up after this time: `\"1s\"` to `\"5m\"`. A language model has as long again"
+            "description": "Give up after this time: `\"1s\"` to `\"5m\"`. A language model has [its own time](https://github.com/gotry-io/webb/blob/main/docs/design/language-models.md#bounds)"
           }
         }
       },

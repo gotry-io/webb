@@ -147,13 +147,13 @@ type Crawler struct {
 type Model interface {
 	// Ready says why it cannot be asked now, before a page is read for it.
 	Ready(ctx context.Context) error
-	Page(ctx context.Context, title, text string, ask *model.Ask, summarize bool, within time.Duration) (*model.Said, error)
+	Page(ctx context.Context, title, text string, ask *model.Ask, summarize bool) (*model.Said, error)
 	Change(ctx context.Context, c model.Change, about string, summarize bool, within time.Duration) (*model.Verdict, error)
 }
 
-// Read reads a page, and has the model say what the options want to know of it. It has
-// the page's time once more for that. When only the model fails, the page comes with its
-// failure, so that a crawl can follow the page's links.
+// Read reads a page, and has the model say what the options want to know of it. When only
+// the model fails, the page comes with its failure, so that a crawl can follow the page's
+// links.
 func (c Crawler) Read(ctx context.Context, at string, o scrape.Options) (*scrape.Page, error) {
 	if !o.Asks() {
 		return c.Reader.Read(ctx, at, o)
@@ -168,7 +168,7 @@ func (c Crawler) Read(ctx context.Context, at string, o scrape.Options) (*scrape
 	if err != nil {
 		return nil, err
 	}
-	page.Model, err = c.Model.Page(ctx, page.Title, page.Markdown, o.Ask, o.Summary, o.Timeout)
+	page.Model, err = c.Model.Page(ctx, page.Title, page.Markdown, o.Ask, o.Summary)
 	if !slices.Contains(o.Formats, scrape.Markdown) {
 		page.Markdown = ""
 	}

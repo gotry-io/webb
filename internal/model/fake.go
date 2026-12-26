@@ -40,7 +40,7 @@ func (f *Fake) tell(text string) {
 func (f *Fake) Ready(context.Context) error { return f.Busy }
 
 // Page answers with the question, and summarizes a page as its title.
-func (f *Fake) Page(_ context.Context, title, text string, ask *Ask, summarize bool, _ time.Duration) (*Said, error) {
+func (f *Fake) Page(_ context.Context, title, text string, ask *Ask, summarize bool) (*Said, error) {
 	f.tell(text)
 	if f.Fails != nil {
 		return nil, f.Fails

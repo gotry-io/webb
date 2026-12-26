@@ -61,7 +61,7 @@ func (c *check) verdict(change model.Change, about string) (*model.Verdict, erro
 	ctx, cancel := context.WithTimeout(c.ctx, left)
 	defer cancel()
 	began := c.clock.Now()
-	v, err := c.crawler.Model.Change(ctx, change, about, c.def.NotifySummary, min(model.ChangeTime, left))
+	v, err := c.crawler.Model.Change(ctx, change, about, c.def.NotifySummary, min(model.AnswerTime, left))
 	if err != nil {
 		return nil, err
 	}

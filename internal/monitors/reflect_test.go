@@ -204,7 +204,7 @@ func TestAModelThatTakesItsTime(t *testing.T) {
 	b := newBench(t, pages)
 	m := thinking(b)
 	m.Verdict = func(model.Change, string, bool) *model.Verdict {
-		b.now.Advance(model.ChangeTime)
+		b.now.Advance(2 * time.Minute)
 		return &model.Verdict{Name: "a-model", Matters: new(false)}
 	}
 	b.put("m", `{"urls": [`+strings.Join(urls, ", ")+`], "schedule": "every 1h", "notify_about": "prices"}`)

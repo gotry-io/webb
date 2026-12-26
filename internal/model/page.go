@@ -5,7 +5,6 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"strings"
-	"time"
 )
 
 // pageTokens are what an answer about a page may have, with what the model thinks.
@@ -31,15 +30,15 @@ var summary = must(`{"type": "object", "properties": {"summary": {"type": "strin
 func titled(title, text string) string { return "title: " + title + "\n\n" + text }
 
 // Page asks what a request wants to know of a page: the answer to a question, unless that
-// is nil, and a summary. The model has so long for all of it. The question was compiled.
-func (m *Model) Page(ctx context.Context, title, text string, ask *Ask, summarize bool, within time.Duration) (*Said, error) {
+// is nil, and a summary. The model has AnswerTime for both. The question was compiled.
+func (m *Model) Page(ctx context.Context, title, text string, ask *Ask, summarize bool) (*Said, error) {
 	text, cut := m.beginning(titled(title, text))
 	said := &Said{Name: m.Name, Cut: cut}
 	about := marked("page", text)
 	if cut {
 		about += "\n\nThe page goes on. Only its beginning is given."
 	}
-	until := m.clock.Now().Add(within)
+	until := m.clock.Now().Add(AnswerTime)
 	put := func(what string, f *form) (jsontext.Value, error) {
 		if f != nil {
 			what += "\n\nThe answer has the form of this JSON schema:\n" + string(f.text)
