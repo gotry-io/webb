@@ -9,6 +9,14 @@ import (
 // words has the server's language model judge and summarize the changes that one judged and
 // summarized in changedetection.io.
 func (d *draft) words() {
+	if d.pictured() {
+		for _, name := range []string{"llm_intent", "llm_change_summary"} {
+			if d.asked(name) != "" {
+				d.leave(name, "webb's language model is not shown what a page looks like, so the monitor tells of every change")
+			}
+		}
+		return
+	}
 	if d.NotifyAbout = d.asked("llm_intent"); d.NotifyAbout != "" {
 		beside := ""
 		if d.NotifyWhen != nil {

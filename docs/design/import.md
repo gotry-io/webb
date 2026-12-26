@@ -82,7 +82,7 @@ A command that writes to the server at once, as Miniflux takes a list of feeds a
 | `webdriver_js_execute_code` | not watched | webb runs no scripts of its user |
 | `browser_steps` | [`actions`](#browser-steps) | |
 | `ignore_status_codes` | said | For webb an error page is an error |
-| `processor` | `text_json_diff` as below, [`restock_diff`](#prices-and-stock) as `fields`, others not watched | |
+| `processor` | `text_json_diff` as below, [`restock_diff`](#prices-and-stock) as `fields`, [`image_ssim_diff`](screenshots.md) as `formats: [screenshot]` of the whole page or of its first filter, others not watched | webb asks for no share of the page that has to differ, and knows elements and no boxes: said. Texts that changedetection.io does not look at there either, and wishes to a language model, are left out and said |
 
 ### What is compared
 
@@ -115,7 +115,7 @@ A command that writes to the server at once, as Miniflux takes a list of feeds a
 | `paused` | not watched | A file has no way to say that a monitor is paused, and nobody asked for this page to be read. With `all_paused`, which is how many begin a move, the monitors are written, and the top says so |
 | `notification_urls` | `notify` with a [name](#destinations) | |
 | `notification_muted`, `all_muted` | no `notify`, and said | |
-| `notification_title`, `notification_body`, `notification_screenshot`, `link_to_open` | said | webb writes its messages itself, with the difference in them |
+| `notification_title`, `notification_body`, `notification_screenshot`, `link_to_open` | said | webb writes its messages itself, with the difference in them, which is a [picture](notifications.md#pictures) where screenshots are compared |
 | `filter_failure_notification_send`, `filter_failure_notification_threshold_attempts`, `notification_errors_urls` | said | webb tells after three failures in a row, where it tells the rest |
 | `notification_format` | nothing | webb writes each message in the form its destination shows |
 | `history_snapshot_max_length` | said | `keep_days` says how long webb keeps them |

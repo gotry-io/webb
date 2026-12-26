@@ -37,13 +37,11 @@ func (d *draft) compare() {
 				d.leave(name, "changedetection.io does not use it where it follows prices and stock either")
 			}
 		}
+	case "image_ssim_diff":
+		d.screenshot()
 	default:
 		d.whole = true
-		what := "webb has nothing like " + quoted(with)
-		if with == "image_ssim_diff" {
-			what = "changedetection.io compares screenshots here, and webb does not"
-		}
-		d.stop("processor", "%s. As it stands here, it compares the text", what)
+		d.stop("processor", "webb has nothing like %s. As it stands here, it compares the text", quoted(with))
 	}
 	switch {
 	case !d.whole:
@@ -55,6 +53,30 @@ func (d *draft) compare() {
 		d.Page.Formats = []string{scrape.Markdown}
 	}
 }
+
+// screenshot compares what the page looks like, or the element that the first filter names.
+func (d *draft) screenshot() {
+	d.Page.Formats = []string{scrape.Screenshot}
+	d.Page.FullPage = true
+	if filters := d.merged("include_filters"); len(filters) > 0 {
+		language, _ := jsonFilter(filters[0])
+		in, ok := selectorOf(filters[0])
+		if ok = ok && language == "" && in.attribute == ""; ok {
+			d.Page.Include, d.Page.FullPage = []string{in.css}, false
+		} else {
+			d.leave("include_filters", "webb has no counterpart of %s, so the whole page is compared. Write it as a CSS selector under page.include", quoted(filters[0]))
+		}
+	}
+	d.say("processor", "webb tells of each place that looks different, and asks for no share of the page. Where a box was drawn in changedetection.io, name an element in it under page.include")
+	for _, name := range []string{"trigger_text", "text_should_not_be_present", "ignore_text", "subtractive_selectors", "conditions"} {
+		if d.set(name) {
+			d.leave(name, "changedetection.io does not use it where it compares screenshots either")
+		}
+	}
+}
+
+// pictured reports whether screenshots are compared.
+func (d *draft) pictured() bool { return slices.Contains(d.Page.Formats, scrape.Screenshot) }
 
 // field adds a field under a name like the one given, and returns its name.
 func (d *draft) field(name string, f extract.Field) string {

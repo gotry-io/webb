@@ -54,16 +54,17 @@ type definition struct {
 }
 
 type page struct {
-	Formats []string                 `json:"formats,omitempty"`
-	Content string                   `json:"content,omitzero"`
-	Include []string                 `json:"include,omitempty"`
-	Exclude []string                 `json:"exclude,omitempty"`
-	Fields  map[string]extract.Field `json:"fields,omitempty"`
-	Browser scrape.Mode              `json:"browser,omitzero"`
-	Actions []scrape.Action          `json:"actions,omitempty"`
-	Wait    time.Duration            `json:"wait,omitzero"`
-	Timeout time.Duration            `json:"timeout,omitzero"`
-	Headers map[string]string        `json:"headers,omitempty"`
+	Formats  []string                 `json:"formats,omitempty"`
+	FullPage bool                     `json:"full_page,omitzero"`
+	Content  string                   `json:"content,omitzero"`
+	Include  []string                 `json:"include,omitempty"`
+	Exclude  []string                 `json:"exclude,omitempty"`
+	Fields   map[string]extract.Field `json:"fields,omitempty"`
+	Browser  scrape.Mode              `json:"browser,omitzero"`
+	Actions  []scrape.Action          `json:"actions,omitempty"`
+	Wait     time.Duration            `json:"wait,omitzero"`
+	Timeout  time.Duration            `json:"timeout,omitzero"`
+	Headers  map[string]string        `json:"headers,omitempty"`
 }
 
 // A draft is a monitor being made of a watch.
