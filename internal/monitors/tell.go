@@ -50,6 +50,12 @@ func (r *Runner) tell(ctx context.Context, d *store.Destination) {
 	if ctx.Err() != nil || last == 0 && err == nil {
 		return
 	}
+	if last == 0 {
+		// It is not known what to give up, and a change has to be told or given up.
+		log.Error("reading the changes to tell failed", "error", err)
+		r.clock.Sleep(ctx, aPause)
+		return
+	}
 	why, failed := errors.AsType[*notify.Error](err)
 	if err != nil && !failed {
 		log.Error("telling of changes failed", "error", err)
@@ -66,7 +72,7 @@ func (r *Runner) tell(ctx context.Context, d *store.Destination) {
 			d.Due = why.After
 		}
 		d.Error = why.Reason
-		if last != 0 && (why.Final || !more) {
+		if why.Final || !more {
 			log.Error("changes were given up", "up to", last, "reason", why.Reason)
 			d.Change, d.Attempts = last, 0
 		}
@@ -77,20 +83,10 @@ func (r *Runner) tell(ctx context.Context, d *store.Destination) {
 	}
 }
 
-// attempt sends a message and returns the last change in it, 0 when there is none.
+// attempt sends a message and returns the last change that it tells of, or was to tell of:
+// 0 when there is none, or none could be read.
 func (r *Runner) attempt(ctx context.Context, d *store.Destination) (last int64, err error) {
-	m, err := r.store.Monitor(ctx, d.Monitor)
-	if err != nil {
-		return 0, err
-	}
-	def, err := read(m.Definition)
-	if err != nil {
-		return 0, err
-	}
-	to, err := r.find(def, d.ID)
-	if err != nil {
-		return 0, err
-	}
+	def, to, lost := r.destination(ctx, d)
 	most := maxMessage
 	if to.Program() {
 		most = 1
@@ -99,18 +95,35 @@ func (r *Runner) attempt(ctx context.Context, d *store.Destination) (last int64,
 	if err != nil || len(changes) == 0 {
 		return 0, err
 	}
+	last = changes[len(changes)-1].ID
+	if lost != nil {
+		return last, lost
+	}
 	message := notify.Message{Store: r.store.ID(), Monitor: d.Monitor}
 	for _, c := range changes {
 		out := notify.Change{ID: c.ID, URL: c.URL, Title: c.Title, Kind: string(c.Kind), At: c.At.In(def.zone), Conditions: []byte(c.Conditions), Difference: []byte(c.Difference), Failure: c.Failure}
 		if !to.Program() {
 			if err := inWords(&out); err != nil {
-				return 0, err
+				return last, err
 			}
 		}
 		message.Changes = append(message.Changes, out)
-		last = c.ID
 	}
 	return last, r.sender.Send(ctx, to, message)
+}
+
+// destination finds what is to be told in the monitor's definition.
+func (r *Runner) destination(ctx context.Context, d *store.Destination) (*Definition, notify.Destination, error) {
+	m, err := r.store.Monitor(ctx, d.Monitor)
+	if err != nil {
+		return nil, notify.Destination{}, err
+	}
+	def, err := read(m.Definition)
+	if err != nil {
+		return nil, notify.Destination{}, err
+	}
+	to, err := r.find(def, d.ID)
+	return def, to, err
 }
 
 // inWords gives a change the texts that a person reads: the conditions it meets, or that

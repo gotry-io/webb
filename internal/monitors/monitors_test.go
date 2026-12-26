@@ -698,6 +698,32 @@ func TestADestinationThatStaysDown(t *testing.T) {
 	}
 }
 
+// One that the server's environment holds no more is tried as often as any other, and
+// given up.
+func TestADestinationThatIsNoMore(t *testing.T) {
+	b := newBench(t, map[string]string{"/a": "one"})
+	var err error
+	if b.named, err = notify.FromEnvironment([]string{"WEBB_NOTIFY_TEAM=" + chat}); err != nil {
+		t.Fatal(err)
+	}
+	b.put("m", `{"urls": ["@/a"], "schedule": "every 720h", "notify": ["team"]}`)
+	b.comes("m")
+	b.show(map[string]string{"/a": "two"})
+	b.comes("m")
+	b.named = nil
+	attempts := 0
+	for jobs, _ := b.untold(t.Context(), 1); len(jobs) > 0; jobs, _ = b.untold(t.Context(), 1) {
+		if attempts++; attempts > 100 {
+			t.Fatal("it is never given up")
+		}
+		b.now.Advance(max(jobs[0].due.Sub(b.now.Now()), 0))
+		jobs[0].run(t.Context())
+	}
+	if to, err := b.store.Destinations(t.Context(), "m"); err != nil || attempts != 10 || to[0].Error == "" {
+		t.Errorf("after %d attempts: %+v, %v", attempts, to[0], err)
+	}
+}
+
 // TestTheRunner runs the whole on the real clock.
 func TestTheRunner(t *testing.T) {
 	b := newBench(t, map[string]string{"/a": "one"})
