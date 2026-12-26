@@ -28,6 +28,7 @@ One API for everything webb does, designed for it ([ADR 0004](../adr/0004-one-ap
 | See its checks | `GET /v1/monitors/{name}/checks` |
 | Take the changes, of all monitors or one | `GET /v1/changes` |
 | Take one change whole | `GET /v1/changes/{id}`, `/v1/changes/{id}/original` |
+| This API in [OpenAPI](openapi.md) | `GET /v1/openapi.json` |
 | Health | `GET /health`, which says `{"status": "ok"}` while the server runs |
 
 ## Conventions

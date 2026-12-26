@@ -95,6 +95,7 @@ func (s *Server) routes() []route {
 		{"GET /v1/changes", s.changes, []string{"monitor", "cursor", "last", "wait"}},
 		{"GET /v1/changes/{id}", s.change, nil},
 		{"GET /v1/changes/{id}/original", s.original, nil},
+		{"GET /v1/openapi.json", s.description, nil},
 	}
 }
 

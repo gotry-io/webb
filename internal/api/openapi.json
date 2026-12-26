@@ -1,0 +1,1888 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "webb",
+    "version": "1.0.0",
+    "summary": "Reads web pages, once or continuously",
+    "description": "webb reads a page, lists a site's addresses, reads a whole site, and keeps reading pages on a schedule to tell what changed. It runs as `webb serve`, on your own machine.\n\n**The status says whether it worked.** An answer with 2xx holds what was asked for, and any other holds an `error` with a `code` for programs and a `message` for people. A page that could not be read is an error and never content.\n\n**Options.** One that is left out has its default. One that webb does not know, or that cannot work with the others, is refused by name with `invalid_request`.\n\n**Durations** are texts with their unit: `\"500ms\"`, `\"30s\"`, `\"1h30m\"`. **Times** are in UTC, as RFC 3339 writes them.\n\n**Long lists** come in parts: `next_cursor` leads to the next one, given as `?cursor=`.\n\n**Limits.** A request's body is at most 4 MB. The server reads 100 pages and maps at a time for requests, and answers 429 to more.\n\n**Growth.** `/v1` changes by addition: an answer may get members, and a list of values such as the codes may get values, that a client does not know yet.\n\nA route that is not there answers 404 with the code `unknown_route`, and its message names those there are.",
+    "license": {"name": "Apache-2.0", "identifier": "Apache-2.0"}
+  },
+  "externalDocs": {"description": "The design of the API", "url": "https://github.com/gotry-io/webb/blob/main/docs/design/api.md"},
+  "servers": [
+    {"url": "http://127.0.0.1:9322", "description": "Where webb serve listens unless it is told otherwise"}
+  ],
+  "security": [{"token": []}, {}],
+  "tags": [
+    {"name": "Reading", "description": "One page, or the addresses of a site"},
+    {"name": "Crawls", "description": "Many pages: a site followed from its start, or a list"},
+    {"name": "Monitors", "description": "Pages and sites that are read again and again"},
+    {"name": "Changes", "description": "What the monitors found"},
+    {"name": "Server", "description": "The server itself"}
+  ],
+  "paths": {
+    "/v1/scrape": {
+      "post": {
+        "operationId": "scrape",
+        "tags": ["Reading"],
+        "summary": "Read a page",
+        "description": "Reads one page or document now, and answers when it was read: with the formats, values and entries asked for, or with the reason why it could not be read.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/ScrapeRequest", "unevaluatedProperties": false},
+              "examples": {
+                "page": {
+                  "summary": "A page as Markdown, and its links",
+                  "value": {"url": "https://example.com/pricing", "formats": ["markdown", "links"]}
+                },
+                "part": {
+                  "summary": "Some elements of a page",
+                  "value": {"url": "https://example.com/pricing", "include": [".plans"], "exclude": [".banner"], "timeout": "30s"}
+                },
+                "values": {
+                  "summary": "Values and a list, and no text",
+                  "value": {
+                    "url": "https://example.com/blog",
+                    "fields": {"newest": "time@datetime"},
+                    "entries": {"selector": ".post", "key": "url", "fields": {"title": "h2", "url": "a@href"}}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The page was read",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Page"},
+                "examples": {
+                  "page": {
+                    "summary": "A page as Markdown, and its links",
+                    "value": {
+                      "url": "https://example.com/pricing",
+                      "final_url": "https://example.com/en/pricing",
+                      "status": 200,
+                      "content_type": "text/html; charset=utf-8",
+                      "read_at": "2026-12-01T08:00:00Z",
+                      "title": "Pricing",
+                      "language": "en",
+                      "markdown": "# Pricing\n\n…",
+                      "links": ["https://example.com/en/contact"]
+                    }
+                  },
+                  "values": {
+                    "summary": "Values and a list, and no text",
+                    "value": {
+                      "url": "https://example.com/blog",
+                      "final_url": "https://example.com/blog",
+                      "status": 200,
+                      "content_type": "text/html; charset=utf-8",
+                      "read_at": "2026-12-01T08:00:00Z",
+                      "title": "Blog",
+                      "fields": {"newest": "2026-12-01"},
+                      "entries": [
+                        {"title": "What is new", "url": "https://example.com/blog/new"},
+                        {"title": "Hello", "url": "https://example.com/blog/hello"}
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/InvalidRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "422": {"$ref": "#/components/responses/NotRead"},
+          "429": {"$ref": "#/components/responses/Busy"},
+          "500": {"$ref": "#/components/responses/Internal"}
+        }
+      }
+    },
+    "/v1/map": {
+      "post": {
+        "operationId": "map",
+        "tags": ["Reading"],
+        "summary": "List a site's addresses",
+        "description": "Finds the addresses in the site's sitemaps and on its start page, and reads no other page.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/MapRequest", "unevaluatedProperties": false},
+              "examples": {
+                "search": {
+                  "summary": "The addresses that are about something",
+                  "value": {"url": "https://docs.example.com/guide", "search": "install", "limit": 20}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The addresses that were found",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Listing"},
+                "examples": {
+                  "search": {
+                    "summary": "The addresses that are about something",
+                    "value": {"links": [{"url": "https://docs.example.com/guide/install", "title": "Install"}], "left": 0}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/InvalidRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "422": {"$ref": "#/components/responses/NotRead"},
+          "429": {"$ref": "#/components/responses/Busy"},
+          "500": {"$ref": "#/components/responses/Internal"}
+        }
+      }
+    },
+    "/v1/crawls": {
+      "post": {
+        "operationId": "startCrawl",
+        "tags": ["Crawls"],
+        "summary": "Start a crawl",
+        "description": "Follows a site from `url`, or reads the pages listed in `urls`. It answers at once, and the pages come with `GET /v1/crawls/{id}/pages` while the crawl runs. It goes on after the server is restarted.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/CrawlRequest", "unevaluatedProperties": false},
+              "examples": {
+                "site": {
+                  "summary": "A part of a site",
+                  "value": {
+                    "url": "https://docs.example.com/guide",
+                    "limit": 500,
+                    "exclude_paths": ["/archive/"],
+                    "page": {"formats": ["markdown", "links"]}
+                  }
+                },
+                "list": {
+                  "summary": "A list of pages",
+                  "value": {"urls": ["https://example.com/pricing", "https://example.com/terms"], "delay": "2s"}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The crawl was started",
+            "headers": {"Location": {"$ref": "#/components/headers/Location"}},
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Crawl"},
+                "examples": {
+                  "started": {
+                    "summary": "A crawl that has just begun",
+                    "value": {
+                      "id": "01990a2e-7c1b-7d3a-9a53-0c4e8a7f1b20",
+                      "url": "https://docs.example.com/guide",
+                      "state": "running",
+                      "read": 0, "failed": 0, "disallowed": 0, "left": 0,
+                      "created_at": "2026-12-01T08:00:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/InvalidRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "429": {"$ref": "#/components/responses/Busy"},
+          "500": {"$ref": "#/components/responses/Internal"}
+        }
+      },
+      "get": {
+        "operationId": "listCrawls",
+        "tags": ["Crawls"],
+        "summary": "List the crawls",
+        "description": "The crawls the server holds, the newest first, 100 at a time.",
+        "parameters": [{"$ref": "#/components/parameters/Cursor"}],
+        "responses": {
+          "200": {
+            "description": "The crawls",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/CrawlList"},
+                "examples": {
+                  "one": {
+                    "summary": "One crawl, which has ended",
+                    "value": {
+                      "crawls": [
+                        {
+                          "id": "01990a2e-7c1b-7d3a-9a53-0c4e8a7f1b20",
+                          "url": "https://docs.example.com/guide",
+                          "state": "completed",
+                          "read": 337, "failed": 2, "disallowed": 1, "left": 0,
+                          "created_at": "2026-12-01T08:00:00Z",
+                          "ended_at": "2026-12-01T08:03:10Z",
+                          "expires_at": "2026-12-02T08:03:10Z"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/InvalidRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "500": {"$ref": "#/components/responses/Internal"}
+        }
+      }
+    },
+    "/v1/crawls/{id}": {
+      "get": {
+        "operationId": "getCrawl",
+        "tags": ["Crawls"],
+        "summary": "See how far a crawl is",
+        "parameters": [{"$ref": "#/components/parameters/CrawlID"}],
+        "responses": {
+          "200": {
+            "description": "The crawl",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Crawl"},
+                "examples": {
+                  "running": {
+                    "summary": "A crawl that runs",
+                    "value": {
+                      "id": "01990a2e-7c1b-7d3a-9a53-0c4e8a7f1b20",
+                      "url": "https://docs.example.com/guide",
+                      "state": "running",
+                      "read": 120, "failed": 2, "disallowed": 1, "left": 214,
+                      "created_at": "2026-12-01T08:00:00Z"
+                    }
+                  },
+                  "failed": {
+                    "summary": "A crawl whose start page could not be read",
+                    "value": {
+                      "id": "01990a2e-7c1b-7d3a-9a53-0c4e8a7f1b20",
+                      "url": "https://docs.example.com/guide",
+                      "state": "failed",
+                      "read": 0, "failed": 1, "disallowed": 0, "left": 0,
+                      "created_at": "2026-12-01T08:00:00Z",
+                      "ended_at": "2026-12-01T08:00:01Z",
+                      "expires_at": "2026-12-02T08:00:01Z",
+                      "error": {"code": "refused", "message": "docs.example.com refused the request: status 403", "status": 403}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/InvalidRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/UnknownCrawl"},
+          "500": {"$ref": "#/components/responses/Internal"}
+        }
+      }
+    },
+    "/v1/crawls/{id}/pages": {
+      "get": {
+        "operationId": "getCrawlPages",
+        "tags": ["Crawls"],
+        "summary": "Take a crawl's pages",
+        "description": "The pages in the order they were read, up to 10 MB in one answer: each as `POST /v1/scrape` answers it, or with the `error` that kept it from being read. `next_cursor` is there as long as the crawl runs or more pages are left, so a program that asks until there is none has read all of them. An answer without pages means that no others have been read yet.",
+        "parameters": [{"$ref": "#/components/parameters/CrawlID"}, {"$ref": "#/components/parameters/Cursor"}],
+        "responses": {
+          "200": {
+            "description": "The pages that were read after the cursor",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/CrawlPages"},
+                "examples": {
+                  "two": {
+                    "summary": "A page, and one that could not be read",
+                    "value": {
+                      "pages": [
+                        {
+                          "url": "https://docs.example.com/guide",
+                          "final_url": "https://docs.example.com/guide",
+                          "status": 200,
+                          "content_type": "text/html",
+                          "read_at": "2026-12-01T08:00:01Z",
+                          "title": "Guide",
+                          "markdown": "# Guide\n\n…"
+                        },
+                        {
+                          "url": "https://docs.example.com/guide/old",
+                          "read_at": "2026-12-01T08:00:02Z",
+                          "error": {"code": "not_found", "message": "the page does not exist: status 404", "status": 404}
+                        }
+                      ],
+                      "next_cursor": "512"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/InvalidRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/UnknownCrawl"},
+          "500": {"$ref": "#/components/responses/Internal"}
+        }
+      }
+    },
+    "/v1/crawls/{id}/cancel": {
+      "post": {
+        "operationId": "cancelCrawl",
+        "tags": ["Crawls"],
+        "summary": "Cancel a crawl",
+        "description": "Ends a crawl that runs. It keeps the pages it has read.",
+        "parameters": [{"$ref": "#/components/parameters/CrawlID"}],
+        "responses": {
+          "200": {
+            "description": "The crawl, cancelled",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Crawl"},
+                "examples": {
+                  "cancelled": {
+                    "summary": "A crawl that was cancelled",
+                    "value": {
+                      "id": "01990a2e-7c1b-7d3a-9a53-0c4e8a7f1b20",
+                      "url": "https://docs.example.com/guide",
+                      "state": "cancelled",
+                      "read": 120, "failed": 2, "disallowed": 1, "left": 214,
+                      "created_at": "2026-12-01T08:00:00Z",
+                      "ended_at": "2026-12-01T08:01:00Z",
+                      "expires_at": "2026-12-02T08:01:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/InvalidRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/UnknownCrawl"},
+          "409": {"$ref": "#/components/responses/Ended"},
+          "500": {"$ref": "#/components/responses/Internal"}
+        }
+      }
+    },
+    "/v1/monitors": {
+      "get": {
+        "operationId": "listMonitors",
+        "tags": ["Monitors"],
+        "summary": "List the monitors",
+        "description": "The monitors by name, 100 at a time.",
+        "parameters": [{"$ref": "#/components/parameters/Cursor"}],
+        "responses": {
+          "200": {
+            "description": "The monitors",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/MonitorList"},
+                "examples": {
+                  "one": {
+                    "summary": "One monitor, of a site that cannot be read",
+                    "value": {
+                      "monitors": [
+                        {
+                          "name": "guide",
+                          "url": "https://docs.example.com/guide",
+                          "schedule": "daily at 9:00",
+                          "timezone": "Europe/Berlin",
+                          "notify": ["https://example.com/…"],
+                          "state": "active",
+                          "pages": 214, "failing": 0,
+                          "error": {"code": "network", "message": "docs.example.com does not answer"},
+                          "undelivered": [
+                            {"to": "https://example.com/…", "error": "example.com answered 502", "next_try_at": "2026-12-01T08:35:00Z"}
+                          ],
+                          "created_at": "2026-11-20T10:12:00Z",
+                          "checked_at": "2026-12-01T08:00:00Z",
+                          "next_check_at": "2026-12-02T08:00:00Z"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/InvalidRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "500": {"$ref": "#/components/responses/Internal"}
+        }
+      }
+    },
+    "/v1/monitors/{name}": {
+      "put": {
+        "operationId": "putMonitor",
+        "tags": ["Monitors"],
+        "summary": "Write a monitor",
+        "description": "Writes a monitor whole: makes it, or replaces what it was told and keeps what it holds. A program or a file can write the same monitor again and again.",
+        "parameters": [{"$ref": "#/components/parameters/MonitorName"}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/MonitorRequest", "unevaluatedProperties": false},
+              "examples": {
+                "pages": {
+                  "summary": "A part of a page, every half an hour",
+                  "value": {
+                    "urls": ["https://example.com/pricing"],
+                    "page": {"include": [".plans"]},
+                    "schedule": "every 30m",
+                    "notify": ["team"]
+                  }
+                },
+                "site": {
+                  "summary": "A site, on weekdays",
+                  "value": {"url": "https://docs.example.com/guide", "limit": 1000, "schedule": "weekdays at 9:00", "timezone": "Europe/Berlin", "keep_days": 90}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The monitor was replaced, or is as it was",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Monitor"},
+                "examples": {"pricing": {"$ref": "#/components/examples/Pricing"}}
+              }
+            }
+          },
+          "201": {
+            "description": "The monitor was made",
+            "headers": {"Location": {"$ref": "#/components/headers/Location"}},
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Monitor"},
+                "examples": {
+                  "made": {
+                    "summary": "A monitor that is about to be checked for the first time",
+                    "value": {
+                      "name": "pricing",
+                      "urls": ["https://example.com/pricing"],
+                      "page": {"include": [".plans"]},
+                      "schedule": "every 30m",
+                      "notify": ["team"],
+                      "state": "checking",
+                      "pages": 0, "failing": 0,
+                      "created_at": "2026-11-20T10:12:00Z",
+                      "next_check_at": "2026-11-20T10:12:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/InvalidRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "500": {"$ref": "#/components/responses/Internal"}
+        }
+      },
+      "get": {
+        "operationId": "getMonitor",
+        "tags": ["Monitors"],
+        "summary": "See a monitor",
+        "parameters": [{"$ref": "#/components/parameters/MonitorName"}],
+        "responses": {
+          "200": {
+            "description": "The monitor",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Monitor"},
+                "examples": {"pricing": {"$ref": "#/components/examples/Pricing"}}
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/InvalidRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/UnknownMonitor"},
+          "500": {"$ref": "#/components/responses/Internal"}
+        }
+      },
+      "delete": {
+        "operationId": "deleteMonitor",
+        "tags": ["Monitors"],
+        "summary": "Delete a monitor",
+        "description": "Deletes the monitor and all it holds, its changes included.",
+        "parameters": [{"$ref": "#/components/parameters/MonitorName"}],
+        "responses": {
+          "204": {"description": "The monitor is gone"},
+          "400": {"$ref": "#/components/responses/InvalidRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/UnknownMonitor"},
+          "500": {"$ref": "#/components/responses/Internal"}
+        }
+      }
+    },
+    "/v1/monitors/{name}/pages": {
+      "get": {
+        "operationId": "listMonitorPages",
+        "tags": ["Monitors"],
+        "summary": "See what a monitor holds of its pages",
+        "description": "The pages of a monitor, 1,000 at a time.",
+        "parameters": [{"$ref": "#/components/parameters/MonitorName"}, {"$ref": "#/components/parameters/Cursor"}],
+        "responses": {
+          "200": {
+            "description": "The pages",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/MonitorPages"},
+                "examples": {
+                  "two": {
+                    "summary": "A page with a difference that was not told, and one that cannot be read",
+                    "value": {
+                      "pages": [
+                        {
+                          "url": "https://example.com/pricing",
+                          "title": "Pricing",
+                          "status": "same",
+                          "read_at": "2026-12-01T08:00:00Z",
+                          "changed_at": "2026-11-24T14:30:00Z",
+                          "set_aside": [
+                            {
+                              "reason": "clock",
+                              "lines": [
+                                {"op": "removed", "text": "Updated 2 hours ago"},
+                                {"op": "added", "text": "Updated 3 hours ago"}
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "url": "https://example.com/terms",
+                          "status": "error",
+                          "error": {"code": "timeout", "message": "example.com took longer than allowed"}
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/InvalidRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/UnknownMonitor"},
+          "500": {"$ref": "#/components/responses/Internal"}
+        }
+      }
+    },
+    "/v1/monitors/{name}/checks": {
+      "get": {
+        "operationId": "listMonitorChecks",
+        "tags": ["Monitors"],
+        "summary": "See a monitor's checks",
+        "description": "The last hundred checks that ended, the newest first.",
+        "parameters": [{"$ref": "#/components/parameters/MonitorName"}],
+        "responses": {
+          "200": {
+            "description": "The checks",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/CheckList"},
+                "examples": {
+                  "one": {
+                    "summary": "A check of a site with a page that changed",
+                    "value": {
+                      "checks": [
+                        {
+                          "started_at": "2026-12-01T08:00:00Z",
+                          "ended_at": "2026-12-01T08:01:12Z",
+                          "pages": {"same": 212, "changed": 1, "error": 1},
+                          "left": 0
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/InvalidRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/UnknownMonitor"},
+          "500": {"$ref": "#/components/responses/Internal"}
+        }
+      }
+    },
+    "/v1/monitors/{name}/check": {
+      "post": {
+        "operationId": "checkMonitor",
+        "tags": ["Monitors"],
+        "summary": "Check a monitor now",
+        "description": "Has the monitor checked now, with the pages that wait after failures. It answers before the check has ended.",
+        "parameters": [{"$ref": "#/components/parameters/MonitorName"}],
+        "responses": {
+          "200": {
+            "description": "The monitor",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Monitor"},
+                "examples": {"pricing": {"$ref": "#/components/examples/Pricing"}}
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/InvalidRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/UnknownMonitor"},
+          "409": {"$ref": "#/components/responses/Paused"},
+          "500": {"$ref": "#/components/responses/Internal"}
+        }
+      }
+    },
+    "/v1/monitors/{name}/pause": {
+      "post": {
+        "operationId": "pauseMonitor",
+        "tags": ["Monitors"],
+        "summary": "Pause a monitor",
+        "description": "Leaves the monitor unchecked until it is resumed, and ends a check under way.",
+        "parameters": [{"$ref": "#/components/parameters/MonitorName"}],
+        "responses": {
+          "200": {
+            "description": "The monitor, paused",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Monitor"},
+                "examples": {
+                  "paused": {
+                    "summary": "A monitor that is paused",
+                    "value": {
+                      "name": "pricing",
+                      "urls": ["https://example.com/pricing"],
+                      "schedule": "every 30m",
+                      "state": "paused",
+                      "pages": 1, "failing": 0,
+                      "created_at": "2026-11-20T10:12:00Z",
+                      "checked_at": "2026-12-01T08:00:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/InvalidRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/UnknownMonitor"},
+          "500": {"$ref": "#/components/responses/Internal"}
+        }
+      }
+    },
+    "/v1/monitors/{name}/resume": {
+      "post": {
+        "operationId": "resumeMonitor",
+        "tags": ["Monitors"],
+        "summary": "Resume a monitor",
+        "description": "Takes the schedule of a paused monitor up again. It is checked at once when it was due meanwhile.",
+        "parameters": [{"$ref": "#/components/parameters/MonitorName"}],
+        "responses": {
+          "200": {
+            "description": "The monitor",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Monitor"},
+                "examples": {"pricing": {"$ref": "#/components/examples/Pricing"}}
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/InvalidRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/UnknownMonitor"},
+          "500": {"$ref": "#/components/responses/Internal"}
+        }
+      }
+    },
+    "/v1/changes": {
+      "get": {
+        "operationId": "listChanges",
+        "tags": ["Changes"],
+        "summary": "Take the changes",
+        "description": "The changes of all monitors or of one, the oldest first, up to 10 MB in one answer. `next_cursor` is always there: a program keeps it and asks again with it later, and gets every change once, in order. A change is kept for as long as its monitor's `keep_days` says.",
+        "parameters": [
+          {
+            "name": "monitor", "in": "query",
+            "description": "Only the changes of this monitor",
+            "schema": {"type": "string"},
+            "example": "pricing"
+          },
+          {
+            "name": "last", "in": "query",
+            "description": "Start with the newest so many changes. It does not go with `cursor`",
+            "schema": {"type": "integer", "minimum": 1},
+            "example": 20
+          },
+          {
+            "name": "wait", "in": "query",
+            "description": "Answer when there is something new, or with an empty list when nothing comes in this time, up to `\"1m\"`",
+            "schema": {"type": "string", "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$", "default": "0s"},
+            "example": "30s"
+          },
+          {"$ref": "#/components/parameters/Cursor"}
+        ],
+        "responses": {
+          "200": {
+            "description": "The changes after the cursor",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/ChangeList"},
+                "examples": {
+                  "two": {
+                    "summary": "A price that changed, and a page that cannot be read any more",
+                    "value": {
+                      "changes": [
+                        {
+                          "id": "1024",
+                          "monitor": "pricing",
+                          "url": "https://example.com/pricing",
+                          "at": "2026-12-01T08:30:00Z",
+                          "kind": "changed",
+                          "title": "Pricing",
+                          "difference": {
+                            "parts": [
+                              {
+                                "under": ["Pricing", "Pro"],
+                                "lines": [
+                                  {"op": "same", "text": "For teams"},
+                                  {"op": "removed", "text": "$20 a month", "words": [{"text": "$"}, {"text": "20", "changed": true}, {"text": " a month"}]},
+                                  {"op": "added", "text": "$25 a month", "words": [{"text": "$"}, {"text": "25", "changed": true}, {"text": " a month"}]}
+                                ]
+                              }
+                            ],
+                            "added": 1,
+                            "removed": 1
+                          }
+                        },
+                        {
+                          "id": "1025",
+                          "monitor": "terms",
+                          "url": "https://example.com/terms",
+                          "at": "2026-12-01T09:00:00Z",
+                          "kind": "failed",
+                          "title": "Terms",
+                          "error": {"code": "refused", "message": "example.com refused the request: status 403", "status": 403}
+                        }
+                      ],
+                      "next_cursor": "1025"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/InvalidRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/UnknownMonitor"},
+          "500": {"$ref": "#/components/responses/Internal"}
+        }
+      }
+    },
+    "/v1/changes/{id}": {
+      "get": {
+        "operationId": "getChange",
+        "tags": ["Changes"],
+        "summary": "Take one change whole",
+        "description": "The change with what the page said `before` and `after`.",
+        "parameters": [{"$ref": "#/components/parameters/ChangeID"}],
+        "responses": {
+          "200": {
+            "description": "The change",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Change"},
+                "examples": {
+                  "fields": {
+                    "summary": "A change of a value that a rule takes",
+                    "value": {
+                      "id": "1024",
+                      "monitor": "pricing",
+                      "url": "https://example.com/pricing",
+                      "at": "2026-12-01T08:30:00Z",
+                      "kind": "changed",
+                      "title": "Pricing",
+                      "difference": {"fields": [{"name": "price", "old": "$20", "new": "$25"}]},
+                      "before": {"at": "2026-12-01T08:00:00Z", "fields": {"price": "$20", "buy": "https://example.com/buy/pro"}},
+                      "after": {"at": "2026-12-01T08:30:00Z", "fields": {"price": "$25", "buy": "https://example.com/buy/pro"}}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/InvalidRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/UnknownChange"},
+          "500": {"$ref": "#/components/responses/Internal"}
+        }
+      }
+    },
+    "/v1/changes/{id}/original": {
+      "get": {
+        "operationId": "getOriginal",
+        "tags": ["Changes"],
+        "summary": "Take the response a change was found in",
+        "description": "The response as the site served it and with its type, or the page as Chromium rendered it. It comes as a file to be saved, so that a browser does not run it as a page of the server's. A change for which no page was read, such as one of the kind `failed`, has none.",
+        "parameters": [{"$ref": "#/components/parameters/ChangeID"}],
+        "responses": {
+          "200": {
+            "description": "The response, with the type the site gave it",
+            "content": {
+              "*/*": {
+                "schema": {"type": "string", "format": "binary"},
+                "examples": {"page": {"summary": "An HTML page", "value": "<!doctype html><title>Pricing</title>…"}}
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/InvalidRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/UnknownChange"},
+          "500": {"$ref": "#/components/responses/Internal"}
+        }
+      }
+    },
+    "/v1/openapi.json": {
+      "get": {
+        "operationId": "getDescription",
+        "tags": ["Server"],
+        "summary": "Take this description",
+        "description": "The description of the API in OpenAPI, of the version of webb that answers.",
+        "responses": {
+          "200": {
+            "description": "The description",
+            "content": {
+              "application/json": {
+                "schema": {"type": "object"},
+                "examples": {"start": {"summary": "How it begins", "value": {"openapi": "3.1.1", "info": {"title": "webb", "version": "1.0.0"}}}}
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/InvalidRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "500": {"$ref": "#/components/responses/Internal"}
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "getHealth",
+        "tags": ["Server"],
+        "summary": "See whether the server runs",
+        "description": "Answers without a token.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The server runs",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Health"},
+                "examples": {"ok": {"summary": "The server runs", "value": {"status": "ok"}}}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "token": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The server's `WEBB_TOKEN`. A server without one answers this machine only, and needs none."
+      }
+    },
+    "parameters": {
+      "CrawlID": {
+        "name": "id", "in": "path", "required": true,
+        "description": "The crawl's `id`",
+        "schema": {"type": "string"},
+        "example": "01990a2e-7c1b-7d3a-9a53-0c4e8a7f1b20"
+      },
+      "MonitorName": {
+        "name": "name", "in": "path", "required": true,
+        "description": "The monitor's name: letters, digits, `-`, `_` and `.`, at most 100 of them, beginning with a letter or a digit",
+        "schema": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"},
+        "example": "pricing"
+      },
+      "ChangeID": {
+        "name": "id", "in": "path", "required": true,
+        "description": "The change's `id`",
+        "schema": {"type": "string"},
+        "example": "1024"
+      },
+      "Cursor": {
+        "name": "cursor", "in": "query",
+        "description": "Go on from here: the `next_cursor` of the answer before. Without it, the list starts at its beginning",
+        "schema": {"type": "string"}
+      }
+    },
+    "headers": {
+      "Location": {
+        "description": "The path of what was made",
+        "required": true,
+        "schema": {"type": "string"},
+        "example": "/v1/monitors/pricing"
+      }
+    },
+    "examples": {
+      "Pricing": {
+        "summary": "A monitor of one page",
+        "value": {
+          "name": "pricing",
+          "urls": ["https://example.com/pricing"],
+          "page": {"include": [".plans"]},
+          "schedule": "every 30m",
+          "notify": ["team"],
+          "state": "active",
+          "pages": 1, "failing": 0,
+          "created_at": "2026-11-20T10:12:00Z",
+          "checked_at": "2026-12-01T08:00:00Z",
+          "next_check_at": "2026-12-01T08:30:00Z"
+        }
+      }
+    },
+    "responses": {
+      "InvalidRequest": {
+        "description": "The request asks for something webb cannot do, or an address it may not reach",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/ErrorAnswer"},
+            "examples": {
+              "invalid_request": {"value": {"error": {"code": "invalid_request", "message": "webb has no option \"fromats\""}}},
+              "address_not_allowed": {"value": {"error": {"code": "address_not_allowed", "message": "10.0.0.1 is not a public address, and this webb reaches the public internet only"}}}
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "The token is missing or wrong",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/ErrorAnswer"},
+            "examples": {
+              "unauthorized": {"value": {"error": {"code": "unauthorized", "message": "the token is missing or wrong; send it as Authorization: Bearer <token>"}}}
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "The request came from another site's page, or by a name that is not the server's",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/ErrorAnswer"},
+            "examples": {
+              "forbidden": {"value": {"error": {"code": "forbidden", "message": "without a token, the server answers to localhost only"}}}
+            }
+          }
+        }
+      },
+      "UnknownCrawl": {
+        "description": "There is no such crawl",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/ErrorAnswer"},
+            "examples": {
+              "unknown_crawl": {"value": {"error": {"code": "unknown_crawl", "message": "there is no such crawl; one is kept for 24 hours after it ended"}}}
+            }
+          }
+        }
+      },
+      "UnknownMonitor": {
+        "description": "There is no such monitor",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/ErrorAnswer"},
+            "examples": {
+              "unknown_monitor": {"value": {"error": {"code": "unknown_monitor", "message": "there is no such monitor"}}}
+            }
+          }
+        }
+      },
+      "UnknownChange": {
+        "description": "There is no such change, or no page was read for it",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/ErrorAnswer"},
+            "examples": {
+              "unknown_change": {"value": {"error": {"code": "unknown_change", "message": "there is no such change; one is kept for as long as its monitor's keep_days says"}}}
+            }
+          }
+        }
+      },
+      "Ended": {
+        "description": "The crawl to cancel has ended",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/ErrorAnswer"},
+            "examples": {
+              "ended": {"value": {"error": {"code": "ended", "message": "the crawl has ended"}}}
+            }
+          }
+        }
+      },
+      "Paused": {
+        "description": "The monitor to check is paused",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/ErrorAnswer"},
+            "examples": {
+              "paused": {"value": {"error": {"code": "paused", "message": "the monitor is paused; resume it to have it checked"}}}
+            }
+          }
+        }
+      },
+      "NotRead": {
+        "description": "The page could not be read, whatever the reason. The `code` says which",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/ErrorAnswer"},
+            "examples": {
+              "network": {"value": {"error": {"code": "network", "message": "example.com does not answer"}}},
+              "timeout": {"value": {"error": {"code": "timeout", "message": "example.com took longer than allowed"}}},
+              "rate_limited": {"value": {"error": {"code": "rate_limited", "message": "example.com is asked too often: status 429", "status": 429, "retry_at": "2026-12-01T08:05:00Z"}}},
+              "refused": {"value": {"error": {"code": "refused", "message": "example.com refused the request: status 403", "status": 403}}},
+              "challenge": {"value": {"error": {"code": "challenge", "message": "example.com answers with a challenge of Cloudflare", "status": 403}}},
+              "not_found": {"value": {"error": {"code": "not_found", "message": "the page does not exist: status 404", "status": 404}}},
+              "http_error": {"value": {"error": {"code": "http_error", "message": "example.com answered with status 502", "status": 502}}},
+              "too_large": {"value": {"error": {"code": "too_large", "message": "example.com sent more than 32 MB", "status": 200}}},
+              "unsupported_type": {"value": {"error": {"code": "unsupported_type", "message": "webb cannot read a response of type video/mp4"}}},
+              "empty": {"value": {"error": {"code": "empty", "message": "no element of the page matches include, or those that do hold nothing", "status": 200}}},
+              "browser": {"value": {"error": {"code": "browser", "message": "this needs a browser, and no Chrome or Chromium was found; install one, or name it with --browser-path"}}}
+            }
+          }
+        }
+      },
+      "Busy": {
+        "description": "The server has as much to do as it takes: 100 pages and maps being read, 1,000 unfinished crawls",
+        "headers": {
+          "Retry-After": {
+            "description": "How many seconds to wait before asking again",
+            "required": true,
+            "schema": {"type": "integer"},
+            "example": 10
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/ErrorAnswer"},
+            "examples": {
+              "busy": {"value": {"error": {"code": "busy", "message": "the server is reading as many pages as it can"}}}
+            }
+          }
+        }
+      },
+      "Internal": {
+        "description": "webb itself failed, and its log says why",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/ErrorAnswer"},
+            "examples": {
+              "internal": {"value": {"error": {"code": "internal", "message": "webb failed; its log says why"}}}
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "PageOptions": {
+        "type": "object",
+        "description": "How a page is read, and what is wanted of it",
+        "properties": {
+          "formats": {
+            "type": "array",
+            "items": {"type": "string", "enum": ["markdown", "html", "raw", "links", "screenshot"]},
+            "minItems": 1,
+            "description": "What to give of the page: `markdown`, `html`, `raw`, `links`, `screenshot` ([formats](https://github.com/gotry-io/webb/blob/main/docs/design/reading.md#formats)). Without it `[\"markdown\"]`, or none beside `fields` and `entries`"
+          },
+          "content": {
+            "type": "string",
+            "enum": ["main", "all"],
+            "default": "main",
+            "description": "The page's [main content](https://github.com/gotry-io/webb/blob/main/docs/design/reading.md#main-content), or `\"all\"` of it"
+          },
+          "include": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "CSS selectors of the elements to take, in place of the main content. Together with `exclude` at most 100",
+            "examples": [[".plans"]]
+          },
+          "exclude": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "CSS selectors of the elements to leave out",
+            "examples": [[".banner"]]
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {"$ref": "#/components/schemas/FieldRule"},
+            "minProperties": 1,
+            "maxProperties": 100,
+            "description": "Values to take from the page, each a name with [its rule](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#fields): `{\"price\": \".price\", \"buy\": \"a.buy@href\"}`. They are looked for in the whole page: `content`, `include` and `exclude` are for the formats",
+            "examples": [{"price": ".plan-pro .price", "buy": ".plan-pro a@href"}]
+          },
+          "entries": {
+            "$ref": "#/components/schemas/EntriesRule",
+            "description": "A list to take from the page: [what an entry is, and its fields](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#entries). `{}` takes what a feed, a sitemap or an `llms.txt` lists"
+          },
+          "browser": {
+            "type": "string",
+            "enum": ["auto", "always", "never"],
+            "default": "auto",
+            "description": "Whether to read [in Chromium](https://github.com/gotry-io/webb/blob/main/docs/design/reading.md#two-ways-to-read): as the page needs it, `\"always\"` or `\"never\"`"
+          },
+          "wait_for": {
+            "type": "string",
+            "description": "In Chromium, wait for an element that matches this selector",
+            "examples": [".price"]
+          },
+          "wait": {
+            "type": "string",
+            "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
+            "default": "0s",
+            "description": "In Chromium, wait this long once the page is ready, up to `\"1m\"`. It has to be less than `timeout`"
+          },
+          "mobile": {
+            "type": "boolean",
+            "default": false,
+            "description": "In Chromium, show the page as a phone does"
+          },
+          "viewport": {
+            "$ref": "#/components/schemas/Viewport",
+            "description": "The size of Chromium's window, as in `{\"width\": 1280, \"height\": 800}`"
+          },
+          "full_page": {
+            "type": "boolean",
+            "default": false,
+            "description": "Take the screenshot of the whole page and not of the window"
+          },
+          "inline_images": {
+            "type": "boolean",
+            "default": false,
+            "description": "Keep in the Markdown the images whose data the page itself holds"
+          },
+          "pdf_pages": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "description": "Read only so many pages of a PDF, from the first. 0 is for all of them"
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {"type": "string"},
+            "description": "Headers to send with the page's request. Their values never appear in an answer",
+            "examples": [{"Cookie": "session=…"}]
+          },
+          "languages": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "The languages to ask for, the best first, as in `[\"de-DE\", \"en\"]`"
+          },
+          "insecure": {
+            "type": "boolean",
+            "default": false,
+            "description": "Take the site's certificate as it is"
+          },
+          "timeout": {
+            "type": "string",
+            "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
+            "default": "1m",
+            "description": "Give up after this time: `\"1s\"` to `\"5m\"`"
+          }
+        }
+      },
+      "Viewport": {
+        "type": "object",
+        "description": "The size of a window, in CSS pixels",
+        "properties": {
+          "width": {"type": "integer", "minimum": 240, "maximum": 7680},
+          "height": {"type": "integer", "minimum": 240, "maximum": 4320}
+        },
+        "required": ["width", "height"],
+        "unevaluatedProperties": false
+      },
+      "FieldRule": {
+        "description": "Where a value is: a text, or an object that can say more",
+        "oneOf": [
+          {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "A [selector](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#selectors), which takes the text a reader sees in the first element that matches. With `@` and a name after it, it takes that attribute, as in `a@href`"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "selector": {
+                "type": "string",
+                "maxLength": 2000,
+                "description": "The element that holds the value. The first that matches counts. A field of an entry may do without it, and is then of the entry's own element"
+              },
+              "attribute": {"type": "string", "description": "Take this attribute of the element, and not its text"},
+              "path": {
+                "type": "string",
+                "maxLength": 2000,
+                "description": "Take what this [path](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#json) leads to in JSON: in the response, or in what `selector` and `attribute` find"
+              },
+              "required": {
+                "type": "boolean",
+                "default": false,
+                "description": "Fail as `empty` when there is no value, instead of giving `null`"
+              }
+            },
+            "unevaluatedProperties": false
+          }
+        ]
+      },
+      "EntriesRule": {
+        "type": "object",
+        "description": "Where a list is, and what to take of each entry",
+        "properties": {
+          "selector": {"type": "string", "maxLength": 2000, "description": "The elements that are entries. With `path`, the first of them that holds the list as JSON"},
+          "path": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Where the list is in JSON, by a [path](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#json)"
+          },
+          "key": {
+            "description": "The field, or the fields, that tell one entry from another. Without it, all of them together do, or what the list itself says",
+            "oneOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}, "minItems": 1}]
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {"$ref": "#/components/schemas/FieldRule"},
+            "minProperties": 1,
+            "maxProperties": 100,
+            "description": "The values to take of each entry, looked for within it"
+          },
+          "allow_empty": {
+            "type": "boolean",
+            "default": false,
+            "description": "Take a list without entries for an answer, and not for the failure `empty`"
+          }
+        },
+        "unevaluatedProperties": false
+      },
+      "ScrapeRequest": {
+        "description": "A page, and how to read it",
+        "allOf": [
+          {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "description": "The page's address. `https` is understood when it names no scheme",
+                "examples": ["https://example.com/pricing"]
+              }
+            },
+            "required": ["url"]
+          },
+          {"$ref": "#/components/schemas/PageOptions"}
+        ]
+      },
+      "Page": {
+        "type": "object",
+        "description": "A page that was read",
+        "properties": {
+          "url": {"type": "string", "description": "The address asked for"},
+          "final_url": {"type": "string", "description": "The address the page was read from, after redirects"},
+          "status": {"type": "integer", "description": "The status of the page's answer"},
+          "content_type": {"type": "string", "description": "The type of the page's answer"},
+          "read_at": {"type": "string", "format": "date-time", "description": "When it was read"},
+          "title": {"type": "string", "description": "The page's title"},
+          "description": {"type": "string", "description": "What the page says it is about"},
+          "language": {"type": "string", "description": "The language the page says it is in"},
+          "author": {"type": "string", "description": "Who the page says wrote it"},
+          "site_name": {"type": "string", "description": "What the page calls its site"},
+          "image": {"type": "string", "description": "The address of the image the page gives for itself"},
+          "canonical_url": {"type": "string", "description": "The address the page says is its own"},
+          "published": {"type": "string", "description": "When the page says it was published, in its own writing"},
+          "modified": {"type": "string", "description": "When the page says it was modified, in its own writing"},
+          "pdf_pages": {"type": "integer", "description": "How many pages of a PDF were read"},
+          "markdown": {"type": "string", "description": "The content as GitHub-flavored Markdown, with absolute links"},
+          "html": {"type": "string", "description": "The content as HTML, without scripts and styles, with absolute links"},
+          "raw": {"type": "string", "description": "The page as it was sent, or as Chromium rendered it"},
+          "links": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "The addresses the content links to, each once, in order"
+          },
+          "screenshot": {"type": "string", "description": "A PNG as a `data:` address"},
+          "fields": {
+            "type": "object",
+            "additionalProperties": {"description": "A text, or any value when it is taken from JSON"},
+            "description": "The values asked for, by name. One that the page does not have is `null`"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {"description": "A text, or any value when it is taken from JSON"}
+            },
+            "description": "The list asked for, in the page's order, each entry with its fields"
+          },
+          "warning": {"type": "string", "description": "What a reader should know, such as that a part may be missing"}
+        },
+        "required": ["url", "final_url", "status", "read_at"]
+      },
+      "SiteOptions": {
+        "type": "object",
+        "description": "[Which addresses belong](https://github.com/gotry-io/webb/blob/main/docs/design/crawling.md#which-addresses-belong) to a site",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": ["path", "host", "domain"],
+            "default": "path",
+            "description": "The start address and what is below it; `\"host\"`, everything on its host; `\"domain\"`, on its domain's other hosts too"
+          },
+          "external_links": {
+            "type": "boolean",
+            "default": false,
+            "description": "Also read the pages of other sites that these link to"
+          },
+          "include_paths": {
+            "type": "array",
+            "items": {"type": "string", "maxLength": 2000},
+            "description": "Regular expressions of the paths to take. Together with `exclude_paths` at most 1,000",
+            "examples": [["^/docs/"]]
+          },
+          "exclude_paths": {
+            "type": "array",
+            "items": {"type": "string", "maxLength": 2000},
+            "description": "Regular expressions of the paths to leave out",
+            "examples": [["/archive/"]]
+          },
+          "match_full_url": {
+            "type": "boolean",
+            "default": false,
+            "description": "Compare these with the whole address: the patterns of `include_paths` and `exclude_paths`, which otherwise go by the path"
+          },
+          "sitemap": {
+            "type": "string",
+            "enum": ["include", "only", "skip"],
+            "default": "include",
+            "description": "Use the sitemap beside the links, `\"only\"` it, or `\"skip\"` it"
+          },
+          "ignore_query": {
+            "type": "boolean",
+            "default": false,
+            "description": "Take addresses that differ in their query for one page"
+          }
+        }
+      },
+      "MapRequest": {
+        "description": "A site, and which of its addresses to list",
+        "allOf": [
+          {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "description": "The address of the site, or of the part of it to list",
+                "examples": ["https://docs.example.com/guide"]
+              },
+              "search": {
+                "type": "string",
+                "default": "",
+                "description": "Words of which an address or its title holds at least one. The best match comes first"
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000,
+                "default": 5000,
+                "description": "List at most so many addresses, up to 100,000"
+              },
+              "timeout": {
+                "type": "string",
+                "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
+                "default": "1m",
+                "description": "Give up after this time: `\"1s\"` to `\"5m\"`"
+              }
+            },
+            "required": ["url"]
+          },
+          {"$ref": "#/components/schemas/SiteOptions"}
+        ]
+      },
+      "Listing": {
+        "type": "object",
+        "description": "The addresses of a site",
+        "properties": {
+          "links": {"type": "array", "items": {"$ref": "#/components/schemas/Link"}},
+          "left": {"type": "integer", "description": "How many more addresses were found than the limit allows"}
+        },
+        "required": ["links", "left"]
+      },
+      "Link": {
+        "type": "object",
+        "description": "An address of a site",
+        "properties": {
+          "url": {"type": "string"},
+          "title": {"type": "string", "description": "What a link to it says, or the start page's own title"}
+        },
+        "required": ["url"]
+      },
+      "CrawlRequest": {
+        "description": "A site, or a list of pages, and how to read them. It names one of `url` and `urls`; with `urls`, only `delay`, `concurrency` and `page` apply",
+        "allOf": [
+          {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "description": "Where to start on a site",
+                "examples": ["https://docs.example.com/guide"]
+              },
+              "urls": {
+                "type": "array",
+                "items": {"type": "string"},
+                "minItems": 1,
+                "maxItems": 10000,
+                "description": "The pages to read, in place of a site"
+              }
+            }
+          },
+          {"$ref": "#/components/schemas/SiteOptions"},
+          {
+            "type": "object",
+            "properties": {
+              "ignore_robots": {
+                "type": "boolean",
+                "default": false,
+                "description": "Do not follow `robots.txt`, on a site you are responsible for"
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000,
+                "default": 100,
+                "description": "Read at most so many pages, up to 100,000"
+              },
+              "max_depth": {
+                "type": "integer",
+                "minimum": -1,
+                "default": -1,
+                "description": "Follow links so many steps from the start. -1 is for any number of them"
+              },
+              "delay": {
+                "type": "string",
+                "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
+                "default": "0s",
+                "description": "Wait between pages, up to `\"1h\"`. Pages are then read one at a time"
+              },
+              "concurrency": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 50,
+                "default": 4,
+                "description": "Read so many pages at a time, up to 50"
+              },
+              "page": {
+                "$ref": "#/components/schemas/PageOptions",
+                "unevaluatedProperties": false,
+                "description": "The options of each page, as in [reading a page](https://github.com/gotry-io/webb/blob/main/docs/design/api.md#reading-a-page) without `url`"
+              }
+            }
+          }
+        ]
+      },
+      "Crawl": {
+        "type": "object",
+        "description": "Where a crawl stands",
+        "properties": {
+          "id": {"type": "string"},
+          "url": {"type": "string", "description": "Where it started, unless it reads a list"},
+          "state": {
+            "type": "string",
+            "enum": ["running", "completed", "failed", "cancelled"],
+            "description": "A crawl that waits for its turn is `running`"
+          },
+          "read": {"type": "integer", "description": "How many pages it has read"},
+          "failed": {"type": "integer", "description": "How many pages could not be read"},
+          "disallowed": {"type": "integer", "description": "How many pages `robots.txt` asks not to read"},
+          "left": {
+            "type": "integer",
+            "description": "How many pages it has found and not read: those to come while it runs, as far as `limit` allows, and those left out once it has ended"
+          },
+          "created_at": {"type": "string", "format": "date-time"},
+          "ended_at": {"type": "string", "format": "date-time", "description": "When it ended"},
+          "expires_at": {"type": "string", "format": "date-time", "description": "When it is deleted with its pages, 24 hours after it ended"},
+          "error": {"$ref": "#/components/schemas/Failure", "description": "Why a crawl that `failed` did"}
+        },
+        "required": ["id", "state", "read", "failed", "disallowed", "left", "created_at"]
+      },
+      "CrawlList": {
+        "type": "object",
+        "properties": {
+          "crawls": {"type": "array", "items": {"$ref": "#/components/schemas/Crawl"}},
+          "next_cursor": {"type": "string", "description": "Leads to the next part. There is none in the last one"}
+        },
+        "required": ["crawls"]
+      },
+      "CrawlPages": {
+        "type": "object",
+        "properties": {
+          "pages": {
+            "type": "array",
+            "items": {"oneOf": [{"$ref": "#/components/schemas/Page"}, {"$ref": "#/components/schemas/UnreadPage"}]}
+          },
+          "next_cursor": {"type": "string", "description": "Leads to the pages read after these. There is none once the crawl has ended and all pages were given"}
+        },
+        "required": ["pages"]
+      },
+      "UnreadPage": {
+        "type": "object",
+        "description": "A page of a crawl that could not be read",
+        "properties": {
+          "url": {"type": "string"},
+          "read_at": {"type": "string", "format": "date-time", "description": "When it was asked for"},
+          "error": {"$ref": "#/components/schemas/Failure"}
+        },
+        "required": ["url", "read_at", "error"]
+      },
+      "MonitorRequest": {
+        "description": "What to read, as in a crawl, and when. A monitor compares Markdown, fields and entries, so `formats` names no other format than `markdown`",
+        "allOf": [
+          {"$ref": "#/components/schemas/CrawlRequest"},
+          {
+            "type": "object",
+            "properties": {
+              "schedule": {
+                "type": "string",
+                "description": "[When](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#schedules) to check: `every 30m`, `daily at 9:00`, `weekdays at 9:00`, `mondays at 9:00`, or a cron expression such as `0 9 1 * *`",
+                "examples": ["every 30m"]
+              },
+              "timezone": {
+                "type": "string",
+                "default": "UTC",
+                "description": "The time zone the schedule's times of day are in, as in `\"Europe/Berlin\"`"
+              },
+              "notify": {
+                "type": "array",
+                "items": {"type": "string"},
+                "maxItems": 20,
+                "description": "[Where](https://github.com/gotry-io/webb/blob/main/docs/design/notifications.md) to send changes: names the server has, or addresses",
+                "examples": [["team"]]
+              },
+              "keep_days": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3650,
+                "default": 30,
+                "description": "How long the history is kept, up to 3,650 days"
+              }
+            },
+            "required": ["schedule"]
+          }
+        ]
+      },
+      "Monitor": {
+        "description": "A monitor as it was written, and how it stands. The values of `headers` are shown as `…`, and destinations without what is secret in them",
+        "allOf": [
+          {"$ref": "#/components/schemas/MonitorRequest"},
+          {
+            "type": "object",
+            "properties": {
+              "name": {"type": "string"},
+              "state": {"type": "string", "enum": ["active", "checking", "paused"]},
+              "pages": {"type": "integer", "description": "How many pages it holds"},
+              "failing": {"type": "integer", "description": "How many of them could not be read the last time"},
+              "error": {"$ref": "#/components/schemas/Failure", "description": "Why its site could not be read at all"},
+              "undelivered": {
+                "type": "array",
+                "items": {"$ref": "#/components/schemas/Undelivered"},
+                "description": "The destinations that could not be told the last time"
+              },
+              "created_at": {"type": "string", "format": "date-time"},
+              "checked_at": {"type": "string", "format": "date-time", "description": "When its last check ended"},
+              "next_check_at": {"type": "string", "format": "date-time", "description": "When it is due next, unless it is paused"}
+            },
+            "required": ["name", "state", "pages", "failing", "created_at"]
+          }
+        ]
+      },
+      "Undelivered": {
+        "type": "object",
+        "description": "A destination that could not be told",
+        "properties": {
+          "to": {"type": "string", "description": "The destination, without what is secret in it"},
+          "error": {"type": "string", "description": "Why, for people"},
+          "next_try_at": {"type": "string", "format": "date-time"}
+        },
+        "required": ["to", "error"]
+      },
+      "MonitorList": {
+        "type": "object",
+        "properties": {
+          "monitors": {"type": "array", "items": {"$ref": "#/components/schemas/Monitor"}},
+          "next_cursor": {"type": "string", "description": "Leads to the next part. There is none in the last one"}
+        },
+        "required": ["monitors"]
+      },
+      "MonitorPages": {
+        "type": "object",
+        "properties": {
+          "pages": {"type": "array", "items": {"$ref": "#/components/schemas/MonitorPage"}},
+          "next_cursor": {"type": "string", "description": "Leads to the next part. There is none in the last one"}
+        },
+        "required": ["pages"]
+      },
+      "MonitorPage": {
+        "type": "object",
+        "description": "What a monitor holds of a page",
+        "properties": {
+          "url": {"type": "string"},
+          "title": {"type": "string"},
+          "status": {"$ref": "#/components/schemas/PageStatus"},
+          "read_at": {"type": "string", "format": "date-time", "description": "When it was last read"},
+          "changed_at": {"type": "string", "format": "date-time", "description": "When it last changed"},
+          "error": {"$ref": "#/components/schemas/Failure", "description": "Why it could not be read the last time"},
+          "set_aside": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/SetAside"},
+            "description": "What differed in the last check and was not told, with the reasons"
+          }
+        },
+        "required": ["url", "status"]
+      },
+      "PageStatus": {
+        "type": "string",
+        "enum": ["same", "changed", "new", "removed", "error"],
+        "description": "What the last check said of a page: it says what it said, but for what was set aside (`same`), it says something else (`changed`), the monitor did not hold it (`new`), it is gone (`removed`), or it could not be read (`error`)"
+      },
+      "CheckList": {
+        "type": "object",
+        "properties": {
+          "checks": {"type": "array", "items": {"$ref": "#/components/schemas/Check"}}
+        },
+        "required": ["checks"]
+      },
+      "Check": {
+        "type": "object",
+        "description": "One reading of a monitor's pages",
+        "properties": {
+          "started_at": {"type": "string", "format": "date-time"},
+          "ended_at": {"type": "string", "format": "date-time"},
+          "pages": {
+            "type": "object",
+            "description": "How many pages had each status, for those that any had",
+            "properties": {
+              "same": {"type": "integer"},
+              "changed": {"type": "integer"},
+              "new": {"type": "integer"},
+              "removed": {"type": "integer"},
+              "error": {"type": "integer"}
+            }
+          },
+          "left": {"type": "integer", "description": "How many pages the limit left out"},
+          "error": {"$ref": "#/components/schemas/Failure", "description": "Why the site could not be read at all"}
+        },
+        "required": ["started_at", "ended_at", "pages", "left"]
+      },
+      "ChangeList": {
+        "type": "object",
+        "properties": {
+          "changes": {"type": "array", "items": {"$ref": "#/components/schemas/Change"}},
+          "next_cursor": {"type": "string", "description": "Leads to the changes after these, also to those that are yet to come"}
+        },
+        "required": ["changes", "next_cursor"]
+      },
+      "Change": {
+        "type": "object",
+        "description": "What happened to a page of a monitor. A [webhook](https://github.com/gotry-io/webb/blob/main/docs/design/notifications.md#webhooks) gets the same, as the `data` of what it is sent",
+        "properties": {
+          "id": {"type": "string", "description": "A number that only grows"},
+          "monitor": {"type": "string", "description": "The monitor's name"},
+          "url": {"type": "string"},
+          "at": {"type": "string", "format": "date-time", "description": "When it was found"},
+          "kind": {
+            "type": "string",
+            "enum": ["new", "changed", "removed", "failed", "recovered"],
+            "description": "`failed` when a page cannot be read any more, and `recovered` when it can again"
+          },
+          "first": {"type": "boolean", "description": "The page is `new` because it is of the monitor's first check. It is not sent anywhere"},
+          "title": {"type": "string", "description": "The page's title"},
+          "difference": {"$ref": "#/components/schemas/Difference", "description": "What changed, for the kind `changed`"},
+          "error": {"$ref": "#/components/schemas/Failure", "description": "Why the page cannot be read, or that it does not exist"},
+          "before": {"$ref": "#/components/schemas/Content", "description": "What the page said before. It is only in the answer for one change"},
+          "after": {"$ref": "#/components/schemas/Content", "description": "What the page says now. It is only in the answer for one change"}
+        },
+        "required": ["id", "monitor", "url", "at", "kind"]
+      },
+      "Difference": {
+        "type": "object",
+        "description": "What changed on a page: lines of its Markdown, its fields or its entries, of what the monitor asks for ([more](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#the-difference))",
+        "properties": {
+          "parts": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/DifferencePart"},
+            "description": "The stretches of the Markdown in which lines changed"
+          },
+          "fields": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/FieldChange"},
+            "description": "The values that changed, by name"
+          },
+          "entries": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/Entry"},
+            "description": "The new entries, in the page's order"
+          },
+          "added": {"type": "integer", "description": "How many lines of the Markdown came"},
+          "removed": {"type": "integer", "description": "How many lines of the Markdown went"},
+          "cut": {"type": "integer", "description": "How many lines, fields and entries changed and are left out here"}
+        }
+      },
+      "DifferencePart": {
+        "type": "object",
+        "description": "Lines that changed, with some that did not around them",
+        "properties": {
+          "under": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "The headings it stands under, the page's own first"
+          },
+          "lines": {"type": "array", "items": {"$ref": "#/components/schemas/Line"}}
+        },
+        "required": ["lines"]
+      },
+      "Line": {
+        "type": "object",
+        "description": "A line of a page's Markdown",
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": ["same", "added", "removed", "moved"],
+            "description": "What became of the line. `moved` is only among what was set aside"
+          },
+          "text": {"type": "string"},
+          "words": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/Words"},
+            "description": "The text in pieces, where the line took the place of one much like it"
+          },
+          "cut": {"type": "boolean", "description": "The text is shortened, where it holds `…`"}
+        },
+        "required": ["op", "text"]
+      },
+      "Words": {
+        "type": "object",
+        "description": "A piece of a line",
+        "properties": {
+          "text": {"type": "string"},
+          "changed": {"type": "boolean", "description": "The other line does not have it"}
+        },
+        "required": ["text"]
+      },
+      "FieldChange": {
+        "type": "object",
+        "description": "A value that changed",
+        "properties": {
+          "name": {"type": "string"},
+          "old": {"description": "What it was, any JSON value"},
+          "new": {"description": "What it is, any JSON value"},
+          "cut": {"type": "boolean", "description": "A long text is shortened"}
+        },
+        "required": ["name", "old", "new"]
+      },
+      "Entry": {
+        "type": "object",
+        "description": "An entry of a list",
+        "properties": {
+          "key": {"type": "string", "description": "What tells it from the others"},
+          "fields": {"type": "object", "additionalProperties": {"description": "Any JSON value"}, "description": "Its values by name, each any JSON value"}
+        },
+        "required": ["key", "fields"]
+      },
+      "SetAside": {
+        "type": "object",
+        "description": "What differed and was not told, for one [reason](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#what-does-not-count)",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": ["clock", "order", "unstable", "waiting"],
+            "description": "The two reads of the page disagree about it (`unstable`), what is new comes and goes and is told once it has stayed for a day (`waiting`), a line stands elsewhere and says the same (`order`), or it names the same moment as before (`clock`)"
+          },
+          "since": {"type": "string", "format": "date-time", "description": "Since when it has been `waiting`"},
+          "lines": {"type": "array", "items": {"$ref": "#/components/schemas/Line"}},
+          "cut": {"type": "integer", "description": "How many lines are left out here"}
+        },
+        "required": ["reason", "lines"]
+      },
+      "Content": {
+        "type": "object",
+        "description": "What a page said, in the forms it is compared in: its Markdown, its fields and its entries, each where the monitor asks for it",
+        "properties": {
+          "at": {"type": "string", "format": "date-time", "description": "When it was read"},
+          "markdown": {"type": "string"},
+          "fields": {"type": "object", "additionalProperties": {"description": "Any JSON value"}, "description": "Values by name, each any JSON value"},
+          "entries": {"type": "array", "items": {"$ref": "#/components/schemas/Entry"}}
+        },
+        "required": ["at"]
+      },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "status": {"type": "string", "const": "ok"}
+        },
+        "required": ["status"]
+      },
+      "ErrorAnswer": {
+        "type": "object",
+        "description": "The answer to a request that failed",
+        "properties": {
+          "error": {"$ref": "#/components/schemas/Failure"}
+        },
+        "required": ["error"]
+      },
+      "Failure": {
+        "type": "object",
+        "description": "Why something could not be done",
+        "properties": {
+          "code": {"$ref": "#/components/schemas/FailureCode"},
+          "message": {"type": "string", "description": "What went wrong, for people"},
+          "status": {"type": "integer", "description": "The page's own status, when it gave one"},
+          "retry_at": {"type": "string", "format": "date-time", "description": "The time the site asks to be left alone until"}
+        },
+        "required": ["code", "message"]
+      },
+      "FailureCode": {
+        "type": "string",
+        "enum": [
+          "invalid_request", "address_not_allowed", "network", "timeout", "rate_limited", "refused", "challenge", "not_found", "http_error",
+          "too_large", "unsupported_type", "empty", "browser", "robots", "internal",
+          "unauthorized", "forbidden", "unknown_route", "unknown_crawl", "unknown_monitor", "unknown_change", "ended", "paused", "busy"
+        ],
+        "description": "What went wrong, for programs. Of a page, alone or in a crawl:\n\n- `invalid_request`: The request asks for something webb cannot do\n- `address_not_allowed`: The address is one this process may not reach\n- `network`: No answer, or only part of one: the name, the connection or TLS failed\n- `timeout`: The page took longer than allowed\n- `rate_limited`: 429, or 503 with `Retry-After`; says when to come back\n- `refused`: 401, 403 or 451, or a page known to be a denial\n- `challenge`: A page that asks for proof of being human\n- `not_found`: 404 or 410\n- `http_error`: Any other status outside 2xx\n- `too_large`: The body is over the limit\n- `unsupported_type`: A type webb cannot turn into what was asked for\n- `empty`: The page was read and holds no content, or nothing of what was asked for\n- `browser`: Chromium is missing, or failed to load the page\n- `robots`: In a crawl: the site's `robots.txt` asks not to read it\n- `internal`: webb itself failed on this page, which is a mistake to [report](https://github.com/gotry-io/webb/blob/main/CONTRIBUTING.md)\n\nOf a request:\n\n- `unauthorized`: The token is missing or wrong\n- `forbidden`: The request came from another site's page, or by a name that is not the server's\n- `unknown_route`, `unknown_crawl`, `unknown_monitor`, `unknown_change`: There is none\n- `ended`: The crawl to cancel has ended\n- `paused`: The monitor to check is paused\n- `busy`: The server has as much to do as it takes"
+      }
+    }
+  }
+}

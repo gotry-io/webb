@@ -9,6 +9,7 @@ require (
 	github.com/chromedp/chromedp v0.25.0
 	github.com/klauspost/compress v1.21.0
 	github.com/klippa-app/go-pdfium v1.22.0
+	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/tetratelabs/wazero v1.12.0
 	github.com/xuri/excelize/v2 v2.11.1
 	golang.org/x/net v0.65.0

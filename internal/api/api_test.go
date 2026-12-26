@@ -66,7 +66,7 @@ func server(t *testing.T, token string) *httptest.Server {
 	crawler := site.Crawler{Client: client, Reader: scrape.NewReader(client, nil)}
 	runner := crawls.Start(kept, crawler, log)
 	watcher := monitors.Start(kept, crawler, named, notify.New(client), log)
-	s := httptest.NewServer((&Server{Crawler: crawler, Crawls: runner, Monitors: watcher, Store: kept, Token: token, Log: log}).Handler())
+	s := httptest.NewServer(watch(t, (&Server{Crawler: crawler, Crawls: runner, Monitors: watcher, Store: kept, Token: token, Log: log}).Handler()))
 	t.Cleanup(func() {
 		s.Close()
 		runner.Close()

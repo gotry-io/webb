@@ -64,7 +64,7 @@ Reporting a problem: [SECURITY.md](../SECURITY.md).
 | Documents | PDFium in WebAssembly, `github.com/klippa-app/go-pdfium` with `github.com/tetratelabs/wazero`; `github.com/xuri/excelize` ([why](design/documents.md#why-pdfium)) |
 | Browser | Chromium over the DevTools protocol, `github.com/chromedp/chromedp` |
 | Storage | SQLite through `modernc.org/sqlite`; `github.com/klauspost/compress` for zstd |
-| Checks | `gofmt`, `go vet`, `staticcheck`, `go test -race` |
+| Checks | `gofmt`, `go vet`, `staticcheck`, `go test -race`; `github.com/santhosh-tekuri/jsonschema` in tests ([why](design/openapi.md#the-validator)) |
 
 A dependency beyond this table needs a reason, a permissive license compatible with Apache-2.0 (MIT, BSD, ISC, Apache-2.0 or MPL-2.0), and a line here.
 

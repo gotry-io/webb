@@ -9,6 +9,7 @@
 | [monitoring.md](monitoring.md) | Schedules, changes, confirmation, history |
 | [notifications.md](notifications.md) | Destinations, messages, signed webhooks, attempts |
 | [api.md](api.md) | The HTTP API: operations, options, answers, errors |
+| [openapi.md](openapi.md) | The API's description in OpenAPI: how it is kept true, what tools make of it |
 | [cli.md](cli.md) | The command line |
 | [mcp.md](mcp.md) | The MCP server: tools for AI assistants, long answers, what a page may do |
 | [release.md](release.md) | Releases: what one consists of, how it is built, signed and kept current; the container image |
