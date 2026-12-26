@@ -21,7 +21,7 @@ One page is read for an address and options, and gives formats, [values and entr
 
 An option that needs Chromium (`wait_for`, `wait`, `mobile`, `viewport`, a screenshot) skips the plain request, and so does `always`. `never` does without Chromium, and so does `auto` where none is found; a page that is empty until its scripts ran then carries a warning.
 
-In a crawl, a site whose last five pages held the same both ways, the text within 2 % and each value and entry, is read plainly from then on, but for one page in ten. When that one differs, its pages are read both ways again.
+In a crawl, a site whose last five pages held the same both ways, the text within 2 % and each value and entry, is read plainly from then on, but for one page in ten. When that one differs, its pages are read both ways again. A [monitor](monitoring.md#what-is-compared) reads each page both ways every time.
 
 ### The fuller answer
 

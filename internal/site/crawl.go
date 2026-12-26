@@ -39,7 +39,8 @@ type Log interface {
 }
 
 // A Rereader is a Log that may want more pages read once all that were found were: some a
-// second time, or some that were not found.
+// second time, or some that were not found. It compares readings of a page, so that each
+// is read the same way, whatever others of its site have shown.
 type Rereader interface {
 	Log
 	// Again returns those pages, or none. It is asked until it returns none. left is how
@@ -64,14 +65,16 @@ const Agent = "webb"
 // A Reader reads one page, as a scrape.Reader does.
 type Reader interface {
 	Read(ctx context.Context, at string, o scrape.Options) (*scrape.Page, error)
+	// Browses reports whether it has a browser.
+	Browses() bool
 }
 
 // Bounded is a reader that reads at most so many pages at a time, whoever asks it to.
 func Bounded(r Reader, most int) Reader { return &bounded{r, make(chan struct{}, most)} }
 
 type bounded struct {
-	reader Reader
-	slots  chan struct{}
+	Reader
+	slots chan struct{}
 }
 
 func (b *bounded) Read(ctx context.Context, at string, o scrape.Options) (*scrape.Page, error) {
@@ -81,7 +84,7 @@ func (b *bounded) Read(ctx context.Context, at string, o scrape.Options) (*scrap
 		return nil, ctx.Err()
 	}
 	defer func() { <-b.slots }()
-	return b.reader.Read(ctx, at, o)
+	return b.Reader.Read(ctx, at, o)
 }
 
 // A Crawler reads sites.
@@ -245,7 +248,9 @@ func (r *crawl) sitemaps() []string {
 // run reads what is waiting, and what is found on the way, up to the limit.
 func (r *crawl) run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
-	r.Page.Sites = scrape.NewSites()
+	if _, compares := r.log.(Rereader); !compares {
+		r.Page.Sites = scrape.NewSites()
+	}
 	results := make(chan Result)
 	var reading sync.WaitGroup
 	defer reading.Wait()

@@ -45,6 +45,10 @@ type Page struct {
 	Anchors  []content.Anchor
 	Keys     []string // what tells each of the entries from the others, in their order
 	Original []byte   // the response as it was served, or as Chromium rendered it
+
+	// Missing is why Chromium could not add what the page's scripts do, nil when it could
+	// or when there is none.
+	Missing *failure.Error
 }
 
 // A View is a page asked of Chromium.
@@ -78,6 +82,9 @@ type Reader struct {
 func NewReader(c *fetch.Client, b Browser) *Reader {
 	return &Reader{client: c, browser: b}
 }
+
+// Browses reports whether there is a Chromium.
+func (r *Reader) Browses() bool { return r.browser != nil }
 
 // Close lets go of what reading documents holds.
 func (r *Reader) Close() { r.documents.Close() }
@@ -157,6 +164,7 @@ func (r *Reader) fuller(ctx context.Context, u *url.URL, page *Page, plain held,
 	shown, seen, err := r.look(ctx, u, o, within)
 	if err != nil {
 		if f := failure.Of(err); useful && f != nil {
+			page.Missing = f
 			page.warn("what the page's scripts add may be missing: " + f.Message)
 			return page, nil
 		}
