@@ -4,7 +4,7 @@ Tasks people have, each complete. Put your own addresses in place of `example.co
 
 **[Watch and be told](watching.md)**
 
-- [A price falls, or a product is back](watching.md#a-price-falls-or-a-product-is-back)
+- [A price falls, or a product is back](watching.md#a-price-falls-or-a-product-is-back), also [in one size or color](watching.md#in-one-size-or-color)
 - [A new release, post or video](watching.md#a-new-release-post-or-video)
 - [A new job offer, or anything else in a list](watching.md#a-new-job-offer-or-anything-else-in-a-list)
 - [A price in a list of products](watching.md#a-price-in-a-list-of-products)

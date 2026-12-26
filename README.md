@@ -66,6 +66,7 @@ webb scrape https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index
 
 | To | Add |
 |---|---|
+| take a product's name, price, currency and availability, without a selector | [`--product`](docs/design/products.md) |
 | take the posts, offers or rows of a list | [`--entries`](docs/recipes/reading.md#a-list-as-a-table) |
 | get HTML, the links or a screenshot | `--formats html`, `links` or `screenshot` |
 | do something first: close a banner, load more, search | `--actions click=.load-more` ([all of them](docs/design/actions.md)) |
@@ -130,8 +131,9 @@ with an address of your own in place of `https://example.com/pricing`, shows onc
 | To | Add |
 |---|---|
 | watch a whole site, with its new and removed pages | `--site` |
-| compare only a value, by its CSS selector | `--fields price=.price` |
-| be told only of what you wait for | `--fields price=.price --notify-when "price falls by 5%"` ([conditions](docs/design/monitoring.md#conditions)) |
+| follow the price of a product, and whether it is there | [`--product`](docs/recipes/watching.md#a-price-falls-or-a-product-is-back) |
+| compare only a value, by its CSS selector | `--fields version=.version` |
+| be told only of what you wait for | `--product --notify-when "price falls by 5%"` ([conditions](docs/design/monitoring.md#conditions)) |
 | compare the posts, releases or jobs in a list | [`--entries`](docs/recipes/watching.md#a-new-job-offer-or-anything-else-in-a-list), and [its prices](docs/recipes/watching.md#a-price-in-a-list-of-products) |
 | compare what a page looks like, and be sent a picture of it | [`--formats screenshot`](docs/recipes/watching.md#a-chart-a-map-or-a-design-changes) |
 | read what changed in a feed reader | [`/v1/changes.atom`](docs/recipes/watching.md#in-a-feed-reader) |

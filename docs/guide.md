@@ -79,6 +79,8 @@ webb scrape https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index
 
 Each field is a name and a CSS selector. To find one, open the page in your browser, right-click the price and choose "Inspect". The browser shows `<p class="price_color">`, and `.price_color` is its selector. [All that a field can be](design/extraction.md#fields), such as a link's address or a value in the page's JSON.
 
+A shop's product needs no selector: `--product` gives its name, price, currency and availability as shops say them for search engines ([more](design/products.md)).
+
 ## 4. Read a site
 
 ```bash
@@ -194,6 +196,7 @@ A page that differs is read a second time first, so that a passing glitch is not
 | check one now | `webb monitor check attic` |
 | see what changed | `webb changes attic` |
 | see what a monitor would find, and write nothing | add `--dry-run` |
+| watch a shop's product without a selector | `--product` in place of `--fields` ([an example](recipes/watching.md#a-price-falls-or-a-product-is-back)) |
 | hear of more than a price | [other conditions](design/monitoring.md#conditions), such as `--notify-when "page has 'Sold out'"` |
 | watch what a page looks like | add `--formats screenshot` ([an example](recipes/watching.md#a-chart-a-map-or-a-design-changes)) |
 | watch a whole site | add `--site` |

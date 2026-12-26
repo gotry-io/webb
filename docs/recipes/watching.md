@@ -4,7 +4,69 @@ These need a [server that runs](../guide.md#5-run-a-server) and knows a destinat
 
 ## A price falls, or a product is back
 
-Take the values first. When this prints what you see on the page, the rules are right:
+Most shops say for search engines what a product costs and whether it can be had. `--product` takes it from there, so there is no rule to find:
+
+```bash
+webb scrape https://shop.example.com/lamp --product
+```
+
+```json
+{"name":"Desk lamp Arc","price":64,"currency":"EUR","availability":"out of stock"}
+```
+
+Then watch it, and say when it matters:
+
+```bash
+webb monitor add lamp https://shop.example.com/lamp --product \
+  --schedule "every 1h" --notify phone \
+  --notify-when "price falls by 5%" --notify-when "availability has 'in stock'"
+```
+
+```text
+created    lamp
+  https://shop.example.com/lamp  Desk lamp Arc
+  availability: out of stock
+  currency: EUR
+  name: Desk lamp Arc
+  price: 64
+  price_to: nothing
+  not so now: price falls by 5%: 64 EUR
+  not so now: availability has 'in stock': out of stock
+lamp: 1 page: 1 new
+```
+
+webb has read the page once, and says what it took from it and how things stand. When one of the conditions comes to be so, you are told:
+
+```text
+lamp: Desk lamp Arc changed
+
+https://shop.example.com/lamp · 26 Dec 2026, 15:18 UTC
+price falls by 5%: 64 → 49.50 EUR
+```
+
+- What is so already is not told: you hear of it when it comes to be so anew. With `--dry-run` webb says how things stand and writes nothing.
+- `price falls by 5%` counts from the highest price since you were last told, so many small steps count too. For both at once, write one condition: `price below 50 and availability has 'in stock'`. [All conditions](../design/monitoring.md#conditions).
+- **Tell me only of a price?** Leave the other condition out. Without any, you hear of every change of these values, the name among them.
+- What the [words for the availability](../design/products.md#availability) are, and how a price is read.
+
+### In one size or color
+
+A page with several prices says from what to what, and "in stock" when one of its variants is:
+
+```json
+{"name":"Trail shoe","price":120,"price_to":135,"currency":"EUR","availability":"in stock"}
+```
+
+Choose yours in the browser. In most shops the address changes with it, and webb then takes this one:
+
+```bash
+webb monitor add shoe "https://shop.example.com/shoe?variant=42" --product \
+  --schedule "every 15m" --notify phone --notify-when "availability has 'in stock'"
+```
+
+### When a shop says nothing for search engines
+
+Then the read fails and says so: `the page describes no product for machines`. The values are taken from the page itself, by [CSS selectors](../guide.md#3-take-values-from-a-page):
 
 ```bash
 webb scrape https://shop.example.com/lamp --fields price=.price --fields stock=.stock
@@ -14,45 +76,7 @@ webb scrape https://shop.example.com/lamp --fields price=.price --fields stock=.
 {"price":"€64.00","stock":"In stock"}
 ```
 
-Then watch them, and say when it matters:
-
-```bash
-webb monitor add lamp https://shop.example.com/lamp \
-  --fields price=.price --fields stock=.stock \
-  --schedule "every 1h" --notify phone \
-  --notify-when "price below 50 and stock has 'In stock'"
-```
-
-```text
-created    lamp
-  https://shop.example.com/lamp  Desk lamp Arc
-  price: €64.00
-  stock: In stock
-  not so now: price below 50 and stock has 'In stock': price €64.00 (read as 64), stock In stock
-lamp: 1 page: 1 new
-```
-
-webb has read the page once, and says what it took from it, how things stand, and which number it takes for the price. A selector that matches nothing shows here, as `price: nothing`. When it comes to be so, you are told:
-
-```text
-lamp: Desk lamp Arc changed
-
-https://shop.example.com/lamp · 26 Dec 2026, 09:44 UTC
-price below 50 and stock has 'In stock': price €59.00 → €49.00, stock In stock
-```
-
-- What is so already is not told: you hear of it when it comes to be so anew. With `--dry-run` webb says how things stand and writes nothing.
-- `price falls by 5%` counts from the highest price since you were last told, so many small steps count too. `stock has 'In stock'` alone tells when a product is back. [All conditions](../design/monitoring.md#conditions).
-- Nothing on the page to name the price by? Most shops describe their products to search engines, in JSON that often stays the same when the page is redesigned:
-
-  ```bash
-  webb scrape https://shop.example.com/lamp \
-    --fields 'price={"selector": "script[type=\"application/ld+json\"]", "path": "offers.price"}'
-  ```
-
-  ```json
-  {"price":"64.00"}
-  ```
+A condition is about these names then, and webb says which number it takes for a price: `price below 50 and stock has 'In stock'`.
 
 ## A new release, post or video
 
