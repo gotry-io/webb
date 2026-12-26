@@ -40,8 +40,8 @@ func advice(err error) string {
 	return ""
 }
 
-// forEach does something with each monitor that is named, and goes on after one it could
-// not be done with.
+// forEach does something with each that is named, and goes on after one it could not be
+// done with.
 func (c *call) forEach(ctx context.Context, names []string, do func(name string) error) error {
 	wrong := false
 	for _, name := range names {
@@ -63,8 +63,8 @@ func (c *call) forEach(ctx context.Context, names []string, do func(name string)
 	return nil
 }
 
-// named has a command that takes names of monitors, and no options but the server, do
-// something with each.
+// named has a command that takes names, and no options but the server, do something with
+// each.
 func (c *call) named(ctx context.Context, do func(s *client.Client, name string) error) error {
 	connect := c.server()
 	names, err := c.parse(1, 1000)

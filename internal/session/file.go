@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/gotry-io/webb/internal/clock"
 	"github.com/gotry-io/webb/internal/failure"
@@ -21,21 +22,31 @@ type Files struct {
 	held map[string]*State
 }
 
+// Load reads the session in a file.
+func Load(name string, now time.Time) (*State, error) {
+	text, err := os.ReadFile(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, failure.New(failure.Session, "there is no file %s; webb session login makes one", name)
+	}
+	if err != nil {
+		return nil, err
+	}
+	s, err := Read(text, now)
+	if err != nil {
+		return nil, invalid("%s: %s; webb session import makes a session of what other tools write", name, failure.Of(err).Message)
+	}
+	return s, nil
+}
+
 // OpenSession begins the reading of a page with the session in a file.
 func (f *Files) OpenSession(_ context.Context, name string) (*Visit, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	s := f.held[name]
 	if s == nil {
-		text, err := os.ReadFile(name)
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, failure.New(failure.Session, "there is no file %s; webb session login makes one", name)
-		}
-		if err != nil {
+		var err error
+		if s, err = Load(name, f.Clock.Now()); err != nil {
 			return nil, err
-		}
-		if s, err = Read(text, f.Clock.Now()); err != nil {
-			return nil, invalid("%s: %s; webb session import makes a session of what other tools write", name, failure.Of(err).Message)
 		}
 		if f.held == nil {
 			f.held = map[string]*State{}

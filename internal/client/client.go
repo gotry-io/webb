@@ -204,6 +204,21 @@ func (c *Client) Delete(ctx context.Context, name string) error {
 	return c.ask(ctx, http.MethodDelete, at(name), nil, nil, 0, nil)
 }
 
+// Sessions are the logins the server holds, by name.
+func (c *Client) Sessions(ctx context.Context) ([]Session, error) {
+	return list(ctx, c, "v1/sessions", "sessions", func(s *Session, raw jsontext.Value) { s.Raw = raw })
+}
+
+// SetSession gives the server a login, in place of what it held under the name.
+func (c *Client) SetSession(ctx context.Context, name string, state []byte) error {
+	return c.ask(ctx, http.MethodPut, "v1/sessions/"+url.PathEscape(name), nil, state, 0, nil)
+}
+
+// DeleteSession has the server forget a login.
+func (c *Client) DeleteSession(ctx context.Context, name string) error {
+	return c.ask(ctx, http.MethodDelete, "v1/sessions/"+url.PathEscape(name), nil, nil, 0, nil)
+}
+
 // Pause has a monitor not checked until it is resumed.
 func (c *Client) Pause(ctx context.Context, name string) (*Monitor, error) {
 	return c.one(ctx, http.MethodPost, at(name, "pause"), nil, nil)

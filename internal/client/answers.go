@@ -52,6 +52,19 @@ type Monitor struct {
 	Raw jsontext.Value `json:"-"`
 }
 
+// A Session is what a server tells of a login it holds: nothing that would log anyone in.
+type Session struct {
+	Name         string    `json:"name"`
+	Hosts        []string  `json:"hosts"`
+	Cookies      int       `json:"cookies"`
+	LocalStorage int       `json:"local_storage"`
+	CreatedAt    time.Time `json:"created_at"`
+	RenewedAt    time.Time `json:"renewed_at"`
+	ExpiresAt    time.Time `json:"expires_at"`
+
+	Raw jsontext.Value `json:"-"`
+}
+
 // A Reading is what a monitor would find on its first page now.
 type Reading struct {
 	URL        string              `json:"url"`

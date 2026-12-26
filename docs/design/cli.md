@@ -7,6 +7,9 @@ webb map <url>                     List a site's addresses
 
 webb session login <url>...        Log in once, in a window, to read pages behind a login
 webb session import <file> <url>... Take a login from a file of a browser or another tool
+webb session set <name> <file>     Give a server a login under a name
+webb session list                  List the logins of a server
+webb session delete <name>...      Delete logins from a server
 
 webb monitor add <name> <url>...   Watch pages, or a site
 webb monitor list                  List the monitors
@@ -52,6 +55,7 @@ $ webb scrape https://app.example.com/reports --session work.json
 - `login` needs a screen, and Chrome or Chromium on the same machine. `import` needs neither.
 - Both write the file as a whole, and readable by its user only. A file that is there is replaced.
 - What `scrape` and `crawl` read with it renews the file. With `webb monitor add`, `--session` is the name that the [server](sessions.md#on-a-server) has for one.
+- `set` gives a server a login, in place of the one it has under that name: logging in again is the usual reason to give one. `list` and `delete` are about a server's, too. None of them shows what is in a login.
 
 ## Monitors
 
@@ -212,12 +216,12 @@ Options have the API's names, defaults and [meaning](api.md), in the form of the
 - `scrape`: those of a page, and `--json`, `--output`.
 - `crawl`: those of a page and of which addresses belong, and `--limit`, `--max-depth`, `--ignore-robots`, `--delay`, `--concurrency`, `--output`.
 - `map`: those of which addresses belong, and `--search`, `--limit`, `--timeout`, `--json`.
-- `session login`: `--output`; `session import`: `--output`.
+- `session login`: `--output`; `session import`: `--output`; `session list`: `--json`.
 - `monitor add`: those of a page and of `crawl` but `--output`, and `--site`, `--schedule`, `--timezone`, `--notify`, `--notify-when`, `--keep-days`, `--replace`, `--dry-run`. `--notify` and `--notify-when` are repeated for several, since commas belong to what they take.
 - `monitor show`: `--pages`, `--checks`, `--json`; `monitor list`: `--json`.
 - `monitor apply`: `--dry-run`, `--delete-others`.
 - `changes`: `--last`, `--cursor`, `--follow`, `--json`.
-- all of `monitor` and `changes`: `--server`.
+- all of `monitor`, `changes`, and `session set`, `list` and `delete`: `--server`.
 - `serve`: `--listen`, `--data`, `--allow-private`, `--allow-host`, `--browser-pages`.
 - `mcp`: `--allow-private`, `--allow-host`, `--browser-pages`, `--server`.
 - `scrape`, `crawl`, `map`, `serve` and `mcp`, which read pages: `--browser-path`, `--browser-url`, `--no-sandbox`, `--proxy`.

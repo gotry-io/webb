@@ -12,6 +12,7 @@ import (
 
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/browser"
+	"github.com/gotry-io/webb/internal/client"
 	"github.com/gotry-io/webb/internal/clock"
 	"github.com/gotry-io/webb/internal/session"
 )
@@ -129,4 +130,73 @@ func (c *call) keep(s *session.State, name string) error {
 	}
 	fmt.Fprintf(c.err, "%s holds a session for %s: cookies: %d, local storage: %d%s. Whoever has the file is logged in as you.\n", name, strings.Join(s.Hosts, ", "), len(s.Cookies), s.Entries(), ends)
 	return nil
+}
+
+// setSession gives a server the login in a file.
+func setSession(ctx context.Context, c *call) error {
+	connect := c.server()
+	args, err := c.parse(2, 2)
+	if err != nil {
+		return err
+	}
+	held, err := session.Load(args[1], clock.System{}.Now())
+	if err != nil {
+		return err
+	}
+	text, err := held.Write()
+	if err != nil {
+		return err
+	}
+	s, err := connect()
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	if err := s.SetSession(ctx, args[0], text); err != nil {
+		return err
+	}
+	fmt.Fprintf(c.out, "held     %s: for %s\n", args[0], strings.Join(held.Hosts, ", "))
+	return nil
+}
+
+func listSessions(ctx context.Context, c *call) error {
+	connect := c.server()
+	asJSON := c.flags.Bool("json", false, "print the API's JSON, a session a line")
+	if _, err := c.parse(0, 0); err != nil {
+		return err
+	}
+	s, err := connect()
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	all, err := s.Sessions(ctx)
+	if err != nil {
+		return err
+	}
+	if *asJSON {
+		for _, one := range all {
+			fmt.Fprintf(c.out, "%s\n", one.Raw)
+		}
+		return nil
+	}
+	if len(all) == 0 {
+		fmt.Fprintln(c.err, `There are no sessions. "webb session set" gives the server one.`)
+		return nil
+	}
+	t := c.table("NAME", "MADE", "RENEWED", "ENDS", "HOSTS")
+	for _, one := range all {
+		t.line(one.Name, at(one.CreatedAt), at(one.RenewedAt), at(one.ExpiresAt), strings.Join(one.Hosts, " "))
+	}
+	return t.Flush()
+}
+
+func deleteSessions(ctx context.Context, c *call) error {
+	return c.named(ctx, func(s *client.Client, name string) error {
+		err := s.DeleteSession(ctx, name)
+		if err == nil {
+			fmt.Fprintf(c.out, "deleted  %s\n", name)
+		}
+		return err
+	})
 }

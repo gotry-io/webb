@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -77,5 +78,39 @@ func TestSessions(t *testing.T) {
 	}
 	if _, errs, status := webb(t, "scrape", "example.com", "--session", work); status != mistaken || !strings.Contains(errs, "not for https://example.com") {
 		t.Errorf("a page of another host: %q, %d", errs, status)
+	}
+}
+
+func TestSessionsOfAServer(t *testing.T) {
+	_, webb := watching(t, "text")
+	work := filepath.Join(t.TempDir(), "work.json")
+	if err := os.WriteFile(work, []byte(`{"hosts": ["app.example.com"], "cookies": [{"name": "sid", "value": "hush", "domain": "app.example.com", "path": "/", "expires": 4102444800, "httpOnly": true, "secure": true}], "origins": []}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		args      string
+		out, errs string
+		status    int
+	}{
+		{"list", "", "There are no sessions. \"webb session set\" gives the server one.\n", done},
+		{"set work " + work, "held     work: for https://app.example.com\n", "", done},
+		{"set work " + work, "held     work: for https://app.example.com\n", "", done},
+		{"list", "NAME  MADE    RENEWED  ENDS    HOSTS\nwork  <then>  -        <then>  https://app.example.com\n", "", done},
+		{"set work " + work + ".none", "", "webb: session: there is no file " + work + ".none; webb session login makes one\n", failed},
+		{"set w/k " + work, "", "", mistaken},
+		{"delete work", "deleted  work\n", "", done},
+		{"delete work", "", "webb: work: unknown_session: there is no such session\n", failed},
+	} {
+		out, errs, status := webb(append([]string{"session"}, strings.Fields(c.args)...)...)
+		if c.status == mistaken {
+			errs = ""
+		}
+		if table := regexp.MustCompile(` +(MADE|RENEWED|ENDS|HOSTS|<then>|-|https)`); table.ReplaceAllString(moments(out), " $1") != table.ReplaceAllString(c.out, " $1") || errs != c.errs || status != c.status {
+			t.Errorf("session %s: %d\n%s\n%s\nwant %d\n%s\n%s", c.args, status, moments(out), errs, c.status, c.out, c.errs)
+		}
+	}
+	webb("session", "set", "work", work)
+	if out, _, _ := webb("session", "list", "--json"); !strings.HasPrefix(out, `{"name":"work","hosts":["https://app.example.com"],"cookies":1,`) || strings.Contains(out, "hush") {
+		t.Errorf("as JSON: %s", out)
 	}
 }

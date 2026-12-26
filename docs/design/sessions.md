@@ -51,11 +51,11 @@ There is no third way for now. [Actions](actions.md) that fill in a password wou
 A server mostly has no screen. The session is made on a laptop and given to it under a name:
 
 ```bash
-curl -X PUT http://127.0.0.1:9322/v1/sessions/work --data-binary @work.json
-curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://app.example.com/reports", "session": "work"}'
+webb session set work work.json --server https://webb.example.com
+webb monitor add reports https://app.example.com/reports --session work --schedule "every 1h" --server https://webb.example.com
 ```
 
-The server keeps it in its database, and a monitor's or a crawl's `page` names it in the same way. Logging in again is the same two steps under the same name, and what a monitor holds of its pages stays. The commands `scrape` and `crawl` read by themselves and take the file. `webb monitor add --session work` takes the server's name for it, since the server does the reading.
+The server keeps it in its database. `webb session list` shows the names it has, and [the API](api.md#sessions) takes them wherever a page is asked for. Logging in again is the same two steps under the same name, and what a monitor holds of its pages stays. The commands `scrape` and `crawl` read by themselves and take the file. `webb monitor add --session work` takes the server's name for it, since the server does the reading.
 
 The two copies live apart from then on. Some sites give a new cookie at each use and take the old one no more, and there only one of the two lasts. A login for each place is better.
 
