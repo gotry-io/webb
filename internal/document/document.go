@@ -14,6 +14,7 @@ import (
 	"mime"
 	"strings"
 
+	"github.com/gotry-io/webb/internal/chars"
 	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/failure"
 )
@@ -39,8 +40,13 @@ func (k Kind) Text() bool { return k == CSV || k == Feed || k == JSONFeed }
 // maxUnpacked is how large the parts of a ZIP file may be together.
 const maxUnpacked = 128 << 20
 
-// maxCells is how many cells the largest page has room for, all of them empty.
-const maxCells = content.MaxHTML / len("<td></td>")
+const (
+	// maxCells is how many cells the largest page has room for, all of them empty.
+	maxCells = content.MaxHTML / len("<td></td>")
+	// maxFields is how many separators a file of values may have, those among them that
+	// stand in a text.
+	maxFields = 5_000_000
+)
 
 // KindOf is the kind of document a response holds, by what it holds rather than by the
 // type the server names.
@@ -109,40 +115,44 @@ func (r *Reader) Close() { r.pdf.close() }
 // Read turns a document into a page, a PDF up to as many pages as it may have unless
 // that is 0. What cannot be turned is a failure.
 func (r *Reader) Read(ctx context.Context, body []byte, kind Kind, pdfPages int) (*Page, error) {
-	var p page
+	p := &page{Budget: content.NewBudget(ctx, content.MaxHTML)}
 	var err error
 	switch kind {
 	case PDF:
-		err = r.pdf.read(ctx, body, pdfPages, &p)
+		err = r.pdf.read(ctx, body, pdfPages, p)
 	case Word:
-		err = word(body, &p)
+		err = word(ctx, body, p)
 	case Excel:
-		err = excel(body, &p)
+		err = excel(ctx, body, p)
 	case PowerPoint:
-		err = powerPoint(body, &p)
+		err = powerPoint(ctx, body, p)
 	case CSV:
-		err = separated(body, &p)
+		err = separated(body, p)
 	case Feed, JSONFeed:
 		var f *feed
-		if f, err = feedOf(body, kind); err == nil {
+		if f, err = feedOf(ctx, body, kind); err == nil {
 			p.feed(f)
 		}
 	case Locked:
 		err = protected(kind)
 	}
-	if failure.Of(err) != nil {
-		return nil, err
+	if err == nil {
+		out := p.close()
+		if err = p.Err(); err == nil {
+			return &Page{HTML: out, Pages: p.pages, Pictures: p.pictures}, nil
+		}
 	}
-	if ctx.Err() != nil {
-		return nil, failure.New(failure.Timeout, "reading the %s document took longer than allowed", kind)
-	}
-	if err != nil {
-		return nil, unreadable(kind, err)
-	}
-	return &Page{HTML: p.close(), Pages: p.pages, Pictures: p.pictures}, nil
+	return nil, failed(ctx, kind, err)
 }
 
-func unreadable(kind Kind, err error) error {
+// failed is why a document could not be read.
+func failed(ctx context.Context, kind Kind, err error) error {
+	if ctx.Err() != nil {
+		return failure.New(failure.Timeout, "reading the %s document took longer than allowed", kind)
+	}
+	if f := failure.Of(err); f != nil {
+		return f
+	}
 	return failure.New(failure.UnsupportedType, "the %s document cannot be read: %w", kind, err)
 }
 
@@ -150,8 +160,10 @@ func protected(kind Kind) error {
 	return failure.New(failure.Refused, "the %s document is protected by a password", kind)
 }
 
-// A page is an HTML page being written.
+// A page is an HTML page being written, as long as there is a budget for it: no larger
+// one is taken apart.
 type page struct {
+	*content.Budget
 	body  bytes.Buffer
 	title string // what the document calls itself
 	// As Page has them.
@@ -161,11 +173,48 @@ type page struct {
 
 func (p *page) tag(parts ...string) {
 	for _, s := range parts {
-		p.body.WriteString(s)
+		if p.Take(len(s)) {
+			p.body.WriteString(s)
+		}
 	}
 }
 
-func (p *page) text(s string) { p.body.WriteString(html.EscapeString(s)) }
+// move writes what was written before, on a page with the same budget.
+func (p *page) move(s string) { p.body.WriteString(s) }
+
+func (p *page) text(s string) {
+	if !p.Take(len(s)) {
+		return
+	}
+	written := html.EscapeString(chars.Clean(s))
+	if p.Take(len(written) - len(s)) {
+		p.body.WriteString(written)
+	}
+}
+
+// lines writes a text with its line breaks.
+func (p *page) lines(text string) {
+	first := true
+	for line := range strings.SplitSeq(text, "\n") {
+		if !first {
+			p.tag("<br>")
+		}
+		if first = false; p.Err() != nil {
+			return
+		}
+		p.text(line)
+	}
+}
+
+// link opens a link to an address.
+func (p *page) link(to string) {
+	if !p.Goes() {
+		return // it may be long, and one of many
+	}
+	p.tag(`<a href="`)
+	p.text(chars.CleanAddress(to))
+	p.tag(`">`)
+}
 
 // element writes text in an element, unless it is empty.
 func (p *page) element(name, text string) {
@@ -176,15 +225,11 @@ func (p *page) element(name, text string) {
 	}
 }
 
-// full reports whether the page is larger than any is taken apart. What writes it stops
-// there, for its reader refuses it.
-func (p *page) full() bool { return p.body.Len() > content.MaxHTML }
-
 // table writes rows, the first of which names the columns.
 func (p *page) table(rows [][]string) {
 	p.tag("<table>")
 	for i, row := range rows {
-		if p.full() {
+		if !p.Goes() {
 			break
 		}
 		cell := "td"
@@ -194,12 +239,7 @@ func (p *page) table(rows [][]string) {
 		p.tag("<tr>")
 		for _, text := range row {
 			p.tag("<", cell, ">")
-			for j, line := range strings.Split(strings.TrimSpace(text), "\n") {
-				if j > 0 {
-					p.tag("<br>")
-				}
-				p.text(line)
-			}
+			p.lines(strings.TrimSpace(text))
 			p.tag("</", cell, ">")
 		}
 		p.tag("</tr>\n")
@@ -208,13 +248,13 @@ func (p *page) table(rows [][]string) {
 }
 
 func (p *page) close() []byte {
-	var out bytes.Buffer
-	out.WriteString("<!doctype html><html><head><meta charset=\"utf-8\"><title>")
-	out.WriteString(html.EscapeString(strings.TrimSpace(p.title)))
-	out.WriteString("</title></head><body>\n")
-	out.Write(p.body.Bytes())
-	out.WriteString("</body></html>\n")
-	return out.Bytes()
+	out := &page{Budget: p.Budget}
+	out.tag(`<!doctype html><html><head><meta charset="utf-8"><title>`)
+	out.text(strings.TrimSpace(p.title))
+	out.tag("</title></head><body>\n")
+	out.body.Write(p.body.Bytes())
+	out.tag("</body></html>\n")
+	return out.body.Bytes()
 }
 
 // separated reads a file of values separated by commas, semicolons or tabs.
@@ -228,9 +268,13 @@ func separated(body []byte, p *page) error {
 			r.Comma = comma
 		}
 	}
+	// A record is read in one piece, however many fields it has.
+	if fields := bytes.Count(body, []byte(string(r.Comma))); fields > maxFields {
+		return tooLarge("has more than %d fields", maxFields)
+	}
 	var rows [][]string
 	cells, width := 0, 0
-	for cells <= maxCells {
+	for cells <= maxCells && p.Goes() {
 		row, err := r.Read()
 		if errors.Is(err, io.EOF) {
 			break

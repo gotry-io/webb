@@ -2,7 +2,9 @@ package document
 
 import (
 	"archive/zip"
+	"bufio"
 	"bytes"
+	"context"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -12,12 +14,60 @@ import (
 	"strings"
 
 	"golang.org/x/net/html/charset"
+
+	"github.com/gotry-io/webb/internal/content"
+	"github.com/gotry-io/webb/internal/failure"
 )
 
 const (
-	maxDepth = 200       // how deep the elements of a part may be in one another
-	maxNodes = 2_000_000 // elements and texts in a part, which take 100 bytes each and more
+	maxDepth = 200              // how deep the elements of a part may be in one another
+	maxNodes = content.MaxNodes // elements, texts and attributes in a part, which take 100 bytes each and more
 )
+
+func tooLarge(format string, args ...any) error {
+	return failure.New(failure.TooLarge, "the document "+format, args...)
+}
+
+func tooManyNodes() error { return tooLarge("has a part of more than %d elements", maxNodes) }
+
+func tooDeep() error { return tooLarge("has elements nested too deep in one another") }
+
+// decoder reads XML. The library reads a tag in one piece, whatever it holds, and is
+// stopped within one that has more attributes than a part may.
+func decoder(r io.Reader) *xml.Decoder {
+	d := xml.NewDecoder(&tags{Reader: bufio.NewReader(r)})
+	d.CharsetReader = func(label string, r io.Reader) (io.Reader, error) {
+		decoded, err := charset.NewReaderLabel(label, r)
+		if err != nil {
+			return nil, err
+		}
+		return &tags{Reader: bufio.NewReader(decoded)}, nil
+	}
+	return d
+}
+
+// tags is XML that breaks off in a tag of too many attributes. White space or an equals
+// sign comes with each of them.
+type tags struct {
+	*bufio.Reader
+	within bool
+	marks  int
+}
+
+func (t *tags) ReadByte() (byte, error) {
+	c, err := t.Reader.ReadByte()
+	switch c {
+	case '<':
+		t.within, t.marks = true, 0
+	case '>':
+		t.within = false
+	case ' ', '\t', '\n', '\r', '=':
+		if t.marks++; t.within && t.marks > maxNodes {
+			return 0, tooManyNodes()
+		}
+	}
+	return c, err
+}
 
 // A node is an element of an XML part, known by its name without its namespace, or a
 // piece of text, whose name is empty.
@@ -29,16 +79,18 @@ type node struct {
 }
 
 // parse reads an XML part.
-func parse(r io.Reader) (*node, error) {
-	d := xml.NewDecoder(r)
+func parse(ctx context.Context, r io.Reader) (*node, error) {
+	d := decoder(r)
 	d.Strict = false
 	d.Entity = xml.HTMLEntity
-	d.CharsetReader = charset.NewReaderLabel
 	root := &node{}
 	open := []*node{root}
-	for count := 0; ; count++ {
-		if count > 2*maxNodes { // each element also ends
-			return nil, fmt.Errorf("a part of it holds more than %d elements", maxNodes)
+	for count := 0; ; {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if count > maxNodes {
+			return nil, tooManyNodes()
 		}
 		token, err := d.Token()
 		if errors.Is(err, io.EOF) {
@@ -51,8 +103,9 @@ func parse(r io.Reader) (*node, error) {
 		switch t := token.(type) {
 		case xml.StartElement:
 			if len(open) > maxDepth {
-				return nil, errors.New("its elements are nested too deep")
+				return nil, tooDeep()
 			}
+			count += 1 + len(t.Attr)
 			n := &node{name: t.Name.Local, attr: append([]xml.Attr(nil), t.Attr...)}
 			top.kids = append(top.kids, n)
 			open = append(open, n)
@@ -61,6 +114,7 @@ func parse(r io.Reader) (*node, error) {
 				open = open[:len(open)-1]
 			}
 		case xml.CharData:
+			count++
 			top.kids = append(top.kids, &node{text: string(t)})
 		}
 	}
@@ -122,13 +176,17 @@ func (n *node) within(name string) []*node {
 		return nil
 	}
 	var out []*node
-	for _, k := range n.kids {
-		if k.name == name {
-			out = append(out, k)
-		} else {
-			out = append(out, k.within(name)...)
+	var walk func(*node)
+	walk = func(n *node) {
+		for _, k := range n.kids {
+			if k.name == name {
+				out = append(out, k)
+			} else {
+				walk(k)
+			}
 		}
 	}
+	walk(n)
 	return out
 }
 
@@ -141,24 +199,30 @@ func (n *node) content() string {
 		return n.text
 	}
 	var b strings.Builder
-	for _, k := range n.kids {
-		b.WriteString(k.content())
+	var walk func(*node)
+	walk = func(n *node) {
+		b.WriteString(n.text)
+		for _, k := range n.kids {
+			walk(k)
+		}
 	}
+	walk(n)
 	return b.String()
 }
 
 // An archive is an Office document's ZIP file.
 type archive struct {
+	ctx   context.Context // ends the reading
 	files map[string]*zip.File
 	left  int64 // how much may still be unpacked
 }
 
-func unpack(body []byte) (*archive, error) {
+func unpack(ctx context.Context, body []byte) (*archive, error) {
 	z, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
 	if err != nil {
 		return nil, err
 	}
-	a := &archive{files: map[string]*zip.File{}, left: maxUnpacked}
+	a := &archive{ctx: ctx, files: map[string]*zip.File{}, left: maxUnpacked}
 	for _, f := range z.File {
 		a.files[strings.TrimPrefix(f.Name, "/")] = f
 	}
@@ -177,9 +241,9 @@ func (a *archive) part(name string) (*node, error) {
 	}
 	defer r.Close()
 	limited := &io.LimitedReader{R: r, N: a.left}
-	n, err := parse(limited)
+	n, err := parse(a.ctx, limited)
 	if a.left = limited.N; a.left <= 0 {
-		return nil, fmt.Errorf("its parts unpack to more than %d MB", maxUnpacked>>20)
+		return nil, tooLarge("unpacks to more than %d MB", maxUnpacked>>20)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
@@ -189,8 +253,16 @@ func (a *archive) part(name string) (*node, error) {
 
 // A relation is what a part refers to by a name of its own.
 type relation struct {
-	target   string
+	target   string // as the part writes it
 	external bool
+}
+
+// from is the name of the part that a relation of the one named leads to.
+func (r relation) from(name string) string {
+	if to, whole := strings.CutPrefix(r.target, "/"); whole {
+		return to
+	}
+	return path.Join(path.Dir(name), r.target)
 }
 
 // relations are those of a part.
@@ -202,15 +274,7 @@ func (a *archive) relations(name string) (map[string]relation, error) {
 	}
 	out := map[string]relation{}
 	for r := range n.all("Relationship") {
-		to := relation{target: r.get("Target"), external: r.get("TargetMode") == "External"}
-		if !to.external {
-			if strings.HasPrefix(to.target, "/") {
-				to.target = to.target[1:]
-			} else {
-				to.target = path.Join(dir, to.target)
-			}
-		}
-		out[r.get("Id")] = to
+		out[r.get("Id")] = relation{target: r.get("Target"), external: r.get("TargetMode") == "External"}
 	}
 	return out, nil
 }

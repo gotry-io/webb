@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/gotry-io/webb/internal/content"
 )
 
 // set is a piece of text of a size at a place, as wide as such a text is.
@@ -17,8 +19,8 @@ func set(size, x, y float64, text string) piece {
 
 // laidOut is what is written of pages.
 func laidOut(pages ...[]piece) string {
-	var p page
-	write(context.Background(), pages, &p)
+	p := &page{Budget: content.NewBudget(context.Background(), content.MaxHTML)}
+	write(pages, p)
 	return p.body.String()
 }
 

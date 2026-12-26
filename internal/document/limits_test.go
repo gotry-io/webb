@@ -1,0 +1,157 @@
+package document
+
+import (
+	"bytes"
+	"context"
+	"maps"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/xuri/excelize/v2"
+
+	"github.com/gotry-io/webb/internal/failure"
+)
+
+const (
+	bookNames = ` xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"`
+	bookTypes = `http://schemas.openxmlformats.org/officeDocument/2006/relationships/`
+)
+
+// book is a workbook of one sheet, whose rows are given as they are written. Other parts
+// can be given with it.
+func book(t testing.TB, rows string, more map[string]string) []byte {
+	parts := map[string]string{
+		"[Content_Types].xml":        `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`,
+		"_rels/.rels":                related("rId1", "officeDocument", "xl/workbook.xml"),
+		"xl/workbook.xml":            sheets(`<sheet name="S" sheetId="1" r:id="rId1"/>`),
+		"xl/_rels/workbook.xml.rels": related("rId1", "worksheet", "worksheets/sheet1.xml"),
+		"xl/worksheets/sheet1.xml":   `<worksheet` + bookNames + `><sheetData>` + rows + `</sheetData></worksheet>`,
+	}
+	maps.Copy(parts, more)
+	return packedOf(t, parts)
+}
+
+func related(id, kind, target string) string {
+	return `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="` + id + `" Type="` + bookTypes + kind + `" Target="` + target + `"/></Relationships>`
+}
+
+func sheets(all string) string {
+	return `<workbook` + bookNames + `><sheets>` + all + `</sheets></workbook>`
+}
+
+// sharing are the texts that cells share, each written as it is in its element.
+func sharing(texts ...string) map[string]string {
+	return map[string]string{"xl/sharedStrings.xml": `<sst` + bookNames + `><si>` + strings.Join(texts, "</si><si>") + `</si></sst>`}
+}
+
+// styled are the styles of cells: 1 has a number format of its own.
+func styled(format string) string {
+	return `<styleSheet` + bookNames + `><numFmts><numFmt numFmtId="200" formatCode="` + format + `"/></numFmts><cellXfs><xf/><xf numFmtId="200"/></cellXfs></styleSheet>`
+}
+
+// A document of some KB can ask for gigabytes and for hours. It is refused soon, by what
+// it asks for.
+func TestDocumentsThatAskForMuch(t *testing.T) {
+	r := strings.Repeat
+	word := func(text string) map[string]string {
+		return map[string]string{"word/document.xml": "<w:document><w:body>" + text + "</w:body></w:document>"}
+	}
+	linked := word("<w:p>" + r(`<w:hyperlink r:id="a"><w:r><w:t>x</w:t></w:r></w:hyperlink>`, 5000) + "</w:p>")
+	linked["word/_rels/document.xml.rels"] = `<Relationships><Relationship Id="a" TargetMode="External" Target="` + r("a", 20_000) + `"/></Relationships>`
+	slides := map[string]string{
+		"ppt/presentation.xml":            `<p><sldIdLst xmlns:r="r">` + r(`<sldId r:id="a"/>`, 5000) + `</sldIdLst></p>`,
+		"ppt/_rels/presentation.xml.rels": `<Relationships><Relationship Id="a" Target="s"/></Relationships>`,
+		"ppt/s":                           `<sld><cSld><spTree><sp><txBody><p><r><t>` + r("a", 10_000) + `</t></r></p></txBody></sp></spTree></cSld></sld>`,
+	}
+	var small strings.Builder
+	for i := range 350 {
+		small.WriteString(say("R", 0.2, 10, float64(20+2*i), r("ab ", 1000)))
+	}
+	const row, jsonFeed = `<row><c t="s"><v>0</v></c></row>`, `{"version":"https://jsonfeed.org/version/1","items":`
+	for _, c := range []struct {
+		name string
+		body []byte
+		says string
+	}{
+		{"an element of many attributes", packedOf(t, word("<w:p "+r("a ", maxNodes+1)+"/>")), "2000000 elements"},
+		{"signs that are written as names", packedOf(t, word("<w:p><w:r><w:t>"+r("'", 3_000_000))), "10 MB"},
+		{"an address that each link repeats", packedOf(t, linked), "10 MB"},
+		{"a slide that is shown again and again", packedOf(t, slides), "10 MB"},
+		{"a text that many cells share", book(t, r(row, 300), sharing("<t>"+r("a", 200_000)+"</t>")), "a sheet of more than 10 MB"},
+		{"a text in pieces that many cells share", book(t, r(row, 300), sharing(r("<r><t>"+r("a", 100)+"</t></r>", 2000))), "a sheet of more than 10 MB"},
+		{"a cell that is too long", book(t, row, sharing("<t>"+r("_x0041_", 40_000)+"</t>")), "a cell of more than 256 KB"},
+		{"a row of too many cells", book(t, "<row>"+r("<c/>", maxAcross+1)+"</row>", nil), "more than 16384 cells"},
+		{"rows of one number", book(t, r(`<row r="1"><c><v>1</v></c></row>`, maxAcross+1), nil), "more than 16384 cells"},
+		{"a number format that repeats a text", book(t, `<row><c t="s" s="1"><v>0</v></c></row>`, map[string]string{"xl/styles.xml": styled(r("@", maxInserts+1))}), "a number format that is too long"},
+		{"a number format that is too long", book(t, `<row><c s="1"><v>1</v></c></row>`, map[string]string{"xl/styles.xml": styled(r("a", maxFormat+1))}), "a number format that is too long"},
+		{"too many sheets", book(t, "", map[string]string{"xl/workbook.xml": sheets(r(`<sheet name="S" sheetId="1" r:id="rId1"/>`, maxSheets+1))}), "more than 10000 sheets"},
+		{"too many parts of one name", book(t, "", map[string]string{"xl/_rels/workbook.xml.rels": "<Relationships>" + r(`<Relationship Id="rId1"/>`, maxAlike+1) + "</Relationships>"}), "relationships of one name"},
+		{"an attribute that is too long", book(t, `<row><c r="`+r("A", maxCell+1)+`"/></row>`, nil), "an attribute of more than 256 KB"},
+		{"a feed of too many entries", []byte("<rss><channel>" + r("<item/>", maxPlaces+1) + "</channel></rss>"), "more than 100000 entries"},
+		{"a JSON feed of too many entries", []byte(jsonFeed + "[" + r("{},", maxPlaces) + "{}]}"), "more than 100000"},
+		{"a JSON feed of too many authors", []byte(jsonFeed + `[{"authors":[` + r("{},", maxPlaces) + "{}]}]}"), "more than 100000"},
+		{"a PDF that says it has a million pages", bytes.Replace(pdfOf("", "", say("R", 11, 72, 700, "a")), []byte("/Count 1/"), []byte("/Count 1000000/"), 1), "has 1000000 pages"},
+		{"a page of too many letters", pdfOf("", "", small.String()), "1000000 letters"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			start := time.Now()
+			fails(t, c.body, "", failure.TooLarge, c.says)
+			if took := time.Since(start); took > 30*time.Second {
+				t.Errorf("it took %v", took)
+			}
+		})
+	}
+	fails(t, []byte(r(",", maxFields+1)), "text/csv", failure.TooLarge, "more than 5000000 fields")
+	fails(t, []byte(`"a`+r("\n", 3_000_000)+`b"`), "text/csv", failure.TooLarge, "10 MB")
+	fails(t, book(t, `<row r="-1"><c><v>1</v></c></row>`, nil), "", failure.UnsupportedType, "a number below 1")
+	for _, sitemap := range []string{"<urlset>" + r("<a>", maxDepth+1), "<urlset><url " + r("a ", maxNodes+1)} {
+		if _, err := SitemapOf([]byte(sitemap)); !failure.Is(err, failure.TooLarge) {
+			t.Errorf("a sitemap of %.20s...: %v", sitemap, err)
+		}
+	}
+}
+
+// What takes long without asking for much ends with its time.
+func TestDocumentsEndWithTheirTime(t *testing.T) {
+	r := strings.Repeat
+	for name, body := range map[string][]byte{
+		"Word":       packedOf(t, map[string]string{"word/document.xml": "<a>" + r("<b/>", 1_000_000)}),
+		"PowerPoint": packedOf(t, map[string]string{"ppt/presentation.xml": "<a>" + r("<b/>", 1_000_000)}),
+		"Excel":      book(t, r("<row><c><v>1</v></c></row>", 200_000), nil),
+		"feed":       []byte("<rss><channel>" + r("<a/>", 1_000_000)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+			defer cancel()
+			start := time.Now()
+			_, err := reader.Read(ctx, body, KindOf(body, ""), 0)
+			if took := time.Since(start); !failure.Is(err, failure.Timeout) || took > 10*time.Second {
+				t.Errorf("got %v after %v, want a timeout", err, took)
+			}
+		})
+	}
+}
+
+// A long text that cells share is written in each of them as their format says.
+func TestLongTextsThatCellsShare(t *testing.T) {
+	long, rich := strings.Repeat("words ", 20), "<r><t>"+strings.Repeat("a", 40)+"</t></r><r><t>b</t></r>"
+	cell := func(style, text string) string { return `<c t="s" s="` + style + `"><v>` + text + `</v></c>` }
+	more := sharing("<t>"+long+"</t>", rich, "<t>short</t>")
+	more["xl/styles.xml"] = styled(`&quot;x: &quot;@`)
+	_, got := readAll(t, book(t, "<row>"+cell("0", "0")+cell("1", "0")+cell("0", "1")+cell("1", "1")+cell("1", "2")+"</row><row>"+cell("0", "0")+"</row>", more), "")
+	words, letters := strings.TrimSpace(long), strings.Repeat("a", 40)+"b"
+	same(t, got, "<h2>S</h2>\n<table><tr><th>"+words+"</th><th>x: "+words+"</th><th>"+letters+"</th><th>x: "+letters+"</th><th>x: short</th></tr>\n"+
+		"<tr><td>"+words+"</td><td></td><td></td><td></td><td></td></tr>\n</table>\n")
+}
+
+// Characters that tell a terminal something, or turn letters around, reach no page.
+func TestCharacters(t *testing.T) {
+	title, got := readAll(t, []byte("<rss><channel><title>a\u009b\u202eb</title><link>https://example.com/\u009b</link><item><title>c\u0085d\te</title></item></channel></rss>"), "")
+	same(t, title, "ab")
+	same(t, got, "<h1><a href=\"https://example.com/%C2%9B\">ab</a></h1>\n<section><h2>c d e</h2>\n<div></div></section>\n")
+	_, got = readAll(t, []byte("a\x1b[2J,b\x07\n1,\"2\r\n\u202e3\"\n"), "text/csv")
+	same(t, got, "<table><tr><th>a[2J</th><th>b</th></tr>\n<tr><td>1</td><td>2<br>3</td></tr>\n</table>\n")
+	_, got = readAll(t, workbook(t, excelize.Options{}, func(f *excelize.File) error { return f.SetCellValue("Sheet1", "A1", "a\u009bb") }), "")
+	same(t, got, "<h2>Sheet1</h2>\n<table><tr><th>ab</th></tr>\n</table>\n")
+}

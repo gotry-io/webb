@@ -3,6 +3,7 @@ package document
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"encoding/json"
 	"encoding/xml"
 	"html"
@@ -52,20 +53,23 @@ type feed struct {
 }
 
 // EntriesOf are the entries of a document that is a feed, in its order.
-func EntriesOf(body []byte, kind Kind) ([]Entry, error) {
-	f, err := feedOf(body, kind)
+func EntriesOf(ctx context.Context, body []byte, kind Kind) ([]Entry, error) {
+	f, err := feedOf(ctx, body, kind)
 	if err != nil {
-		return nil, unreadable(kind, err)
+		return nil, failed(ctx, kind, err)
 	}
 	return f.entries, nil
 }
 
-func feedOf(body []byte, kind Kind) (*feed, error) {
+func feedOf(ctx context.Context, body []byte, kind Kind) (*feed, error) {
 	if kind == JSONFeed {
 		return jsonFeed(body)
 	}
-	return xmlFeed(body)
+	return xmlFeed(ctx, body)
 }
+
+// tooMany says that a feed has more entries than are taken of a list.
+func tooMany() error { return tooLarge("has more than %d entries", maxPlaces) }
 
 func (p *page) feed(f *feed) {
 	p.title = f.title
@@ -78,9 +82,7 @@ func (p *page) feed(f *feed) {
 		}
 		p.tag("<", level, ">")
 		if link != "" {
-			p.tag(`<a href="`)
-			p.text(link)
-			p.tag(`">`)
+			p.link(link)
 		}
 		p.text(title)
 		if link != "" {
@@ -91,7 +93,7 @@ func (p *page) feed(f *feed) {
 	heading("h1", f.title, f.link)
 	p.element("p", f.about)
 	for _, e := range f.entries {
-		if p.full() {
+		if !p.Goes() {
 			break
 		}
 		p.tag("<section>")
@@ -107,11 +109,23 @@ func (p *page) feed(f *feed) {
 	}
 }
 
-var tags = regexp.MustCompile(`</?[a-zA-Z][^>]*>`)
+var markups = regexp.MustCompile(`</?[a-zA-Z][^>]*>`)
 
 // plain is a text that a feed may have written as HTML, on one line.
 func plain(s string) string {
-	return strings.Join(strings.Fields(html.UnescapeString(tags.ReplaceAllString(s, ""))), " ")
+	return oneLine(html.UnescapeString(markups.ReplaceAllString(s, "")))
+}
+
+// oneLine is a text with one space wherever it has white space.
+func oneLine(text string) string {
+	var b strings.Builder
+	for word := range strings.FieldsSeq(text) {
+		if b.Len() > 0 {
+			b.WriteByte(' ')
+		}
+		b.WriteString(word)
+	}
+	return b.String()
 }
 
 // day is a feed's date in one form, or as it is written when it is in none known.
@@ -128,14 +142,17 @@ func day(s string) string {
 	return s
 }
 
-func xmlFeed(body []byte) (*feed, error) {
-	root, err := parse(bytes.NewReader(body))
+func xmlFeed(ctx context.Context, body []byte) (*feed, error) {
+	root, err := parse(ctx, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
 	if root.name == "feed" {
 		f := &feed{title: plain(atomText(root.at("title"))), link: atomLink(root), about: plain(atomText(root.at("subtitle")))}
 		for e := range root.all("entry") {
+			if len(f.entries) == maxPlaces {
+				return nil, tooMany()
+			}
 			f.entries = append(f.entries, Entry{
 				ID: line(e.at("id")), Link: atomLink(e),
 				Title: plain(atomText(e.at("title"))), Author: plain(e.at("author", "name").content()),
@@ -151,6 +168,9 @@ func xmlFeed(body []byte) (*feed, error) {
 	}
 	f := &feed{title: plain(channel.at("title").content()), link: rssLink(channel), about: plain(channel.at("description").content())}
 	for e := range items.all("item") {
+		if len(f.entries) == maxPlaces {
+			return nil, tooMany()
+		}
 		// "encoded" is content:encoded, the entry in full; description is often its start.
 		f.entries = append(f.entries, Entry{
 			ID: cmp.Or(line(e.at("guid")), e.get("about")), Link: rssLink(e),
@@ -233,12 +253,37 @@ func markup(n *node) string {
 	return html.EscapeString(n.content())
 }
 
+// A list is one of JSON, that may hold as many as are taken of a list.
+type list[T any] []T
+
+// UnmarshalJSON takes the list apart one by one: an entry of three bytes takes hundreds.
+func (l *list[T]) UnmarshalJSON(all []byte) error {
+	if !bytes.HasPrefix(all, []byte("[")) {
+		return json.Unmarshal(all, (*[]T)(l))
+	}
+	d := json.NewDecoder(bytes.NewReader(all))
+	if _, err := d.Token(); err != nil {
+		return err
+	}
+	for d.More() {
+		if len(*l) == maxPlaces {
+			return tooMany()
+		}
+		var one T
+		if err := d.Decode(&one); err != nil {
+			return err
+		}
+		*l = append(*l, one)
+	}
+	return nil
+}
+
 func jsonFeed(body []byte) (*feed, error) {
 	var read struct {
 		Title       string `json:"title"`
 		Description string `json:"description"`
 		Home        string `json:"home_page_url"`
-		Items       []struct {
+		Items       list[struct {
 			ID        json.RawMessage `json:"id"` // a text, or a number in some feeds
 			URL       string          `json:"url"`
 			Title     string          `json:"title"`
@@ -247,15 +292,14 @@ func jsonFeed(body []byte) (*feed, error) {
 			Summary   string          `json:"summary"`
 			Published string          `json:"date_published"`
 			Modified  string          `json:"date_modified"`
-			Authors   []struct {
+			Authors   list[struct {
 				Name string `json:"name"`
-			} `json:"authors"`
-		} `json:"items"`
+			}] `json:"authors"`
+		}] `json:"items"`
 	}
 	if err := json.Unmarshal(body, &read); err != nil {
 		return nil, err
 	}
-	oneLine := func(s string) string { return strings.Join(strings.Fields(s), " ") }
 	f := &feed{title: oneLine(read.Title), link: strings.TrimSpace(read.Home), about: oneLine(read.Description)}
 	for _, i := range read.Items {
 		e := Entry{

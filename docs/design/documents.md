@@ -29,7 +29,21 @@ The `title` is the document's own, and `pdf_pages` counts the pages that were re
 
 ## Safety
 
-Documents are parsed within limits: a ZIP file's parts may unpack to 128 MB together, and one part may hold 2 million elements.
+Documents are parsed within limits, and one that goes over fails as `too_large`, whatever it is that its author repeats in it:
+
+| | At most |
+|---|---|
+| The page a document becomes, counted while it is written | 10 MB |
+| The parts of a ZIP file, unpacked | 128 MB together |
+| Elements, texts and attributes of a part | 2 million, 200 in one another |
+| Entries of a feed, authors of one | 100,000 |
+| Fields of a CSV file | 5 million |
+| Letters of one page of a PDF | 1 million |
+| Cells of a row, characters of a number format | 16,384 and 255, as in Excel |
+| Text of a cell | 256 KB. Excel allows 32,767 characters |
+| Sheets of a workbook, number formats | 10,000 each |
+
+The library for Excel files takes most parts of a workbook apart whole, and knows neither the time nor how much it builds. So webb goes through a workbook once before the library does, and sees that what it does in one piece is small. A text that many cells share is kept once and put into the page where it is shown, since the library would copy it for each of them.
 
 A PDF is read by PDFium, the library Chromium uses, compiled to WebAssembly and run inside webb by a runtime that gives it memory and nothing else: no file, no network and no environment. Each document gets an instance of its own with at most 512 MB, which ends when the page's time is up. Loading PDFium takes about a second on several cores, so it is loaded for the first PDF and kept: it holds about 60 MB from then on.
 

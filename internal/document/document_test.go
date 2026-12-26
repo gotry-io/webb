@@ -44,7 +44,7 @@ func fails(t *testing.T, body []byte, contentType string, code failure.Code, say
 }
 
 // packedOf is a ZIP file of the parts named.
-func packedOf(t *testing.T, parts map[string]string) []byte {
+func packedOf(t testing.TB, parts map[string]string) []byte {
 	t.Helper()
 	var b bytes.Buffer
 	z := zip.NewWriter(&b)
@@ -297,14 +297,14 @@ func TestDocumentsThatCannotBeRead(t *testing.T) {
 	}
 	fails(t, locked, "", failure.Refused, "protected by a password")
 	fails(t, word("<a><b"), "", failure.UnsupportedType, "the Word document cannot be read")
-	fails(t, word(strings.Repeat("<a>", maxDepth+1)), "", failure.UnsupportedType, "nested too deep")
+	fails(t, word(strings.Repeat("<a>", maxDepth+1)), "", failure.TooLarge, "nested too deep")
 	fails(t, []byte("%PDF-1.7\nnothing"), "", failure.UnsupportedType, "the PDF document cannot be read")
 	fails(t, []byte("<rss><channel>&"), "", failure.UnsupportedType, "the feed document cannot be read")
 }
 
 func TestLimits(t *testing.T) {
 	t.Run("parts that unpack to more than is allowed", func(t *testing.T) {
-		a, err := unpack(packedOf(t, map[string]string{"a": "<a>12345</a>", "b": "<b>12345</b>"}))
+		a, err := unpack(t.Context(), packedOf(t, map[string]string{"a": "<a>12345</a>", "b": "<b>12345</b>"}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -312,15 +312,14 @@ func TestLimits(t *testing.T) {
 		if _, err := a.part("a"); err != nil {
 			t.Error(err)
 		}
-		if _, err := a.part("b"); err == nil || err.Error() != "its parts unpack to more than 128 MB" {
+		if _, err := a.part("b"); !failure.Is(err, failure.TooLarge) || !strings.Contains(err.Error(), "unpacks to more than 128 MB") {
 			t.Errorf("got %v", err)
 		}
 	})
 	t.Run("a part of more elements than are allowed", func(t *testing.T) {
 		t.Parallel()
-		fails(t, packedOf(t, map[string]string{"word/document.xml": "<a>" + strings.Repeat("<b/>", maxNodes+1)}), "", failure.UnsupportedType, "more than 2000000 elements")
+		fails(t, packedOf(t, map[string]string{"word/document.xml": "<a>" + strings.Repeat("<b/>", maxNodes+1)}), "", failure.TooLarge, "more than 2000000 elements")
 	})
-	// What is larger than a page may be is cut only after it is too large to be read.
 	t.Run("a sheet with cells far apart", func(t *testing.T) {
 		t.Parallel()
 		sheet := workbook(t, excelize.Options{}, func(f *excelize.File) error {
@@ -332,21 +331,10 @@ func TestLimits(t *testing.T) {
 			}
 			return f.SetCellValue("Sheet1", "XFD1", 1)
 		})
-		tooLarge(t, sheet, "")
+		fails(t, sheet, "", failure.TooLarge, "cells")
 	})
 	t.Run("CSV of empty fields", func(t *testing.T) {
 		t.Parallel()
-		tooLarge(t, []byte(strings.Repeat(strings.Repeat(",", 100)+"\n", maxCells/100+100)), "text/csv")
+		fails(t, []byte(strings.Repeat(strings.Repeat(",", 100)+"\n", maxCells/100+100)), "text/csv", failure.TooLarge, "10 MB")
 	})
-}
-
-func tooLarge(t *testing.T, body []byte, contentType string) {
-	t.Helper()
-	p, err := reader.Read(t.Context(), body, KindOf(body, contentType), 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(p.HTML) <= 10<<20 {
-		t.Errorf("the page is %d bytes: it was cut and would pass for whole", len(p.HTML))
-	}
 }

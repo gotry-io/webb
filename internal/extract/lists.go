@@ -66,7 +66,7 @@ func (r *reading) items() ([]item, error) {
 	var out []item
 	body := r.sent.Body
 	if kind := document.KindOf(body, r.sent.Type); kind == document.Feed || kind == document.JSONFeed {
-		entries, err := document.EntriesOf(body, kind)
+		entries, err := document.EntriesOf(r.ctx, body, kind)
 		for _, e := range entries {
 			out = append(out, item{"id": e.ID, "url": full(base, e.Link), "title": e.Title, "author": e.Author,
 				"published": e.Published, "modified": e.Modified, "description": textOf(cmp.Or(e.Summary, e.Content))})

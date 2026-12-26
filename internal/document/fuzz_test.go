@@ -3,9 +3,12 @@ package document
 import (
 	"archive/zip"
 	"bytes"
+	"errors"
 	"testing"
 
 	"golang.org/x/net/html"
+
+	"github.com/gotry-io/webb/internal/failure"
 )
 
 // FuzzXML checks that no part of an Office document or feed breaks its reader, and that
@@ -41,6 +44,56 @@ func FuzzXML(f *testing.F) {
 			}
 			if _, err := html.Parse(bytes.NewReader(p.HTML)); err != nil {
 				t.Errorf("%s: %v", kind, err)
+			}
+		}
+	})
+}
+
+// FuzzWorkbook checks that no workbook and no file of values breaks its reader, and that
+// what is made of it is a page.
+func FuzzWorkbook(f *testing.F) {
+	f.Add(`<row r="2"><c r="B2" t="s" s="1"><v>0</v></c><c><v>1.5</v></c></row><row><c t="inlineStr"><is><t>a</t></is></c><c t="b"><v>1</v></c></row>`,
+		`<t>a text of more than thirty-two bytes</t>`, `&quot;x&quot;@`)
+	f.Add(`<row r="-1"/><row r="1"/><row r="1"><c r="XFD1" s="1"><v>43000</v></c></row>`, `<r><t>_x0000_0_x0000_</t></r>`, `yyyy-mm-dd;@`)
+	f.Add("a,\"b\nc\"\n;", "", "0.00%")
+	f.Fuzz(func(t *testing.T, rows, text, format string) {
+		more := sharing(text)
+		more["xl/styles.xml"] = styled(format)
+		for kind, body := range map[Kind][]byte{Excel: book(t, rows, more), CSV: []byte(rows)} {
+			p, err := reader.Read(t.Context(), body, kind, 0)
+			if err != nil {
+				continue
+			}
+			if _, err := html.Parse(bytes.NewReader(p.HTML)); err != nil {
+				t.Errorf("%s: %v", kind, err)
+			}
+		}
+	})
+}
+
+// FuzzLists checks that no feed and no sitemap breaks the reading of its entries.
+func FuzzLists(f *testing.F) {
+	for _, seed := range []string{
+		`<rss><channel><item><guid>a</guid><link>b</link><description>&lt;p&gt;c</description></item></channel></rss>`,
+		`{"version":"https://jsonfeed.org/version/1","items":[{"id":1,"authors":[{"name":"a"}],"content_html":"<p>b"}]}`,
+		`<urlset><url><loc>https://example.com/</loc><lastmod>2026-03-04</lastmod></url></urlset>`,
+		"https://example.com/a\nhttps://example.com/b",
+	} {
+		f.Add([]byte(seed))
+	}
+	f.Fuzz(func(t *testing.T, body []byte) {
+		for _, kind := range []Kind{Feed, JSONFeed} {
+			if _, err := EntriesOf(t.Context(), body, kind); err != nil && failure.Of(err) == nil {
+				t.Errorf("%s: %v", kind, err)
+			}
+		}
+		places, err := SitemapOf(body)
+		if err != nil && failure.Of(err) == nil && !errors.Is(err, ErrNoSitemap) {
+			t.Error(err)
+		}
+		for _, p := range places {
+			if p.URL == "" {
+				t.Errorf("a place without an address: %+v", places)
 			}
 		}
 	})

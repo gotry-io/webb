@@ -1,6 +1,7 @@
 package document
 
 import (
+	"context"
 	"errors"
 	"strconv"
 	"strings"
@@ -15,8 +16,8 @@ type wordFile struct {
 	open   []string // the lists that are open, by their elements
 }
 
-func word(body []byte, p *page) error {
-	a, err := unpack(body)
+func word(ctx context.Context, body []byte, p *page) error {
+	a, err := unpack(ctx, body)
 	if err != nil {
 		return err
 	}
@@ -98,7 +99,7 @@ func (w *wordFile) blocks(n *node) {
 		return
 	}
 	for _, k := range n.kids {
-		if w.full() {
+		if !w.Goes() {
 			return
 		}
 		switch k.name {
@@ -116,7 +117,7 @@ func (w *wordFile) blocks(n *node) {
 }
 
 func (w *wordFile) paragraph(n *node) {
-	inside := &wordFile{page: &page{}, links: w.links}
+	inside := &wordFile{page: &page{Budget: w.Budget}, links: w.links}
 	inside.runs(n)
 	text := strings.TrimSpace(inside.body.String())
 	properties := n.at("pPr")
@@ -130,13 +131,17 @@ func (w *wordFile) paragraph(n *node) {
 	case level > 0:
 		w.closeLists(0)
 		h := "h" + strconv.Itoa(min(level, 6))
-		w.tag("<", h, ">", text, "</", h, ">\n")
+		w.tag("<", h, ">")
+		w.move(text)
+		w.tag("</", h, ">\n")
 	case list != "" && list != "0":
 		depth := properties.at("numPr", "ilvl").get("val")
 		w.item(w.lists[list][depth], depth, text)
 	default:
 		w.closeLists(0)
-		w.tag("<p>", text, "</p>\n")
+		w.tag("<p>")
+		w.move(text)
+		w.tag("</p>\n")
 	}
 }
 
@@ -162,7 +167,8 @@ func (w *wordFile) item(format, depth, text string) {
 			w.tag("<li>")
 		}
 	}
-	w.tag("<li>", text)
+	w.tag("<li>")
+	w.move(text)
 }
 
 // closeLists closes lists until so many are open.
@@ -182,9 +188,7 @@ func (w *wordFile) runs(n *node) {
 		case "hyperlink":
 			to := w.links[k.get("id")]
 			if to.external && to.target != "" {
-				w.tag(`<a href="`)
-				w.text(to.target)
-				w.tag(`">`)
+				w.link(to.target)
 			}
 			w.runs(k)
 			if to.external && to.target != "" {
@@ -237,12 +241,7 @@ func (w *wordFile) run(n *node) {
 			ends = append(ends, style.element)
 		}
 	}
-	for i, line := range strings.Split(text, "\n") {
-		if i > 0 {
-			w.tag("<br>")
-		}
-		w.text(line)
-	}
+	w.lines(text)
 	for i := len(ends) - 1; i >= 0; i-- {
 		w.tag("</", ends[i], ">")
 	}
@@ -270,10 +269,11 @@ func (w *wordFile) grid(n *node) {
 				w.tag(` colspan="`, strconv.Itoa(span), `"`)
 			}
 			w.tag(">")
-			inside := &wordFile{page: &page{}, links: w.links, levels: w.levels, lists: w.lists}
+			inside := &wordFile{page: &page{Budget: w.Budget}, links: w.links, levels: w.levels, lists: w.lists}
 			inside.blocks(c)
 			inside.closeLists(0)
-			w.tag(inside.body.String(), "</", cell, ">")
+			w.move(inside.body.String())
+			w.tag("</", cell, ">")
 		}
 		w.tag("</tr>\n")
 	}

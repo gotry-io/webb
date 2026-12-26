@@ -335,7 +335,7 @@ func unframed(pages [][]row) [][]row {
 }
 
 // write turns a PDF's pages into HTML.
-func write(ctx context.Context, pages [][]piece, p *page) {
+func write(pages [][]piece, p *page) {
 	split := make([][]row, len(pages))
 	sizes := map[float64]int{}
 	for i := range pages {
@@ -355,7 +355,7 @@ func write(ctx context.Context, pages [][]piece, p *page) {
 			}
 		}
 	}
-	w := &writer{ctx: ctx, page: p, usual: commonest(sizes), pitch: cmp.Or(commonest(pitches), 1.2)}
+	w := &writer{page: p, usual: commonest(sizes), pitch: cmp.Or(commonest(pitches), 1.2)}
 	w.learnHeadings(sizes)
 	for _, rows := range split {
 		w.write(rows)
@@ -367,7 +367,6 @@ func write(ctx context.Context, pages [][]piece, p *page) {
 // A writer writes rows as paragraphs, headings, lists and tables.
 type writer struct {
 	*page
-	ctx    context.Context // ends the writing
 	usual  float64         // the size of most of the text
 	pitch  float64         // the usual distance of two lines, in sizes of their letters
 	levels map[float64]int // heading levels by size
@@ -449,7 +448,7 @@ func (w *writer) level(r *row) int {
 var section = regexp.MustCompile(`^\d{1,2}(\.\d{1,2})*\.?\s`)
 
 func (w *writer) write(rows []row) {
-	for i := 0; i < len(rows) && !w.full() && w.ctx.Err() == nil; {
+	for i := 0; i < len(rows) && w.Goes(); {
 		if n := w.grid(rows[i:]); n > 0 {
 			i += n
 			continue
@@ -690,6 +689,9 @@ func (w *writer) inline(line []piece, emphasis bool) {
 
 var compound = regexp.MustCompile(`^\p{Ll}+-\p{L}`)
 
+// maxWord is how far back the start of a word is looked for, in bytes.
+const maxWord = 1_000
+
 // meet readies a text for the one that follows it, when it may end in a word that a
 // line's end divided: the hyphen goes when the word goes on in lower case, unless it is
 // one of several in a compound, as in "state-of-the-art".
@@ -698,7 +700,8 @@ func meet(a []byte, b string) []byte {
 		return a
 	}
 	a = a[:len(a)-1]
-	word := a[bytes.LastIndexByte(a, ' ')+1:]
+	word := a[max(len(a)-maxWord, 0):] // a text without a space can be as long as the page
+	word = word[bytes.LastIndexByte(word, ' ')+1:]
 	if first, _ := utf8.DecodeRuneInString(b); unicode.IsLower(first) && !bytes.Contains(word, []byte("-")) && !compound.MatchString(b) {
 		return a
 	}
@@ -739,12 +742,12 @@ func (w *writer) grid(rows []row) int {
 	if n == 0 {
 		return 0
 	}
-	rows = parted(rows[:n])
+	rows = w.parted(rows[:n])
 	columns := columnsOf(rows)
 	// A line of text that runs across the columns ends the table.
 	for i := range rows {
 		if slices.ContainsFunc(rows[i].cells, func(c cell) bool {
-			return len(c.text()) > 60 && across(columns, c.box) > 1 && !number.MatchString(c.text())
+			return w.Goes() && len(c.text()) > 60 && across(columns, c.box) > 1 && !number.MatchString(c.text())
 		}) {
 			if rows = rows[:i]; i == 0 {
 				return 0
@@ -793,7 +796,7 @@ func (w *writer) grid(rows []row) int {
 		}
 		return n
 	}
-	var out [][]string
+	var out [][][]string // what stands in each cell
 	for i := range rows {
 		r := &rows[i]
 		fresh := len(out) == 0 || len(r.cells) > 1 && in(r.cells[0]) == 0
@@ -805,21 +808,23 @@ func (w *writer) grid(rows []row) int {
 			fresh = !slices.ContainsFunc(r.cells, func(c cell) bool { return !number.MatchString(c.text()) })
 		}
 		if fresh {
-			out = append(out, make([]string, len(columns)))
+			out = append(out, make([][]string, len(columns)))
 		}
 		to := out[len(out)-1]
 		for _, c := range r.cells {
 			at := in(c)
-			text := strings.TrimSpace(strings.ReplaceAll(c.text(), divided, "-"))
-			if to[at] != "" {
-				text = to[at] + " " + text
-			}
-			to[at] = text
+			to[at] = append(to[at], strings.TrimSpace(strings.ReplaceAll(c.text(), divided, "-")))
+		}
+	}
+	table := make([][]string, len(out))
+	for i := range out {
+		for _, parts := range out[i] {
+			table[i] = append(table[i], strings.Join(parts, " "))
 		}
 	}
 	w.end()
 	w.closeList()
-	w.table(out)
+	w.table(table)
 	w.last = row{}
 	return n
 }
@@ -869,7 +874,7 @@ func across(columns []box, b box) int {
 
 // parted splits the cells of a table where all of its rows leave a gap, if only a narrow
 // one: the columns of a dense table stand closer than aCell.
-func parted(rows []row) []row {
+func (w *writer) parted(rows []row) []row {
 	var pieces, spaces []box // the spaces are those of cells, wide enough to part them
 	for _, r := range rows {
 		for _, c := range r.cells {
@@ -885,7 +890,7 @@ func parted(rows []row) []row {
 	// A gap parts columns when three rows go on after it, one of them after such a space.
 	var gaps []float64
 	stands := merged(pieces)
-	for i := 1; i < len(stands); i++ {
+	for i := 1; i < len(stands) && w.Goes(); i++ {
 		x, n := (stands[i-1].right+stands[i].left)/2, 0
 		if !slices.ContainsFunc(spaces, func(s box) bool { return s.left <= x && x <= s.right }) {
 			continue

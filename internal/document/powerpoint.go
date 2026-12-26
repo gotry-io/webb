@@ -1,12 +1,13 @@
 package document
 
 import (
+	"context"
 	"errors"
 	"strings"
 )
 
-func powerPoint(body []byte, p *page) error {
-	a, err := unpack(body)
+func powerPoint(ctx context.Context, body []byte, p *page) error {
+	a, err := unpack(ctx, body)
 	if err != nil {
 		return err
 	}
@@ -24,11 +25,14 @@ func powerPoint(body []byte, p *page) error {
 	}
 	p.title = a.title()
 	for id := range doc.at("sldIdLst").all("sldId") {
+		if !p.Goes() {
+			break
+		}
 		// The slide's own number is an "id" too; the relation's is in a namespace.
 		var name string
 		for _, at := range id.attr {
 			if at.Name.Local == "id" && at.Name.Space != "" {
-				name = parts[at.Value].target
+				name = parts[at.Value].from(main)
 			}
 		}
 		slide, err := a.part(name)
@@ -43,9 +47,6 @@ func powerPoint(body []byte, p *page) error {
 			return err
 		}
 		shapes(slide.at("cSld", "spTree"), links, p)
-		if p.full() {
-			break
-		}
 	}
 	return nil
 }
@@ -64,7 +65,7 @@ func shapes(tree *node, links map[string]relation, p *page) {
 			place := s.at("nvSpPr", "nvPr", "ph").get("type")
 			switch place {
 			case "title", "ctrTitle":
-				p.element("h2", strings.Join(strings.Fields(s.at("txBody").content()), " "))
+				p.element("h2", oneLine(s.at("txBody").content()))
 			case "sldNum", "dt", "ftr", "hdr":
 			default:
 				said(s.at("txBody"), links, p, place == "body" || place == "" && s.at("nvSpPr", "nvPr", "ph") != nil)
@@ -95,15 +96,13 @@ func shapes(tree *node, links map[string]relation, p *page) {
 func said(text *node, links map[string]relation, p *page, points bool) {
 	var lines []string
 	for para := range text.all("p") {
-		var line page
+		line := page{Budget: p.Budget}
 		for _, k := range para.kids {
 			switch k.name {
 			case "r", "fld":
 				to := links[k.at("rPr", "hlinkClick").get("id")]
 				if to.external {
-					line.tag(`<a href="`)
-					line.text(to.target)
-					line.tag(`">`)
+					line.link(to.target)
 				}
 				line.text(k.at("t").content())
 				if to.external {
@@ -124,5 +123,12 @@ func said(text *node, links map[string]relation, p *page, points bool) {
 	if points && len(lines) > 1 {
 		before, between, after = "<ul><li>", "</li>\n<li>", "</li></ul>\n"
 	}
-	p.tag(before, strings.Join(lines, between), after)
+	p.tag(before)
+	for i, line := range lines {
+		if i > 0 {
+			p.tag(between)
+		}
+		p.move(line)
+	}
+	p.tag(after)
 }

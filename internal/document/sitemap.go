@@ -8,8 +8,6 @@ import (
 	"io"
 	"strings"
 
-	"golang.org/x/net/html/charset"
-
 	"github.com/gotry-io/webb/internal/failure"
 )
 
@@ -58,6 +56,9 @@ func SitemapOf(body []byte) ([]Place, error) {
 }
 
 func brokenSitemap(err error) error {
+	if f := failure.Of(err); f != nil {
+		return f // it is too large
+	}
 	return failure.New(failure.UnsupportedType, "the sitemap cannot be read: %w", err)
 }
 
@@ -81,13 +82,13 @@ func addressList(body []byte) ([]Place, error) {
 }
 
 func urlSet(body []byte) ([]Place, error) {
-	d := xml.NewDecoder(bytes.NewReader(body))
+	d := decoder(bytes.NewReader(body))
 	d.Strict = false
-	d.CharsetReader = charset.NewReaderLabel
 	var (
 		places []Place
 		at     Place // the one being read
 		root   bool
+		open   int // elements within the root
 	)
 	for {
 		token, err := d.Token()
@@ -111,6 +112,9 @@ func urlSet(body []byte) ([]Place, error) {
 				root = true
 				continue
 			}
+			if open++; open > maxDepth {
+				return places, tooDeep()
+			}
 			// Images and videos of a page have a loc of their own, in another namespace.
 			if !ofSitemaps(e.Name.Space) {
 				continue
@@ -130,8 +134,10 @@ func urlSet(body []byte) ([]Place, error) {
 			if err := d.DecodeElement(into, &e); err != nil {
 				return places, brokenSitemap(err)
 			}
+			open-- // it is read to its end
 			*into = strings.TrimSpace(*into)
 		case xml.EndElement:
+			open--
 			if (e.Name.Local == "url" || e.Name.Local == "sitemap") && at.URL != "" {
 				if len(places) == maxPlaces {
 					return places, tooManyPlaces()

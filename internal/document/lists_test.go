@@ -31,12 +31,12 @@ func TestEntriesOfFeeds(t *testing.T) {
 		{"JSON Feed with a number for an identifier", `{"version":"https://jsonfeed.org/version/1","items":[{"id":12345678901234567890}]}`,
 			Entry{ID: "12345678901234567890"}},
 	} {
-		got, err := EntriesOf([]byte(c.body), KindOf([]byte(c.body), ""))
+		got, err := EntriesOf(t.Context(), []byte(c.body), KindOf([]byte(c.body), ""))
 		if err != nil || len(got) != 1 || got[0] != c.want {
 			t.Errorf("%s: got %+v, %v, want %+v", c.name, got, err, c.want)
 		}
 	}
-	if got, err := EntriesOf([]byte("<rss><channel><item><title>One</title></item>"), Feed); !failure.Is(err, failure.UnsupportedType) {
+	if got, err := EntriesOf(t.Context(), []byte("<rss><channel><item><title>One</title></item>"), Feed); !failure.Is(err, failure.UnsupportedType) {
 		t.Errorf("a feed that is cut short: got %v, %v", got, err)
 	}
 }

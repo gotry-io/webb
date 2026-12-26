@@ -26,6 +26,7 @@ const (
 	pdfsAtOnce = 2
 	pdfMemory  = 512 << 20 / 65536 // in WebAssembly's pages
 	pdfPages   = 5000              // of one document
+	pdfLetters = 1_000_000         // of one page, which take 200 bytes each and more
 )
 
 // An engine is PDFium, loaded for the first PDF.
@@ -125,16 +126,16 @@ func readPDF(ctx context.Context, f pdfium.Pdfium, body []byte, most int, p *pag
 		p.title = title.Value
 	}
 	var pages [][]piece
-	size := 0
+	said, pieces := content.NewBudget(ctx, content.MaxHTML), 0
 	for i := range last {
-		if ctx.Err() != nil || size > content.MaxHTML {
-			break
-		}
 		loaded, err := f.FPDF_LoadPage(&requests.FPDF_LoadPage{Document: doc.Document, Index: i})
 		if err != nil {
 			return err
 		}
 		at := requests.Page{ByReference: &loaded.Page}
+		if err := countLetters(f, at, i+1); err != nil {
+			return err
+		}
 		text, err := f.GetPageTextStructured(&requests.GetPageTextStructured{Page: at, Mode: requests.GetPageTextStructuredModeRects, CollectFontInformation: true})
 		if err != nil {
 			return err
@@ -146,27 +147,52 @@ func readPDF(ctx context.Context, f pdfium.Pdfium, body []byte, most int, p *pag
 		var lines []piece
 		for _, r := range text.Rects {
 			lines = append(lines, pieceOf(boxOf(r.PointPosition), r.FontInformation))
-			size += len(r.Text)
+			said.Take(len(r.Text))
 		}
 		if len(letters.Chars) == 0 {
 			if shown, err := f.FPDFPage_CountObjects(&requests.FPDFPage_CountObjects{Page: at}); err == nil && shown.Count > 0 {
 				p.pictures = append(p.pictures, i+1)
 			}
 		}
-		pages = append(pages, apart(ctx, lines, letters.Chars, pdfLinks(f, doc.Document, loaded.Page)))
+		page := apart(ctx, lines, letters.Chars, pdfLinks(f, doc.Document, loaded.Page, said))
+		pages, pieces = append(pages, page), pieces+len(page)
 		if _, err := f.FPDF_ClosePage(&requests.FPDF_ClosePage{Page: loaded.Page}); err != nil {
 			return err
 		}
+		if !said.Goes() {
+			return said.Err()
+		}
+		if pieces > content.MaxNodes {
+			return tooLarge("has more than %d pieces of text", content.MaxNodes)
+		}
 	}
-	write(ctx, pages, p)
+	write(pages, p)
 	p.pages = last
 	return nil
 }
 
 func boxOf(at responses.CharPosition) box { return box{at.Left, at.Top, at.Right, at.Bottom} }
 
-// pdfLinks are where a page links to addresses of the web.
-func pdfLinks(f pdfium.Pdfium, doc references.FPDF_DOCUMENT, page references.FPDF_PAGE) []pdfLink {
+// countLetters refuses a page of too many letters before each is asked for.
+func countLetters(f pdfium.Pdfium, page requests.Page, number int) error {
+	text, err := f.FPDFText_LoadPage(&requests.FPDFText_LoadPage{Page: page})
+	if err != nil {
+		return err
+	}
+	count, err := f.FPDFText_CountChars(&requests.FPDFText_CountChars{TextPage: text.TextPage})
+	if err != nil {
+		return err
+	}
+	if count.Count > pdfLetters {
+		return tooLarge("has more than %d letters on page %d", pdfLetters, number)
+	}
+	_, err = f.FPDFText_ClosePage(&requests.FPDFText_ClosePage{TextPage: text.TextPage})
+	return err
+}
+
+// pdfLinks are where a page links to addresses of the web, as long as there is a budget:
+// a document names an address once for as many links as it likes.
+func pdfLinks(f pdfium.Pdfium, doc references.FPDF_DOCUMENT, page references.FPDF_PAGE, b *content.Budget) []pdfLink {
 	var out []pdfLink
 	next := 0
 	for range 10_000 {
@@ -182,6 +208,9 @@ func pdfLinks(f pdfium.Pdfium, doc references.FPDF_DOCUMENT, page references.FPD
 		to, err := f.FPDFAction_GetURIPath(&requests.FPDFAction_GetURIPath{Document: doc, Action: *action.Action})
 		if err != nil || to.URIPath == nil || !strings.HasPrefix(*to.URIPath, "http://") && !strings.HasPrefix(*to.URIPath, "https://") {
 			continue
+		}
+		if !b.Take(len(*to.URIPath)) {
+			break
 		}
 		at, err := f.FPDFLink_GetAnnotRect(&requests.FPDFLink_GetAnnotRect{Link: *found.Link})
 		if err != nil || at.Rect == nil {
