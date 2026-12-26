@@ -22,7 +22,10 @@ A check that is still running when the next is due makes that one `skipped_overl
 ## What is compared
 
 - **Markdown**, by default: the content as `scrapeOptions` selects it, line by line. White space, tracking parameters in links, and the order of attributes do not count.
-- **Fields**, with selectors: each value on its own, so a price is compared as a price and nothing around it matters.
+- **Fields**, when `formats` asks for them: each [value](extraction.md#fields) on its own, so a price is compared as a price and nothing around it matters.
+- **Entries**, when `formats` asks for them: the [keys](extraction.md#entries) of a list, such as posts, releases or a sitemap's addresses. A change is an entry whose key the monitor has not held before, and it carries the new entries. One that leaves the list, or says something else under the same key, is no change.
+
+A rule that finds nothing is an `error`, not a change.
 
 Changing a monitor's options is not a change of its pages. Pages are compared from the next read on.
 

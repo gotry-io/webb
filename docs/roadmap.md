@@ -24,8 +24,10 @@ Done when the official Firecrawl SDKs for Python and Node run their scrape, craw
 
 ## M2 Keep reading
 
+- [ ] [Values and entries](design/extraction.md) by selector or JSON path, and those of feeds, sitemaps and `llms.txt`
 - [ ] Monitors on pages and sites, with cron or plain schedules in a time zone
-- [ ] Changes confirmed by a second read, with differences by line and by field
+- [ ] Changes confirmed by a second read, with differences by line and by field, and new entries of a list
+- [ ] What a page must hold to count as read, for pages that load in parts
 - [ ] Signed webhooks in order, retried for three days; changes also readable in order over the API
 - [ ] Messages by email, Slack, Telegram, Discord and ntfy, holding the change itself
 - [ ] A message when a monitor cannot read its page, and when it can again
