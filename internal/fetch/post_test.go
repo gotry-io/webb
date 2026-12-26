@@ -87,7 +87,7 @@ func TestPostKeepsTheRules(t *testing.T) {
 			<-r.Context().Done()
 			return
 		}
-		w.Header().Set("Retry-After", "120")
+		w.Header().Set("Retry-After", "30")
 		w.WriteHeader(http.StatusTooManyRequests)
 	})
 	// A private address.
@@ -97,11 +97,11 @@ func TestPostKeepsTheRules(t *testing.T) {
 	// Retry-After, which every later request keeps.
 	c, now := client()
 	resp, err := c.Post(t.Context(), Post{URL: at(t, s.URL)})
-	if f := failure.Of(err); resp == nil || resp.Status != 429 || f == nil || f.Code != failure.RateLimited || !f.RetryAt.Equal(start.Add(2*time.Minute)) {
+	if f := failure.Of(err); resp == nil || resp.Status != 429 || f == nil || f.Code != failure.RateLimited || !f.RetryAt.Equal(start.Add(30*time.Second)) {
 		t.Errorf("asked too often: %+v, %v", resp, err)
 	}
 	c.Post(t.Context(), Post{URL: at(t, s.URL)})
-	if now.Now().Before(start.Add(2 * time.Minute)) {
+	if now.Now().Before(start.Add(30 * time.Second)) {
 		t.Errorf("the host was asked again at %v", now.Now())
 	}
 	// The time an answer may take, which begins with the request and not with the wait.

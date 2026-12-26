@@ -21,7 +21,7 @@ type Post struct {
 	URL     *url.URL
 	Header  http.Header
 	Body    []byte
-	Timeout time.Duration // for the answer, from when the request is sent; 0 for ctx's own
+	Timeout time.Duration // for the answer, from when the request is sent; 0 for ctx's own, or a minute
 }
 
 // Post sends something, once, and gives the answer with whatever status and as much as is
@@ -44,6 +44,8 @@ func (c *Client) Post(ctx context.Context, p Post) (*Response, error) {
 		ctx, cancel = context.WithTimeout(ctx, p.Timeout)
 		defer cancel()
 	}
+	ctx, cancel := c.bounded(ctx)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, to.String(), bytes.NewReader(p.Body))
 	if err != nil {
 		return nil, failure.New(failure.InvalidRequest, "the address at %s is not one a request can be sent to", host)
@@ -68,6 +70,8 @@ func (c *Client) Post(ctx context.Context, p Post) (*Response, error) {
 // port, under the rules of every request: where it may lead, the host's turn, and the
 // user's proxy.
 func (c *Client) Dial(ctx context.Context, addr string) (net.Conn, error) {
+	ctx, cancel := c.bounded(ctx)
+	defer cancel()
 	to := &url.URL{Host: addr}
 	if err := c.guard.Check(to); err != nil {
 		return nil, err

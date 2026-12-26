@@ -149,7 +149,7 @@ type crawl struct {
 	seen   map[string]bool
 	queue  []Target
 	pages  int
-	again  bool                 // the log's pages are being read
+	anew   bool                 // the log's pages are being read
 	pauses map[string]*pause    // by host
 	begun  map[string]time.Time // when the last page of a host was
 }
@@ -176,9 +176,14 @@ const (
 func (c Crawler) Crawl(ctx context.Context, start *url.URL, o Options, from *Progress, log Log) error {
 	r := &crawl{Crawler: c, Options: o, start: start, hosts: []string{bare(start.Host)}, log: log, robots: map[string]*Robots{}, seen: map[string]bool{}, pauses: map[string]*pause{}, begun: map[string]time.Time{}}
 	if !o.IgnoreRobots {
-		robots, err := c.robotsOf(ctx, start)
-		if err != nil {
-			return err
+		robots, err := robotsOf(ctx, start, r.patiently)
+		switch {
+		case failure.Is(err, failure.RateLimited):
+			return err // it says when to come back
+		case ctx.Err() != nil:
+			return ctx.Err()
+		case err != nil:
+			return unknown(start, err)
 		}
 		r.robots[start.Host] = robots
 	}
@@ -239,7 +244,12 @@ func (r *crawl) begin(ctx context.Context) error {
 	}
 	var listed []Target
 	if r.Sitemap != Skip {
-		pages, err := sitemapped(ctx, r.Client, r.sitemaps(), r.asks(r.start.Host))
+		pages, err := sitemapped(ctx, r.sitemaps(), func(ctx context.Context, u *url.URL) (*fetch.Response, error) {
+			if err := r.Client.Clock().Sleep(ctx, r.asks(r.start.Host)); err != nil {
+				return nil, err
+			}
+			return r.patiently(ctx, u)
+		})
 		if err != nil {
 			return err
 		}
@@ -251,7 +261,11 @@ func (r *crawl) begin(ctx context.Context) error {
 		return err
 	}
 	r.begun[r.start.Hostname()] = r.Client.Clock().Now()
-	page, err := r.Reader.Read(ctx, first.URL, r.Page)
+	var page *scrape.Page
+	err := r.again(ctx, r.start.Hostname(), func() (err error) {
+		page, err = r.Reader.Read(ctx, first.URL, r.Page)
+		return err
+	})
 	if err != nil {
 		if ctx.Err() == nil && len(listed) == 0 {
 			r.log.Read(Result{Target: first, Err: err})
@@ -306,7 +320,7 @@ func (r *crawl) run(ctx context.Context) error {
 	underWay := 0
 	for {
 		var ready time.Time
-		for underWay < r.Concurrency && (r.again || r.pages+underWay < r.Limit) {
+		for underWay < r.Concurrency && (r.anew || r.pages+underWay < r.Limit) {
 			var t Target
 			var ok bool
 			if t, ready, ok = r.next(); !ok {
@@ -363,7 +377,7 @@ func (r *crawl) more(ctx context.Context) (bool, error) {
 	if err != nil || len(targets) == 0 {
 		return false, err
 	}
-	r.again, r.queue = true, nil
+	r.anew, r.queue = true, nil
 	for _, t := range targets {
 		if u, err := address.Parse(t.URL); err == nil && r.start != nil {
 			if err := r.allowed(ctx, u); failure.Is(err, failure.Robots) {
@@ -387,15 +401,18 @@ func (r *crawl) allowed(ctx context.Context, u *url.URL) error {
 	}
 	robots, known := r.robots[u.Host]
 	if !known {
-		// A host whose rules cannot be learned is left alone.
+		// The crawl's own site does not wait for another that asks to be left alone.
 		var err error
-		if robots, err = r.robotsOf(ctx, u); ctx.Err() != nil {
+		if robots, err = robotsOf(ctx, u, r.get); ctx.Err() != nil {
 			return ctx.Err()
 		}
 		if err != nil {
-			robots = &Robots{rules: []rule{{pattern: "/"}}}
+			robots = &Robots{unknown: unknown(u, err)}
 		}
 		r.robots[u.Host] = robots
+	}
+	if robots.unknown != nil {
+		return robots.unknown
 	}
 	if !robots.Allows(u) {
 		return failure.New(failure.Robots, "the robots.txt of %s asks not to read this page", u.Host)
@@ -450,19 +467,43 @@ func host(text string) string {
 	return u.Hostname()
 }
 
-// later puts a page off whose host answered that it is asked too often, unless the host
-// does so again and again, or for long.
+// later puts a page off whose host is to be left alone for now.
 func (r *crawl) later(result Result) bool {
-	name := host(result.URL)
+	if !r.pause(host(result.URL), result.Err) {
+		return false
+	}
+	r.queue = slices.Insert(r.queue, 0, result.Target)
+	return true
+}
+
+// again does what asks a host, and does it again after each of the host's pauses. It is
+// for what the crawl cannot go on without.
+func (r *crawl) again(ctx context.Context, host string, ask func() error) error {
+	for {
+		err := ask()
+		if !r.pause(host, err) {
+			return err
+		}
+		clock := r.Client.Clock()
+		if err := clock.Sleep(ctx, r.pauses[host].until.Sub(clock.Now())); err != nil {
+			return err
+		}
+	}
+}
+
+// pause takes note of what a host answered with, and reports whether that was that it is
+// asked too often. It is then to be asked again after a pause, unless it said so again and
+// again, or asks for a long one.
+func (r *crawl) pause(name string, err error) bool {
 	p := r.pauses[name]
-	if !failure.Is(result.Err, failure.RateLimited) {
-		if p != nil && result.Err == nil {
+	if !failure.Is(err, failure.RateLimited) {
+		if p != nil && err == nil {
 			p.times = 0
 		}
 		return false
 	}
 	now := r.Client.Clock().Now()
-	until := failure.Of(result.Err).RetryAt
+	until := failure.Of(err).RetryAt
 	if until.IsZero() {
 		until = now.Add(aPause)
 	}
@@ -481,7 +522,6 @@ func (r *crawl) later(result Result) bool {
 		return false
 	}
 	p.until = until
-	r.queue = slices.Insert(r.queue, 0, result.Target)
 	return true
 }
 
@@ -490,7 +530,7 @@ func (r *crawl) took(ctx context.Context, result Result) error {
 	if r.later(result) {
 		return nil
 	}
-	if r.start == nil || r.again {
+	if r.start == nil || r.anew {
 		r.pages++
 		return r.log.Read(result)
 	}
@@ -584,19 +624,41 @@ func (r *crawl) belongs(u *url.URL) bool {
 	return top == "" || path == top || strings.HasPrefix(path, top+"/")
 }
 
+// A get makes a request of a crawl's own.
+type get func(ctx context.Context, u *url.URL) (*fetch.Response, error)
+
+// get asks once.
+func (c Crawler) get(ctx context.Context, u *url.URL) (*fetch.Response, error) {
+	return c.Client.Get(ctx, fetch.Request{URL: u})
+}
+
+// patiently asks as often as the crawl would for a page.
+func (r *crawl) patiently(ctx context.Context, u *url.URL) (resp *fetch.Response, err error) {
+	err = r.again(ctx, u.Hostname(), func() (err error) {
+		resp, err = r.get(ctx, u)
+		return err
+	})
+	return resp, err
+}
+
 // robotsOf reads a host's robots.txt. A host without one allows everything. One that
 // fails to answer may well have rules, and is an error.
-func (c Crawler) robotsOf(ctx context.Context, u *url.URL) (*Robots, error) {
-	at := &url.URL{Scheme: u.Scheme, Host: u.Host, Path: "/robots.txt"}
-	resp, err := c.Client.Get(ctx, fetch.Request{URL: at})
+func robotsOf(ctx context.Context, u *url.URL, get get) (*Robots, error) {
+	resp, err := get(ctx, &url.URL{Scheme: u.Scheme, Host: u.Host, Path: "/robots.txt"})
 	if err == nil {
 		return ParseRobots(string(resp.Body), Agent), nil
-	}
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
 	}
 	if f := failure.Of(err); f != nil && f.Status >= 400 && f.Status < 500 && f.Code != failure.RateLimited {
 		return &Robots{}, nil
 	}
-	return nil, failure.New(failure.Robots, "the robots.txt of %s could not be read, so its rules are not known: %w", u.Host, err)
+	return nil, err
+}
+
+// unknown is the failure of the pages of a host whose robots.txt could not be read.
+func unknown(u *url.URL, why error) error {
+	f := failure.New(failure.Robots, "the robots.txt of %s could not be read, so its rules are not known: %w", u.Host, why)
+	if of := failure.Of(why); of != nil {
+		f.RetryAt = of.RetryAt
+	}
+	return f
 }

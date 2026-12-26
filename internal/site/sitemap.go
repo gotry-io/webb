@@ -3,11 +3,9 @@ package site
 import (
 	"context"
 	"net/url"
-	"time"
 
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/document"
-	"github.com/gotry-io/webb/internal/fetch"
 )
 
 // The limits of a site's sitemaps.
@@ -17,9 +15,8 @@ const (
 )
 
 // sitemapped are the addresses the sitemaps list, and those of the sitemaps they name.
-// A sitemap that cannot be read is passed over: links lead on without it. delay is what the
-// site asks for before each.
-func sitemapped(ctx context.Context, c *fetch.Client, from []string, delay time.Duration) ([]*url.URL, error) {
+// A sitemap that cannot be read is passed over: links lead on without it.
+func sitemapped(ctx context.Context, from []string, get get) ([]*url.URL, error) {
 	var pages []*url.URL
 	seen := map[string]bool{}
 	for i := 0; i < len(from) && len(seen) < maxSitemaps && len(pages) < maxSitemapped; i++ {
@@ -28,10 +25,7 @@ func sitemapped(ctx context.Context, c *fetch.Client, from []string, delay time.
 			continue
 		}
 		seen[u.String()] = true
-		if err := c.Clock().Sleep(ctx, delay); err != nil {
-			return nil, err
-		}
-		resp, err := c.Get(ctx, fetch.Request{URL: u})
+		resp, err := get(ctx, u)
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}

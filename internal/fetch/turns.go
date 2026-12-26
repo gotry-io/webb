@@ -26,6 +26,9 @@ type turn struct {
 	next, held time.Time
 }
 
+// maxHold is the longest a host is left alone for asking so.
+const maxHold = 7 * 24 * time.Hour
+
 // maxHosts is how many hosts are remembered before those whose turn has passed are not.
 const maxHosts = 10_000
 
@@ -49,14 +52,15 @@ func (t *turns) of(host string) *turn {
 // wait takes the host's next turn and waits for it. A wait that would outlast the
 // request ends it at once.
 func (t *turns) wait(ctx context.Context, host string) error {
+	left := maxHold + time.Hour
+	if deadline, ends := ctx.Deadline(); ends {
+		left = deadline.Sub(clock.System{}.Now()) // the clock that contexts go by
+	}
 	t.mu.Lock()
 	h, now := t.of(host), t.clock.Now()
-	if h.held.After(now) {
-		if deadline, ok := ctx.Deadline(); ok && h.held.After(deadline) {
-			held := h.held
-			t.mu.Unlock()
-			return heldUntil(host, held)
-		}
+	if held := h.held; held.Sub(now) > left {
+		t.mu.Unlock()
+		return heldUntil(host, held)
 	}
 	at := now
 	for _, other := range []time.Time{h.next, h.held} {
@@ -64,7 +68,7 @@ func (t *turns) wait(ctx context.Context, host string) error {
 			at = other
 		}
 	}
-	if deadline, ok := ctx.Deadline(); ok && at.After(deadline) {
+	if at.Sub(now) > left {
 		t.mu.Unlock()
 		return failure.New(failure.Timeout, "%s is asked by too many requests at once", host)
 	}
@@ -89,9 +93,9 @@ func (t *turns) hold(host string, r *Response) error {
 	now := t.clock.Now()
 	until := now
 	if seconds, err := strconv.Atoi(text); err == nil && seconds > 0 {
-		until = now.Add(time.Duration(min(seconds, 7*24*3600)) * time.Second)
+		until = now.Add(min(time.Duration(min(seconds, 1<<30))*time.Second, maxHold))
 	} else if at, err := http.ParseTime(text); err == nil && at.After(now) {
-		until = at.UTC()
+		until = now.Add(min(at.Sub(now), maxHold))
 	}
 	if !until.After(now) {
 		return failure.New(failure.RateLimited, "%s is asked too often: status %d", host, r.Status).WithStatus(r.Status)

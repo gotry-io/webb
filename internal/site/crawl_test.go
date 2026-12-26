@@ -399,17 +399,15 @@ func TestCrawlWaitsForASiteThatIsAskedTooOften(t *testing.T) {
 		"until it says":              {2, "50", 3, 4, 100 * time.Second},
 		"when it does not say":       {1, "", 3, 3, 30 * time.Second},
 		"not for hours":              {1, "7200", 1, 1, 0},
-		"not when it goes on saying": {100, "50", 1, maxPauses + 1, maxPauses * 50 * time.Second},
+		"not when it goes on saying": {100, "50", 1, maxPauses + 2, (maxPauses + 1) * 50 * time.Second},
 	} {
 		s, asked := busy(t, test.times, test.after)
 		o := Defaults()
 		o.Concurrency = 1
-		o.Page.Timeout = 5 * time.Minute // by the wall clock, which the fake one starts at
 		if err := o.Compile(); err != nil {
 			t.Fatal(err)
 		}
 		c, now := crawler()
-		now.Advance(time.Since(now.Now()))
 		before := now.Now()
 		m := &memory{}
 		if err := c.Crawl(t.Context(), parse(t, s.URL), o, nil, m); err != nil {
@@ -446,12 +444,10 @@ func TestHowLongAListWaitsForOneOfItsSites(t *testing.T) {
 	} {
 		s, _ := busy(t, 1, "600")
 		o := Defaults().Reading
-		o.Page.Timeout = 5 * time.Minute // by the wall clock, which the fake one starts at
 		if err := o.Compile(); err != nil {
 			t.Fatal(err)
 		}
 		c, now := crawler()
-		now.Advance(time.Since(now.Now()))
 		before := now.Now()
 		if err := c.List(t.Context(), []Target{{URL: s.URL + "/a"}}, o, test.log); err != nil {
 			t.Fatal(err)
@@ -461,6 +457,106 @@ func TestHowLongAListWaitsForOneOfItsSites(t *testing.T) {
 		}
 		if m, ok := test.log.(*comparing); ok && (len(m.results) != 1 || !failure.Is(m.results[0].Err, failure.RateLimited) || failure.Of(m.results[0].Err).RetryAt.IsZero()) {
 			t.Errorf("%s: %+v; want the page to have failed until the site may be asked", name, m.results)
+		}
+	}
+}
+
+// shy is a site that answers one of its addresses with 429 as often as it is told to.
+func shy(t *testing.T, path string, times int, after string) *httptest.Server {
+	asked := 0
+	var mu sync.Mutex
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if r.URL.Path == path {
+			if asked++; asked <= times {
+				w.Header().Set("Retry-After", after)
+				w.WriteHeader(http.StatusTooManyRequests)
+				return
+			}
+		}
+		switch r.URL.Path {
+		case "/robots.txt":
+			fmt.Fprint(w, "User-agent: *\nDisallow: /secret")
+		case "/sitemap.xml":
+			fmt.Fprintf(w, "<urlset><url><loc>http://%s/listed</loc></url></urlset>", r.Host)
+		case "/":
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprint(w, links("/a", "/secret"))
+		default:
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprint(w, links())
+		}
+	}))
+	t.Cleanup(s.Close)
+	return s
+}
+
+// What a crawl asks for itself is asked for again as its pages are.
+func TestCrawlWaitsForWhatItNeedsItself(t *testing.T) {
+	for _, path := range []string{"/robots.txt", "/sitemap.xml", "/"} {
+		for _, test := range []struct {
+			after string
+			times int
+			wait  time.Duration
+			ends  bool // before it began
+		}{{"50", 2, 100 * time.Second, false}, {"1800", 1, 30 * time.Minute, false}, {"604800", 1, 0, true}, {"50", 100, maxPauses * 50 * time.Second, true}} {
+			if path == "/sitemap.xml" && test.times == 100 {
+				continue // it is passed over, and the links lead on
+			}
+			s := shy(t, path, test.times, test.after)
+			o := Defaults()
+			o.Concurrency = 1
+			if path == "/" {
+				o.Sitemap = Skip
+			}
+			if err := o.Compile(); err != nil {
+				t.Fatal(err)
+			}
+			c, now := crawler()
+			before, m := now.Now(), &memory{}
+			err := c.Crawl(t.Context(), parse(t, s.URL), o, nil, m)
+			took := now.Now().Sub(before)
+			what := fmt.Sprintf("%s, %d times, for %s s", path, test.times, test.after)
+			if took < test.wait || took > test.wait+10*time.Second {
+				t.Errorf("%s: it took %v, want %v", what, took, test.wait)
+			}
+			read, failed := m.read(&fake{Server: s})
+			switch f := failure.Of(err); {
+			case test.ends && (f == nil || f.Code != failure.RateLimited || !f.RetryAt.After(before) || len(read) > 0):
+				t.Errorf("%s: read %v, %v; want rate_limited, and until when", what, read, err)
+			case !test.ends && (err != nil || !slices.Contains(read, "/a") || slices.Contains(read, "/secret") || slices.Contains(read, "/listed") != (path != "/")):
+				t.Errorf("%s: read %v, not %v, %v", what, read, failed, err)
+			}
+		}
+	}
+}
+
+func TestCrawlDoesNotWaitForAnotherSite(t *testing.T) {
+	other := shy(t, "/robots.txt", 100, "604800")
+	other.URL = strings.Replace(other.URL, "127.0.0.1", "localhost", 1) // a host is left alone, with all its ports
+	f := newFake(t, map[string]string{"/robots.txt": "404", "/": links(other.URL+"/a", "/b"), "/b": links(other.URL + "/c")})
+	read, failed, took, err := timed(t, f, "/", func(o *Options) { o.ExternalLinks = true })
+	if err != nil || took > 10*time.Second {
+		t.Errorf("%v after %v", err, took)
+	}
+	same(t, "the pages of the site", read, "/ /b")
+	if len(failed) != 2 || failed[other.URL+"/a"] != failure.Robots {
+		t.Errorf("the other's pages: %v, want robots", failed)
+	}
+	o := Defaults()
+	o.ExternalLinks = true
+	if err := o.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	c, now := crawler()
+	m := &memory{}
+	if err := c.Crawl(t.Context(), parse(t, f.URL), o, nil, m); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range m.results {
+		if r.Err != nil && (!strings.Contains(r.Err.Error(), "could not be read") || !failure.Of(r.Err).RetryAt.After(now.Now())) {
+			t.Errorf("%s: %v; want why its rules are not known, and until when", r.URL, r.Err)
 		}
 	}
 }

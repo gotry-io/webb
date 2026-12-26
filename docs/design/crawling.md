@@ -33,12 +33,13 @@ A page whose redirect ends on a page already read is not counted again, and neit
 - `limit` pages are read at most, 100 unless asked for more. A crawl that reaches its limit says how many pages it has found and not read. `max_depth` limits the depth.
 - `concurrency` pages are read at a time, 4 by default. [Spacing](reading.md#requests) applies whatever the number.
 - A `delay` has pages read one at a time, and a page of a host begun so long after the last one of that host. A page that is read [both ways](reading.md#two-ways-to-read) counts once.
-- When a site answers that it is asked too often (`rate_limited`), the crawl leaves it alone for as long as it says, up to an hour, or for 30 seconds when it does not say, and then reads the page again. After five such pauses without a page between them, its pages are listed as failed.
+- When a site answers that it is asked too often (`rate_limited`), the crawl leaves it alone for as long as it says, up to an hour, or for 30 seconds when it does not say, and then reads the page again. After five such pauses without a page between them, or when it asks for a longer one, its pages are listed as failed, with the time to come back in `retry_at`.
+- The site's `robots.txt`, its sitemaps and the start page are waited for in the same way. When its `robots.txt` still says so then, the crawl has failed with `rate_limited`.
 
 ## robots.txt
 
 - It is read once per host for a crawl, with webb's identity. The group for `webb` is used, or else the one for `*`, as RFC 9309 describes.
-- When it does not exist, everything is allowed. When the server fails to answer for it, the crawl of that host fails with `robots`: the site may well have said no.
+- When it does not exist, everything is allowed. When the server fails to answer for it, no page of that host is read, and each fails with `robots` and what went wrong: the site may well have said no. Of the site itself, that is the crawl's failure. For another one that asks to be left alone, the crawl does not wait.
 - `Crawl-delay` is kept up to 30 seconds, as a `delay` and before each sitemap.
 - `ignore_robots` turns it off. It is for sites the user is responsible for.
 - A page that is named, alone or in a list, is read without asking `robots.txt`: a person asks for it, as when typing it into a browser.

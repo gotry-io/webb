@@ -75,10 +75,15 @@ func newBench(t *testing.T, pages map[string]string) *bench {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { held.Close() })
-	c := fetch.New(fetch.Options{Version: "1", Guard: &address.Guard{Hosts: []string{"127.0.0.1"}}, Clock: b.now})
-	b.Runner = newRunner(held, site.Crawler{Client: c, Reader: scrape.NewReader(c, nil)}, nil, b, slog.New(slog.DiscardHandler))
+	b.Runner = newRunner(held, b.fresh(), nil, b, slog.New(slog.DiscardHandler))
 	t.Cleanup(b.Close)
 	return b
+}
+
+// fresh is what reads the site, by a client that asked for nothing yet.
+func (b *bench) fresh() site.Crawler {
+	c := fetch.New(fetch.Options{Version: "1", Guard: &address.Guard{Hosts: []string{"127.0.0.1"}}, Clock: b.now})
+	return site.Crawler{Client: c, Reader: scrape.NewReader(c, nil)}
 }
 
 func (b *bench) serve(w http.ResponseWriter, r *http.Request) {
@@ -566,6 +571,7 @@ func TestAClockThatWasAhead(t *testing.T) {
 	}
 	b.tells()
 	b.now.Advance(-ahead)
+	b.crawler = b.fresh() // the time between two requests is not told by the clock that was set
 	other := b.monitor("other").Due
 
 	b.down = nil

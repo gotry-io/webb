@@ -202,20 +202,91 @@ func TestRetryAfterIsKept(t *testing.T) {
 	var asked atomic.Int32
 	s := serve(t, func(w http.ResponseWriter, r *http.Request) {
 		if asked.Add(1) == 1 {
-			w.Header().Set("Retry-After", "120")
+			w.Header().Set("Retry-After", "30")
 			w.WriteHeader(http.StatusServiceUnavailable)
 		}
 	})
 	c, now := client()
 	_, err := c.Get(t.Context(), Request{URL: at(t, s.URL)})
-	if f := failure.Of(err); f == nil || f.Code != failure.RateLimited || !f.RetryAt.Equal(start.Add(2*time.Minute)) {
-		t.Fatalf("%v, want rate_limited until 12:02", err)
+	if f := failure.Of(err); f == nil || f.Code != failure.RateLimited || !f.RetryAt.Equal(start.Add(30*time.Second)) {
+		t.Fatalf("%v, want rate_limited until 12:00:30", err)
 	}
 	if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL)}); err != nil {
 		t.Fatal(err)
 	}
-	if now.Now().Before(start.Add(2 * time.Minute)) {
+	if now.Now().Before(start.Add(30 * time.Second)) {
 		t.Errorf("the host was asked again at %v", now.Now())
+	}
+}
+
+// Whoever sends a request need not think of a host that never comes to an end.
+func TestEveryRequestEnds(t *testing.T) {
+	s := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/later":
+			w.Header().Set("Retry-After", "604800")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		case "/redirects":
+			time.Sleep(30 * time.Millisecond)
+			http.Redirect(w, r, "/redirects", http.StatusFound)
+			return
+		}
+		for r.Context().Err() == nil {
+			fmt.Fprintln(w, "# a line now and then")
+			w.(http.Flusher).Flush()
+			time.Sleep(10 * time.Millisecond)
+		}
+	})
+	c := New(Options{Guard: &address.Guard{Private: true}, Spacing: time.Millisecond})
+	c.most = 100 * time.Millisecond
+	ends := func(what string, code failure.Code, ask func(ctx context.Context) error) {
+		t.Helper()
+		ended := make(chan error, 1)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go func() { ended <- ask(ctx) }()
+		select {
+		case err := <-ended:
+			if !failure.Is(err, code) {
+				t.Errorf("%s: %v, want %s", what, err, code)
+			}
+		case <-time.After(5 * time.Second):
+			t.Errorf("%s does not end", what)
+		}
+	}
+	get := func(path string) func(context.Context) error {
+		return func(ctx context.Context) error {
+			_, err := c.Get(ctx, Request{URL: at(t, s.URL+path)})
+			return err
+		}
+	}
+	ends("a body without an end", failure.Timeout, get("/robots.txt"))
+	ends("one redirect after the other", failure.Timeout, get("/redirects"))
+	ends("a host that asks for a week", failure.RateLimited, get("/later"))
+	ends("a page of a host that asked for a week", failure.RateLimited, get("/robots.txt"))
+	ends("something sent to it", failure.RateLimited, func(ctx context.Context) error {
+		_, err := c.Post(ctx, Post{URL: at(t, s.URL)})
+		return err
+	})
+	ends("a connection to it", failure.RateLimited, func(ctx context.Context) error {
+		_, err := c.Dial(ctx, strings.TrimPrefix(s.URL, "http://"))
+		return err
+	})
+	ends("a turn for the browser", failure.RateLimited, func(ctx context.Context) error { return c.Wait(ctx, "127.0.0.1") })
+}
+
+func TestHowLongAHostIsLeftAlone(t *testing.T) {
+	for after, want := range map[string]time.Duration{
+		"": 0, "0": 0, "-5": 0, "soon": 0, "120": 2 * time.Minute, "99999999": 7 * 24 * time.Hour,
+		start.Add(time.Hour).Format(http.TimeFormat): time.Hour, start.Add(-time.Hour).Format(http.TimeFormat): 0,
+		"Fri, 31 Dec 9999 23:59:59 GMT": 7 * 24 * time.Hour,
+	} {
+		ts := &turns{clock: clock.NewFake(start), hosts: map[string]*turn{}}
+		f := failure.Of(ts.hold("example.com", &Response{Status: http.StatusTooManyRequests, Header: http.Header{"Retry-After": {after}}}))
+		if f == nil || f.Code != failure.RateLimited || (want == 0) != f.RetryAt.IsZero() || want > 0 && !f.RetryAt.Equal(start.Add(want)) {
+			t.Errorf("%q: %+v, want a pause of %v", after, f, want)
+		}
 	}
 }
 

@@ -18,6 +18,7 @@ const maxCrawlDelay = 30 * time.Second
 type Robots struct {
 	rules    []rule
 	delay    time.Duration
+	unknown  error // why there are none, nil when they were read
 	Sitemaps []string
 }
 

@@ -30,6 +30,9 @@ const (
 	MaxBody = 32 << 20
 	// DefaultSpacing is the time between the starts of two requests to a host.
 	DefaultSpacing = 250 * time.Millisecond
+	// MaxTime is how long a request may take whose caller names no time, with its
+	// redirects and the wait for its turn.
+	MaxTime = time.Minute
 )
 
 // A Request asks for one page.
@@ -67,6 +70,7 @@ type Client struct {
 	proxy    *url.URL
 	clock    clock.Clock
 	turns    *turns
+	most     time.Duration // for a request whose caller names no time
 	strict   *http.Transport
 	insecure *http.Transport
 	line     line
@@ -90,6 +94,7 @@ func New(o Options) *Client {
 		proxy:   o.Proxy,
 		clock:   o.Clock,
 		turns:   &turns{clock: o.Clock, spacing: o.Spacing, hosts: map[string]*turn{}},
+		most:    MaxTime,
 	}
 	c.strict, c.insecure = c.transport(false), c.transport(true)
 	return c
@@ -134,6 +139,8 @@ func (c *Client) Close() {
 // Get reads a page. A page that refuses, does not exist or is not what was asked for
 // comes back with its failure (Check), so that a caller can look at what was served.
 func (c *Client) Get(ctx context.Context, r Request) (*Response, error) {
+	ctx, cancel := c.bounded(ctx)
+	defer cancel()
 	jar, err := cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List})
 	if err != nil {
 		return nil, err
@@ -234,8 +241,22 @@ func (c *Client) send(ctx context.Context, u *url.URL, r Request, jar *cookiejar
 	return out, nil
 }
 
-// Wait waits for a turn to ask a host.
-func (c *Client) Wait(ctx context.Context, host string) error { return c.turns.wait(ctx, host) }
+// Wait waits for a turn to ask a host. A wait that would outlast the request is a failure
+// at once.
+func (c *Client) Wait(ctx context.Context, host string) error {
+	ctx, cancel := c.bounded(ctx)
+	defer cancel()
+	return c.turns.wait(ctx, host)
+}
+
+// bounded is ctx, or one that ends when that has no end of its own: whoever has something
+// sent need not think of hosts that never come to one.
+func (c *Client) bounded(ctx context.Context) (context.Context, context.CancelFunc) {
+	if _, ends := ctx.Deadline(); ends {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(ctx, c.most)
+}
 
 func tlsDialer(d *net.Dialer, name string) func(context.Context, string, string) (net.Conn, error) {
 	return (&tls.Dialer{NetDialer: d, Config: &tls.Config{ServerName: name}}).DialContext
