@@ -89,7 +89,7 @@ webhook-id: change-5f0c93ae-1024
 webhook-timestamp: 1796115600
 webhook-signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
 
-{"type": "page.changed", "timestamp": "2026-12-01T09:00:00Z", "data": {"id": "1024", "monitor": "pricing", …}}
+{"type": "page.changed", "timestamp": "2026-12-01T09:00:00Z", "data": {"id": "1024", "cursor": "5f0c93ae-1024", "monitor": "pricing", …}}
 ```
 
 - `data` is the change as [`GET /v1/changes`](api.md#changes) gives it, and `type` its `kind` after `page.`. A difference over 100 KB is left out, since many servers refuse such a body; a `warning` then says where to ask for it.

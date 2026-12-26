@@ -57,7 +57,7 @@ func TestAMonitor(t *testing.T) {
 	}
 
 	changes, next, err := c.Changes(ctx, Query{Last: 1})
-	if err != nil || len(changes) != 1 || changes[0].Kind != "changed" || changes[0].Difference == nil || !changes[0].HeldBack || len(changes[0].Conditions) != 1 || changes[0].Title != "Plans" {
+	if err != nil || len(changes) != 1 || changes[0].Kind != "changed" || changes[0].Difference == nil || changes[0].Cursor != next || !changes[0].HeldBack || len(changes[0].Conditions) != 1 || changes[0].Title != "Plans" {
 		t.Fatalf("%+v, %q, %v", changes, next, err)
 	}
 	if none, again, err := c.Changes(ctx, Query{Monitor: "plans", Cursor: next}); err != nil || len(none) != 0 || again != next {

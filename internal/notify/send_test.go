@@ -75,15 +75,15 @@ var services = map[string]string{
 const hostile = "*Bob* `x` [a](https://evil.example) <b>&amp;</b> <!channel> <@U1> @everyone @someone"
 
 // changed is a message of one change, and several one of five.
-var changed = Message{Store: "5f0c93ae", Monitor: "pricing", Changes: []Change{{
-	ID: 1024, URL: "https://example.com/pricing", Title: "Plans " + hostile, Kind: "changed", At: now.In(time.FixedZone("CET", 3600)),
+var changed = Message{Monitor: "pricing", Changes: []Change{{
+	ID: 1024, Cursor: "5f0c93ae-1024", URL: "https://example.com/pricing", Title: "Plans " + hostile, Kind: "changed", At: now.In(time.FixedZone("CET", 3600)),
 	Difference: []byte(`{"lines":1.50}`), Text: "- $20 <b>\n+ $25 @someone",
 }}}
 
 func several() Message {
 	at := now.Add(-time.Minute)
-	return Message{Store: "5f0c93ae", Monitor: "pricing", Changes: []Change{
-		{ID: 7, URL: "https://example.com/a", Title: "A", Kind: "changed", At: at, Text: "+ a"},
+	return Message{Monitor: "pricing", Changes: []Change{
+		{ID: 7, Cursor: "5f0c93ae-7", URL: "https://example.com/a", Title: "A", Kind: "changed", At: at, Text: "+ a"},
 		{ID: 8, URL: "https://example.com/b", Kind: "changed", At: at, Text: "+ b"},
 		{ID: 9, URL: "https://example.com/c", Title: "C", Kind: "new", At: at},
 		{ID: 10, URL: "https://example.com/d", Title: "D", Kind: "failed", At: at, Failure: failure.New(failure.Refused, "example.com refused the request: status 403").WithStatus(403)},
@@ -115,7 +115,7 @@ func TestWebhooksAreSigned(t *testing.T) {
 	s, g := server(t, 204, "")
 	to := at(t, s.URL+"/hook?a=1#"+signed)
 	send(t, to, changed)
-	if want := `{"type":"page.changed","timestamp":"2026-12-01T09:00:00Z","data":{"id":"1024","monitor":"pricing","url":"https://example.com/pricing","at":"2026-12-01T09:00:00Z","kind":"changed","title":"Plans ` + hostile + `","difference":{"lines":1.50}}}`; string(g.body) != want || g.path != "/hook" || g.query != "a=1" {
+	if want := `{"type":"page.changed","timestamp":"2026-12-01T09:00:00Z","data":{"id":"1024","cursor":"5f0c93ae-1024","monitor":"pricing","url":"https://example.com/pricing","at":"2026-12-01T09:00:00Z","kind":"changed","title":"Plans ` + hostile + `","difference":{"lines":1.50}}}`; string(g.body) != want || g.path != "/hook" || g.query != "a=1" {
 		t.Errorf("sent %s to %s?%s, want %s", g.body, g.path, g.query, want)
 	}
 	if g.header.Get("webhook-id") != "change-5f0c93ae-1024" || g.header.Get("webhook-timestamp") != "1796115600" {

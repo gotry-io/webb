@@ -824,6 +824,7 @@
                       "changes": [
                         {
                           "id": "1024",
+                          "cursor": "5f0c93ae-1024",
                           "monitor": "pricing",
                           "url": "https://example.com/pricing",
                           "at": "2026-12-01T08:30:00Z",
@@ -846,6 +847,7 @@
                         },
                         {
                           "id": "1025",
+                          "cursor": "5f0c93ae-1025",
                           "monitor": "terms",
                           "url": "https://example.com/terms",
                           "at": "2026-12-01T09:00:00Z",
@@ -887,6 +889,7 @@
                     "summary": "A change of a value that a rule takes",
                     "value": {
                       "id": "1024",
+                      "cursor": "5f0c93ae-1024",
                       "monitor": "pricing",
                       "url": "https://example.com/pricing",
                       "at": "2026-12-01T08:30:00Z",
@@ -901,6 +904,7 @@
                     "summary": "A change that meets none of the monitor's conditions",
                     "value": {
                       "id": "1030",
+                      "cursor": "5f0c93ae-1030",
                       "monitor": "laptop",
                       "url": "https://example.com/laptop",
                       "at": "2026-12-01T10:00:00Z",
@@ -1881,6 +1885,7 @@
         "description": "What happened to a page of a monitor. A [webhook](https://github.com/gotry-io/webb/blob/main/docs/design/notifications.md#webhooks) gets the same, as the `data` of what it is sent",
         "properties": {
           "id": {"type": "string", "description": "A number that only grows"},
+          "cursor": {"type": "string", "description": "Leads to the changes after this one. A program that keeps it goes on there, whatever came in the same answer"},
           "monitor": {"type": "string", "description": "The monitor's name"},
           "url": {"type": "string"},
           "at": {"type": "string", "format": "date-time", "description": "When it was found"},
@@ -1902,7 +1907,7 @@
           "before": {"$ref": "#/components/schemas/Content", "description": "What the page said before. It is only in the answer for one change"},
           "after": {"$ref": "#/components/schemas/Content", "description": "What the page says now. It is only in the answer for one change"}
         },
-        "required": ["id", "monitor", "url", "at", "kind"]
+        "required": ["id", "cursor", "monitor", "url", "at", "kind"]
       },
       "ConditionResult": {
         "type": "object",

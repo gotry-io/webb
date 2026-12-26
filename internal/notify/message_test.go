@@ -10,7 +10,7 @@ import (
 
 // long is a message of so many changes, the first of which says more than fits anywhere.
 func long(n int) Message {
-	m := Message{Store: "5f0c93ae", Monitor: "pricing"}
+	m := Message{Monitor: "pricing"}
 	for i := range n {
 		c := Change{ID: int64(i + 1), URL: "https://example.com/", Title: "Page " + string(rune('A'+i)), Kind: "changed", At: now, Text: "+ short"}
 		if i == 0 {

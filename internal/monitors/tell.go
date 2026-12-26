@@ -99,9 +99,9 @@ func (r *Runner) attempt(ctx context.Context, d *store.Destination) (last int64,
 	if lost != nil {
 		return last, lost
 	}
-	message := notify.Message{Store: r.store.ID(), Monitor: d.Monitor}
+	message := notify.Message{Monitor: d.Monitor}
 	for _, c := range changes {
-		out := notify.Change{ID: c.ID, URL: c.URL, Title: c.Title, Kind: string(c.Kind), At: c.At.In(def.zone), Conditions: []byte(c.Conditions), Difference: []byte(c.Difference), Failure: c.Failure}
+		out := notify.Change{ID: c.ID, Cursor: r.store.Cursor(c.ID), URL: c.URL, Title: c.Title, Kind: string(c.Kind), At: c.At.In(def.zone), Conditions: []byte(c.Conditions), Difference: []byte(c.Difference), Failure: c.Failure}
 		if !to.Program() {
 			if err := inWords(&out); err != nil {
 				return last, err

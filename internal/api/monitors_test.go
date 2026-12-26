@@ -97,7 +97,7 @@ func TestAMonitor(t *testing.T) {
 	}
 	news := until(t, fmt.Sprintf("%s/v1/changes?monitor=plans&cursor=%s", s.URL, all["next_cursor"]), func(b object) bool { return len(list(b, "changes")) > 0 })
 	change := list(news, "changes")[0].(object)
-	if change["kind"] != "changed" || change["title"] != "Plans" || change["difference"] == nil || !strings.HasSuffix(news["next_cursor"].(string), fmt.Sprint("-", change["id"])) || change["before"] != nil {
+	if change["kind"] != "changed" || change["title"] != "Plans" || change["difference"] == nil || change["cursor"] != news["next_cursor"] || change["before"] != nil {
 		t.Errorf("%v", news)
 	}
 

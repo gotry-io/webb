@@ -261,6 +261,7 @@ The answer to a `PUT` also says its `outcome`: `created`, `changed`, or `unchang
   "changes": [
     {
       "id": "1024",
+      "cursor": "5f0c93ae-1024",
       "monitor": "pricing",
       "url": "https://example.com/pricing",
       "at": "2026-12-01T08:30:00Z",
@@ -276,7 +277,7 @@ The answer to a `PUT` also says its `outcome`: `created`, `changed`, or `unchang
 - `kind` is `new`, `changed`, `removed`, `failed` when a page cannot be read any more, `recovered` when it can again, or `unclear` when a condition [cannot be judged](monitoring.md#numbers) on it. The pages of a monitor's first check are `new` with `"first": true`, and are not sent anywhere.
 - `conditions` says what became of each of the monitor's [conditions](monitoring.md#what-is-held-back). A change that meets none has `"held_back": true`, and is not sent anywhere either.
 - `difference` is [what changed](monitoring.md#what-is-compared), and `error` why a page cannot be read.
-- `next_cursor` is always there. A program keeps it and asks again with it later: it gets every change once, in order, and misses none that is still kept. A cursor holds for the data directory it came from. One that leads to changes this server never had, since it runs on another directory or on an older copy, is refused, or nobody would know what was missed. `?last=20` starts with the newest 20.
+- `next_cursor` is always there. A program keeps it and asks again with it later: it gets every change once, in order, and misses none that is still kept. The `cursor` of a change is where those after it begin, for a program that works through them one by one. A cursor holds for the data directory it came from. One that leads to changes this server never had, since it runs on another directory or on an older copy, is refused, or nobody would know what was missed. `?last=20` starts with the newest 20.
 - `?wait=30s`, up to a minute, has the server answer when there is something new, or with an empty list when nothing came in that time.
 - `GET /v1/changes/{id}` adds the page's content `before` and `after`. `GET /v1/changes/{id}/original` is the response it was found in, as the site served it and with its type; it comes as a file to be saved, so that a browser does not run it as a page of the server's.
 

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 
 	"github.com/klauspost/compress/zstd"
 	_ "modernc.org/sqlite" // the driver
@@ -258,6 +259,9 @@ func (s *Store) migrate() error {
 
 // ID tells the data directory from every other. The numbers of changes are its own.
 func (s *Store) ID() string { return s.id }
+
+// Cursor is where the changes after a number begin. It is of this data directory only.
+func (s *Store) Cursor(after int64) string { return s.id + "-" + strconv.FormatInt(after, 10) }
 
 // Close closes the data directory.
 func (s *Store) Close() error {

@@ -287,6 +287,7 @@ func (s *Server) monitorChecks(w http.ResponseWriter, r *http.Request) error {
 // A change is what happened to a page.
 type change struct {
 	ID         string         `json:"id"`
+	Cursor     string         `json:"cursor"`
 	Monitor    string         `json:"monitor"`
 	URL        string         `json:"url"`
 	At         time.Time      `json:"at"`
@@ -303,8 +304,8 @@ type change struct {
 	After  jsontext.Value `json:"after,omitzero"`
 }
 
-func changeOf(c *store.Change) change {
-	return change{strconv.FormatInt(c.ID, 10), c.Monitor, c.URL, c.At, c.Kind, c.First, c.HeldBack, c.Title, jsontext.Value(c.Conditions), jsontext.Value(c.Difference), c.Failure, jsontext.Value(c.Before), jsontext.Value(c.After)}
+func (s *Server) changeOf(c *store.Change) change {
+	return change{strconv.FormatInt(c.ID, 10), s.Store.Cursor(c.ID), c.Monitor, c.URL, c.At, c.Kind, c.First, c.HeldBack, c.Title, jsontext.Value(c.Conditions), jsontext.Value(c.Difference), c.Failure, jsontext.Value(c.Before), jsontext.Value(c.After)}
 }
 
 type changeList struct {
@@ -363,10 +364,10 @@ func (s *Server) changes(w http.ResponseWriter, r *http.Request) error {
 	}
 	var out changeList
 	for _, c := range found {
-		out.Changes = append(out.Changes, changeOf(c))
+		out.Changes = append(out.Changes, s.changeOf(c))
 		after = c.ID
 	}
-	out.Next = s.Store.ID() + "-" + strconv.FormatInt(after, 10)
+	out.Next = s.Store.Cursor(after)
 	return answer(w, http.StatusOK, out)
 }
 
@@ -404,7 +405,7 @@ func (s *Server) change(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return answer(w, http.StatusOK, changeOf(c))
+	return answer(w, http.StatusOK, s.changeOf(c))
 }
 
 // original sends the response a change was found in. It is a stranger's, and must not
