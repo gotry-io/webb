@@ -57,4 +57,12 @@ A monitor also says, once, that a page cannot be read any more, with the reason,
 
 ## History
 
-What a page said is stored for each change, as the original response and as the content compared, for as long as the monitor's `keep` says: 30 days by default, or without end. The state a monitor compares with is always kept.
+What a page said is stored with each change, as the response the site served and as the content compared, for as long as the monitor's `keep_days` says. What the monitor compares with is always kept.
+
+## On a server
+
+- A monitor's checks do not overlap, and four monitors are checked at a time. Their pages are read under the same bounds as those of [crawls](crawling.md#on-a-server).
+- A page that differs is read again once the check has gone through the others, or after twenty such pages, so that the two reads lie as far apart as they can without holding the check up.
+- What a check finds is stored page by page, each change together with what is to be sent about it. A check that the server's end interrupted is made again at the next start, and finds only what it had not stored.
+- A page of a site is missing when a crawl that was not cut short by its limit did not find it.
+- When the options that say what is read of a page change, its next read is held without a change being told.

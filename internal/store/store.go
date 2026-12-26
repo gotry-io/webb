@@ -58,6 +58,64 @@ CREATE TABLE results (
 ) STRICT;
 CREATE INDEX results_in_order ON results (crawl, id);
 CREATE INDEX results_by_kind ON results (crawl, kind);
+
+CREATE TABLE monitors (
+	name       TEXT PRIMARY KEY,
+	definition TEXT NOT NULL,              -- as it was written, as JSON
+	paused     INTEGER NOT NULL DEFAULT 0,
+	created    INTEGER NOT NULL,
+	due        INTEGER NOT NULL,           -- when it is to be checked next
+	settled    INTEGER NOT NULL DEFAULT 0, -- 1 once a check has gone through all of its pages
+	failures   INTEGER NOT NULL DEFAULT 0, -- checks in a row in which its site could not be read
+	told       INTEGER NOT NULL DEFAULT 0  -- the last change that people were told of
+) STRICT;
+CREATE INDEX monitors_by_due ON monitors (paused, due);
+
+-- What a monitor holds of its pages.
+CREATE TABLE pages (
+	id       INTEGER PRIMARY KEY,
+	monitor  TEXT NOT NULL REFERENCES monitors ON DELETE CASCADE,
+	url      TEXT NOT NULL,
+	status   TEXT NOT NULL,              -- same, changed, new, removed or error
+	title    TEXT NOT NULL,
+	options  TEXT NOT NULL,              -- a digest of those it was read with
+	held     BLOB,                       -- what it said, as comparing keeps it, compressed; null until it was read
+	failures INTEGER NOT NULL DEFAULT 0, -- in a row
+	missing  INTEGER NOT NULL DEFAULT 0, -- checks in a row that did not find it
+	error    TEXT,                       -- why it could not be read the last time, as JSON
+	read     INTEGER,
+	changed  INTEGER,
+	due      INTEGER NOT NULL DEFAULT 0, -- not to be read before, after failures
+	UNIQUE (monitor, url)
+) STRICT;
+
+-- What monitors found, in the order they did. A number is never given twice.
+CREATE TABLE changes (
+	id         INTEGER PRIMARY KEY AUTOINCREMENT,
+	monitor    TEXT NOT NULL REFERENCES monitors ON DELETE CASCADE,
+	url        TEXT NOT NULL,
+	at         INTEGER NOT NULL,
+	kind       TEXT NOT NULL,    -- new, changed, removed, failed or recovered
+	first      INTEGER NOT NULL, -- 1 for a page of the monitor's first check
+	title      TEXT NOT NULL,
+	difference TEXT,             -- as JSON
+	error      TEXT,             -- as JSON
+	before     BLOB,             -- the contents, as JSON, and the response as it was served, compressed
+	after      BLOB,
+	original   BLOB,
+	type       TEXT              -- the response's
+) STRICT;
+CREATE INDEX changes_by_monitor ON changes (monitor, id);
+
+CREATE TABLE checks (
+	id      INTEGER PRIMARY KEY,
+	monitor TEXT NOT NULL REFERENCES monitors ON DELETE CASCADE,
+	started INTEGER NOT NULL,
+	ended   INTEGER NOT NULL,
+	counts  TEXT NOT NULL,    -- pages by status, as JSON
+	error   TEXT              -- why its site could not be read, as JSON
+) STRICT;
+CREATE INDEX checks_by_monitor ON checks (monitor, id);
 `}
 
 // A Store is an open data directory. It is safe for concurrent use.

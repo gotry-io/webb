@@ -1,0 +1,139 @@
+package store
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/gotry-io/webb/internal/failure"
+)
+
+func put(t *testing.T, s *Store, name string, due time.Time) {
+	t.Helper()
+	if _, err := s.PutMonitor(t.Context(), name, json.RawMessage(`{"urls":["https://example.com/"]}`), due, false); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAMonitorIsWrittenAgain(t *testing.T) {
+	s, _ := open(t, t.TempDir())
+	put(t, s, "a", start.Add(time.Hour))
+	put(t, s, "b", start)
+	check(t, s.Watch(t.Context(), "a", &Watched{URL: "https://example.com/", Status: New, Held: json.RawMessage(`"x"`)}))
+	check(t, s.Schedule(t.Context(), "a", start, true))
+	created, err := s.PutMonitor(t.Context(), "a", json.RawMessage(`{}`), start.Add(2*time.Hour), true)
+	if err != nil || created {
+		t.Fatalf("%v, %v", created, err)
+	}
+	m, err := s.Monitor(t.Context(), "a")
+	if err != nil || string(m.Definition) != "{}" || !m.Paused || !m.Due.Equal(start.Add(2*time.Hour)) || !m.Created.Equal(start) || m.Pages != 1 || !m.Checked.IsZero() {
+		t.Errorf("%+v, %v", m, err)
+	}
+	if due, err := s.Scheduled(t.Context(), 10); err != nil || len(due) != 1 || due[0].Name != "b" {
+		t.Errorf("those not paused: %+v, %v", due, err)
+	}
+	if all, err := s.Monitors(t.Context(), "a", 10); err != nil || len(all) != 1 || all[0].Name != "b" {
+		t.Errorf("those after a: %+v, %v", all, err)
+	}
+	check(t, s.DeleteMonitor(t.Context(), "a"))
+	if err := s.DeleteMonitor(t.Context(), "a"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("deleted again: %v", err)
+	}
+	if _, err := s.WatchedPage(t.Context(), "a", "https://example.com/"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("its page stays: %v", err)
+	}
+}
+
+func TestWhatAMonitorHoldsOfAPage(t *testing.T) {
+	s, _ := open(t, t.TempDir())
+	put(t, s, "a", start)
+	want := Watched{URL: "https://example.com/", Status: CouldNot, Title: "T", Options: "o", Held: json.RawMessage(`{"text":"x"}`), Failures: 2, Missing: 1,
+		Failure: failure.New(failure.Refused, "no").WithStatus(403), Read: start, Changed: start.Add(time.Second), Due: start.Add(time.Hour)}
+	check(t, s.Watch(t.Context(), "a", &want))
+	got, err := s.WatchedPage(t.Context(), "a", want.URL)
+	check(t, err)
+	if got.Status != want.Status || got.Title != "T" || got.Options != "o" || string(got.Held) != string(want.Held) || got.Failures != 2 || got.Missing != 1 ||
+		got.Failure.Status != 403 || !got.Read.Equal(want.Read) || !got.Changed.Equal(want.Changed) || !got.Due.Equal(want.Due) {
+		t.Errorf("%+v, want %+v", got, want)
+	}
+	for i := range 3 {
+		check(t, s.Watch(t.Context(), "a", &Watched{URL: fmt.Sprint(i), Status: New}))
+	}
+	first, next, err := s.Watched(t.Context(), "a", 0, 3, false)
+	if err != nil || len(first) != 3 || first[0].Held != nil {
+		t.Fatalf("%+v, %v", first, err)
+	}
+	if last, _, err := s.Watched(t.Context(), "a", next, 3, true); err != nil || len(last) != 1 || last[0].URL != "2" {
+		t.Errorf("%+v, %v", last, err)
+	}
+	check(t, s.Forget(t.Context(), "a", []string{"0", "2"}))
+	if left, _, err := s.Watched(t.Context(), "a", 0, 9, false); err != nil || len(left) != 2 {
+		t.Errorf("%d pages are left, %v", len(left), err)
+	}
+}
+
+func TestChanges(t *testing.T) {
+	s, now := open(t, t.TempDir())
+	put(t, s, "a", start)
+	put(t, s, "b", start)
+	add := func(monitor string, c Change) int64 {
+		t.Helper()
+		c.At, c.URL = now.Now(), "https://example.com/"
+		check(t, s.Watch(t.Context(), monitor, &Watched{URL: "https://example.com/", Status: Changed}, &c))
+		return c.ID
+	}
+	first := add("a", Change{Kind: PageNew, First: true, Title: "T", After: json.RawMessage(`"x"`), Original: []byte("<p>x"), Type: "text/html"})
+	now.Advance(time.Hour)
+	other := add("b", Change{Kind: PageFailed, Failure: failure.New(failure.Refused, "no")})
+	last := add("a", Change{Kind: PageChanged, Difference: json.RawMessage(`{"lines":1}`), Before: json.RawMessage(`"x"`), After: json.RawMessage(`"y"`)})
+	if first >= other || other >= last {
+		t.Errorf("numbers %d, %d, %d do not grow", first, other, last)
+	}
+	all, err := s.Changes(t.Context(), "", 0, 1<<20)
+	if err != nil || len(all) != 3 || !all[0].First || all[0].After != nil || all[1].Failure.Code != failure.Refused || string(all[2].Difference) != `{"lines":1}` {
+		t.Errorf("%+v, %v", all, err)
+	}
+	if some, err := s.Changes(t.Context(), "a", first, 1<<20); err != nil || len(some) != 1 || some[0].ID != last {
+		t.Errorf("those of a after the first: %+v, %v", some, err)
+	}
+	if one, err := s.Changes(t.Context(), "", 0, 1); err != nil || len(one) != 1 {
+		t.Errorf("more than fits: %d, %v", len(one), err)
+	}
+	if after, err := s.Before(t.Context(), "", 2); err != nil || after != other-1 {
+		t.Errorf("before the newest two: %d, %v", after, err)
+	}
+	if after, err := s.Before(t.Context(), "none", 2); err != nil || after != 0 {
+		t.Errorf("before the newest of none: %d, %v", after, err)
+	}
+	whole, err := s.Change(t.Context(), first)
+	if err != nil || string(whole.After) != `"x"` || string(whole.Original) != "<p>x" || whole.Type != "text/html" || whole.Before != nil {
+		t.Errorf("%+v, %v", whole, err)
+	}
+	check(t, s.ExpireChanges(t.Context(), "a", start.Add(time.Minute)))
+	if _, err := s.Change(t.Context(), first); !errors.Is(err, ErrNotFound) {
+		t.Errorf("an old change stays: %v", err)
+	}
+	if again := add("a", Change{Kind: PageChanged}); again <= last {
+		t.Errorf("a number is given again: %d", again)
+	}
+}
+
+func TestChecks(t *testing.T) {
+	s, _ := open(t, t.TempDir())
+	put(t, s, "a", start)
+	for i := range 103 {
+		at := start.Add(time.Duration(i) * time.Minute)
+		check(t, s.EndCheck(t.Context(), "a", &Check{Started: at, Ended: at.Add(time.Second), Counts: map[Status]int{Same: i}}, at.Add(time.Hour), i))
+	}
+	checks, err := s.Checks(t.Context(), "a")
+	if err != nil || len(checks) != 100 || checks[0].Counts[Same] != 102 {
+		t.Errorf("%d checks, %v", len(checks), err)
+	}
+	m, err := s.Monitor(t.Context(), "a")
+	if err != nil || m.Failures != 102 || !m.Checked.Equal(start.Add(102*time.Minute+time.Second)) || !m.Due.Equal(start.Add(162*time.Minute)) {
+		t.Errorf("%+v, %v", m, err)
+	}
+	check(t, s.EndCheck(t.Context(), "gone", &Check{Started: start, Ended: start}, start, 0))
+}

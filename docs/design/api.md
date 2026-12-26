@@ -21,6 +21,13 @@ One API for everything webb does, designed for it ([ADR 0004](../adr/0004-one-ap
 | See how far a crawl is | `GET /v1/crawls/{id}` |
 | Take its pages | `GET /v1/crawls/{id}/pages` |
 | Cancel it | `POST /v1/crawls/{id}/cancel` |
+| Write, see or delete a monitor | `PUT`, `GET` and `DELETE /v1/monitors/{name}` |
+| List the monitors | `GET /v1/monitors` |
+| Check now, pause, resume | `POST /v1/monitors/{name}/check`, `/pause` and `/resume` |
+| See what a monitor holds of its pages | `GET /v1/monitors/{name}/pages` |
+| See its checks | `GET /v1/monitors/{name}/checks` |
+| Take the changes, of all monitors or one | `GET /v1/changes` |
+| Take one change whole | `GET /v1/changes/{id}`, `/v1/changes/{id}/original` |
 | Health | `GET /health`, which says `{"status": "ok"}` while the server runs |
 
 ## Conventions
@@ -158,6 +165,76 @@ Starting one answers 201 with the crawl, and so does each question after it:
 - The list holds every page in the order they were read: as `POST /v1/scrape` answers it, or with the `error` that kept it from being read.
 - One answer holds up to 10 MB. `next_cursor` is there as long as the crawl runs or more pages are left, so a program that asks until there is none has read all of them. An answer without pages means that no others have been read yet.
 
+## Monitoring
+
+[monitoring.md](monitoring.md) says how a monitor works. It is known by a name its user gives it: letters, digits, `-`, `_` and `.`, at most 100 of them. Writing it whole makes it, or replaces what it was told and keeps what it holds, so a program or a file can write the same monitor again and again.
+
+```bash
+curl -X PUT http://127.0.0.1:9322/v1/monitors/pricing -d '{
+  "urls": ["https://example.com/pricing"],
+  "page": {"include": [".plans"]},
+  "schedule": "every 30m",
+  "notify": ["…"]
+}'
+```
+
+It takes the options of a [crawl](#reading-many-pages), and:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `schedule` | | [When](monitoring.md#schedules) to check |
+| `timezone` | `"UTC"` | The time zone the schedule's times of day are in, as in `"Europe/Berlin"` |
+| `notify` | | [Where](notifications.md) to send changes |
+| `keep_days` | `30` | How long the history is kept, up to 3,650 days |
+
+The answer, and that of `GET`, is the monitor as it was written, without the values that may be secret, and how it stands:
+
+```json
+{
+  "name": "pricing",
+  "urls": ["https://example.com/pricing"],
+  "page": {"include": [".plans"]},
+  "schedule": "every 30m",
+  "state": "active",
+  "pages": 1, "failing": 0,
+  "checked_at": "2026-12-01T08:00:00Z",
+  "next_check_at": "2026-12-01T08:30:00Z"
+}
+```
+
+`state` is `active`, `checking` or `paused`. `pages` counts those it holds, and `failing` those of them that could not be read the last time.
+
+### Pages and checks
+
+- `GET /v1/monitors/{name}/pages` lists each page under `pages`, with its `url`, `title`, `status` ([as in its last check](monitoring.md#a-check)), `read_at`, `changed_at` and, when it could not be read, the `error`.
+- `GET /v1/monitors/{name}/checks` lists the checks under `checks`, the newest first, with `started_at`, `ended_at`, how many pages had each status, and the `error` that kept a site from being read at all.
+
+### Changes
+
+`GET /v1/changes` gives the changes under `changes`, the oldest first, of all monitors or with `?monitor=` of one:
+
+```json
+{
+  "changes": [
+    {
+      "id": "1024",
+      "monitor": "pricing",
+      "url": "https://example.com/pricing",
+      "at": "2026-12-01T08:30:00Z",
+      "kind": "changed",
+      "title": "Pricing",
+      "difference": {}
+    }
+  ],
+  "next_cursor": "1024"
+}
+```
+
+- `kind` is `new`, `changed`, `removed`, `failed` when a page cannot be read any more, or `recovered` when it can again. The pages of a monitor's first check are `new` with `"first": true`, and are not sent anywhere.
+- `difference` is [what changed](monitoring.md#what-is-compared), and `error` why a page cannot be read.
+- `next_cursor` is always there. A program keeps it and asks again with it later: it gets every change once, in order, and misses none that is still kept. `?last=20` starts with the newest 20.
+- `GET /v1/changes/{id}` adds the page's content `before` and `after`. `GET /v1/changes/{id}/original` is the response as the site served it, with its type.
+
 ## Errors
 
 ```json
@@ -171,7 +248,7 @@ Starting one answers 201 with the crawl, and so does each question after it:
 | 400 | `invalid_request`, `address_not_allowed` | The request asks for something webb cannot do, or an address it may not reach |
 | 401 | `unauthorized` | The token is missing or wrong |
 | 403 | `forbidden` | The request came from another site's page, or by a name that is not the server's |
-| 404 | `unknown_route`, `unknown_crawl` | There is none; for a route, the message names those there are |
+| 404 | `unknown_route`, `unknown_crawl`, `unknown_monitor`, `unknown_change` | There is none; for a route, the message names those there are |
 | 409 | `ended` | The crawl to cancel has ended |
 | 422 | [the failure's](reading.md#failures) | The page could not be read |
 | 429 | `busy` | The server has as much to do as it takes: 100 pages and maps being read, 1,000 unfinished crawls. `Retry-After` says when to ask again |
