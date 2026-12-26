@@ -1,0 +1,89 @@
+# Architecture
+
+webb is one executable. It reads a page or a site when asked, and, as a server, keeps reading on a schedule.
+
+```
+  webb scrape | crawl | map          webb serve                     webb mcp
+            |                HTTP API /v2, schedules               tools over stdio
+            |                          |                                 |
+            +--------------+-----------+---------------+-----------------+
+                           |                           |
+                      reading a site              monitoring
+                  (robots, sitemaps, links)   (compare, confirm, notify)
+                           |                           |
+                           +-------------+-------------+
+                                         |
+                                  reading a page
+                              /          |          \
+                          fetch      Chromium      content
+                      (every request) (when needed) (Markdown, links, ...)
+```
+
+- **Reading a page** takes an address and options, and gives formats or a named failure. It holds no state. [design/reading.md](design/reading.md)
+- **Reading a site** finds addresses in the sitemap and in links, and reads each page. [design/crawling.md](design/crawling.md)
+- **Monitoring** repeats either on a schedule, compares with what it holds, confirms and notifies. [design/monitoring.md](design/monitoring.md)
+- **The command line** runs reading in its own process, and talks to a server for monitors. [design/cli.md](design/cli.md)
+- **The server** offers all of it over HTTP and keeps jobs and monitors on disk. [design/api.md](design/api.md)
+
+## Rules that hold everywhere
+
+1. **A failure is never content.** What could not be read is a failure with a [code](design/reading.md#failures): not an empty page, not the error page's text, not "nothing changed".
+2. **One way out.** Every request webb or its browser makes goes through one component, which spaces requests to a host, keeps `Retry-After`, and refuses addresses the process may not reach ([ADR 0006](adr/0006-addresses-it-may-reach.md)).
+3. **One way to read.** A command, an API request, a crawl and a monitor read a page through the same code with the same options.
+4. **webb does not hide.** It names itself and evades nothing ([ADR 0005](adr/0005-honest-client.md)).
+5. **Everything has a bound.** Bodies, pages, redirects, queues, time and stored history each have a limit. Reaching one is reported, never silent.
+6. **Secrets stay secret.** Tokens, passwords and the headers a user sends never appear in logs, errors, results or notifications.
+
+## Storage
+
+A server keeps everything in one data directory:
+
+| | Contents |
+|---|---|
+| `webb.db` | SQLite: jobs, their pages, monitors, checks, changes and deliveries |
+| `pages/` | What pages said, compressed with zstd, named by SHA-256, stored once however often it is read |
+
+- Jobs continue after a restart where they stopped.
+- A finished job is kept for 24 hours. A monitor's history is kept for as long as the monitor says, and the originals a change refers to stay with it.
+- The commands `scrape`, `crawl` and `map` store nothing.
+
+## Security
+
+- **Input is untrusted:** addresses, options, pages, sitemaps and documents. Each is parsed within limits. A page's content is data and is never executed outside Chromium, and Chromium starts with a fresh profile, sandboxed.
+- **The API** listens on loopback, or elsewhere with a token. Tokens are compared in constant time.
+- **Webhooks** are signed with the monitor's secret, and go only where a request may go.
+- **What webb sends out:** requests to the sites it is asked to read, and notifications to the destinations its user names. There is no telemetry and no update check.
+
+Reporting a problem: [SECURITY.md](../SECURITY.md).
+
+## Technology
+
+| Layer | Choice |
+|---|---|
+| Language | Go, without cgo; the version is in `go.mod` |
+| HTTP | The standard library |
+| HTML | `golang.org/x/net/html`, `github.com/andybalholm/cascadia` for selectors |
+| Markdown | `github.com/JohannesKaufmann/html-to-markdown` |
+| Browser | Chromium over the DevTools protocol, `github.com/chromedp/chromedp` |
+| Storage | SQLite through `modernc.org/sqlite`; `github.com/klauspost/compress` for zstd |
+| Checks | `gofmt`, `go vet`, `staticcheck`, `go test -race` |
+
+A dependency beyond this table needs a reason, a permissive license compatible with Apache-2.0 (MIT, BSD, ISC, Apache-2.0 or MPL-2.0), and a line here.
+
+## Packages
+
+| Package | Owns |
+|---|---|
+| `cmd/webb` | The command line, and putting the parts together |
+| `internal/clock` | The current time; the only place that reads it |
+| `internal/failure` | The failure codes and their meaning |
+| `internal/address` | Which addresses may be reached, and the one form each is written in |
+| `internal/fetch` | Every HTTP request: spacing, redirects, limits, and telling a refusal from a page |
+| `internal/browser` | Chromium: finding or connecting to it, loading a page, screenshots |
+| `internal/content` | Turning a response into Markdown, HTML, links and metadata |
+| `internal/scrape` | Reading one page: options, the choice between a request and Chromium, formats |
+| `internal/site` | Reading a site: `robots.txt`, sitemaps, links, order and limits |
+| `internal/store` | The data directory; the only package that touches the database |
+| `internal/api` | The HTTP API |
+
+`internal/lint` checks the boundaries: only `internal/clock` reads the time, only `internal/fetch` makes requests, only `internal/store` opens the database, and only `cmd/webb` puts the parts together.

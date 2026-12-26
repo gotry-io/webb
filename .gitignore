@@ -1,0 +1,13 @@
+# Notes tied to one deployment, kept out of the repository
+/private/
+
+# Build output
+/webb
+/dist/
+
+# Data a local server writes
+/data/
+
+# System and editors
+.DS_Store
+*.swp

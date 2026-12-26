@@ -1,0 +1,56 @@
+# Roadmap
+
+| Milestone | Status |
+|---|---|
+| [M1 Read](#m1-read) | in progress |
+| [M2 Keep reading](#m2-keep-reading) | planned |
+| [M3 Easy to start](#m3-easy-to-start), first release | planned |
+| [M4 Pages that need more](#m4-pages-that-need-more) | planned |
+| [M5 Language models](#m5-language-models) | planned |
+
+## M1 Read
+
+Pages and sites, from the command line and over the API.
+
+- [x] Scrape a page over HTTP: Markdown, HTML, raw HTML, links, metadata; main content; include and exclude selectors
+- [x] Named failures: refusals, challenge pages, error pages, empty shells
+- [x] Map a site from its sitemaps and links; crawl it with limits, path rules and `robots.txt`
+- [x] Chromium for pages that need it: waiting, screenshots, mobile and viewport
+- [ ] The v2 API for scrape, map, crawl and batch; jobs that outlive a restart
+- [ ] PDF, Word, Excel and PowerPoint documents as Markdown
+- [ ] Feeds (RSS, Atom, JSON Feed) as Markdown and links
+
+Done when the official Firecrawl SDKs for Python and Node run their scrape, crawl, map and batch calls against webb, and a crawl of 1,000 pages survives a restart in the middle.
+
+## M2 Keep reading
+
+- [ ] Monitors on pages and sites, with cron or plain schedules in a time zone
+- [ ] Changes confirmed by a second read, with differences by line and by field
+- [ ] Signed webhooks in order, retried for three days; changes also readable in order over the API
+- [ ] Messages by email, Slack, Telegram, Discord and ntfy, holding the change itself
+- [ ] A message when a monitor cannot read its page, and when it can again
+- [ ] Monitors as files, applied with one command
+
+Done when a monitor of 100 pages runs for a week without a false alarm on pages that did not change.
+
+## M3 Easy to start
+
+- [ ] MCP server with every operation
+- [ ] Install script, Homebrew, container image, signed release archives
+- [ ] Website with a guide, the API reference and recipes
+- [ ] First public release
+
+Done when a new user has a page's Markdown a minute after finding the project, and a monitor's message within five.
+
+## M4 Pages that need more
+
+- [ ] Page actions: click, type, scroll, wait, press
+- [ ] Sessions: log in once, use the session in requests and monitors
+- [ ] Conditions: notify only when a value rises, falls, or matches
+- [ ] Times of day and days of the week in which a monitor runs
+- [ ] Differences between screenshots
+- [ ] Import from changedetection.io
+
+## M5 Language models
+
+- [ ] Fields by schema or prompt, summaries, change summaries and judgments, with the user's own key ([ADR 0007](adr/0007-optional-language-models.md))
