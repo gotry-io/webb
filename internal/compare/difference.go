@@ -4,6 +4,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"maps"
+	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -549,8 +550,19 @@ func fieldLine(op Op, name, value string) Line {
 func (d *Difference) Whole() bool { return d.Cut == 0 && !d.lost }
 
 // Text shows the difference in at most so many characters, line by line as "diff" does:
-// "- " before what went, "+ " before what came. It says how much it leaves out.
-func (d *Difference) Text(limit int) string {
+// "- " before what went, "+ " before what came. A value that changed is on one line, as
+// "price: $20 → $25". It says how much it leaves out.
+func (d *Difference) Text(limit int) string { return d.text(limit, "  ") }
+
+// Unchanged is what stands before the lines around a change in Marked.
+const Unchanged = "unchanged: "
+
+// Marked is all of Text for a language model. Small ones take a line without a mark for
+// something new.
+func (d *Difference) Marked() string { return d.text(math.MaxInt, Unchanged) }
+
+// text has kept before the lines that stand around what changed.
+func (d *Difference) text(limit int, kept string) string {
 	var t text
 	for _, f := range d.Fields {
 		t.add(1, f.Name+": "+ValueText(f.Old)+" → "+ValueText(f.New))
@@ -558,10 +570,10 @@ func (d *Difference) Text(limit int) string {
 	for _, n := range d.News() {
 		t.add(1, "+ "+n.Name)
 		for _, about := range n.About {
-			t.add(0, "  "+about)
+			t.add(0, "+   "+about)
 		}
 		if n.URL != "" && n.URL != n.Name {
-			t.add(0, "  url: "+n.URL)
+			t.add(0, "+   url: "+n.URL)
 		}
 	}
 	if others := d.Others(); others != "" {
@@ -581,7 +593,7 @@ func (d *Difference) Text(limit int) string {
 			case Removed:
 				t.add(1, "- "+l.Text)
 			default:
-				t.add(0, "  "+l.Text)
+				t.add(0, kept+l.Text)
 			}
 		}
 	}

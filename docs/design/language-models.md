@@ -159,7 +159,7 @@ Whatever is in doubt is told:
 
 - **Beside `notify_when`,** either is enough: what meets a condition is told, and the model judges the rest. So a condition is where to put what must not be missed. New [entries](extraction.md#entries) of a list are all shown then, also beside one that meets a condition, since the others may be what the words describe.
 - **After the change is confirmed,** and before it is stored: a page that differs is read [twice](../adr/0008-a-change-is-confirmed.md) first, so chance costs nothing, and whoever reads along sees each change with its judgment. A page's first reading is not judged, nor is a check without changes. So a monitor of 1,000 pages costs what changes on them, not what they hold.
-- **It is given the difference,** as a person gets it, with the headings and lines around it, the page's title, and the user's sentence; of a page that is new, its content.
+- **It is given the difference,** with the headings and lines around it, the page's title, and the user's sentence; of a page that is new, its content. Each line around it says `unchanged:` before its text. Without that, a model with 4 billion parameters took such lines for a part of the change in three of the nine it was tried with.
 - **Each change is judged once and by itself.** What adds up over many changes is a condition's work: `price falls by 5%`.
 - **A model that is slow** holds up its monitor's check, for 10 minutes at most, and no other one. When the server is stopped meanwhile, the check is made again.
 

@@ -53,7 +53,7 @@ func (b *bench) verdicts(after int64) string {
 }
 
 func TestWhatMatters(t *testing.T) {
-	b := newBench(t, map[string]string{"/a": "<p>$20</p>", "/b": "<p>$20</p>"})
+	b := newBench(t, map[string]string{"/a": "<p>$20</p>", "/b": "<p>$20</p><p>A month.</p>"})
 	m := thinking(b)
 	b.put("m", `{"urls": ["@/a", "@/b"], "schedule": "every 1h", "notify": ["`+chat+`"], "notify_about": "prices", "notify_summary": true}`)
 	b.want("the first check", b.comes("m"), "new /a*, new /b*")
@@ -71,10 +71,13 @@ func TestWhatMatters(t *testing.T) {
 		t.Errorf("the model was told %q", told)
 	}
 
-	b.show(map[string]string{"/b": "<p>$25</p>"})
+	b.show(map[string]string{"/b": "<p>$25</p><p>A month.</p>"})
 	b.want("what matters", b.comes("m"), "changed /b")
 	b.want("is told", b.tells(), "chat.example: changed /b")
-	b.want("in these words", b.reads(), "Summary by a-model: Something changed.\nIt matters, says a-model: It is about prices.\n- $20\n+ $25")
+	b.want("in these words", b.reads(), "Summary by a-model: Something changed.\nIt matters, says a-model: It is about prices.\n- $20\n+ $25\n  A month.")
+	if told := m.Told(); told[len(told)-1] != "- $20\n+ $25\nunchanged: A month." {
+		t.Errorf("the model was told %q", told[len(told)-1])
+	}
 	if c := b.last.Changes[0]; !strings.Contains(string(c.Model), `"matters":true`) {
 		t.Errorf("a program would be told %s", c.Model)
 	}

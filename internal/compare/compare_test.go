@@ -662,7 +662,7 @@ func entries(keys ...string) Content {
 func TestEntries(t *testing.T) {
 	w := watching(t, entries("b", "a"))
 	w.tells(w.check(time.Hour, entries("a", "b")), "")
-	w.tells(w.check(time.Hour, entries("d", "c", "b")), "+ About d\n  url: https://example.com/d\n+ About c\n  url: https://example.com/c")
+	w.tells(w.check(time.Hour, entries("d", "c", "b")), "+ About d\n+   url: https://example.com/d\n+ About c\n+   url: https://example.com/c")
 	if len(w.held.Entries) != 3 {
 		t.Errorf("held are %+v", w.held.Entries)
 	}
@@ -675,7 +675,7 @@ func TestEntries(t *testing.T) {
 	if r.asideFor(Unstable) != "- About e" {
 		t.Errorf("unstable: %q", r.asideFor(Unstable))
 	}
-	w.tells(w.check(time.Hour, entries("e", "a")), "+ About e\n  url: https://example.com/e")
+	w.tells(w.check(time.Hour, entries("e", "a")), "+ About e\n+   url: https://example.com/e")
 	// Something else under a known key is no change.
 	c := entries("a")
 	c.Entries[0].Fields["title"] = value("Another title")

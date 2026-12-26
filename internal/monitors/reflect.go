@@ -13,12 +13,8 @@ import (
 	"github.com/gotry-io/webb/internal/store"
 )
 
-const (
-	// maxThought is how long a language model may take for all changes of a check.
-	maxThought = 10 * time.Minute
-	// all is more than a difference has characters.
-	all = 1 << 20
-)
+// maxThought is how long a language model may take for all changes of a check.
+const maxThought = 10 * time.Minute
 
 // reflect has the user's language model say whether a change matters and what it is about,
 // as far as the monitor asks. It can hold a change back that meets no condition, and
@@ -35,7 +31,7 @@ func (c *check) reflect(change *store.Change, r *compare.Result) (err error) {
 	if asked.New {
 		asked.Text = wholly(&r.Held.Content)
 	} else {
-		asked.Text, asked.Cut = r.Difference.Text(all), !r.Difference.Whole()
+		asked.Text, asked.Cut = r.Difference.Marked(), !r.Difference.Whole()
 	}
 	v, err := c.verdict(asked, about)
 	if err != nil {
@@ -77,7 +73,7 @@ func wholly(c *compare.Content) string {
 		parts = append(parts, name+": "+compare.ValueText(c.Fields[name]))
 	}
 	if len(c.Entries) > 0 {
-		parts = append(parts, (&compare.Difference{Entries: c.Entries}).Text(all))
+		parts = append(parts, (&compare.Difference{Entries: c.Entries}).Marked())
 	}
 	return strings.TrimSpace(strings.Join(parts, "\n") + "\n\n" + c.Markdown)
 }
