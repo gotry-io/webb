@@ -64,6 +64,7 @@ Reporting a problem: [SECURITY.md](../SECURITY.md).
 | Documents | PDFium in WebAssembly, `github.com/klippa-app/go-pdfium` with `github.com/tetratelabs/wazero`; `github.com/xuri/excelize` ([why](design/documents.md#why-pdfium)) |
 | Browser | Chromium over the DevTools protocol, `github.com/chromedp/chromedp` |
 | Storage | SQLite through `modernc.org/sqlite`; `github.com/klauspost/compress` for zstd |
+| Monitors in files | YAML through `go.yaml.in/yaml` ([why](design/cli.md#monitors-in-a-file)) |
 | Checks | `gofmt`, `go vet`, `staticcheck`, `go test -race`; `github.com/santhosh-tekuri/jsonschema` in tests ([why](design/openapi.md#the-validator)) |
 
 A dependency beyond this table needs a reason, a permissive license compatible with Apache-2.0 (MIT, BSD, ISC, Apache-2.0 or MPL-2.0), and a line here.
@@ -92,6 +93,7 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/monitors` | Monitors: checking their pages when they are due, keeping what changed, telling it |
 | `internal/crawls` | Crawls that run on a server: starting, going on after a restart, cancelling, expiring |
 | `internal/api` | The HTTP API |
+| `internal/client` | The API from outside: the server a command or an assistant talks to |
 | `internal/mcp` | The MCP server: the protocol, the tools, and long answers in parts |
 | `packaging` | What a release is made of beside the program ([design/release.md](design/release.md)) |
 
