@@ -95,8 +95,8 @@ func Of(ctx context.Context, body []byte, contentType, address string, s Selecti
 		}
 	case kind == "application/xml" || kind == "text/xml" || strings.HasSuffix(kind, "+xml"):
 		fence = "xml"
-	case strings.HasPrefix(kind, "text/"):
-		fence = strings.TrimPrefix(kind, "text/")
+	case strings.HasPrefix(kind, "text/") || isText(text):
+		fence = language(kind)
 	case s.Files:
 		return ofFile(body), nil
 	default:
@@ -108,6 +108,16 @@ func Of(ctx context.Context, body []byte, contentType, address string, s Selecti
 		c.Markdown = fenced(said, fence)
 	}
 	return c, nil
+}
+
+// language is that of a text, as its media type names it: YAML is application/yaml, and
+// application/x-yaml where it had no name yet.
+func language(kind string) string {
+	of, name, _ := strings.Cut(kind, "/")
+	if of != "text" && of != "application" {
+		return ""
+	}
+	return strings.TrimPrefix(name[strings.LastIndexByte(name, '+')+1:], "x-")
 }
 
 func isHTML(kind string) bool { return kind == "text/html" || kind == "application/xhtml+xml" }
@@ -125,16 +135,16 @@ func TypeOf(body []byte, contentType string) string {
 // names another encoding.
 func Decode(body []byte, contentType string) []byte {
 	if _, params, _ := mime.ParseMediaType(contentType); params["charset"] != "" {
-		return utf8(body, contentType)
+		return inUTF8(body, contentType)
 	}
 	return bytes.TrimPrefix(body, []byte("\ufeff"))
 }
 
 // UTF8 is a text response in UTF-8, by its header, its byte order mark or its own meta
 // element.
-func UTF8(body []byte, contentType string) string { return string(utf8(body, contentType)) }
+func UTF8(body []byte, contentType string) string { return string(inUTF8(body, contentType)) }
 
-func utf8(body []byte, contentType string) []byte {
+func inUTF8(body []byte, contentType string) []byte {
 	encoding, _, _ := charset.DetermineEncoding(body[:min(len(body), 1024)], contentType)
 	out, err := encoding.NewDecoder().Bytes(body)
 	if err != nil {
@@ -174,7 +184,7 @@ func Parse(b *Budget, body []byte, contentType, address string) (*html.Node, *ur
 	if kind := TypeOf(body, contentType); !isHTML(kind) {
 		return nil, nil, failure.New(failure.UnsupportedType, "a response of type %s has no elements to select", failure.Said(kind))
 	}
-	body = utf8(body, contentType)
+	body = inUTF8(body, contentType)
 	if len(body) > MaxHTML {
 		return nil, nil, failure.New(failure.TooLarge, "the page's HTML is larger than %d MB", MaxHTML>>20)
 	}

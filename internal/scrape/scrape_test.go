@@ -405,7 +405,7 @@ func TestLargePagesTakeTurns(t *testing.T) {
 	if err := content.Turn(other); err != nil {
 		t.Fatal(err)
 	}
-	plainly := func(o *Options) { o.Browser = Never }
+	plainly := func(o *Options) { o.Browser, o.Timeout = Never, maxTimeout }
 	type outcome struct {
 		name string
 		err  error

@@ -196,14 +196,19 @@ func TestOtherTypes(t *testing.T) {
 		{"text/css", "a{}\n```\nb{}", "````css\na{}\n```\nb{}\n````"},
 		{"", "<!doctype html><p>Text", "Text"},
 		{"application/octet-stream", "just text", "just text"},
+		{"application/yaml", "a: 1\nb: é\n", "```yaml\na: 1\nb: é\n```"},
+		{"application/vnd.oai.openapi+yaml", "a: 1", "```yaml\na: 1\n```"},
+		{"application/x-sh; charset=iso-8859-1", "echo caf\xe9", "```sh\necho café\n```"},
+		{"text/x-python", "a = 1", "```python\na = 1\n```"},
+		{"video/mp2t", "let a: number", "let a: number"},
 	} {
 		c, err := Of(t.Context(), []byte(test.body), test.kind, address, s, false)
 		if err != nil || c.Markdown != test.want {
 			t.Errorf("%q: %+v, %v; want %q", test.kind, c, err, test.want)
 		}
 	}
-	for _, kind := range []string{"image/png", "application/zip", ""} {
-		if _, err := Of(t.Context(), []byte("\x89PNG\x00\x01"), kind, address, s, false); !failure.Is(err, failure.UnsupportedType) {
+	for kind, body := range map[string]string{"image/png": "\x89PNG\x00\x01", "": "\x89PNG\x00\x01", "application/zip": strings.Repeat("a", 5000) + "\xe9"} {
+		if _, err := Of(t.Context(), []byte(body), kind, address, s, false); !failure.Is(err, failure.UnsupportedType) {
 			t.Errorf("%q: %v, want unsupported_type", kind, err)
 		}
 	}
@@ -253,7 +258,8 @@ func TestFiles(t *testing.T) {
 		kind, body, want string
 		file             bool
 	}{
-		{"application/zip", "abc", "Size: 3 bytes\n\nSHA-256: ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", true},
+		{"application/zip", "\x00bc", "Size: 3 bytes\n\nSHA-256: 4075b6a68556aaa03188190d906199743692269dd8556b034c418f194a70e188", true},
+		{"application/yaml", "a: 1", "```yaml\na: 1\n```", false},
 		{"", "\x89PNG\x00", "Size: 5 bytes\n\nSHA-256: ad91235e882292469812e16da0b8fc77075a7c6d6f8760c24be14a5c792508cf", true},
 		{"application/zip", "", "", true},
 		{"text/plain", "abc", "abc", false},
@@ -266,7 +272,7 @@ func TestFiles(t *testing.T) {
 	}
 	s, _ = Select(true, []string{"p"}, nil)
 	s.Files = true
-	if _, err := Of(t.Context(), []byte("abc"), "application/zip", address, s, false); !failure.Is(err, failure.UnsupportedType) {
+	if _, err := Of(t.Context(), []byte("\x00bc"), "application/zip", address, s, false); !failure.Is(err, failure.UnsupportedType) {
 		t.Errorf("elements of a file: %v", err)
 	}
 }

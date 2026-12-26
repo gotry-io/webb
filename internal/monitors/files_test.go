@@ -30,7 +30,7 @@ func TestJSON(t *testing.T) {
 
 // A file that is no page is known by its checksum, and whoever watches it is told so.
 func TestFiles(t *testing.T) {
-	b := newBench(t, map[string]string{"/fw.zip": "PK one", "/bad.pdf": "%PDF-1.7 nothing", "/": `<a href="/fw">Firmware</a>`, "/fw": ">/fw.zip"})
+	b := newBench(t, map[string]string{"/fw.zip": "PK\x03\x04 one", "/bad.pdf": "%PDF-1.7 nothing", "/": `<a href="/fw">Firmware</a>`, "/fw": ">/fw.zip"})
 	b.put("m", `{"urls": ["@/fw.zip"], "schedule": "every 12h", "notify": ["`+chat+`"]}`)
 	b.want("the first check", b.comes("m"), "new /fw.zip*")
 	warned := func() string {
@@ -44,16 +44,16 @@ func TestFiles(t *testing.T) {
 	b.want("what is compared", warned(), warning)
 	b.want("the same file", b.comes("m"), "")
 	b.want("it is said each time", warned(), warning)
-	b.show(map[string]string{"/fw.zip": "PK two"})
+	b.show(map[string]string{"/fw.zip": "PK\x03\x04 two"})
 	b.want("another one", b.comes("m"), "changed /fw.zip")
 	b.tells()
 	if got := b.reads(); !strings.Contains(got, "+ SHA-256: ") || strings.Contains(got, "+ Size: ") {
 		t.Errorf("a person reads %s", got)
 	}
-	if c, err := b.store.Change(t.Context(), b.seen); err != nil || string(c.Original) != "PK two" {
+	if c, err := b.store.Change(t.Context(), b.seen); err != nil || string(c.Original) != "PK\x03\x04 two" {
 		t.Errorf("what is kept: %q, %v", c.Original, err)
 	}
-	b.show(map[string]string{"/fw.zip": "PK three|PK four|PK five|PK six"})
+	b.show(map[string]string{"/fw.zip": "PK\x03\x04 three|PK\x03\x04 four|PK\x03\x04 five|PK\x03\x04 six"})
 	b.want("one that is made for each request", b.comes("m"), "")
 
 	b.put("n", `{"urls": ["@/bad.pdf"], "schedule": "every 1h"}`)

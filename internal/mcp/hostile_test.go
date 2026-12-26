@@ -41,7 +41,7 @@ var hostile = map[string]struct {
 	"/header":          {"HTTP/1.1 200 OK\r\n" + token + "\r\n", "", failure.Network},
 	"/length":          {"HTTP/1.1 200 OK\r\nContent-Length: " + claim + "\r\n", "", failure.Network},
 	"/encoding":        {"HTTP/1.1 200 OK\r\nTransfer-Encoding: " + claim + "\r\n", "", failure.Network},
-	"/type-token":      {"HTTP/1.1 200 OK\r\nContent-Type: application/" + token + "\r\n", "x", failure.UnsupportedType},
+	"/type-token":      {"HTTP/1.1 200 OK\r\nContent-Type: application/" + token + "\r\n", "\x00", failure.UnsupportedType},
 	"/feed":            {"HTTP/1.1 200 OK\r\nContent-Type: application/rss+xml\r\n", "<rss><channel><" + token + "></x></channel></rss>", failure.UnsupportedType},
 	"/sheet":           {"HTTP/1.1 200 OK\r\nContent-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\r\n", "PK\x03\x04 " + claim, failure.UnsupportedType},
 }

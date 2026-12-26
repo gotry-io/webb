@@ -1,6 +1,10 @@
 package content
 
-import "bytes"
+import (
+	"bytes"
+	"slices"
+	"unicode/utf8"
+)
 
 // htmlTags begin a body a browser takes for HTML when it is served without a type, each
 // followed by a space or a ">" (WHATWG MIME Sniffing, identifying an unknown type).
@@ -21,13 +25,19 @@ func sniff(body []byte) string {
 			return kind
 		}
 	}
-	if len(head) == 0 {
-		return "text/plain"
-	}
-	for _, b := range head {
-		if b <= 0x08 || b == 0x0B || (b >= 0x0E && b <= 0x1A) || (b >= 0x1C && b <= 0x1F) {
-			return "application/octet-stream"
-		}
+	if binary(head) {
+		return "application/octet-stream"
 	}
 	return "text/plain"
 }
+
+// binary reports whether there are bytes that no text has.
+func binary(head []byte) bool {
+	return slices.ContainsFunc(head, func(b byte) bool {
+		return b <= 0x08 || b == 0x0B || (b >= 0x0E && b <= 0x1A) || (b >= 0x1C && b <= 0x1F)
+	})
+}
+
+// isText reports whether a body in UTF-8 is a text, whatever its type says: many texts have
+// a type that does not begin with text/, and servers give a .ts file one of video.
+func isText(body []byte) bool { return len(body) > 0 && utf8.Valid(body) && !binary(body) }
