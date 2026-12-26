@@ -62,6 +62,8 @@ Understand a problem before changing anything: whether it is one, why it happens
 ## Commands
 
 ```bash
-make check  # format, vet, staticcheck, tests with the race detector
+make check  # format, vet, staticcheck, tests with the race detector, links in the documents
 make build  # ./webb
+
+go -C website run . --output public  # the website, to look at
 ```

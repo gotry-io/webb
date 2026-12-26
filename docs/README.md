@@ -18,4 +18,5 @@ How to work on webb (conventions for code, documents, tests and commits) is in [
 
 - A feature has a design document before it has code. When the two disagree, the document is changed first.
 - Each piece of knowledge is written in one place; elsewhere there is a summary and a link.
+- A document is also a page of the [website](design/website.md), and a link to a file or a section that is not there fails `make check`.
 - Documents describe the current state. History is in git and in the [changelog](../CHANGELOG.md).

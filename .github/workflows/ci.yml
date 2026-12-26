@@ -39,3 +39,4 @@ jobs:
       - run: make build
       # go.mod and go.sum name what the code uses, and nothing else
       - run: go mod tidy -diff
+      - run: go -C website mod tidy -diff
