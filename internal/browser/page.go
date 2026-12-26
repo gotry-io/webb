@@ -60,8 +60,9 @@ type page struct {
 	heard  *atomic.Uint64     // counts what the browser tells
 	clock  clock.Clock
 	client *fetch.Client
-	doing  string // the action under way, empty when none is
-	asked  bool   // the browser was told the address
+	doing  string   // the action under way, empty when none is
+	asked  bool     // the browser was told the address
+	short  []string // what actions that ended at their number left, for who reads the page
 	gate   *fetch.Gate
 
 	mu       sync.Mutex
@@ -455,6 +456,7 @@ func (p *page) capture() (*scrape.Rendering, error) {
 	}
 	out := &scrape.Rendering{Response: *answer(document)}
 	out.URL, out.Type, out.Body, out.At = now.URL, "text/html; charset=utf-8", []byte(now.HTML), p.clock.Now()
+	out.Unfinished = p.short
 	if err := p.client.Check(&out.Response); err != nil {
 		return nil, err
 	}

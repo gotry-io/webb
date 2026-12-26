@@ -44,7 +44,7 @@ type element struct {
 	X     float64 `json:"x"`
 	Y     float64 `json:"y"`
 	Set   bool    `json:"set"`   // the text is in the field already
-	Moved bool    `json:"moved"` // there was more to scroll to
+	Moved bool    `json:"moved"` // there was more to scroll to, or is
 }
 
 // act does the actions of the options, one after the other.
@@ -129,7 +129,14 @@ func (p *page) click(a scrape.Action) error {
 			return err
 		}
 	}
-	return nil
+	if a.Times == nil {
+		return nil
+	}
+	e, err := p.ask(ask{Do: "find", Selector: a.Click})
+	if err == nil && e.Why == "" {
+		p.short = append(p.short, fmt.Sprintf("%s: the element was still there after %d times, so the page may hold more", p.doing, times))
+	}
+	return err
 }
 
 // scroll goes down a window at a time, and is done early at an end where nothing more
@@ -149,28 +156,42 @@ func (p *page) scroll(a scrape.Action) error {
 			return err
 		}
 	}
-	return p.did(quiet)
+	if err := p.did(quiet); err != nil {
+		return err
+	}
+	e, err := p.ask(ask{Do: "below", Selector: a.In})
+	if err == nil && e.Moved {
+		p.short = append(p.short, p.doing+": the page goes on below, so it may hold more")
+	}
+	return err
+}
+
+// ask asks the page once, and err is why there is no page to ask any more.
+func (p *page) ask(q ask) (*element, error) {
+	text, err := json.Marshal(q)
+	if err != nil {
+		return nil, err
+	}
+	e, err := evaluate[*element](p, "("+acting+")("+string(text)+")")
+	switch {
+	case failure.Of(err) != nil:
+		return nil, err
+	case p.ctx.Err() != nil:
+		return nil, p.ctx.Err()
+	case err != nil || e == nil:
+		return &element{Why: "the page does not answer"}, nil // it is loading another one
+	}
+	return e, nil
 }
 
 // ready waits until an element can be used. One that may be passed over is nil when there
 // is nothing to use.
 func (p *page) ready(q ask, optional bool) (*element, error) {
-	text, err := json.Marshal(q)
-	if err != nil {
-		return nil, err
-	}
-	call := "(" + acting + ")(" + string(text) + ")"
 	began := p.clock.Now()
 	for last := (*element)(nil); ; {
-		e, err := evaluate[*element](p, call)
-		if failure.Of(err) != nil {
+		e, err := p.ask(q)
+		if err != nil {
 			return nil, err
-		}
-		if err != nil || e == nil {
-			if p.ctx.Err() != nil {
-				return nil, p.ctx.Err()
-			}
-			e = &element{Why: "the page does not answer"} // it is loading another one
 		}
 		// What is clicked has to have come to rest.
 		if e.Why == "" && (q.Do != "click" || last != nil && last.Why == "" && last.X == e.X && last.Y == e.Y) {

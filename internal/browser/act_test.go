@@ -66,6 +66,7 @@ var pages = map[string]string{
 		<div id="area" style="height:700px;overflow-y:auto"><div style="height:2000px"></div></div><p id="out"></p><script>
 		area.onscroll = () => out.textContent = "area " + area.scrollTop;
 		side.onscroll = () => out.textContent = "side " + side.scrollTop;</script>`,
+	"/tall": `<body style="margin:0"><div style="height:300vh"></div>`,
 	"/component": `<x-banner></x-banner><p id="out">closed</p><script>
 		customElements.define("x-banner", class extends HTMLElement { connectedCallback() {
 			this.attachShadow({mode: "open"}).innerHTML = "<button class=ok><b>OK</b></button>";
@@ -159,6 +160,34 @@ func TestActions(t *testing.T) {
 			}
 			if u := strings.TrimSuffix(got.URL, "#"); !strings.Contains(string(got.Body), test.want) || u != s.URL+at {
 				t.Errorf("%s: %s, want %s and %s", got.URL, got.Body, at, test.want)
+			}
+		})
+	}
+}
+
+// What ended at its number says so, and what came to the page's end does not.
+func TestActionsThatEndBeforeThePageDoes(t *testing.T) {
+	t.Parallel()
+	b, s := local(t, &address.Guard{Private: true}), workshop(t)
+	for name, test := range map[string]struct{ path, actions, want string }{
+		"clicks with more to come":            {"/more", `{"click": "#more", "times": 2}`, `actions.0, click "#more": the element was still there after 2 times, so the page may hold more`},
+		"clicks, the last of which ends it":   {"/more", `{"click": "#more", "times": 3}`, ""},
+		"clicks that found the end":           {"/more", `{"click": "#more", "times": 50}`, ""},
+		"one click":                           {"/more", `{"click": "#more"}`, ""},
+		"a list that goes on below":           {"/endless", `{"wait": "1ms"}, {"scroll": 2}`, "actions.1, scroll 2: the page goes on below, so it may hold more"},
+		"a list to its end":                   {"/endless", `{"scroll": 100}`, ""},
+		"windows as many as the page has":     {"/tall", `{"scroll": 2}`, ""},
+		"an area that goes on":                {"/area", `{"scroll": 2, "in": "#side"}`, "actions.0, scroll 2: the page goes on below, so it may hold more"},
+		"the area in the middle that goes on": {"/area", `{"scroll": 1}`, "actions.0, scroll 1: the page goes on below, so it may hold more"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got, err := acted(t, b, s.URL+test.path, test.actions)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if text := strings.Join(got.Unfinished, "; "); text != test.want {
+				t.Errorf("%q, want %q", text, test.want)
 			}
 		})
 	}

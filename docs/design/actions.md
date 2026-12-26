@@ -74,6 +74,7 @@ A click can load another page, bring more entries, or change nothing. webb does 
 - All of it happens within the page's `timeout`, a minute unless it says otherwise. When that ends, the failure is `timeout` and names the action it ended in.
 - The times to `wait`, that beside `actions` among them, are together at most a minute, and less than `timeout`.
 - At most 50 actions, 100 `times`, 100 windows to `scroll`, and 2,000 characters to type.
+- **When an action ends at its number and not at the page's end,** the page is given with a [`warning`](api.md#reading-a-page) that says so: `scroll` where the page goes on below, and `click` with `times` where the element is still there. Whether that holds anything new, webb cannot tell. A higher number goes further.
 
 ## Where actions are done
 

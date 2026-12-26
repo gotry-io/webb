@@ -25,6 +25,7 @@ type stub struct {
 	err   error
 	busy  time.Duration // how long it shows other pages first
 	slow  time.Duration // how long it takes for one
+	short []string      // what it says was left undone
 	shown int
 	open  int
 }
@@ -52,7 +53,7 @@ func (s *stub) Show(ctx context.Context, v View) (*Rendering, error) {
 	if s.err != nil {
 		return nil, s.err
 	}
-	return &Rendering{Response: fetch.Response{URL: v.URL.String(), Status: 200, Type: "text/html; charset=utf-8", Body: []byte(s.page)}, Image: []byte("png")}, nil
+	return &Rendering{Response: fetch.Response{URL: v.URL.String(), Status: 200, Type: "text/html; charset=utf-8", Body: []byte(s.page)}, Image: []byte("png"), Unfinished: s.short}, nil
 }
 
 const shell = `<div id="root"></div><script src="/app.js"></script>`
@@ -573,5 +574,13 @@ func TestOptions(t *testing.T) {
 		if !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), names) || strings.Contains(err.Error(), "secret-value") {
 			t.Errorf("%s: %v, want invalid_request that names %s", text, err, names)
 		}
+	}
+}
+
+func TestActionsThatWereCutShort(t *testing.T) {
+	b := &stub{page: "<main><p>Entry 1</p></main>", short: []string{"actions.0, scroll 2: more", "actions.1, click: more"}}
+	page, err := read(t, b, origin(t).URL+"/page", func(o *Options) { o.Actions = []Action{{Scroll: 2}} })
+	if err != nil || page.Warning != "actions.0, scroll 2: more; actions.1, click: more" {
+		t.Errorf("%+v, %v", page, err)
 	}
 }

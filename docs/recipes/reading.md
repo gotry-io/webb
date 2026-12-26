@@ -147,7 +147,7 @@ A page that loads more as you scroll, which you can try as it stands:
 webb scrape https://quotes.toscrape.com/scroll --actions scroll=50
 ```
 
-It goes down by a window at a time, 50 at most, and stops at the end of the page. Give more than the page needs: a page that has more to show after the last step is given as far as it got.
+It goes down by a window at a time, 50 at most, and stops at the end of the page. When a page has more after the last step, webb says so on standard error, and a higher number goes further.
 
 A search behind a cookie banner:
 

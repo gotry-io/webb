@@ -38,6 +38,8 @@
 	}
 
 	switch (ask.do) {
+	case "find":
+		return {};
 	case "click": {
 		e.scrollIntoView({block: "center", inline: "center", behavior: "instant"});
 		const r = box(e);
@@ -77,10 +79,13 @@
 		}
 		return {};
 	}
-	case "scroll": {
-		// Down by one window, and in what is around an area once that is at its end.
+	case "scroll":
+	case "below": {
+		// Down by one window, and in what is around an area once that is at its end. "below"
+		// says whether there is a way down, and stays.
 		const down = (area) => {
 			const from = area.scrollTop;
+			if (ask.do === "below") return from + area.clientHeight + 1 < area.scrollHeight;
 			area.scrollBy({top: area.clientHeight, behavior: "instant"});
 			return area.scrollTop > from;
 		};

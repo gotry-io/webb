@@ -75,6 +75,10 @@ type Rendering struct {
 	// Hosts of the same domain that the page wanted data from and the session does not
 	// name, so that it was a stranger there, and those that let no stranger in.
 	Unnamed, Denied []string
+
+	// Unfinished are the actions that ended at their number where the page went on, each
+	// with what that means.
+	Unfinished []string
 }
 
 // A Browser shows pages in Chromium. A page that could not be shown is a failure.
@@ -270,6 +274,11 @@ func (r *Reader) look(ctx context.Context, u *url.URL, o Options, within time.Du
 		return nil, held{}, err
 	}
 	page, h, err := r.document(ctx, &shown.Response, shown.Image, o)
+	if page != nil {
+		for _, text := range shown.Unfinished {
+			page.warn(text)
+		}
+	}
 	return incomplete(shown, page, h, err)
 }
 
