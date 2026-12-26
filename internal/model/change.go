@@ -153,7 +153,13 @@ func (m *Model) Change(ctx context.Context, c Change, about string, summarize bo
 		v.Error = "the answer is not what was asked for"
 		return v, nil
 	}
-	v.Summary, v.Reason, v.Matters = short(is.Summary, maxSummary), short(is.Reason, maxReason), is.Matters
+	// Without a schema that a server holds it to, a model may say what it was not asked.
+	if summarize {
+		v.Summary = short(is.Summary, maxSummary)
+	}
+	if about != "" {
+		v.Reason, v.Matters = short(is.Reason, maxReason), is.Matters
+	}
 	return v, nil
 }
 
