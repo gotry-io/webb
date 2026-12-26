@@ -6,12 +6,15 @@ import (
 	jsonv1 "encoding/json"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
+	"github.com/gotry-io/webb/internal/chars"
 	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/failure"
 )
@@ -26,6 +29,7 @@ const (
 type Response struct {
 	Body []byte
 	Type string
+	Err  error // why a document was not turned into a page, nil when it was
 }
 
 // Values are what fields hold, by name, each as JSON. One that holds nothing is null.
@@ -122,6 +126,8 @@ func (r *reading) whole(asJSON bool) (place, error) {
 			return place{}, failure.New(failure.UnsupportedType, "the response is not JSON, which a path without a selector reads; for JSON within a page, name its element with a selector")
 		}
 		r.json = body
+	case !asJSON && r.page.Err != nil:
+		return place{}, r.page.Err
 	case !asJSON && r.doc == nil:
 		doc, _, err := content.Parse(content.NewBudget(r.ctx, content.MaxBuilt), r.page.Body, r.page.Type, r.address)
 		if err != nil {
@@ -254,11 +260,10 @@ func attribute(n *html.Node, name string) string {
 
 // quoted is a text as JSON, nil when it is empty.
 func quoted(text string) jsontext.Value {
-	if text == "" {
+	if text = chars.Clean(text); text == "" {
 		return nil
 	}
-	// It fails only on what is no UTF-8, which it replaces.
-	v, _ := jsontext.AppendQuote(nil, text)
+	v, _ := jsontext.AppendQuote(nil, text) // it fails only on what is no UTF-8
 	return v
 }
 
@@ -297,16 +302,57 @@ func clean(v jsontext.Value) (jsontext.Value, error) {
 	if err := v.Compact(lenient); err != nil {
 		return nil, err
 	}
-	if v.IsValid() {
-		return v, nil
+	v, err := cleanTexts(v)
+	if err != nil || v.IsValid() {
+		return v, err
 	}
 	return strict(v)
 }
 
-// strict writes a value anew that names a member twice or is not all UTF-8, which no
-// answer may hold. The first version of the package takes it apart: the second adds the
-// members of one name together.
+// cleanTexts is a value whose names and texts hold only what a text may. What is written
+// some other way than webb would write it stays as it is.
+func cleanTexts(v jsontext.Value) (jsontext.Value, error) {
+	var out jsontext.Value
+	d, from := jsontext.NewDecoder(bytes.NewBuffer(v), lenient), 0
+	for {
+		if d.PeekKind() != '"' {
+			if _, err := d.ReadToken(); errors.Is(err, io.EOF) {
+				break
+			} else if err != nil {
+				return nil, err
+			}
+			continue
+		}
+		raw, err := d.ReadValue()
+		if err != nil {
+			return nil, err
+		}
+		text, wrong := jsontext.AppendUnquote(nil, raw) // it fails only on what is no UTF-8, which it replaces
+		if clean := chars.Clean(string(text)); wrong != nil || clean != string(text) {
+			end := int(d.InputOffset())
+			out = append(out, v[from:end-len(raw)]...)
+			out, _ = jsontext.AppendQuote(out, clean)
+			from = end
+		}
+	}
+	if from == 0 {
+		return v, nil
+	}
+	return append(out, v[from:]...), nil
+}
+
+// maxMembers is how many members and items a value may hold that is written anew: they
+// take 100 bytes each and more.
+const maxMembers = 2_000_000
+
+// strict writes a value anew that names a member twice, which no answer may hold. The
+// first version of the package takes it apart: the second adds the members of one name
+// together.
 func strict(v jsontext.Value) (jsontext.Value, error) {
+	// A comma within a text counts too.
+	if bytes.Count(v, []byte(","))+bytes.Count(v, []byte("["))+bytes.Count(v, []byte("{")) > maxMembers {
+		return nil, failure.New(failure.TooLarge, "the JSON names a member twice, and holds more than %d members and items, too many to put that right", maxMembers)
+	}
 	d := jsonv1.NewDecoder(bytes.NewReader(v))
 	d.UseNumber()
 	var all any

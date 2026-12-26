@@ -259,20 +259,29 @@ func (p *Page) warn(text string) {
 func (r *Reader) document(ctx context.Context, resp *fetch.Response, image []byte, o Options) (*Page, held, error) {
 	body, contentType, pages, warning := resp.Body, resp.Type, 0, ""
 	kind := document.KindOf(body, contentType)
+	var unmade error // why the document is no page
 	if kind != "" {
 		p, err := r.documents.Read(ctx, body, kind, o.PDFPages)
-		if err != nil {
-			if f := failure.Of(err); f != nil {
+		f := failure.Of(err)
+		switch {
+		case err == nil:
+			body, contentType, pages = p.HTML, "text/html; charset=utf-8", p.Pages
+			if len(p.Pictures) > 0 {
+				warning = "the PDF holds no text on " + ranges(p.Pictures) + "; what is an image is not read"
+			}
+		case f != nil && f.Code == failure.TooLarge && kind.Text() && o.Formats == nil:
+			unmade = f // the rules may read the document as it is
+		default:
+			if f != nil {
 				f.Status = resp.Status
 			}
 			return nil, held{}, err
 		}
-		body, contentType, pages = p.HTML, "text/html; charset=utf-8", p.Pages
-		if len(p.Pictures) > 0 {
-			warning = "the PDF holds no text on " + ranges(p.Pictures) + "; what is an image is not read"
-		}
 	}
-	c, err := content.Of(ctx, body, contentType, resp.URL, o.selection, o.InlineImages)
+	c, err := &content.Content{}, unmade
+	if unmade == nil {
+		c, err = content.Of(ctx, body, contentType, resp.URL, o.selection, o.InlineImages)
+	}
 	switch {
 	case err == nil:
 	case o.Formats == nil && ctx.Err() == nil:
@@ -314,7 +323,7 @@ func (r *Reader) document(ctx context.Context, resp *fetch.Response, image []byt
 		page.Screenshot = "data:image/png;base64," + base64.StdEncoding.EncodeToString(image)
 	}
 	if o.extraction != nil {
-		got, err := o.extraction.Of(ctx, extract.Response{Body: resp.Body, Type: resp.Type}, extract.Response{Body: body, Type: contentType}, resp.URL)
+		got, err := o.extraction.Of(ctx, extract.Response{Body: resp.Body, Type: resp.Type}, extract.Response{Body: body, Type: contentType, Err: unmade}, resp.URL)
 		if f := failure.Of(err); f != nil {
 			f.Status = resp.Status
 			if f.Code != failure.Empty {

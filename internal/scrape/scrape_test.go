@@ -350,6 +350,19 @@ func TestFieldsAndEntries(t *testing.T) {
 	}
 }
 
+// A feed can list more than a page may hold. Its entries are taken from the feed itself.
+func TestAFeedThatIsTooLargeForAPage(t *testing.T) {
+	at := served(t, "text/xml", "<rss><channel><item><guid>1</guid><title>"+strings.Repeat("'", 3<<20)+"</title></item></channel></rss>")
+	if got, err := read(t, nil, at, rules(t, `{"entries": {}}`)); err != nil || strings.Join(got.Keys, " ") != "1" {
+		t.Errorf("its entries: %v", err)
+	}
+	for _, options := range []string{`{}`, `{"fields": {"first": "h2"}}`, `{"entries": {}, "formats": ["raw"]}`} {
+		if _, err := read(t, nil, at, rules(t, options)); !failure.Is(err, failure.TooLarge) || failure.Of(err).Status != 200 {
+			t.Errorf("%s: got %v, want too_large with the page's status", options, err)
+		}
+	}
+}
+
 // Of a page's two readings, the one that holds more of what was asked for is given.
 func TestWhichReadingGivesTheValues(t *testing.T) {
 	const script = `<script src="/app.js"></script>`

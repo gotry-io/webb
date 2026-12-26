@@ -246,14 +246,37 @@ func TestDocumentsAreLookedAtAsPages(t *testing.T) {
 }
 
 func TestHostilePages(t *testing.T) {
+	var open strings.Builder
+	for i := range 450 {
+		fmt.Fprintf(&open, "<i a=%d>", i)
+	}
+	repeating := "<p>" + open.String() + "</p>" + strings.Repeat("<p>x", 10_000)
 	refuses(t, "elements nested too deep", `{"fields": {"a": "b"}}`, strings.Repeat("<div>", 5000)+"<b>1</b>", htmlDoc, failure.TooLarge, "nested too deep")
 	refuses(t, "a page that is too large", `{"fields": {"a": "b"}}`, strings.Repeat("<b>1</b>", 2<<20), htmlDoc, failure.TooLarge, "10 MB")
 	refuses(t, "JSON nested too deep", `{"fields": {"a": {"path": "0"}}}`, strings.Repeat("[", 100_000)+strings.Repeat("]", 100_000), jsonDoc, failure.UnsupportedType, "is not JSON")
 	refuses(t, "a huge list", `{"entries": {"selector": "b", "fields": {"a": {}}}}`, strings.Repeat("<b>1</b>", maxEntries+1), htmlDoc, failure.TooLarge, "more than 100000 entries")
 	refuses(t, "a huge list in JSON", `{"entries": {"path": "", "fields": {"a": {"path": ""}}}}`, "["+strings.Repeat("1,", maxEntries)+"1]", jsonDoc, failure.TooLarge, "more than 100000 entries")
 	refuses(t, "entries that repeat one text", `{"entries": {"selector": "div", "fields": {"a": {}}}}`, strings.Repeat("<div>", 400)+strings.Repeat("text ", 100_000), htmlDoc, failure.TooLarge, "32 MB together")
+	refuses(t, "elements that are repeated in each paragraph", `{"fields": {"a": "b"}}`, repeating, htmlDoc, failure.TooLarge, "2000000 elements")
+	refuses(t, "a base that each link repeats", `{"fields": {"a": "b"}}`, `<base href="https://example.com/`+strings.Repeat("a", 20_000)+`/">`+strings.Repeat("<a href=b>", 5000), htmlDoc, failure.TooLarge, "64 MB")
+	refuses(t, "JSON that names a member twice, and holds much", `{"fields": {"a": {"path": ""}}}`, `{"a": 1, "a": [`+strings.Repeat("1,", maxMembers)+`1]}`, jsonDoc, failure.TooLarge, "names a member twice")
+	refuses(t, "a base that each link of an llms.txt repeats", `{"entries": {}}`, "# Site\nBase URL: https://example.com/"+strings.Repeat("a", 20_000)+"/\n"+strings.Repeat("- [A](b)\n", 5000), "text/plain", failure.TooLarge, "32 MB together")
+	refuses(t, "a feed whose texts repeat elements", `{"entries": {}}`, "<rss><channel><item><title>a</title><description><![CDATA["+repeating+"]]></description></item></channel></rss>", "text/xml", failure.TooLarge, "2000000 elements")
 	refuses(t, "a selector whose every step but the first is found everywhere", `{"fields": {"a": "z`+strings.Repeat(" div", 8)+` b"}}`, strings.Repeat("<div>", 500)+strings.Repeat("<b></b>", 1000), htmlDoc, failure.Empty, "none of the fields")
 	gives(t, "a path as deep as they may be", `{"fields": {"a": {"path": "0`+strings.Repeat(".0", maxParts-1)+`"}}}`, strings.Repeat("[", maxParts)+"1"+strings.Repeat("]", maxParts), jsonDoc, `{"fields":{"a":1}}`)
+}
+
+// Characters that tell a terminal something, or turn letters around, are in no value,
+// however deep it is and however it is written.
+func TestCharacters(t *testing.T) {
+	const page = "<b title=\"a\x1b[2Jb\">c\x1b]0;d\x07</b><script>{\"e\": [\"f\\u001b[2Jg\\u202eh\\ri\\tj\"]}</script>"
+	gives(t, "an element's text", `{"fields": {"a": "b"}}`, page, htmlDoc, `{"fields":{"a":"c]0;d"}}`)
+	gives(t, "an attribute", `{"fields": {"a": {"selector": "b", "attribute": "title"}}}`, page, htmlDoc, `{"fields":{"a":"a[2Jb"}}`)
+	gives(t, "JSON within a page", `{"fields": {"a": {"selector": "script", "path": ""}}}`, page, htmlDoc, `{"fields":{"a":{"e":["f[2Jgh\ni\tj"]}}}`)
+	gives(t, "JSON", `{"fields": {"a": {"path": ""}, "b": {"path": "a.0"}}}`, `{"a": ["\u001bb", 1, "c\u200f"], "\u0007d": "e"}`, jsonDoc, `{"fields":{"a":{"a":["b",1,"c`+"\u200f"+`"],"d":"e"},"b":"b"}}`)
+	gives(t, "names that become the same", `{"fields": {"a": {"path": ""}}}`, `{"a": 1, "\u001ba": 2}`, jsonDoc, `{"fields":{"a":{"a":2}}}`)
+	gives(t, "an llms.txt", `{"entries": {}}`, "# Site\n- [A\x07B](/a): c\x9bd", "text/plain; charset=iso-8859-1", `{"entries":[{"description":"c`+"›"+`d","title":"AB","url":"https://example.com/a"}]}`)
+	gives(t, "a feed", `{"entries": {}}`, "<rss><channel><item><title>a\u009bb\u202ec</title><guid>d\u009b</guid><description>&lt;p&gt;e\u009bf</description></item></channel></rss>", "text/xml", `{"entries":[{"description":"ef","id":"d","title":"abc"}]}`)
 }
 
 func TestTheTimeIsKept(t *testing.T) {

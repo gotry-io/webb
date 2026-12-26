@@ -7,8 +7,7 @@ import (
 	"regexp"
 	"strings"
 
-	"golang.org/x/net/html"
-
+	"github.com/gotry-io/webb/internal/chars"
 	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/document"
 	"github.com/gotry-io/webb/internal/failure"
@@ -23,14 +22,7 @@ type item map[string]string
 // listed takes the entries of a response that is a list itself: a feed, a sitemap or an
 // llms.txt.
 func (r *reading) listed(e *entries) error {
-	items, err := r.items()
-	if err != nil {
-		return err
-	}
-	for _, i := range items {
-		if err := r.late(); err != nil {
-			return err
-		}
+	return r.items(func(i item) error {
 		values := Values{}
 		for name, text := range i {
 			if v := quoted(text); v != nil {
@@ -51,42 +43,56 @@ func (r *reading) listed(e *entries) error {
 				key, every = []string{"title", "published"}, false
 			}
 		}
-		if err := r.add(values, key, every); err != nil {
-			return err
-		}
-	}
-	return nil
+		return r.add(values, key, every)
+	})
 }
 
-func (r *reading) items() ([]item, error) {
+// items has the entries taken one by one, until one is refused.
+func (r *reading) items(take func(item) error) error {
 	base, err := url.Parse(r.address)
 	if err != nil {
 		base = &url.URL{}
 	}
-	var out []item
 	body := r.sent.Body
 	if kind := document.KindOf(body, r.sent.Type); kind == document.Feed || kind == document.JSONFeed {
 		entries, err := document.EntriesOf(r.ctx, body, kind)
-		for _, e := range entries {
-			out = append(out, item{"id": e.ID, "url": full(base, e.Link), "title": e.Title, "author": e.Author,
-				"published": e.Published, "modified": e.Modified, "description": textOf(cmp.Or(e.Summary, e.Content))})
+		if err != nil {
+			return err
 		}
-		return out, err
+		for _, e := range entries {
+			said, err := r.textOf(cmp.Or(e.Summary, e.Content))
+			if err != nil {
+				return err
+			}
+			if err := take(item{"id": e.ID, "url": full(base, e.Link), "title": e.Title, "author": e.Author,
+				"published": e.Published, "modified": e.Modified, "description": said}); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	places, err := document.SitemapOf(body)
 	if !errors.Is(err, document.ErrNoSitemap) {
-		for _, p := range places {
-			out = append(out, item{"url": full(base, p.URL), "modified": p.Modified})
+		if err != nil {
+			return err
 		}
-		return out, err
+		for _, p := range places {
+			if err := r.late(); err != nil {
+				return err
+			}
+			if err := take(item{"url": full(base, p.URL), "modified": p.Modified}); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	switch content.TypeOf(body, r.sent.Type) {
 	case "text/plain", "text/markdown", "text/x-markdown":
-		if out, ok := llms(string(content.Decode(body, r.sent.Type)), base); ok {
-			return out, nil
+		if text := strings.TrimSpace(string(content.Decode(body, r.sent.Type))); heading.MatchString(text) {
+			return r.llms(text, base, take)
 		}
 	}
-	return nil, failure.New(failure.UnsupportedType, "the response is not a feed, a sitemap or an llms.txt; say with a selector or a path what its entries are")
+	return failure.New(failure.UnsupportedType, "the response is not a feed, a sitemap or an llms.txt; say with a selector or a path what its entries are")
 }
 
 // full is an address with what its base gives it.
@@ -98,16 +104,16 @@ func full(base *url.URL, text string) string {
 	if err != nil {
 		return text
 	}
-	return to.String()
+	return chars.CleanAddress(to.String())
 }
 
 // textOf is the text of what a feed writes as HTML.
-func textOf(markup string) string {
-	doc, err := html.Parse(strings.NewReader(markup))
-	if err != nil { // it is nested too deep
-		return strings.Join(strings.Fields(markup), " ")
+func (r *reading) textOf(markup string) (string, error) {
+	doc, err := content.ParseHTML(r.ctx, []byte(markup))
+	if err != nil {
+		return "", err
 	}
-	return content.TextOf(doc)
+	return content.TextOf(doc), nil
 }
 
 // The lines of an llms.txt that say something of its links (https://llmstxt.org).
@@ -124,15 +130,13 @@ var (
 		`(?:\*\*|__)?\s*(?:[:–—-]\s*)?(.*)$`)
 )
 
-// llms are the links an llms.txt lists. It reports whether the text has the form of one.
-func llms(text string, base *url.URL) ([]item, bool) {
-	text = strings.TrimSpace(text)
-	if !heading.MatchString(text) {
-		return nil, false
-	}
-	var out []item
+// llms has the links taken that an llms.txt lists, until one is refused.
+func (r *reading) llms(text string, base *url.URL, take func(item) error) error {
 	under, code := "", false
 	for l := range strings.Lines(text) {
+		if err := r.late(); err != nil {
+			return err
+		}
 		l = strings.TrimRight(l, "\r\n")
 		if fence.MatchString(l) {
 			code = !code
@@ -149,9 +153,11 @@ func llms(text string, base *url.URL) ([]item, bool) {
 		} else if m := link.FindStringSubmatch(l); m != nil {
 			to, err := base.Parse(m[2] + m[3])
 			if err == nil && (to.Scheme == "http" || to.Scheme == "https") {
-				out = append(out, item{"url": to.String(), "title": strings.TrimSpace(m[1]), "description": strings.TrimSpace(m[4]), "section": under})
+				if err := take(item{"url": to.String(), "title": strings.TrimSpace(m[1]), "description": strings.TrimSpace(m[4]), "section": under}); err != nil {
+					return err
+				}
 			}
 		}
 	}
-	return out, true
+	return nil
 }

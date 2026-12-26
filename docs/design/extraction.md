@@ -117,7 +117,7 @@ Shops describe their products to search engines in JSON-LD, and many frameworks 
 
 ## Limits
 
-Up to 100 fields, and 100 more of entries; a selector or a path of up to 2,000 characters, a path of up to 100 parts; 100,000 entries, and 32 MB of names and values. A page that gives more fails as `too_large`: a list is not cut short without a word. The page's own limits and its `timeout` hold here too.
+Up to 100 fields, and 100 more of entries; a selector or a path of up to 2,000 characters, a path of up to 100 parts; 100,000 entries, and 32 MB of names and values. A page that gives more fails as `too_large`: a list is not cut short without a word. [The page's own limits](reading.md#limits) and its `timeout` hold here too. A value, a name in it and a text of an entry hold only the [characters a text needs](reading.md#characters), also where JSON writes others as `\u001b`.
 
 A rule that cannot be meant, such as a selector that is none, a key that no field has, or paths beside selectors that would need the response to be both JSON and HTML, is an `invalid_request` before anything is read.
 
