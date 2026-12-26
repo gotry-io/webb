@@ -85,12 +85,12 @@ func (c *Client) Online(ctx context.Context, u *url.URL) bool {
 	if known {
 		return online
 	}
-	ctx, cancel := context.WithTimeout(ctx, knock)
+	asked, cancel := context.WithTimeout(ctx, knock)
 	defer cancel()
 	in := make(chan bool, len(others))
 	for _, o := range others {
 		go func() {
-			conn, err := c.Dial(ctx, o.addr)
+			conn, err := c.Dial(asked, o.addr)
 			if err == nil {
 				conn.Close()
 			}
@@ -102,6 +102,9 @@ func (c *Client) Online(ctx context.Context, u *url.URL) bool {
 		if online {
 			break
 		}
+	}
+	if !online && ctx.Err() != nil {
+		return true // nobody waited for their answers, which says nothing of the machine
 	}
 	c.line.mu.Lock()
 	defer c.line.mu.Unlock()

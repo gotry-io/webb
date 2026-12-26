@@ -1,6 +1,7 @@
 package fetch
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"testing"
@@ -36,7 +37,10 @@ func TestWhoseOutageItIs(t *testing.T) {
 
 	now.Advance(2 * time.Minute)
 	a.Close()
-	online("another lets it in", one, true)
+	gone, leave := context.WithCancel(t.Context())
+	leave()
+	c.Online(gone, one)
+	online("another lets it in, and whoever asked before was gone too early", one, true)
 	now.Advance(2 * time.Minute)
 	b.Close()
 	online("no site lets it in", one, false)
