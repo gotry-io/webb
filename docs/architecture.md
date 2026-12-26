@@ -93,6 +93,7 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/model` | The user's language model: asking it, checking its answers, and what it may use; the questions about pages and changes |
 | `internal/scrape` | Reading one page: options, the choice between a request and Chromium, formats and values |
 | `internal/site` | Reading a site: `robots.txt`, sitemaps, links, order and limits |
+| `internal/diff` | Where two sequences differ, for texts by line and pictures by row |
 | `internal/compare` | Whether a page has changed, and the difference |
 | `internal/condition` | What a monitor's user waits for: conditions on values and texts, and the numbers in them |
 | `internal/schedule` | When a check is due: phrases and cron expressions in a time zone |

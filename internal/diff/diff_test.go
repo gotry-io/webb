@@ -1,4 +1,4 @@
-package compare
+package diff
 
 import (
 	"math/rand/v2"
@@ -8,11 +8,11 @@ import (
 )
 
 // patched applies hunks to a.
-func patched[T any](a, b []T, hunks []hunk) []T {
+func patched[T any](a, b []T, hunks []Hunk) []T {
 	out, at := []T{}, 0
 	for _, h := range hunks {
-		out = append(append(out, a[at:h.a0]...), b[h.b0:h.b1]...)
-		at = h.a1
+		out = append(append(out, a[at:h.A0]...), b[h.B0:h.B1]...)
+		at = h.A1
 	}
 	return append(out, a[at:]...)
 }
@@ -37,16 +37,16 @@ func longest(a, b []int32) int {
 
 func checkDiff(t *testing.T, a, b []int32) (changed int) {
 	t.Helper()
-	hunks := diff(a, b)
+	hunks := Of(a, b)
 	if got := patched(a, b, hunks); !slices.Equal(got, b) {
-		t.Fatalf("diff(%v, %v) = %v gives %v", a, b, hunks, got)
+		t.Fatalf("Of(%v, %v) = %v gives %v", a, b, hunks, got)
 	}
-	last := hunk{a1: -1, b1: -1}
+	last := Hunk{A1: -1, B1: -1}
 	for _, h := range hunks {
-		if h.a0 <= last.a1 || h.b0 <= last.b1 || h.a1 < h.a0 || h.b1 < h.b0 || h.a0 == h.a1 && h.b0 == h.b1 {
-			t.Fatalf("diff(%v, %v) = %v: hunks are out of order, empty or touch", a, b, hunks)
+		if h.A0 <= last.A1 || h.B0 <= last.B1 || h.A1 < h.A0 || h.B1 < h.B0 || h.A0 == h.A1 && h.B0 == h.B1 {
+			t.Fatalf("Of(%v, %v) = %v: hunks are out of order, empty or touch", a, b, hunks)
 		}
-		changed += h.a1 - h.a0 + h.b1 - h.b0
+		changed += h.A1 - h.A0 + h.B1 - h.B0
 		last = h
 	}
 	return changed
@@ -64,7 +64,7 @@ func TestDiffIsShortest(t *testing.T) {
 			b[i] = r.Int32N(kinds)
 		}
 		if got, want := checkDiff(t, a, b), len(a)+len(b)-2*longest(a, b); got != want {
-			t.Fatalf("diff(%v, %v) changes %d elements, want %d", a, b, got, want)
+			t.Fatalf("Of(%v, %v) changes %d elements, want %d", a, b, got, want)
 		}
 	}
 }
@@ -88,14 +88,14 @@ func FuzzDiff(f *testing.F) {
 func TestDiffSettles(t *testing.T) {
 	for _, c := range []struct {
 		a, b []int32
-		want []hunk
+		want []Hunk
 	}{
-		{[]int32{1, 9, 3, 9}, []int32{1, 9, 2, 9, 3, 9}, []hunk{{2, 2, 2, 4}}},
-		{[]int32{1, 9, 2, 9, 3, 9}, []int32{1, 9, 3, 9}, []hunk{{2, 4, 2, 2}}},
-		{[]int32{9, 9}, []int32{9, 9, 9}, []hunk{{2, 2, 2, 3}}},
+		{[]int32{1, 9, 3, 9}, []int32{1, 9, 2, 9, 3, 9}, []Hunk{{2, 2, 2, 4}}},
+		{[]int32{1, 9, 2, 9, 3, 9}, []int32{1, 9, 3, 9}, []Hunk{{2, 4, 2, 2}}},
+		{[]int32{9, 9}, []int32{9, 9, 9}, []Hunk{{2, 2, 2, 3}}},
 	} {
-		if got := diff(c.a, c.b); !slices.Equal(got, c.want) {
-			t.Errorf("diff(%v, %v) = %v, want %v", c.a, c.b, got, c.want)
+		if got := Of(c.a, c.b); !slices.Equal(got, c.want) {
+			t.Errorf("Of(%v, %v) = %v, want %v", c.a, c.b, got, c.want)
 		}
 	}
 }
