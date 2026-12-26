@@ -159,7 +159,7 @@ func addMonitor(ctx context.Context, c *call) error {
 	if m, err = s.Write(ctx, name, definition); err != nil {
 		return err
 	}
-	if err := c.wrote(m, old, false); err != nil || m.Outcome == client.Unchanged || !s.Due(m) {
+	if err := c.wrote(m, old, false); err != nil || m.Outcome == client.Unchanged || !s.Due(m, checked) {
 		return err
 	}
 	return c.firstCheck(ctx, s, name, checked, since, patience)

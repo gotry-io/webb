@@ -207,11 +207,12 @@ func (c *Client) Write(ctx context.Context, name string, definition []byte) (*Mo
 	return c.one(ctx, http.MethodPut, at(name), nil, definition)
 }
 
-// Due reports whether a monitor is being checked, or is about to be. A check follows from
-// writing one that reads anything else than before.
-func (c *Client) Due(m *Monitor) bool {
+// Due reports whether a check follows from writing a monitor, as one does when it is to read
+// anything else than before: it is about to begin, is under way or has ended by now. last is
+// when the check before ended.
+func (c *Client) Due(m *Monitor, last time.Time) bool {
 	const soon = 10 * time.Second // the server's clock need not be this one
-	return m.State == Checking || m.State != Paused && m.NextCheckAt.Before(c.fetch.Clock().Now().Add(soon))
+	return m.CheckedAt.After(last) || m.State == Checking || m.State != Paused && m.NextCheckAt.Before(c.fetch.Clock().Now().Add(soon))
 }
 
 // Try writes nothing, and returns the name, the definition and the outcome that writing

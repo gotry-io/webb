@@ -45,6 +45,9 @@ func TestAMonitor(t *testing.T) {
 	if err != nil || len(found) != 1 || !found[0].First || first.Pages["new"] != 1 || first.Pages["error"] != 1 || !strings.Contains(string(first.Raw), `"started_at"`) {
 		t.Fatalf("%+v, %v", first, err)
 	}
+	if m, err := c.Monitor(ctx, "plans"); err != nil || !c.Due(m, time.Time{}) || c.Due(m, m.CheckedAt) {
+		t.Errorf("a check that has ended by now followed too, and none does after it: %+v, %v", m, err)
+	}
 	if one, err := c.Change(ctx, found[0].ID); err != nil || one.URL != p.URL+"/" || one.After == nil || !strings.Contains(one.After.Markdown, "one") {
 		t.Fatalf("%+v, %v", one, err)
 	}

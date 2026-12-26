@@ -471,7 +471,7 @@ func writeMonitor(ctx context.Context, c *call) ([]block, error) {
 		return nil, err
 	}
 	did := fmt.Sprintf("%s: %s on %s.", m.Name, m.Outcome, written(c.Monitors.Server()))
-	if !c.Monitors.Due(m) {
+	if !c.Monitors.Due(m, before) {
 		return text(did + " It reads what it read before. " + standing(m)), nil
 	}
 	return c.checked(ctx, q.Name, did, func(ctx context.Context) (*client.Check, []client.Change, error) {
