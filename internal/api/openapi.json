@@ -1168,7 +1168,7 @@
             "type": "string",
             "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
             "default": "0s",
-            "description": "In Chromium, wait this long once the page is ready, up to `\"1m\"`. It has to be less than `timeout`"
+            "description": "In Chromium, wait this long once the page is ready, up to `\"1m\"` and less than `timeout`"
           },
           "mobile": {
             "type": "boolean",

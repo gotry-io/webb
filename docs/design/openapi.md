@@ -26,8 +26,6 @@ Names, types, defaults and limits are decided in the code, and meanings in the d
 | What an option or a code means | the tables of [api.md](api.md) and [reading.md](reading.md#failures) | The text begins with that of the table, word for word, links included |
 | Examples | their schemas and a running server | Requests are sent, with a site of the test's own for `example.com` |
 
-One thing is not compared: which members of a list, such as `next_cursor`, are always there. The code puts lists together in the function that answers, without a type of their own; the tests see only that none is unknown and that none is missing where the description requires it.
-
 So a new option is written in the table of `api.md`, in its Go type and in the description, and the tests name what is missing.
 
 ### Written by hand
@@ -62,7 +60,7 @@ The API speaks JSON, Go reads it without a library, and every tool takes it. YAM
 
 - **Requests are closed, answers are open.** An option webb does not know is refused, and the schemas of requests say so. An answer may get members, and those of answers leave room for them: `/v1` changes by addition.
 - **Sets of values are listed,** those of answers too, though they may grow. A client that is to outlive an addition is generated to let through what it does not know (`enumUnknownDefaultCase` of openapi-generator).
-- **Defaults are values that can be sent,** since some clients send them: `max_depth` is -1 and `pdf_pages` 0 unless said otherwise, which [api.md](api.md) calls "any" and "all".
+- **Defaults are values that can be sent,** since some clients send them: `max_depth` is -1 and `pdf_pages` 0 unless said otherwise.
 - **Some rules are in words only:** that a crawl names one of `url` and `urls`, that options exclude each other, how long a duration may be. JSON Schema could say the first with `oneOf`, and generators make two types of it.
 - **An error is one schema,** `ErrorAnswer`, whatever the status, so that a client has one type to handle. Each response has an example for each code that comes with it.
 - **Its version** is that of `/v1`, in the three numbers package managers ask for.

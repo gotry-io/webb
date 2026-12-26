@@ -405,6 +405,11 @@ func cursor(r *http.Request) (int64, error) {
 	return at, nil
 }
 
+type crawlList struct {
+	Crawls []standing `json:"crawls"`
+	Next   string     `json:"next_cursor,omitempty"`
+}
+
 func (s *Server) list(w http.ResponseWriter, r *http.Request) error {
 	before, err := cursor(r)
 	if err != nil {
@@ -414,10 +419,7 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	out := struct {
-		Crawls []standing `json:"crawls"`
-		Next   string     `json:"next_cursor,omitempty"`
-	}{Crawls: []standing{}}
+	out := crawlList{Crawls: []standing{}}
 	for _, c := range held {
 		out.Crawls = append(out.Crawls, standingOf(c))
 	}
@@ -435,6 +437,11 @@ type lost struct {
 	Error  *failure.Error `json:"error"`
 }
 
+type crawlPages struct {
+	Pages []any  `json:"pages"` // each a scrape.Document or a lost one
+	Next  string `json:"next_cursor,omitempty"`
+}
+
 func (s *Server) pages(w http.ResponseWriter, r *http.Request) error {
 	after, err := cursor(r)
 	if err != nil {
@@ -449,10 +456,7 @@ func (s *Server) pages(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	out := struct {
-		Pages []any  `json:"pages"`
-		Next  string `json:"next_cursor,omitempty"`
-	}{Pages: []any{}}
+	out := crawlPages{Pages: []any{}}
 	for _, p := range read {
 		if p.Failure != nil {
 			out.Pages = append(out.Pages, lost{p.URL, p.At, p.Failure})

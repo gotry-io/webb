@@ -48,6 +48,13 @@ func (s *Server) named(r *http.Request) (*store.Monitor, error) {
 
 func noMonitor(err error) error { return none(err, unknownMonitor, "there is no such monitor") }
 
+// The states of a monitor.
+const (
+	active   = "active"
+	checking = "checking"
+	atRest   = "paused"
+)
+
 // A watching is a monitor as it was written, and how it stands.
 type watching struct {
 	Name        string         `json:"name"`
@@ -70,12 +77,12 @@ type undelivered struct {
 }
 
 func (s *Server) watchingOf(r *http.Request, m *store.Monitor) (*watching, error) {
-	out := &watching{Name: m.Name, State: "active", Pages: m.Pages, Failing: m.Failing, Error: m.Failure, CreatedAt: m.Created, CheckedAt: m.Checked, NextCheckAt: m.Due}
+	out := &watching{Name: m.Name, State: active, Pages: m.Pages, Failing: m.Failing, Error: m.Failure, CreatedAt: m.Created, CheckedAt: m.Checked, NextCheckAt: m.Due}
 	switch {
 	case m.Paused:
-		out.State, out.NextCheckAt = "paused", time.Time{}
+		out.State, out.NextCheckAt = atRest, time.Time{}
 	case s.Monitors.Checking(m.Name):
-		out.State = "checking"
+		out.State = checking
 	}
 	var err error
 	if out.Definition, err = s.Monitors.Show(m.Definition); err != nil {
@@ -124,15 +131,17 @@ func (s *Server) putMonitor(w http.ResponseWriter, r *http.Request) error {
 	return s.showMonitor(w, r, http.StatusCreated)
 }
 
+type monitorList struct {
+	Monitors []*watching `json:"monitors"`
+	Next     string      `json:"next_cursor,omitzero"`
+}
+
 func (s *Server) listMonitors(w http.ResponseWriter, r *http.Request) error {
 	held, err := s.Store.Monitors(r.Context(), r.URL.Query().Get("cursor"), maxMonitors+1)
 	if err != nil {
 		return err
 	}
-	out := struct {
-		Monitors []*watching `json:"monitors"`
-		Next     string      `json:"next_cursor,omitzero"`
-	}{}
+	var out monitorList
 	if len(held) > maxMonitors {
 		held = held[:maxMonitors]
 		out.Next = held[maxMonitors-1].Name
@@ -187,6 +196,11 @@ type watched struct {
 	SetAside  jsontext.Value `json:"set_aside,omitzero"`
 }
 
+type monitorPages struct {
+	Pages []watched `json:"pages"`
+	Next  string    `json:"next_cursor,omitzero"`
+}
+
 func (s *Server) monitorPages(w http.ResponseWriter, r *http.Request) error {
 	after, err := cursor(r)
 	if err != nil {
@@ -200,10 +214,7 @@ func (s *Server) monitorPages(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	out := struct {
-		Pages []watched `json:"pages"`
-		Next  string    `json:"next_cursor,omitzero"`
-	}{}
+	var out monitorPages
 	for _, p := range pages {
 		out.Pages = append(out.Pages, watched{p.URL, p.Title, p.Status, p.Read, p.Changed, p.Failure, jsontext.Value(p.Aside)})
 	}
@@ -222,6 +233,10 @@ type checked struct {
 	Error     *failure.Error       `json:"error,omitzero"`
 }
 
+type checkList struct {
+	Checks []checked `json:"checks"`
+}
+
 func (s *Server) monitorChecks(w http.ResponseWriter, r *http.Request) error {
 	m, err := s.named(r)
 	if err != nil {
@@ -231,9 +246,7 @@ func (s *Server) monitorChecks(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	out := struct {
-		Checks []checked `json:"checks"`
-	}{}
+	var out checkList
 	for _, c := range checks {
 		out.Checks = append(out.Checks, checked{c.Started, c.Ended, c.Counts, c.Left, c.Failure})
 	}
@@ -261,6 +274,11 @@ func changeOf(c *store.Change) change {
 	return change{strconv.FormatInt(c.ID, 10), c.Monitor, c.URL, c.At, c.Kind, c.First, c.Title, jsontext.Value(c.Difference), c.Failure, jsontext.Value(c.Before), jsontext.Value(c.After)}
 }
 
+type changeList struct {
+	Changes []change `json:"changes"`
+	Next    string   `json:"next_cursor"`
+}
+
 func (s *Server) changes(w http.ResponseWriter, r *http.Request) error {
 	after, err := cursor(r)
 	if err != nil {
@@ -275,7 +293,7 @@ func (s *Server) changes(w http.ResponseWriter, r *http.Request) error {
 	}
 	if q.Has("last") {
 		last, err := strconv.Atoi(q.Get("last"))
-		if err != nil || last < 0 || q.Has("cursor") {
+		if err != nil || last < 1 || q.Has("cursor") {
 			return failure.New(failure.InvalidRequest, "last: this is a number of changes to begin with, without a cursor")
 		}
 		if after, err = s.Store.Before(r.Context(), monitor, last); err != nil {
@@ -292,10 +310,7 @@ func (s *Server) changes(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	out := struct {
-		Changes []change `json:"changes"`
-		Next    string   `json:"next_cursor"`
-	}{}
+	var out changeList
 	for _, c := range found {
 		out.Changes = append(out.Changes, changeOf(c))
 		after = c.ID

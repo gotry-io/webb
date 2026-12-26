@@ -92,12 +92,12 @@ curl http://127.0.0.1:9322/v1/scrape -d '{
 | `include`, `exclude` | | CSS selectors of the elements to take, and of those to leave out |
 | `browser` | `"auto"` | Whether to read [in Chromium](reading.md#two-ways-to-read): as the page needs it, `"always"` or `"never"` |
 | `wait_for` | | In Chromium, wait for an element that matches this selector |
-| `wait` | | In Chromium, wait this long once the page is ready, up to `"1m"` |
+| `wait` | `"0s"` | In Chromium, wait this long once the page is ready, up to `"1m"` and less than `timeout` |
 | `mobile` | `false` | In Chromium, show the page as a phone does |
 | `viewport` | | The size of Chromium's window, as in `{"width": 1280, "height": 800}` |
 | `full_page` | `false` | Take the screenshot of the whole page and not of the window |
 | `inline_images` | `false` | Keep in the Markdown the images whose data the page itself holds |
-| `pdf_pages` | all | Read only so many pages of a PDF, from the first |
+| `pdf_pages` | `0`: all | Read only so many pages of a PDF, from the first |
 | `headers` | | Headers to send with the page's request |
 | `languages` | | The languages to ask for, the best first, as in `["de-DE", "en"]` |
 | `insecure` | `false` | Take the site's certificate as it is |
@@ -149,7 +149,7 @@ A crawl follows a site from `url`, or reads the pages listed in `urls`, at most 
 | `ignore_query` | `false` | Take addresses that differ in their query for one page |
 | `ignore_robots` | `false` | Do not follow `robots.txt`, on a site you are responsible for |
 | `limit` | `100` | Read at most so many pages, up to 100,000 |
-| `max_depth` | any | Follow links so many steps from the start |
+| `max_depth` | `-1`: any | Follow links so many steps from the start |
 | `delay` | `"0s"` | Wait between pages, up to `"1h"` |
 | `concurrency` | `4` | Read so many pages at a time, up to 50 |
 | `page` | | The options of each page, as in [reading a page](#reading-a-page) without `url` |

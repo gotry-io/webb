@@ -110,7 +110,7 @@ curl http://127.0.0.1:9322/v1/crawls -d '{"url": "https://docs.example.com/guide
 curl http://127.0.0.1:9322/v1/crawls/<id>/pages
 ```
 
-A crawl goes on after the server is restarted. The server reads the public internet only, unless you allow more (`--allow-host`, `--allow-private`). [Everything the API has](docs/design/api.md).
+A crawl goes on after the server is restarted. The server reads the public internet only, unless you allow more (`--allow-host`, `--allow-private`). [Everything the API has](docs/design/api.md). The server describes it in OpenAPI at `/v1/openapi.json`, to generate a client from ([how](docs/design/openapi.md)).
 
 ### Watch pages
 

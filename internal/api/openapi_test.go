@@ -65,7 +65,7 @@ type form struct {
 }
 
 // forms are those of the parts that others are made of; what they hold is compared with
-// them. How answers in parts are put together is seen in the answers themselves.
+// them.
 var forms = map[string]form{
 	"PageOptions":    {scrape.Defaults(), true},
 	"SiteOptions":    {site.Defaults().Choice, true},
@@ -82,6 +82,12 @@ var forms = map[string]form{
 	"Check":          {checked{}, false},
 	"Change":         {change{}, false},
 	"Failure":        {failure.Error{}, false},
+	"CrawlList":      {crawlList{}, false},
+	"CrawlPages":     {crawlPages{}, false},
+	"MonitorList":    {monitorList{}, false},
+	"MonitorPages":   {monitorPages{}, false},
+	"CheckList":      {checkList{}, false},
+	"ChangeList":     {changeList{}, false},
 }
 
 type scrapeOf struct {
@@ -187,6 +193,11 @@ func agree(t *testing.T, at string, s *schema, typ reflect.Type, asked bool) {
 		}
 	case typ == reflect.TypeFor[jsontext.Value]():
 		is("") // any
+	case typ.Kind() == reflect.Interface:
+		// It is one of several, which the answers show.
+		if len(s.OneOf) < 2 {
+			t.Errorf("%s does not say what it may be", at)
+		}
 	case typ.Kind() == reflect.Bool:
 		is("boolean")
 	case typ.Kind() == reflect.Int:
@@ -270,13 +281,12 @@ var sets = map[string][][2]string{
 	"SiteOptions.scope":     {{"../site", "ScopePath"}},
 	"SiteOptions.sitemap":   {{"../site", "Include"}},
 	"Crawl.state":           {{"../store", "Running"}},
+	"Monitor.state":         {{".", "active"}},
 	"PageStatus":            {{"../store", "Same"}},
 	"Change.kind":           {{"../store", "PageNew"}},
 	"Line.op":               {{"../compare", "Kept"}},
 	"SetAside.reason":       {{"../compare", "Clock"}},
 	"FailureCode":           {{"../failure", "InvalidRequest"}, {".", "unauthorized"}},
-	// It has no constants. That each is one is seen in the answers.
-	"Monitor.state": nil,
 }
 
 func TestTheSetsOfValuesAreDescribed(t *testing.T) {
@@ -297,9 +307,7 @@ func TestTheSetsOfValuesAreDescribed(t *testing.T) {
 			for _, g := range groups {
 				has = append(has, constants(t, g[0], g[1])...)
 			}
-			if groups != nil {
-				same(t, at, s.Enum, has)
-			}
+			same(t, at, s.Enum, has)
 		}
 		for name, p := range s.Properties {
 			look(at+"."+name, p)

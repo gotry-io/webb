@@ -39,7 +39,7 @@ Done when a monitor of 100 pages runs for a week without a false alarm on pages 
 
 - [x] [MCP server](design/mcp.md) that reads pages, maps and crawls
 - [ ] Its tools for monitors
-- [ ] A description of the API in OpenAPI, checked against the server
+- [x] A description of the API in OpenAPI, checked against the server
 - [x] Install script, Homebrew formula, container image, signed release archives, all made by [one workflow](design/release.md)
 - [ ] Website with a guide, the API reference and recipes
 - [ ] First public release

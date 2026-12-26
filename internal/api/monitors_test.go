@@ -208,6 +208,7 @@ func TestWhatMonitorsRefuse(t *testing.T) {
 		"an unknown parameter":     {"GET", "/changes?monitro=a", "", 400, "invalid_request"},
 		"a wait that is too long":  {"GET", "/changes?wait=2m", "", 400, "invalid_request"},
 		"a beginning and a cursor": {"GET", "/changes?cursor=1&last=2", "", 400, "invalid_request"},
+		"the newest none":          {"GET", "/changes?last=0", "", 400, "invalid_request"},
 	} {
 		if status, body := ask(t, test.method, s.URL+"/v1"+test.path, test.body); status != test.status || why(body)["code"] != test.code {
 			t.Errorf("%s: %d %v", name, status, body)
