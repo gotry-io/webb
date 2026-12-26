@@ -79,7 +79,7 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | Package | Owns |
 |---|---|
 | `cmd/webb` | The command line, and putting the parts together |
-| `internal/clock` | The current time; the only place that reads it |
+| `internal/clock` | The current time, the only place that reads it, and waiting for something new |
 | `internal/chars` | Which characters a text from outside may hold |
 | `internal/failure` | The failure codes and their meaning, and which words of a message are webb's |
 | `internal/wire` | Requests as JSON: read strictly, with durations as text |
@@ -101,7 +101,7 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/notify` | Telling programs and people: destinations, messages, signatures, mail, pauses between attempts |
 | `internal/store` | The data directory; the only package that touches the database |
 | `internal/monitors` | Monitors: checking their pages when they are due, keeping what changed, telling it |
-| `internal/crawls` | Crawls that run on a server: starting, going on after a restart, cancelling, expiring |
+| `internal/crawls` | Crawls that run on a server: starting, going on after a restart, cancelling, telling of their end, expiring |
 | `internal/api` | The HTTP API |
 | `internal/file` | Monitors in files: reading YAML as strictly as the API reads JSON, with the line of each mistake, and writing it |
 | `internal/changedetection` | A backup of changedetection.io, turned into monitors for a file |

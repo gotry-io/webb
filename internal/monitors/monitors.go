@@ -47,7 +47,7 @@ type Runner struct {
 	stop   context.CancelFunc
 	checks *queue
 	news   *queue
-	found  bell // rings with each change
+	found  clock.Bell // rings with each change
 
 	// looking is held while pictures are compared or drawn, one after the other, since that
 	// takes a processor and tens of megabytes.
@@ -126,6 +126,9 @@ func (r *Runner) Close() {
 	r.checks.busy.Wait()
 	r.news.busy.Wait()
 }
+
+// News rings with each change that is found.
+func (r *Runner) News() *clock.Bell { return &r.found }
 
 // due are the monitors that are not paused, the one that is due first at the front.
 func (r *Runner) due(ctx context.Context, most int) ([]job, error) {

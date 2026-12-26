@@ -186,8 +186,9 @@ A crawl follows a site from `url`, or reads the pages listed in `urls`, at most 
 | `delay` | `"0s"` | Wait between pages, up to `"1h"` |
 | `concurrency` | `4` | Read so many pages at a time, up to 50 |
 | `page` | | The options of each page, as in [reading a page](#reading-a-page) without `url` |
+| `notify` | | [Where](notifications.md) to say that [the crawl has ended](crawling.md#its-end) |
 
-[crawling.md](crawling.md) says what each does. With `urls`, only the last three apply.
+[crawling.md](crawling.md) says what each does. With `urls`, only the last four apply.
 
 ### A crawl
 
@@ -207,6 +208,8 @@ Starting one answers 201 with the crawl, and so does each question after it:
 - `read` counts its pages, `failed` those that could not be read, and `disallowed` those that `robots.txt` asks not to read.
 - `left` counts the pages it has found and not read. While it runs they are still to come, as far as `limit` allows. When it has ended, they are those that the limit or its cancelling left out.
 - `ended_at` says when it ended. `expires_at` is 24 hours later, when it is deleted with its pages.
+- `?wait=30s`, up to a minute, has the server answer when the crawl has ended, or as it stands after that time.
+- `undelivered` lists the destinations in `notify` that could not be told of its end, each with `to`, the `error`, and `next_try_at` unless it is not tried again.
 - A cancelled crawl keeps what it has read. Cancelling one that has ended answers 409.
 
 `GET /v1/crawls` gives the crawls the server holds under `crawls`, the newest first, 100 at a time.

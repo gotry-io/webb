@@ -65,4 +65,21 @@ A crawl's options, the addresses it knows and the pages it has read are stored a
 - Together with [monitors](monitoring.md#on-a-server), they read at most 50 pages at a time.
 - A server can be ended suddenly by a page it reads, one that takes all of its memory for example. A page whose reading was cut short so twice in a row is not read a third time: it fails with `internal`, and the crawl goes on. The next crawl or check that comes to it tries it again.
 - A crawl can be read for 24 hours after it ended, and is then deleted.
+- Who waits for its end [is told](#its-end).
 - The `headers` among its options may hold a secret. The options are stored for as long as it runs and deleted when it ends, and are gone from the files of the [data directory](../architecture.md#storage) within ten minutes.
+
+### Its end
+
+A crawl takes a second or a day, so whoever started it need not keep asking:
+
+- **`notify`** names [destinations](notifications.md#destinations), as that of a monitor does. Each is told once that the crawl has ended: a program by the [event](notifications.md#webhooks) `crawl.ended`, which holds the crawl as [`GET /v1/crawls/{id}`](api.md#a-crawl) gives it, and a person in words. The pages stay on the server, where there may be 100,000 of them, and whoever is told fetches them.
+- **`?wait=1m`** on `GET /v1/crawls/{id}` is for a script, which has no address to be told at. The answer comes when the crawl has ended, or as it stands after a minute.
+
+What was decided:
+
+- **One event for every end,** with the `state` in it: `completed`, `failed` or `cancelled`. A program that waits must hear of each, or it waits for ever. One that only handles success looks at `state`.
+- **None for its start,** which is the answer to the request, **and none for each page.** A program that wants the pages while the crawl runs asks for them with the last `next_cursor`: it gets each once and in order, at its own pace, and one event a page would be 100,000 requests to a receiver that may be slow.
+- **It is kept with the crawl.** Who is to be told is stored when the crawl is started, so a restart loses nobody. A message that did not arrive is tried again with [the pauses of every other](notifications.md#an-attempt), as long as the crawl is there to be read: seven times in 24 hours. Until it is deleted, the crawl shows under `undelivered` who could not be told and why.
+- **An address among `notify`** can be a secret, and is deleted when its message was delivered, or else with the crawl.
+
+Compared in December 2026: Firecrawl's webhooks have events for a crawl's start, for each page and for its completion, which its documentation gives with success only, so a receiver also asks for the state to learn of a failure. A delivery there is tried again after 1, 5 and 15 minutes.

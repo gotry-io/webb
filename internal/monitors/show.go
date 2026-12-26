@@ -30,7 +30,7 @@ func (r *Runner) Show(definition []byte) (jsontext.Value, error) {
 		case secret(at):
 			return hidden, nil
 		case strings.HasPrefix(at, "/notify/"):
-			return r.shown(value), nil
+			return r.named.Shown(value), nil
 		}
 		return value, nil
 	})
@@ -78,17 +78,6 @@ func each(definition []byte, do func(at, value string) (string, error)) (jsontex
 			return nil, err
 		}
 	}
-}
-
-// shown is a destination as it was written, without what is secret in it.
-func (r *Runner) shown(text string) string {
-	if to, err := r.named.Read([]string{text}); err == nil {
-		return to[0].String()
-	}
-	if strings.Contains(text, ":") {
-		return hidden
-	}
-	return text // a name, which is no secret
 }
 
 // Untold are the destinations of a monitor whose last attempt failed, by what they are

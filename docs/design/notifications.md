@@ -1,6 +1,6 @@
 # Notifications
 
-What a [monitor](monitoring.md) found is sent to the destinations in its `notify`: to a program as a signed webhook, to a person as a message by email, Slack, Telegram, Discord, ntfy or Gotify, or by way of an [Apprise server](#any-other-service) through any other service. Who would rather look when it suits them subscribes to [a feed](#a-feed). This says how a destination is named, what is sent there, and what becomes of an attempt.
+What a [monitor](monitoring.md) found is sent to the destinations in its `notify`: to a program as a signed webhook, to a person as a message by email, Slack, Telegram, Discord, ntfy or Gotify, or by way of an [Apprise server](#any-other-service) through any other service. So is the end of a [crawl](crawling.md#its-end) that names some. Who would rather look when it suits them subscribes to [a feed](#a-feed). This says how a destination is named, what is sent there, and what becomes of an attempt.
 
 ## Destinations
 
@@ -20,7 +20,7 @@ A destination is one text, the same on the command line, in a file and in the AP
 - Slack's and Discord's are known by their host, so what was copied there is pasted here.
 - A character that has a meaning in addresses is written with its percent code, such as `%2F` for a `/` in a password.
 - **Email:** `smtps` speaks TLS from the start, at port 465 unless another is given, and `smtp` turns to it once connected, at port 587. A password is sent over TLS only. Without a login, as for a relay on the same network, `smtp` uses TLS if the server offers it and takes its certificate as it is, since the server might as well offer none. `from` may be left out when the user name is an email address. `to` holds one address or several with commas; a message goes to all of them or, when the server refuses one, to none.
-- A monitor has at most 20 destinations, and none twice.
+- A monitor or a crawl has at most 20 destinations, and none twice.
 - A destination stays the same one, with [what it is still to be told](#what-is-still-to-be-told), when another address is put behind its name, or when only the password, token or signing secret in its address changes.
 
 ### Any other service
@@ -30,7 +30,7 @@ A destination is one text, the same on the command line, in a file and in the AP
 - **Where it goes** is said on that server. `apprise://apprise.example.com` alone sends to the services in its environment, `APPRISE_STATELESS_URLS`. With a key, `apprise://apprise.example.com/family` sends to those it holds under it, and `?tag=phone` chooses among these, in the words Apprise has for it. Without a tag it leaves out the services that have one.
 - **One service behind each destination** is best. Apprise answers when it has asked all of them, and says only that one did not take the message. It is then [tried again](#an-attempt), and comes once more to those that did.
 - **webb writes text,** and says so. Apprise brings it into the form of each service, and escapes there what the form would take for more. A message has at most 4,000 characters, which most services take. For one that takes less, such as Pushover with 1,024, its address on the Apprise server says `?overflow=split`; without it, Apprise sends the whole and the service refuses it.
-- **`type`,** by which Apprise chooses a sign or a color, is `failure` when pages cannot be read, `success` when they can be again, and `info` for the rest.
+- **`type`,** by which Apprise chooses a sign or a color, is `failure` when pages cannot be read or a crawl failed, `success` when they can be again or it was completed, and `info` for the rest.
 - **The host has to be [allowed](#the-way-out)** when it stands in a private network, as with `--allow-host apprise`. webb then reads its pages, too, for whoever may ask webb. An Apprise server that holds keys shows what is behind them, unless it has a login (`APPRISE_AUTH_REQUIRED`) or hides it (`APPRISE_CONFIG_LOCK`). One that only has its environment, with `APPRISE_STATEFUL_MODE=disabled`, shows nothing.
 
 **Which have a kind of their own,** from their documentation in December 2026, Apprise API 2.4 and Gotify 3.2 also tried:
@@ -119,6 +119,16 @@ It matters, says claude-opus-5-6: a price has changed.
 
 When it could not judge a change, a line says why: `Not read by a language model: …`.
 
+The end of a crawl is a message of its own, with what it has read, why it failed if it did, and where its pages are:
+
+```text
+crawl of https://docs.example.com/guide: completed
+
+https://docs.example.com/guide · 1 Dec 2026, 08:03 UTC
+337 pages read, 2 could not be read, 1 left out by robots.txt
+GET /v1/crawls/01990a2e-7c1b-7d3a-9a53-0c4e8a7f1b20/pages gives them until 2 Dec 2026, 08:03 UTC
+```
+
 | | Form | At most |
 |---|---|---|
 | Slack | rich text blocks | 4,000 characters |
@@ -173,7 +183,8 @@ webhook-signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
 ```
 
 - `data` is the change as [`GET /v1/changes`](api.md#changes) gives it, and `type` its `kind` after `page.`. A difference over 100 KB is left out, since many servers refuse such a body; a `warning` then says where to ask for it.
-- `webhook-id` is the same at each attempt, so a receiver that gets a change twice can tell. It holds the name webb gave its data directory and the change's number, and so is never that of another server's. `webhook-timestamp` is the attempt's, in seconds.
+- The end of a crawl has the `type` `crawl.ended`, and its `data` is the crawl as [`GET /v1/crawls/{id}`](api.md#a-crawl) gives it: `{"type": "crawl.ended", "timestamp": "…", "data": {"id": "01990a2e-…", "state": "completed", "read": 337, …}}`.
+- `webhook-id` is the same at each attempt, so a receiver that gets a change twice can tell. That of a change holds the name webb gave its data directory and the change's number, and so is never that of another server's; that of a crawl's end holds the crawl's `id`. `webhook-timestamp` is the attempt's, in seconds.
 - The signature is the HMAC-SHA256 of `<id>.<timestamp>.<body>`, in base64. Its key is the secret after `whsec_`: 24 to 64 random bytes in base64, as `openssl rand -base64 32` makes them.
 - **The secret belongs to the destination,** as the standard has it, and stands in its address after `#`, a part of an address that is never sent. The receiver of many monitors needs one secret, and not one of each. A webhook without a secret is refused, since its receiver could not tell webb from anyone else.
 
@@ -228,6 +239,7 @@ A monitor's changes have numbers that only grow, and the server keeps for each d
 - A program gets the next one, and the one after that when it has taken this one. A person gets all of them in one message, so one that is tried again also tells what was found since.
 - When a delivery has failed for good, its changes are given up: the log says so, and the monitor shows the reason until something is delivered. The changes can still be read with [`GET /v1/changes`](api.md#changes).
 - A destination that is added is told of what is found from then on.
+- The end of a [crawl](crawling.md#its-end) is told to each of its destinations once, and is tried again as long as the crawl is kept, for 24 hours.
 
 ## The way out
 

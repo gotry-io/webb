@@ -70,13 +70,11 @@ func (r *Runner) tell(ctx context.Context, d *store.Destination) {
 		d.Change, d.Attempts, d.Due, d.Error = last, 0, time.Time{}, ""
 	} else {
 		d.Attempts++
-		pause, more := notify.Pause(d.Attempts)
 		log.Warn("a destination could not be told", "attempts", d.Attempts, "reason", why.Reason)
-		if d.Due = now.Add(pause); why.After.After(d.Due) {
-			d.Due = why.After
-		}
+		var more bool
+		d.Due, more = why.Again(d.Attempts, now)
 		d.Error = why.Reason
-		if why.Final || !more {
+		if !more {
 			log.Error("changes were given up", "up to", last, "reason", why.Reason)
 			d.Change, d.Attempts = last, 0
 		}

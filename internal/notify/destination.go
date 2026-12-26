@@ -31,7 +31,7 @@ const (
 )
 
 const (
-	// MaxDestinations is how many destinations a monitor has at most.
+	// MaxDestinations is how many destinations a monitor or a crawl has at most.
 	MaxDestinations = 20
 	maxAddress      = 4096
 	// hidden stands for what is not shown of an address.
@@ -132,10 +132,10 @@ var (
 	plainName    = regexp.MustCompile(`^[a-z0-9_]+$`)
 )
 
-// Read reads a monitor's list of destinations, each a name or an address.
+// Read reads a list of destinations, each a name or an address.
 func (n Named) Read(list []string) ([]Destination, error) {
 	if len(list) > MaxDestinations {
-		return nil, wrong("notify holds %d destinations, and a monitor has at most %d", len(list), MaxDestinations)
+		return nil, wrong("notify holds %d destinations, and takes at most %d", len(list), MaxDestinations)
 	}
 	out := make([]Destination, 0, len(list))
 	for i, text := range list {
@@ -151,7 +151,18 @@ func (n Named) Read(list []string) ([]Destination, error) {
 	return out, nil
 }
 
-// Missing are the destinations that a monitor's list names and the server's environment
+// Shown is a destination as it was written, without what is secret in it.
+func (n Named) Shown(text string) string {
+	if to, err := n.Read([]string{text}); err == nil {
+		return to[0].String()
+	}
+	if strings.Contains(text, ":") {
+		return hidden
+	}
+	return text // a name, which is no secret
+}
+
+// Missing are the destinations that a list names and the server's environment
 // holds no more. Nothing but their names is known of them.
 func (n Named) Missing(list []string) (out []Destination) {
 	for _, text := range list {

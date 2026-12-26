@@ -338,7 +338,7 @@ func (c *check) keep(p *store.Watched, changes []*store.Change) error {
 		return err
 	}
 	if len(changes) > 0 {
-		c.found.ring()
+		c.found.Ring()
 	}
 	return nil
 }
@@ -562,7 +562,7 @@ func (c *check) end(why *failure.Error) error {
 		return err
 	}
 	if len(changes) > 0 {
-		c.found.ring()
+		c.found.Ring()
 	}
 	return c.store.ExpireChanges(c.ctx, m.Name, now.AddDate(0, 0, -c.def.KeepDays), now.Add(-untold))
 }

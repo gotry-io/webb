@@ -97,9 +97,10 @@ func serve(ctx context.Context, c *call) error {
 		return err
 	}
 	crawler, many := t.crawler(t.reader), t.crawler(site.Bounded(site.Wary(t.reader, s), maxPages))
-	runner := crawls.Start(s, many, log)
+	sender := notify.New(t.client)
+	runner := crawls.Start(s, many, named, sender, log)
 	defer runner.Close()
-	watcher := monitors.Start(s, many, named, notify.New(t.client), log)
+	watcher := monitors.Start(s, many, named, sender, log)
 	defer watcher.Close()
 	answers := &api.Server{Crawler: crawler, Crawls: runner, Monitors: watcher, Store: s, Token: token, Readers: readers, Log: log}
 	server := &http.Server{

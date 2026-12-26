@@ -194,7 +194,7 @@
         "operationId": "startCrawl",
         "tags": ["Crawls"],
         "summary": "Start a crawl",
-        "description": "Follows a site from `url`, or reads the pages listed in `urls`. It answers at once, and the pages come with `GET /v1/crawls/{id}/pages` while the crawl runs. It goes on after the server is restarted.",
+        "description": "Follows a site from `url`, or reads the pages listed in `urls`. It answers at once, and the pages come with `GET /v1/crawls/{id}/pages` while the crawl runs. It goes on after the server is restarted. When it has ended, the destinations in `notify` are [told](https://github.com/gotry-io/webb/blob/main/docs/design/crawling.md#its-end).",
         "requestBody": {
           "required": true,
           "content": {
@@ -207,7 +207,8 @@
                     "url": "https://docs.example.com/guide",
                     "limit": 500,
                     "exclude_paths": ["/archive/"],
-                    "page": {"formats": ["markdown", "links"]}
+                    "page": {"formats": ["markdown", "links"]},
+                    "notify": ["team"]
                   }
                 },
                 "list": {
@@ -271,7 +272,10 @@
                           "read": 337, "failed": 2, "disallowed": 1, "left": 0,
                           "created_at": "2026-12-01T08:00:00Z",
                           "ended_at": "2026-12-01T08:03:10Z",
-                          "expires_at": "2026-12-02T08:03:10Z"
+                          "expires_at": "2026-12-02T08:03:10Z",
+                          "undelivered": [
+                            {"to": "team", "error": "hooks.slack.com answered with status 503", "next_try_at": "2026-12-01T08:03:15Z"}
+                          ]
                         }
                       ]
                     }
@@ -292,7 +296,16 @@
         "operationId": "getCrawl",
         "tags": ["Crawls"],
         "summary": "See how far a crawl is",
-        "parameters": [{"$ref": "#/components/parameters/CrawlID"}],
+        "description": "Answers at once, or with `?wait=1m` when the crawl has ended.",
+        "parameters": [
+          {"$ref": "#/components/parameters/CrawlID"},
+          {
+            "name": "wait", "in": "query",
+            "description": "Answer when the crawl has ended, or as it stands after this time, up to `\"1m\"`",
+            "schema": {"type": "string", "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$", "default": "0s"},
+            "example": "30s"
+          }
+        ],
         "responses": {
           "200": {
             "description": "The crawl",
@@ -2059,6 +2072,24 @@
         "required": ["url"]
       },
       "CrawlRequest": {
+        "description": "What to read, and who is told when that is done",
+        "allOf": [
+          {"$ref": "#/components/schemas/ReadingOptions"},
+          {
+            "type": "object",
+            "properties": {
+              "notify": {
+                "type": "array",
+                "items": {"type": "string"},
+                "maxItems": 20,
+                "description": "[Where](https://github.com/gotry-io/webb/blob/main/docs/design/notifications.md) to say that [the crawl has ended](https://github.com/gotry-io/webb/blob/main/docs/design/crawling.md#its-end): names the server has, or addresses",
+                "examples": [["team"]]
+              }
+            }
+          }
+        ]
+      },
+      "ReadingOptions": {
         "description": "A site, or a list of pages, and how to read them. It names one of `url` and `urls`; with `urls`, only `delay`, `concurrency` and `page` apply",
         "allOf": [
           {
@@ -2143,7 +2174,12 @@
           "created_at": {"type": "string", "format": "date-time"},
           "ended_at": {"type": "string", "format": "date-time", "description": "When it ended"},
           "expires_at": {"type": "string", "format": "date-time", "description": "When it is deleted with its pages, 24 hours after it ended"},
-          "error": {"$ref": "#/components/schemas/Failure", "description": "Why a crawl that `failed` did"}
+          "error": {"$ref": "#/components/schemas/Failure", "description": "Why a crawl that `failed` did"},
+          "undelivered": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/Undelivered"},
+            "description": "The destinations that could not be told of its end"
+          }
         },
         "required": ["id", "state", "read", "failed", "disallowed", "left", "created_at"]
       },
@@ -2179,7 +2215,7 @@
       "MonitorRequest": {
         "description": "What to read, as in a crawl, and when. A monitor compares Markdown, fields and entries, so `formats` names no other format than `markdown`, and `ask` and `summary` are refused",
         "allOf": [
-          {"$ref": "#/components/schemas/CrawlRequest"},
+          {"$ref": "#/components/schemas/ReadingOptions"},
           {
             "type": "object",
             "properties": {
@@ -2298,7 +2334,7 @@
         "properties": {
           "to": {"type": "string", "description": "The destination, without what is secret in it"},
           "error": {"type": "string", "description": "Why, for people"},
-          "next_try_at": {"type": "string", "format": "date-time"}
+          "next_try_at": {"type": "string", "format": "date-time", "description": "When it is told again. There is none when it is not"}
         },
         "required": ["to", "error"]
       },

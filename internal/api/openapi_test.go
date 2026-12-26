@@ -74,12 +74,13 @@ var forms = map[string]form{
 	"SiteOptions":     {site.Defaults().Choice, true},
 	"ScrapeRequest":   {scrapeRequest(), true},
 	"MapRequest":      {mapRequest(), true},
-	"CrawlRequest":    {site.NewRequest(), true},
+	"ReadingOptions":  {site.NewRequest(), true},
+	"CrawlRequest":    {crawlRequest{Request: site.NewRequest()}, true},
 	"MonitorRequest":  {monitors.Defaults(), true},
 	"SessionRequest":  {session.State{}, true},
 	"Page":            {scrape.Document{}, false},
 	"Listing":         {site.Listing{}, false},
-	"Crawl":           {standing{}, false},
+	"Crawl":           {crawls.Standing{}, false},
 	"UnreadPage":      {lost{}, false},
 	"Monitor":         {watching{}, false},
 	"MonitorTrial":    {trial{}, false},
@@ -489,8 +490,10 @@ func TestTheLimitsAreDescribed(t *testing.T) {
 			}
 		}
 	}
-	if most := d.whole(&schema{Ref: "#/components/schemas/MonitorRequest"}).Properties["notify"].MaxItems; most == nil || *most != notify.MaxDestinations {
-		t.Errorf("a monitor has at most %d destinations", notify.MaxDestinations)
+	for _, name := range []string{"MonitorRequest", "CrawlRequest"} {
+		if most := d.whole(&schema{Ref: "#/components/schemas/" + name}).Properties["notify"].MaxItems; most == nil || *most != notify.MaxDestinations {
+			t.Errorf("a %s has at most %d destinations", name, notify.MaxDestinations)
+		}
 	}
 }
 
@@ -874,6 +877,7 @@ func TestTheNumbersInWordsAreTrue(t *testing.T) {
 		{d.operations["GET /v1/monitors"].Description, fmt.Sprintf("%d at a time", maxMonitors)},
 		{strings.ReplaceAll(d.operations["GET /v1/monitors/{name}/pages"].Description, ",", ""), fmt.Sprintf("%d at a time", maxWatched)},
 		{d.operations["GET /v1/changes"].Description, fmt.Sprintf("up to %d MB", maxAnswer>>20)},
+		{d.operations["GET /v1/crawls/{id}"].Parameters[1].Description, fmt.Sprintf("up to `%q`", wire.Duration(maxWait))},
 		{d.operations["GET /v1/changes"].Parameters[2].Description, fmt.Sprintf("up to `%q`", wire.Duration(maxWait))},
 		{d.operations["GET /v1/changes.atom"].Description, fmt.Sprintf("at most %d", monitors.MaxFed)},
 		{strings.ReplaceAll(d.operations["GET /v1/sessions"].Description, ",", ""), fmt.Sprintf("at most %d", store.MaxSessions)},

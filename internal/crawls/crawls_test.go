@@ -74,11 +74,11 @@ func newSite(t *testing.T, pages int) string {
 	return s.URL
 }
 
-func newRunner(t *testing.T, s *store.Store) (*Runner, *gate) {
+func gated(t *testing.T, s *store.Store) (*Runner, *gate) {
 	t.Helper()
 	c := fetch.New(fetch.Options{Version: "1", Guard: &address.Guard{Private: true}, Spacing: time.Microsecond})
 	g := &gate{Reader: scrape.NewReader(c, nil), open: make(chan struct{}), read: map[string]int{}}
-	r := Start(s, site.Crawler{Client: c, Reader: g}, slog.New(slog.DiscardHandler))
+	r := Start(s, site.Crawler{Client: c, Reader: g}, nil, &ears{}, slog.New(slog.DiscardHandler))
 	t.Cleanup(r.Close)
 	return r, g
 }
@@ -101,7 +101,7 @@ func crawl(t *testing.T, r *Runner, set func(*site.Request)) *store.Crawl {
 	if err := q.Compile(); err != nil {
 		t.Fatal(err)
 	}
-	c, err := r.Add(t.Context(), &q)
+	c, err := r.Add(t.Context(), &q, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestAPageThatEndsTheServerIsLeftOut(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return s, Start(s, site.Crawler{Client: c, Reader: site.Wary(scrape.NewReader(c, nil), s)}, slog.New(slog.DiscardHandler))
+		return s, Start(s, site.Crawler{Client: c, Reader: site.Wary(scrape.NewReader(c, nil), s)}, nil, &ears{}, slog.New(slog.DiscardHandler))
 	}
 	// What a server leaves that was killed while it read a page.
 	killed := func(times int) {
@@ -173,7 +173,7 @@ func TestAPageThatEndsTheServerIsLeftOut(t *testing.T) {
 func TestACrawlGoesOnAfterARestart(t *testing.T) {
 	const pages = 40
 	at, s := newSite(t, pages), newStore(t)
-	r, g := newRunner(t, s)
+	r, g := gated(t, s)
 	c := crawl(t, r, func(q *site.Request) { q.URL, q.Page.Headers = at, map[string]string{"X-Key": "k"} })
 	for range 10 {
 		g.open <- struct{}{}
@@ -184,7 +184,7 @@ func TestACrawlGoesOnAfterARestart(t *testing.T) {
 		t.Fatalf("after the server stopped: %+v", c)
 	}
 
-	_, again := newRunner(t, s)
+	_, again := gated(t, s)
 	close(again.open)
 	c = until(t, s, c.ID, ended)
 	if c.State != store.Completed || c.Read != pages+1 || c.Failed != 0 || c.Left != 0 {
@@ -243,13 +243,13 @@ func TestACrawlThatStopsBetweenAPageAndItsLinks(t *testing.T) {
 	t.Cleanup(here.Close)
 
 	s := newStore(t)
-	r, g := newRunner(t, s)
+	r, g := gated(t, s)
 	close(g.open)
 	c := crawl(t, r, func(q *site.Request) { q.URL, q.ExternalLinks = here.URL, true })
 	<-asked
 	r.Close()
 	close(answer)
-	_, again := newRunner(t, s)
+	_, again := gated(t, s)
 	close(again.open)
 	if c = until(t, s, c.ID, ended); c.State != store.Completed || c.Read != 5 || c.Left != 0 {
 		t.Errorf("%+v", c)
@@ -258,7 +258,7 @@ func TestACrawlThatStopsBetweenAPageAndItsLinks(t *testing.T) {
 
 func TestAListOfPages(t *testing.T) {
 	at, s := newSite(t, 0), newStore(t)
-	r, g := newRunner(t, s)
+	r, g := gated(t, s)
 	close(g.open)
 	c := crawl(t, r, func(q *site.Request) {
 		q.URLs = []string{at + "/a", at + "/missing", " " + at + "/a", "ftp://x", "http://169.254.169.254/latest"}
@@ -287,7 +287,7 @@ func TestAListOfPages(t *testing.T) {
 
 func TestACrawlIsCancelled(t *testing.T) {
 	at, s := newSite(t, 3), newStore(t)
-	r, g := newRunner(t, s)
+	r, g := gated(t, s)
 	var ids []string
 	for range maxRunning + 1 {
 		ids = append(ids, crawl(t, r, of(at)).ID)
@@ -318,7 +318,7 @@ func TestACrawlIsCancelled(t *testing.T) {
 
 func TestAFailedCrawlSaysWhy(t *testing.T) {
 	at, s := newSite(t, 0), newStore(t)
-	r, g := newRunner(t, s)
+	r, g := gated(t, s)
 	close(g.open)
 	for path, code := range map[string]failure.Code{"/missing": failure.NotFound, "/panic": failure.Internal} {
 		if c := until(t, s, crawl(t, r, of(at+path)).ID, ended); c.State != store.Failed || c.Failure.Code != code {
@@ -329,7 +329,7 @@ func TestAFailedCrawlSaysWhy(t *testing.T) {
 
 func TestACrawlSaysWhatItsLimitLeftOut(t *testing.T) {
 	at, s := newSite(t, 20), newStore(t)
-	r, g := newRunner(t, s)
+	r, g := gated(t, s)
 	close(g.open)
 	if c := until(t, s, crawl(t, r, func(q *site.Request) { q.URL, q.Limit = at, 5 }).ID, ended); c.State != store.Completed || c.Read != 5 || c.Left != 16 {
 		t.Errorf("%+v, want 5 pages read and 16 left", c)
@@ -341,7 +341,7 @@ func TestACrawlWithASessionIsOfItsHosts(t *testing.T) {
 	c := fetch.New(fetch.Options{Version: "1", Guard: &address.Guard{Private: true}, Spacing: time.Microsecond})
 	reader := scrape.NewReader(c, nil)
 	reader.Sessions = s
-	r := Start(s, site.Crawler{Client: c, Reader: reader}, slog.New(slog.DiscardHandler))
+	r := Start(s, site.Crawler{Client: c, Reader: reader}, nil, &ears{}, slog.New(slog.DiscardHandler))
 	t.Cleanup(r.Close)
 	login, err := session.Read(fmt.Appendf(nil, `{"hosts": [%q], "cookies": [{"name": "sid", "value": "1", "domain": "127.0.0.1", "path": "/", "expires": -1}]}`, at), time.Now())
 	if err != nil {
@@ -363,7 +363,7 @@ func TestACrawlWithASessionIsOfItsHosts(t *testing.T) {
 		if err := q.Compile(); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := r.Add(t.Context(), &q); !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), test.want) {
+		if _, err := r.Add(t.Context(), &q, nil); !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), test.want) {
 			t.Errorf("%s: %v, want one that says %q", name, err, test.want)
 		}
 	}

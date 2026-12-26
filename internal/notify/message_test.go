@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gotry-io/webb/internal/compare"
+	"github.com/gotry-io/webb/internal/failure"
 )
 
 // long is a message of so many changes, the first of which says more than fits anywhere.
@@ -115,6 +116,30 @@ title has 'engineer'
 	m.Changes = []Change{one}
 	if got := m.title(); got != "jobs: Jobs changed" || m.leads() != "https://example.com/jobs" || !strings.HasSuffix(write(m.body(bytes(asPlain), ntfyLimit), asPlain), "no condition\nprice: $1 → $2") {
 		t.Errorf("%s, %s", got, write(m.body(bytes(asPlain), ntfyLimit), asPlain))
+	}
+}
+
+func TestTheEndOfACrawl(t *testing.T) {
+	c := Crawl{ID: "01990a2e", URL: "https://docs.example.com/guide", State: "completed", Read: 337, Failed: 2, Disallowed: 1, Ended: now, Expires: now.Add(24 * time.Hour), Standing: []byte(`{"id":"01990a2e","read":337}`)}
+	m := Message{Crawl: &c}
+	want := `https://docs.example.com/guide · 1 Dec 2026, 09:00 UTC
+337 pages read, 2 could not be read, 1 left out by robots.txt
+GET /v1/crawls/01990a2e/pages gives them until 2 Dec 2026, 09:00 UTC`
+	if got := write(m.body(bytes(asPlain), ntfyLimit), asPlain); got != want || m.title() != "crawl of https://docs.example.com/guide: completed" || m.leads() != c.URL || m.mood() != "success" || m.id() != "crawl-01990a2e" {
+		t.Errorf("%s: %s", m.title(), got)
+	}
+	if got, err := event(m); err != nil || string(got) != `{"type":"crawl.ended","timestamp":"2026-12-01T09:00:00Z","data":{"id":"01990a2e","read":337}}` {
+		t.Errorf("a program is sent %s, %v", got, err)
+	}
+
+	c = Crawl{ID: "01990a2e", URL: "https://example.com/" + strings.Repeat("a", 300), State: "failed", Failed: 1, Left: 4, Ended: now, Expires: now, Failure: failure.New(failure.Refused, "example.com said <b>\x00no")}
+	got := write(m.body(bytes(asHTML), ntfyLimit), asHTML)
+	if !strings.Contains(got, "\n0 pages read, 1 could not be read, 4 found and not read\nexample.com said &lt;b&gt;no\nGET ") || m.mood() != "failure" || utf8.RuneCountInString(m.title()) > maxTitle || !strings.HasSuffix(m.title(), "…: failed") {
+		t.Errorf("%s: %s", m.title(), got)
+	}
+	c = Crawl{ID: "01990a2e", State: "cancelled", Ended: now}
+	if got := write(m.body(bytes(asPlain), ntfyLimit), asPlain); got != "A list of pages · 1 Dec 2026, 09:00 UTC\n0 pages read" || m.title() != "crawl of a list: cancelled" || m.leads() != "" || m.mood() != "info" {
+		t.Errorf("%s: %s", m.title(), got)
 	}
 }
 

@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/gotry-io/webb/internal/address"
+	"github.com/gotry-io/webb/internal/clock"
 	"github.com/gotry-io/webb/internal/crawls"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/monitors"
@@ -32,9 +33,10 @@ import (
 
 const (
 	maxBody   = 4 << 20
-	maxAnswer = 10 << 20 // of a crawl's pages in one answer
-	maxCrawls = 100      // in one answer
-	maxAtOnce = 100      // pages and maps being read for requests
+	maxAnswer = 10 << 20    // of a crawl's pages in one answer
+	maxCrawls = 100         // in one answer
+	maxAtOnce = 100         // pages and maps being read for requests
+	maxWait   = time.Minute // for something new
 )
 
 // The codes of what is wrong with a request beside a page's failures.
@@ -84,7 +86,7 @@ func (s *Server) routes() []route {
 		{"POST /v1/map", s.mapSite, nil},
 		{"POST /v1/crawls", s.start, nil},
 		{"GET /v1/crawls", s.list, []string{"cursor"}},
-		{"GET /v1/crawls/{id}", s.crawl, nil},
+		{"GET /v1/crawls/{id}", s.crawl, []string{"wait"}},
 		{"GET /v1/crawls/{id}/pages", s.pages, []string{"cursor"}},
 		{"POST /v1/crawls/{id}/cancel", s.cancel, nil},
 		{"GET /v1/monitors", s.listMonitors, []string{"cursor"}},
@@ -363,27 +365,10 @@ func (s *Server) mapSite(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// A standing is where a crawl stands.
-type standing struct {
-	ID         string         `json:"id"`
-	URL        string         `json:"url,omitempty"`
-	State      store.State    `json:"state"`
-	Read       int            `json:"read"`
-	Failed     int            `json:"failed"`
-	Disallowed int            `json:"disallowed"`
-	Left       int            `json:"left"`
-	CreatedAt  time.Time      `json:"created_at"`
-	EndedAt    time.Time      `json:"ended_at,omitzero"`
-	ExpiresAt  time.Time      `json:"expires_at,omitzero"`
-	Error      *failure.Error `json:"error,omitempty"`
-}
-
-func standingOf(c *store.Crawl) standing {
-	out := standing{ID: c.ID, URL: c.URL, State: c.State, Read: c.Read, Failed: c.Failed, Disallowed: c.Disallowed, Left: c.Left, CreatedAt: c.Created, Error: c.Failure}
-	if !c.Ended.IsZero() {
-		out.EndedAt, out.ExpiresAt = c.Ended, c.Ended.Add(crawls.Kept)
-	}
-	return out
+// A crawlRequest asks for a crawl.
+type crawlRequest struct {
+	site.Request
+	Notify []string `json:"notify,omitempty"`
 }
 
 func (s *Server) start(w http.ResponseWriter, r *http.Request) error {
@@ -391,19 +376,27 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	q := site.NewRequest()
+	q := crawlRequest{Request: site.NewRequest()}
 	if err := wire.Read(text, &q); err != nil {
 		return err
 	}
 	if err := q.Compile(); err != nil {
 		return err
 	}
-	c, err := s.Crawls.Add(r.Context(), &q)
+	c, err := s.Crawls.Add(r.Context(), &q.Request, q.Notify)
 	if err != nil {
 		return err
 	}
 	w.Header().Set("Location", "/v1/crawls/"+c.ID)
-	send(w, http.StatusCreated, standingOf(c))
+	return s.sendCrawl(w, r, http.StatusCreated, c)
+}
+
+func (s *Server) sendCrawl(w http.ResponseWriter, r *http.Request, status int, c *store.Crawl) error {
+	out, err := s.Crawls.Standing(r.Context(), c)
+	if err != nil {
+		return err
+	}
+	send(w, status, out)
 	return nil
 }
 
@@ -411,13 +404,53 @@ func noCrawl(err error) error {
 	return none(err, unknownCrawl, "there is no such crawl; one is kept for 24 hours after it ended")
 }
 
+// crawl says where a crawl stands, once it has ended or its asker has waited long.
 func (s *Server) crawl(w http.ResponseWriter, r *http.Request) error {
-	c, err := s.Store.Crawl(r.Context(), r.PathValue("id"))
+	wait, err := waits(r)
+	if err != nil {
+		return err
+	}
+	var c *store.Crawl
+	err = s.await(r.Context(), wait, s.Crawls.News(), func() (ended bool, err error) {
+		c, err = s.Store.Crawl(r.Context(), r.PathValue("id"))
+		return err == nil && c.State != store.Running, err
+	})
 	if err != nil {
 		return noCrawl(err)
 	}
-	send(w, http.StatusOK, standingOf(c))
-	return nil
+	return s.sendCrawl(w, r, http.StatusOK, c)
+}
+
+// waits is how long a request has the server wait for something to happen.
+func waits(r *http.Request) (time.Duration, error) {
+	text := r.URL.Query().Get("wait")
+	if text == "" {
+		return 0, nil
+	}
+	wait, err := time.ParseDuration(text)
+	if err != nil || wait < 0 || wait > maxWait {
+		return 0, failure.New(failure.InvalidRequest, "wait: this is a duration up to %s", wire.Duration(maxWait))
+	}
+	return wait, nil
+}
+
+// await looks for something at once and each time a bell rings, until it is there, the
+// wait is over or the server stops.
+func (s *Server) await(ctx context.Context, wait time.Duration, news *clock.Bell, there func() (bool, error)) error {
+	now := s.Crawler.Client.Clock()
+	until := now.Now().Add(wait)
+	waiting, end := context.WithCancel(ctx)
+	defer end()
+	defer context.AfterFunc(s.here, end)()
+	for {
+		next := news.Next()
+		done, err := there()
+		left := until.Sub(now.Now())
+		if err != nil || done || left <= 0 || waiting.Err() != nil {
+			return err
+		}
+		clock.Await(waiting, now, next, left)
+	}
 }
 
 // cursor is the place in a list a request goes on from, 0 for its beginning.
@@ -438,8 +471,8 @@ func noCursor(text string) error {
 }
 
 type crawlList struct {
-	Crawls []standing `json:"crawls"`
-	Next   string     `json:"next_cursor,omitempty"`
+	Crawls []*crawls.Standing `json:"crawls"`
+	Next   string             `json:"next_cursor,omitempty"`
 }
 
 func (s *Server) list(w http.ResponseWriter, r *http.Request) error {
@@ -451,9 +484,13 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	out := crawlList{Crawls: []standing{}}
+	out := crawlList{Crawls: []*crawls.Standing{}}
 	for _, c := range held {
-		out.Crawls = append(out.Crawls, standingOf(c))
+		one, err := s.Crawls.Standing(r.Context(), c)
+		if err != nil {
+			return err
+		}
+		out.Crawls = append(out.Crawls, one)
 	}
 	if next != 0 {
 		out.Next = strconv.FormatInt(next, 10)

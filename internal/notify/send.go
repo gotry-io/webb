@@ -78,6 +78,13 @@ func (s *Sender) Allowed(to Destination) error {
 	return s.client.Allowed(to.url)
 }
 
+// An Undelivered is a destination that could not be told, as the API says it.
+type Undelivered struct {
+	To        string    `json:"to"` // without what is secret in it
+	Error     string    `json:"error"`
+	NextTryAt time.Time `json:"next_try_at,omitzero"`
+}
+
 // An Error is an attempt that did not deliver. It holds none of the destination's secrets.
 type Error struct {
 	Reason string
@@ -90,7 +97,7 @@ func (e *Error) Error() string { return e.Reason }
 // Send makes one attempt to deliver a message, which takes a minute or two at most. Its
 // error is an *Error. When ctx ends first, the attempt says nothing of the destination.
 func (s *Sender) Send(ctx context.Context, to Destination, m Message) error {
-	if !m.test() && len(m.Changes) == 0 || to.Program() && len(m.Changes) > 1 {
+	if !m.test() && m.Crawl == nil && len(m.Changes) == 0 || to.Program() && len(m.Changes) > 1 {
 		return &Error{Reason: fmt.Sprintf("a message of %d changes is none for %s", len(m.Changes), to), Final: true}
 	}
 	send := s.post
@@ -117,14 +124,18 @@ func (s *Sender) Send(ctx context.Context, to Destination, m Message) error {
 	return failed
 }
 
-// Pause is how long to wait after so many attempts have failed, unless the destination
-// asks for longer. When there have been enough, some three days after the first, it is
-// false: the delivery has failed.
-func Pause(attempts int) (time.Duration, bool) {
-	if attempts > len(pauses) {
-		return 0, false
+// Again is when to try again after so many attempts, the last of which failed so. It is
+// false when that is of no use, or there have been enough, some three days after the first:
+// the delivery has failed.
+func (e *Error) Again(attempts int, now time.Time) (time.Time, bool) {
+	if e.Final || attempts > len(pauses) {
+		return time.Time{}, false
 	}
-	return pauses[max(attempts, 1)-1], true
+	at := now.Add(pauses[attempts-1])
+	if e.After.After(at) {
+		at = e.After
+	}
+	return at, true
 }
 
 // pauses are those the Standard Webhooks specification gives as its example.
@@ -400,6 +411,9 @@ type envelope struct {
 func event(m Message) ([]byte, error) {
 	if m.test() {
 		return json.Marshal(envelope{"test", m.tested.UTC(), map[string]string{"message": aTest}})
+	}
+	if m.Crawl != nil {
+		return json.Marshal(envelope{"crawl.ended", m.Crawl.Ended.UTC(), m.Crawl.Standing})
 	}
 	c := m.Changes[0]
 	type data struct {

@@ -14,14 +14,13 @@ import (
 
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/monitors"
+	"github.com/gotry-io/webb/internal/notify"
 	"github.com/gotry-io/webb/internal/store"
-	"github.com/gotry-io/webb/internal/wire"
 )
 
 const (
-	maxMonitors = 100         // in one answer
-	maxWatched  = 1000        // pages of a monitor in one answer
-	maxWait     = time.Minute // for changes to come
+	maxMonitors = 100  // in one answer
+	maxWatched  = 1000 // pages of a monitor in one answer
 )
 
 // answer sends what is written with version 2 of the package, which can take a
@@ -59,16 +58,16 @@ const (
 
 // A watching is a monitor as it was written, and how it stands.
 type watching struct {
-	Name        string         `json:"name"`
-	Definition  jsontext.Value `json:",embed"`
-	State       string         `json:"state"`
-	Pages       int            `json:"pages"`
-	Failing     int            `json:"failing"`
-	Error       *failure.Error `json:"error,omitzero"`
-	Undelivered []undelivered  `json:"undelivered,omitzero"`
-	CreatedAt   time.Time      `json:"created_at"`
-	CheckedAt   time.Time      `json:"checked_at,omitzero"`
-	NextCheckAt time.Time      `json:"next_check_at,omitzero"`
+	Name        string               `json:"name"`
+	Definition  jsontext.Value       `json:",embed"`
+	State       string               `json:"state"`
+	Pages       int                  `json:"pages"`
+	Failing     int                  `json:"failing"`
+	Error       *failure.Error       `json:"error,omitzero"`
+	Undelivered []notify.Undelivered `json:"undelivered,omitzero"`
+	CreatedAt   time.Time            `json:"created_at"`
+	CheckedAt   time.Time            `json:"checked_at,omitzero"`
+	NextCheckAt time.Time            `json:"next_check_at,omitzero"`
 
 	Outcome monitors.Outcome `json:"outcome,omitzero"` // of writing it
 }
@@ -80,13 +79,6 @@ type trial struct {
 	Definition jsontext.Value    `json:",embed"`
 	Outcome    monitors.Outcome  `json:"outcome"`
 	Reading    *monitors.Reading `json:"reading,omitzero"`
-}
-
-// An undelivered is a destination that could not be told.
-type undelivered struct {
-	To        string    `json:"to"`
-	Error     string    `json:"error"`
-	NextTryAt time.Time `json:"next_try_at,omitzero"`
 }
 
 func (s *Server) watchingOf(r *http.Request, m *store.Monitor) (*watching, error) {
@@ -106,7 +98,7 @@ func (s *Server) watchingOf(r *http.Request, m *store.Monitor) (*watching, error
 		return nil, err
 	}
 	for _, name := range slices.Sorted(maps.Keys(to)) {
-		out.Undelivered = append(out.Undelivered, undelivered{name, to[name].Error, to[name].Due})
+		out.Undelivered = append(out.Undelivered, notify.Undelivered{To: name, Error: to[name].Error, NextTryAt: to[name].Due})
 	}
 	return out, nil
 }
@@ -375,13 +367,16 @@ func (s *Server) changes(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	var wait time.Duration
-	if text := q.Get("wait"); text != "" {
-		if wait, err = time.ParseDuration(text); err != nil || wait < 0 || wait > maxWait {
-			return failure.New(failure.InvalidRequest, "wait: this is a duration up to %s", wire.Duration(maxWait))
-		}
+	wait, err := waits(r)
+	if err != nil {
+		return err
 	}
-	found, err := s.await(r.Context(), monitor, after, wait)
+	var found []*store.Change
+	err = s.await(r.Context(), wait, s.Monitors.News(), func() (bool, error) {
+		var err error
+		found, err = s.Store.Changes(r.Context(), monitor, after, maxAnswer)
+		return len(found) > 0, err
+	})
 	if err != nil {
 		return err
 	}
@@ -392,24 +387,6 @@ func (s *Server) changes(w http.ResponseWriter, r *http.Request) error {
 	}
 	out.Next = s.Store.Cursor(after)
 	return answer(w, http.StatusOK, out)
-}
-
-// await returns the changes after a number, once there are any or it has waited long.
-func (s *Server) await(ctx context.Context, monitor string, after int64, wait time.Duration) ([]*store.Change, error) {
-	clock := s.Crawler.Client.Clock()
-	until := clock.Now().Add(wait)
-	waiting, end := context.WithCancel(ctx)
-	defer end()
-	defer context.AfterFunc(s.here, end)()
-	for {
-		news := s.Monitors.News()
-		found, err := s.Store.Changes(ctx, monitor, after, maxAnswer)
-		left := until.Sub(clock.Now())
-		if err != nil || len(found) > 0 || left <= 0 || waiting.Err() != nil {
-			return found, err
-		}
-		s.Monitors.Await(waiting, news, left)
-	}
 }
 
 // oneChange is the change a request names.

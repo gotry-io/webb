@@ -1,5 +1,5 @@
 // Package crawls runs crawls on a server (docs/design/crawling.md, On a server): each
-// goes on after a restart, and can be cancelled.
+// goes on after a restart, can be cancelled, and is told of when it has ended.
 package crawls
 
 import (
@@ -12,8 +12,10 @@ import (
 	"uuid"
 
 	"github.com/gotry-io/webb/internal/address"
+	"github.com/gotry-io/webb/internal/clock"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/model"
+	"github.com/gotry-io/webb/internal/notify"
 	"github.com/gotry-io/webb/internal/site"
 	"github.com/gotry-io/webb/internal/store"
 	"github.com/gotry-io/webb/internal/wire"
@@ -37,7 +39,11 @@ var (
 type Runner struct {
 	store   *store.Store
 	crawler site.Crawler
+	named   notify.Named
+	sender  Sender
 	log     *slog.Logger
+	clock   clock.Clock
+	over    clock.Bell // rings when a crawl has ended
 
 	ctx  context.Context // ends when the server stops
 	stop context.CancelFunc
@@ -47,14 +53,24 @@ type Runner struct {
 	running map[string]context.CancelFunc
 }
 
-// Start returns a Runner, and goes on with the crawls that have not ended.
-func Start(s *store.Store, c site.Crawler, log *slog.Logger) *Runner {
-	r := &Runner{store: s, crawler: c, log: log, running: map[string]context.CancelFunc{}}
-	r.ctx, r.stop = context.WithCancel(context.Background())
+// Start returns a Runner, and goes on with the crawls that have not ended. named are the
+// destinations a crawl can name.
+func Start(s *store.Store, c site.Crawler, named notify.Named, to Sender, log *slog.Logger) *Runner {
+	r := newRunner(s, c, named, to, log)
 	r.busy.Go(r.expire)
+	r.busy.Go(r.tell)
 	r.next()
 	return r
 }
+
+func newRunner(s *store.Store, c site.Crawler, named notify.Named, to Sender, log *slog.Logger) *Runner {
+	r := &Runner{store: s, crawler: c, named: named, sender: to, log: log, clock: c.Client.Clock(), running: map[string]context.CancelFunc{}}
+	r.ctx, r.stop = context.WithCancel(context.Background())
+	return r
+}
+
+// News rings when a crawl has ended.
+func (r *Runner) News() *clock.Bell { return &r.over }
 
 // Close stops the crawls, which go on when a Runner is started on the same store.
 func (r *Runner) Close() {
@@ -66,20 +82,20 @@ func (r *Runner) Close() {
 
 // expire deletes the crawls that ended long ago, every so often.
 func (r *Runner) expire() {
-	clock := r.crawler.Client.Clock()
 	for {
-		if err := r.store.Expire(r.ctx, clock.Now().Add(-Kept)); err != nil && r.ctx.Err() == nil {
+		if err := r.store.Expire(r.ctx, r.clock.Now().Add(-Kept)); err != nil && r.ctx.Err() == nil {
 			r.log.Error("deleting expired crawls failed", "error", err)
 		}
-		if clock.Sleep(r.ctx, 10*time.Minute) != nil {
+		if r.clock.Sleep(r.ctx, 10*time.Minute) != nil {
 			return
 		}
 	}
 }
 
-// Add adds a crawl of what a request asks for, which was compiled. An address in its
-// list that is none becomes a page that could not be read.
-func (r *Runner) Add(ctx context.Context, q *site.Request) (*store.Crawl, error) {
+// Add adds a crawl of what a request asks for, which was compiled, and has the
+// destinations of a list told when it has ended. An address in its list of pages that is
+// none becomes a page that could not be read.
+func (r *Runner) Add(ctx context.Context, q *site.Request, tell []string) (*store.Crawl, error) {
 	named := q.URLs
 	if q.Start != nil {
 		named = []string{q.URL}
@@ -97,17 +113,20 @@ func (r *Runner) Add(ctx context.Context, q *site.Request) (*store.Crawl, error)
 		}
 		c.URL = q.Start.String()
 	}
+	to, err := r.listeners(tell)
+	if err != nil {
+		return nil, err
+	}
 	if n, err := r.store.CountRunning(ctx); err != nil {
 		return nil, err
 	} else if n >= maxTaken {
 		return nil, ErrTooMany
 	}
-	var err error
 	if c.Options, err = wire.Write(q.Options); err != nil {
 		return nil, err
 	}
 	c.ID = uuid.NewV7().String()
-	if err := r.store.AddCrawl(ctx, c, q.Targets()); err != nil {
+	if err := r.store.AddCrawl(ctx, c, q.Targets(), to...); err != nil {
 		return nil, err
 	}
 	r.next()
@@ -157,6 +176,7 @@ func (r *Runner) run(ctx context.Context, c *store.Crawl) {
 		}
 	}
 	r.ended(log, c)
+	r.over.Ring()
 	r.mu.Lock()
 	r.running[c.ID]()
 	delete(r.running, c.ID)
@@ -217,6 +237,7 @@ func (r *Runner) Cancel(ctx context.Context, id string) error {
 	if !ended {
 		return ErrEnded
 	}
+	r.over.Ring()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if cancel := r.running[id]; cancel != nil {

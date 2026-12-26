@@ -82,8 +82,9 @@ func serverWith(t *testing.T, token string, environ []string, set ...func(*site.
 	for _, s := range set {
 		s(&crawler)
 	}
-	runner := crawls.Start(kept, crawler, log)
-	watcher := monitors.Start(kept, crawler, named, notify.New(client), log)
+	sender := notify.New(client)
+	runner := crawls.Start(kept, crawler, named, sender, log)
+	watcher := monitors.Start(kept, crawler, named, sender, log)
 	s := httptest.NewServer(watch(t, (&Server{Crawler: crawler, Crawls: runner, Monitors: watcher, Store: kept, Token: token, Readers: readers, Log: log}).Handler()))
 	t.Cleanup(func() {
 		s.Close()
@@ -371,5 +372,57 @@ func TestLoopback(t *testing.T) {
 		if Loopback(host) != want {
 			t.Errorf("%q: %v", host, !want)
 		}
+	}
+}
+
+func TestTheEndOfACrawl(t *testing.T) {
+	s, at, p := server(t, ""), origin(t), newPage(t, "one")
+	start := func(request string) string {
+		t.Helper()
+		status, c := ask(t, "POST", s.URL+"/v1/crawls", request)
+		if status != http.StatusCreated {
+			t.Fatalf("%d %v", status, c)
+		}
+		return s.URL + "/v1/crawls/" + c["id"].(string)
+	}
+	slow := start(`{"urls": ["` + at + `/slow"]}`)
+	if status, c := ask(t, "GET", slow+"?wait=5ms", ""); status != 200 || c["state"] != "running" {
+		t.Errorf("when the wait is over: %d %v", status, c)
+	}
+	go func() {
+		time.Sleep(10 * time.Millisecond)
+		http.Post(slow+"/cancel", "", nil)
+	}()
+	if status, c := ask(t, "GET", slow+"?wait=1m", ""); status != 200 || c["state"] != "cancelled" {
+		t.Errorf("one that is cancelled: %d %v", status, c)
+	}
+	for query, status := range map[string]int{"wait=2m": 400, "wait=-1s": 400, "wait=a": 400, "last=1": 400} {
+		if got, body := ask(t, "GET", slow+"?"+query, ""); got != status || why(body)["code"] != "invalid_request" {
+			t.Errorf("%s: %d %v", query, got, body)
+		}
+	}
+	if status, body := ask(t, "GET", s.URL+"/v1/crawls/none?wait=1m", ""); status != 404 {
+		t.Errorf("one that is not there: %d %v", status, body)
+	}
+
+	hook := p.URL + "/hook#" + secret
+	crawl := start(`{"url": "` + p.URL + `", "notify": ["` + hook + `"]}`)
+	_, c := ask(t, "GET", crawl+"?wait=1m", "")
+	if c["state"] != "completed" || c["read"] != 1.0 {
+		t.Errorf("%v", c)
+	}
+	p.sent(t, c)
+	if e := p.hooks[0]; e["type"] != "crawl.ended" || e["timestamp"] != c["ended_at"] {
+		t.Errorf("a program is sent %v", e)
+	}
+
+	hook = strings.Replace(hook, p.URL, at, 1) // where nothing takes messages
+	crawl = start(`{"url": "` + p.URL + `", "notify": ["` + hook + `"]}`)
+	c = until(t, crawl, func(c object) bool { return c["undelivered"] != nil })
+	if to := list(c, "undelivered")[0].(object); to["to"] != at+"/…" || to["error"] != "127.0.0.1 answered with status 404" || to["next_try_at"] == nil {
+		t.Errorf("%v", to)
+	}
+	if status, body := ask(t, "POST", s.URL+"/v1/crawls", `{"url": "`+p.URL+`", "notify": ["phone"]}`); status != 400 || !strings.Contains(why(body)["message"].(string), "notify") {
+		t.Errorf("no such destination: %d %v", status, body)
 	}
 }

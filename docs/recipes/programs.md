@@ -40,6 +40,8 @@ class Receiver(BaseHTTPRequestHandler):
             data = event["data"]
             if event["type"] == "test":
                 print(data["message"], flush=True)
+            elif event["type"] == "crawl.ended":
+                print(data["id"], data["state"], data["read"], flush=True)
             else:
                 print(data["id"], data["monitor"], data["kind"], data["url"], flush=True)
             self.send_response(204)
@@ -74,6 +76,7 @@ createServer(async (request, response) => {
   if (!isFromWebb(request.headers, body)) return response.writeHead(401).end();
   const { type, data } = JSON.parse(body);
   if (type === "test") console.log(data.message);
+  else if (type === "crawl.ended") console.log(data.id, data.state, data.read);
   else console.log(data.id, data.monitor, data.kind, data.url);
   response.writeHead(204).end();
 }).listen(8000, "127.0.0.1");
@@ -118,6 +121,37 @@ This is a test. What the monitors of this server find is sent here.
 
   event = Webhook(os.environ["WEBHOOK_SECRET"]).verify(body, dict(self.headers))
   ```
+
+## Read a site, and learn when it is done
+
+A crawl goes on by itself, and after a restart too. `notify` names who is told when it has ended, a program as [above](#receive-changes) or a person:
+
+```bash
+curl http://127.0.0.1:9322/v1/crawls -d '{"url": "https://docs.example.com/guide", "limit": 500, "notify": ["program"]}'
+```
+
+The receiver prints:
+
+```text
+01990a2e-7c1b-7d3a-9a53-0c4e8a7f1b20 completed 337
+```
+
+A script needs no receiver. With `?wait=1m` the server answers when the crawl has ended, or as it stands after a minute, and the pages come in parts:
+
+```bash
+SERVER=http://127.0.0.1:9322
+id=$(curl -s $SERVER/v1/crawls -d '{"url": "https://docs.example.com/guide", "limit": 500}' | jq -r .id)
+while [ "$(curl -s "$SERVER/v1/crawls/$id?wait=1m" | jq -r .state)" = running ]; do :; done
+cursor=0
+while [ "$cursor" != null ]; do
+  curl -s "$SERVER/v1/crawls/$id/pages?cursor=$cursor" > part.json
+  jq -r '.pages[] | [.url, .title // .error.message] | @tsv' part.json
+  cursor=$(jq -r .next_cursor part.json)
+done
+```
+
+- `state` is `completed`, `failed` or `cancelled`: a crawl that failed is told of as well. [Why](../design/crawling.md#its-end) there is one message, and none for each page.
+- The pages are kept for 24 hours after the end.
 
 ## Follow changes without a webhook
 

@@ -69,13 +69,17 @@ func kept(text sql.NullString) (*failure.Error, error) {
 	return f, json.Unmarshal([]byte(text.String), f)
 }
 
-// AddCrawl adds a crawl with the pages it is to read. Its creation time is set.
-func (s *Store) AddCrawl(ctx context.Context, c *Crawl, pages []site.Target) error {
+// AddCrawl adds a crawl with the pages it is to read, and who is to be told when it has
+// ended. Its creation time is set.
+func (s *Store) AddCrawl(ctx context.Context, c *Crawl, pages []site.Target, to ...*Listener) error {
 	c.State, c.Created, c.Left = Running, s.clock.Now().UTC().Truncate(time.Millisecond), len(pages)
 	return s.change(ctx, func(tx *sql.Tx) error {
 		_, err := tx.Exec("INSERT INTO crawls (id, url, options, state, created) VALUES (?, ?, ?, ?, ?)",
 			c.ID, c.URL, string(c.Options), c.State, c.Created.UnixMilli())
 		if err != nil {
+			return err
+		}
+		if err := listen(tx, c.ID, to); err != nil {
 			return err
 		}
 		return found(tx, c.ID, pages)

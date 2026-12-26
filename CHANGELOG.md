@@ -16,7 +16,7 @@ User-visible changes by version. Versions follow [Semantic Versioning](https://s
 - With a language model of your own, at Anthropic, at any provider with an API like OpenAI's, or on your machine, `--ask` answers a question about a page, in words or in the form of a JSON schema, and `--summary` summarizes it. What a model said stands apart from what the page says, with its name and the tokens it used. webb needs none, and asks one only where you say so.
 - `webb map` lists a site's addresses.
 - What is made of a page or a document is bounded in size, memory and time, whatever its author repeats in it: one that goes over fails as `too_large` or `timeout`. Control characters, with which a page could steer a terminal, are in no output but `raw`.
-- `webb serve` offers the same over an HTTP API: pages, maps, and crawls of a site or of a list of addresses, which go on after a restart.
+- `webb serve` offers the same over an HTTP API: pages, maps, and crawls of a site or of a list of addresses, which go on after a restart. `notify` names who is told when a crawl has ended, and `?wait=1m` has a script wait for it.
 - `webb backup` copies all that a server keeps into one file while it runs.
 - The server describes its API in OpenAPI 3.1 at `GET /v1/openapi.json`, for generating clients.
 - Monitors read pages or a site on a schedule and tell what changed, confirmed by a second reading: the text by line, values by name, and new entries of a list. A number that keeps on growing, such as the stars of a repository, is told once a day. A page that is gone, or cannot be read, is told as that. Neither an update of webb nor other options such as `exclude` look like a change of a page, or hide one.

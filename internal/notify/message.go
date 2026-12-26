@@ -22,11 +22,12 @@ import (
 )
 
 // A Message is what a monitor has to tell: one change to a program, and those of a check,
-// at least one, to a person.
+// at least one, to a person. Or it tells that a crawl has ended.
 type Message struct {
 	Monitor string // its name
 	Changes []Change
 	Picture *Picture // for a person, nil when there is none
+	Crawl   *Crawl   // nil for what a monitor has to tell
 
 	tested time.Time // when a test was asked for, zero for any other message
 }
@@ -67,10 +68,60 @@ type Change struct {
 	Failure    *failure.Error // why the page cannot be read, nil when it can
 }
 
+// A Crawl is one that has ended.
+type Crawl struct {
+	ID         string
+	URL        string // where it started, "" when it read a list of pages
+	State      string // completed, failed or cancelled
+	Read       int    // pages, and those that
+	Failed     int    // could not be read,
+	Disallowed int    // a robots.txt asks not to read,
+	Left       int    // and were found and not read
+	Ended      time.Time
+	Expires    time.Time      // when its pages are deleted
+	Failure    *failure.Error // why it failed
+	Standing   jsontext.Value // for a program: the crawl as GET /v1/crawls/{id} gives it
+}
+
+// pieces are what a message says of a crawl.
+func (c *Crawl) pieces() []piece {
+	const minute = "2 Jan 2006, 15:04 MST"
+	start := piece{text: "A list of pages"}
+	if c.URL != "" {
+		start = piece{text: chars.Clean(c.URL), href: href(c.URL)}
+	}
+	pages := func(n int) string {
+		if n == 1 {
+			return "1 page"
+		}
+		return strconv.Itoa(n) + " pages"
+	}
+	came := "\n" + pages(c.Read) + " read"
+	for _, of := range []struct {
+		n    int
+		what string
+	}{{c.Failed, "could not be read"}, {c.Disallowed, "left out by robots.txt"}, {c.Left, "found and not read"}} {
+		if of.n > 0 {
+			came += fmt.Sprintf(", %d %s", of.n, of.what)
+		}
+	}
+	out := []piece{start, {text: " · " + c.Ended.Format(minute) + came}}
+	if c.Failure != nil {
+		out = append(out, piece{text: "\n" + chars.Clean(c.Failure.Message)})
+	}
+	if c.Read+c.Failed > 0 {
+		out = append(out, piece{text: "\nGET /v1/crawls/" + c.ID + "/pages gives them until " + c.Expires.Format(minute)})
+	}
+	return out
+}
+
 // id tells a message from every other, and is the same at each attempt.
 func (m Message) id() string {
 	if m.test() {
 		return "test-" + strconv.FormatInt(m.tested.UnixNano(), 10)
+	}
+	if m.Crawl != nil {
+		return "crawl-" + m.Crawl.ID
 	}
 	id := "change-" + m.Changes[0].Cursor
 	if last := m.Changes[len(m.Changes)-1]; len(m.Changes) > 1 {
@@ -113,6 +164,9 @@ func (m Message) title() string {
 	if m.test() {
 		return "webb: a test message"
 	}
+	if m.Crawl != nil {
+		return "crawl of " + line(cmp.Or(m.Crawl.URL, "a list"), maxTitle-30) + ": " + m.Crawl.State
+	}
 	if len(m.Changes) == 1 {
 		c := m.Changes[0]
 		return line(m.Monitor+": "+line(cmp.Or(c.Title, c.URL), 120)+" "+c.says(), maxTitle)
@@ -135,6 +189,9 @@ func (m Message) title() string {
 // leads is where one leads who wants to see what happened, "" when that is in several
 // places.
 func (m Message) leads() string {
+	if m.Crawl != nil {
+		return href(m.Crawl.URL)
+	}
 	if len(m.Changes) != 1 {
 		return ""
 	}
@@ -152,9 +209,9 @@ func (m Message) mood() string {
 		return len(m.Changes) > 0 && !slices.ContainsFunc(m.Changes, func(c Change) bool { return c.Kind != kind })
 	}
 	switch {
-	case all("failed"):
+	case all("failed"), m.Crawl != nil && m.Crawl.State == "failed":
 		return "failure"
-	case all("recovered"):
+	case all("recovered"), m.Crawl != nil && m.Crawl.State == "completed":
 		return "success"
 	}
 	return "info"
@@ -213,6 +270,9 @@ func (c Change) pieces(alone, shown bool) []piece {
 func (m Message) body(size func(piece) int, limit int) []piece {
 	if m.test() {
 		return []piece{{text: aTest}}
+	}
+	if m.Crawl != nil {
+		return fit(m.Crawl.pieces(), size, limit)
 	}
 	changes, sizes := make([][]piece, len(m.Changes)), make([]int, len(m.Changes))
 	between := piece{text: "\n\n"}

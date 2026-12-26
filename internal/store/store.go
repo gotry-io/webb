@@ -36,6 +36,18 @@ CREATE TABLE crawls (
 ) STRICT;
 CREATE INDEX crawls_by_state ON crawls (state, created);
 
+-- The destinations that are to be told when a crawl has ended, and were not yet.
+CREATE TABLE listeners (
+	crawl       TEXT NOT NULL REFERENCES crawls ON DELETE CASCADE,
+	id          TEXT NOT NULL,
+	destination TEXT NOT NULL,              -- as it was written, which may be a secret
+	attempts    INTEGER NOT NULL DEFAULT 0, -- that failed
+	due         INTEGER NOT NULL DEFAULT 0, -- when to try next
+	error       TEXT NOT NULL DEFAULT '',   -- why the last attempt failed
+	given_up    INTEGER NOT NULL DEFAULT 0, -- 1 when it is not tried again
+	PRIMARY KEY (crawl, id)
+) STRICT;
+
 -- What a crawl is still to read, in the order it was found.
 CREATE TABLE targets (
 	id    INTEGER PRIMARY KEY,
