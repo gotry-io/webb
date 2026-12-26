@@ -171,6 +171,31 @@ func TestCrawlOfALongAddress(t *testing.T) {
 	}
 }
 
+// A site chooses its addresses, and none of them ends the crawl that writes its pages.
+func TestCrawlOfAddressesThatMakeNoFiles(t *testing.T) {
+	deep := strings.Repeat("/"+strings.Repeat("d", 100), 20)
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		if r.URL.Path == "/" {
+			fmt.Fprintf(w, `<h1>Home</h1><a href="/a.md/b">b</a><a href="/a">a</a><a href="/A.MD/c">c</a><a href="%[1]s/e">e</a><a href="%[1]s/f/e">e</a>`, deep)
+			return
+		}
+		fmt.Fprint(w, "<h1>A page</h1>")
+	}))
+	defer s.Close()
+	dir := t.TempDir()
+	names, errs, status := webb(t, "crawl", s.URL+"/", "--browser", "never", "--ignore-robots", "--output", dir)
+	if status != done || strings.Count(names, "\n") != 6 || errs != "webb: 6 pages read, 0 could not be\n" {
+		t.Errorf("%q, %q, %d", names, errs, status)
+	}
+	host := strings.NewReplacer("http://", "", ":", "-").Replace(s.URL)
+	for _, name := range []string{"index.md", "a.md", "a.md-/b.md", "A.MD-/c.md"} {
+		if _, err := os.Stat(filepath.Join(dir, host, name)); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
 func TestCrawlThatCannotBeWritten(t *testing.T) {
 	at, file := origin(t), filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(file, nil, 0o600); err != nil {

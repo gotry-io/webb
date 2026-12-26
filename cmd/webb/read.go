@@ -306,6 +306,9 @@ var unsafeName = regexp.MustCompile(`[^\p{L}\p{M}\p{N}._=-]+`)
 // with the extension and a number.
 const maxName = 120
 
+// maxPath is how many bytes of an address do. Some systems take a path of 1,024.
+const maxPath = 600
+
 // save writes a page to the file its address names, a directory for each part of the path
 // below one for the host, and prints the file's name.
 func (p *printer) save(d scrape.Document) error {
@@ -339,6 +342,18 @@ func (p *printer) save(d scrape.Document) error {
 			scrape.Markdown: ".md", scrape.HTML: ".html", scrape.Raw: ".html", scrape.Links: ".txt", scrape.Screenshot: ".png",
 			fieldsPart: ".json", entriesPart: ".jsonl", askPart: ".json", summaryPart: ".txt",
 		}[p.parts[0]]
+	}
+	last := len(parts) - 1
+	room := maxPath - len(parts[last])
+	for i, part := range parts[:last] {
+		// No directory has the name that the file of another page has. Beside a host's are none.
+		if i > 0 && strings.HasSuffix(strings.ToLower(part), extension) {
+			parts[i] += "-"
+		}
+		if room -= len(parts[i]); room < 0 {
+			parts = append(parts[:i], parts[last]) // of a very deep one, the innermost are left out
+			break
+		}
 	}
 	name := filepath.Join(append([]string{p.directory}, parts...)...)
 	for n := 2; p.names[strings.ToLower(name)]; n++ {
