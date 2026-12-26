@@ -85,12 +85,34 @@ curl http://127.0.0.1:9322/v1/scrape -d '{
 }
 ```
 
+With [a language model of yours](language-models.md), it answers a question about the page, and says under `model` who did:
+
+```bash
+curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", "ask": "Which plan has single sign-on, and what does it cost?", "summary": true}'
+```
+
+```json
+{
+  "url": "https://example.com/pricing",
+  "status": 200,
+  "title": "Pricing",
+  "model": {
+    "name": "claude-opus-5-6",
+    "answer": {"plan": "Enterprise", "price": null},
+    "summary": "Example sells three plans, from $0 to $25 a month; Enterprise is priced on request. Each has a trial of 14 days.",
+    "input_tokens": 1911, "output_tokens": 94
+  }
+}
+```
+
 | Option | Default | Meaning |
 |---|---|---|
 | `url` | | The page's address. `https` is understood when it names no scheme |
-| `formats` | `["markdown"]`, or none beside `fields` and `entries` | What to give of the page: `markdown`, `html`, `raw`, `links`, `screenshot` ([formats](reading.md#formats)) |
+| `formats` | `["markdown"]`, or none beside `fields`, `entries`, `ask` and `summary` | What to give of the page: `markdown`, `html`, `raw`, `links`, `screenshot` ([formats](reading.md#formats)) |
 | `fields` | | Values to take from the page, each a name with [its rule](extraction.md#fields): `{"price": ".price", "buy": "a.buy@href"}` |
 | `entries` | | A list to take from the page: [what an entry is, and its fields](extraction.md#entries). `{}` takes what a feed, a sitemap or an `llms.txt` lists |
+| `ask` | | A question about the page for [your language model](language-models.md#a-page-once): in words, or an object with a `prompt`, a JSON `schema` of the answer, or both |
+| `summary` | `false` | Have your language model summarize the page |
 | `content` | `"main"` | The page's [main content](reading.md#main-content), or `"all"` of it |
 | `include`, `exclude` | | CSS selectors of the elements to take, and of those to leave out |
 | `browser` | `"auto"` | Whether to read [in Chromium](reading.md#two-ways-to-read): as the page needs it, `"always"` or `"never"` |
@@ -106,7 +128,7 @@ curl http://127.0.0.1:9322/v1/scrape -d '{
 | `session` | | Read the page as the user of this [session](sessions.md) |
 | `languages` | | The languages to ask for, the best first, as in `["de-DE", "en"]` |
 | `insecure` | `false` | Take the site's certificate as it is |
-| `timeout` | `"1m"` | Give up after this time: `"1s"` to `"5m"` |
+| `timeout` | `"1m"` | Give up after this time: `"1s"` to `"5m"`. A language model has as long again |
 
 | Field | Contents |
 |---|---|
@@ -120,6 +142,7 @@ curl http://127.0.0.1:9322/v1/scrape -d '{
 | `markdown`, `html`, `raw`, `links`, `screenshot` | The formats asked for. A screenshot is a PNG as a `data:` address |
 | `fields` | The values asked for, by name. One that the page does not have is `null` |
 | `entries` | The list asked for, in the page's order, each entry with its fields |
+| `model` | What a language model made of the page: its `name`, the `answer` to `ask`, the `summary`, `cut` when it was given the beginning of the page only, and the `input_tokens` and `output_tokens` it used |
 | `warning` | What a reader should know, such as that a part may be missing |
 
 ## Listing a site's addresses

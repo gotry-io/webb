@@ -11,6 +11,7 @@ import (
 	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/extract"
 	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/model"
 	"github.com/gotry-io/webb/internal/session"
 	"github.com/gotry-io/webb/internal/wire"
 )
@@ -80,6 +81,10 @@ type Options struct {
 	Timeout      time.Duration     `json:"timeout"`
 	extract.Rules
 
+	// What a language model is to say of the page, once it was read.
+	Ask     *model.Ask `json:"ask,omitzero"`
+	Summary bool       `json:"summary"`
+
 	Sites *Sites `json:"-"` // what a crawl has learned
 	Found bool   `json:"-"` // a crawl came upon the page, and its user did not name it
 
@@ -102,6 +107,18 @@ func (o Options) Asking() Options {
 	return a
 }
 
+// Asks reports whether a language model is to say something of the page.
+func (o *Options) Asks() bool { return o.Ask != nil || o.Summary }
+
+// Unasked are the options without what a model is asked, by which the page holds the
+// Markdown that it is given.
+func (o Options) Unasked() Options {
+	if o.Ask, o.Summary = nil, false; !o.wants(Markdown) {
+		o.Formats = append(slices.Clip(o.Formats), Markdown)
+	}
+	return o
+}
+
 // Compile checks the options whole and readies them for use.
 func (o *Options) Compile() error {
 	invalid := func(format string, args ...any) error {
@@ -111,7 +128,13 @@ func (o *Options) Compile() error {
 	if o.extraction, err = extract.Compile(o.Rules); err != nil {
 		return err
 	}
+	if o.Ask != nil {
+		if err := o.Ask.Compile(); err != nil {
+			return err
+		}
+	}
 	switch {
+	case o.Asks() && o.Formats == nil: // a model is given the Markdown, whatever else there is
 	case o.Formats == nil && o.extraction == nil:
 		o.Formats = []string{Markdown}
 	case o.Formats == nil && (o.Content != Main || len(o.Include)+len(o.Exclude) > 0 || o.InlineImages):

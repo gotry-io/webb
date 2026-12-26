@@ -247,7 +247,7 @@ func scrapePage(ctx context.Context, c *call) ([]block, error) {
 		// An assistant waits for the answer, and waiting for a turn is part of it.
 		ctx, cancel := context.WithTimeout(ctx, o.Timeout)
 		defer cancel()
-		page, err := c.Crawler.Reader.Read(ctx, q.URL, o)
+		page, err := c.Crawler.Read(ctx, q.URL, o)
 		if err != nil {
 			return nil, err
 		}

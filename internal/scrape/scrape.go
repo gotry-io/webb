@@ -17,6 +17,7 @@ import (
 	"github.com/gotry-io/webb/internal/extract"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/fetch"
+	"github.com/gotry-io/webb/internal/model"
 	"github.com/gotry-io/webb/internal/session"
 )
 
@@ -37,6 +38,8 @@ type Document struct {
 
 	Fields  extract.Values   `json:"fields,omitzero"`
 	Entries []extract.Values `json:"entries,omitzero"` // empty and not nil when there are none
+
+	Model *model.Said `json:"model,omitzero"` // what a language model made of the page
 
 	Session string `json:"session,omitempty"` // that it was read with
 	Warning string `json:"warning,omitempty"`

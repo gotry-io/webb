@@ -16,6 +16,7 @@ import (
 
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/model"
 	"github.com/gotry-io/webb/internal/scrape"
 	"github.com/gotry-io/webb/internal/site"
 )
@@ -25,7 +26,7 @@ func own() *address.Guard { return &address.Guard{Private: true} }
 
 // scrapePages reads each address in turn.
 func scrapePages(ctx context.Context, c *call) error {
-	page, reach := c.page(), c.reach()
+	page, reach, naming := c.page(c.asking()), c.reach(), c.naming()
 	asJSON := c.flags.Bool("json", false, "print the API's JSON")
 	output := c.flags.String("output", "", "write to this `file`")
 	args, err := c.parse(1, 1000)
@@ -46,18 +47,25 @@ func scrapePages(ctx context.Context, c *call) error {
 		return err
 	}
 	defer t.close()
+	if err := naming(t, nil); err != nil {
+		return err
+	}
+	if o.Asks() && t.model == nil {
+		return model.None()
+	}
 	if err := t.reader.Allows(ctx, o, args...); err != nil {
 		return err
 	}
+	reads := t.crawler(t.reader)
 	parts := asked(o)
 	if *asJSON {
 		parts = nil
 	}
-	apart := len(parts) == 1 && slices.Contains([]string{scrape.Markdown, scrape.HTML, scrape.Raw, scrape.Links}, parts[0])
+	apart := len(parts) == 1 && slices.Contains([]string{scrape.Markdown, scrape.HTML, scrape.Raw, scrape.Links, summaryPart}, parts[0])
 	var file *os.File
 	wrong, first := false, true
 	for _, at := range args {
-		got, err := t.reader.Read(ctx, at, o)
+		got, err := reads.Read(ctx, at, o)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -68,6 +76,10 @@ func scrapePages(ctx context.Context, c *call) error {
 		}
 		if got.Warning != "" {
 			fmt.Fprintf(c.err, "webb: %s: %s\n", at, got.Warning)
+		}
+		if said := got.Model; said != nil {
+			c.tellCut(at, said)
+			fmt.Fprintf(c.err, "webb: %s: %s\n", at, used(said.Name, said.Use))
 		}
 		if *output != "" && file == nil {
 			// Only now, so that the file stays as it is when no page can be read.
@@ -98,6 +110,18 @@ func scrapePages(ctx context.Context, c *call) error {
 
 func (c *call) tell(url string, err error) { fmt.Fprintf(c.err, "webb: %s: %v\n", url, err) }
 
+// tellCut says that a model has not seen all of a page.
+func (c *call) tellCut(url string, said *model.Said) {
+	if said.Cut {
+		fmt.Fprintf(c.err, "webb: %s: %s was given the beginning of the page only; --include takes a part of it, and --model-input gives more\n", url, said.Name)
+	}
+}
+
+// used says what a model took.
+func used(name string, u model.Use) string {
+	return fmt.Sprintf("%s read %d tokens and wrote %d", name, u.Input, u.Output)
+}
+
 func writeJSON(w io.Writer, v any) error {
 	e := json.NewEncoder(w)
 	e.SetEscapeHTML(false)
@@ -108,6 +132,8 @@ func writeJSON(w io.Writer, v any) error {
 const (
 	fieldsPart  = "fields"
 	entriesPart = "entries"
+	askPart     = "ask"
+	summaryPart = "summary"
 )
 
 // asked names the parts of an answer that options ask for.
@@ -118,6 +144,12 @@ func asked(o scrape.Options) []string {
 	}
 	if o.Entries != nil {
 		parts = append(parts, entriesPart)
+	}
+	if o.Ask != nil {
+		parts = append(parts, askPart)
+	}
+	if o.Summary {
+		parts = append(parts, summaryPart)
 	}
 	return parts
 }
@@ -138,6 +170,10 @@ func write(w io.Writer, d scrape.Document, parts []string) error {
 			}
 		}
 		return nil
+	case askPart:
+		return writeJSON(w, d.Model.Answer)
+	case summaryPart:
+		text = d.Model.Summary
 	case scrape.HTML:
 		text = d.HTML
 	case scrape.Raw:
@@ -158,7 +194,7 @@ func write(w io.Writer, d scrape.Document, parts []string) error {
 
 // crawlSite reads a site and prints each page as it is read.
 func crawlSite(ctx context.Context, c *call) error {
-	page, reach := c.page(), c.reach()
+	page, reach, naming := c.page(c.asking()), c.reach(), c.naming()
 	o := site.Defaults()
 	c.crawling(&o)
 	output := c.flags.String("output", "", "write a file for each page to this `directory`, and print its name")
@@ -181,11 +217,17 @@ func crawlSite(ctx context.Context, c *call) error {
 		return err
 	}
 	defer t.close()
+	if err := naming(t, nil); err != nil {
+		return err
+	}
+	if o.Page.Asks() && t.model == nil {
+		return model.None()
+	}
 	if err := t.reader.Allows(ctx, o.Page, args...); err != nil {
 		return err
 	}
 	p := &printer{call: c, parts: asked(o.Page), directory: *output, names: map[string]bool{}}
-	err = site.Crawler{Client: t.client, Reader: t.reader}.Crawl(ctx, start, o, nil, p)
+	err = t.crawler(t.reader).Crawl(ctx, start, o, nil, p)
 	p.sum(err == nil)
 	if err == nil && p.failed > 0 || p.toldLast(err) {
 		return errReported
@@ -202,6 +244,8 @@ type printer struct {
 	read, failed int
 	left         int // found and not read
 	last         error
+	model        string // that was asked
+	use          model.Use
 }
 
 func (p *printer) Found(pages []site.Target) error {
@@ -226,6 +270,11 @@ func (p *printer) Read(r site.Result) error {
 		return nil
 	}
 	p.read++
+	if said := r.Page.Model; said != nil {
+		p.tellCut(r.URL, said)
+		p.model = said.Name
+		p.use.Add(said.Use)
+	}
 	if p.directory == "" {
 		return writeJSON(p.out, r.Page.Document)
 	}
@@ -242,6 +291,9 @@ func (p *printer) toldLast(err error) bool { return err != nil && err == p.last 
 func (p *printer) sum(ended bool) {
 	if p.directory != "" || p.failed > 0 {
 		fmt.Fprintf(p.err, "webb: %d pages read, %d could not be\n", p.read, p.failed)
+	}
+	if p.model != "" {
+		fmt.Fprintf(p.err, "webb: %s\n", used(p.model, p.use))
 	}
 	if ended && p.left > 0 {
 		fmt.Fprintf(p.err, "webb: %d more pages were found; --limit reads more\n", p.left)
@@ -285,7 +337,7 @@ func (p *printer) save(d scrape.Document) error {
 	if len(p.parts) == 1 {
 		extension = map[string]string{
 			scrape.Markdown: ".md", scrape.HTML: ".html", scrape.Raw: ".html", scrape.Links: ".txt", scrape.Screenshot: ".png",
-			fieldsPart: ".json", entriesPart: ".jsonl",
+			fieldsPart: ".json", entriesPart: ".jsonl", askPart: ".json", summaryPart: ".txt",
 		}[p.parts[0]]
 	}
 	name := filepath.Join(append([]string{p.directory}, parts...)...)
@@ -334,7 +386,7 @@ func mapSite(ctx context.Context, c *call) error {
 		return err
 	}
 	defer t.close()
-	found, err := site.Crawler{Client: t.client, Reader: t.reader}.Map(ctx, start, o)
+	found, err := t.crawler(t.reader).Map(ctx, start, o)
 	if err != nil {
 		return err
 	}

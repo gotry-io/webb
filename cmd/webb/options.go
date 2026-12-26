@@ -12,6 +12,7 @@ import (
 	"github.com/gotry-io/webb/internal/browser"
 	"github.com/gotry-io/webb/internal/extract"
 	"github.com/gotry-io/webb/internal/fetch"
+	"github.com/gotry-io/webb/internal/model"
 	"github.com/gotry-io/webb/internal/scrape"
 	"github.com/gotry-io/webb/internal/session"
 	"github.com/gotry-io/webb/internal/site"
@@ -46,13 +47,27 @@ func (r *repeated) Set(text string) error {
 // tools are what reads pages for a command.
 type tools struct {
 	client *fetch.Client
+	proxy  *url.URL // the way out, nil for none
 	shown  *browser.Browser
 	reader *scrape.Reader
+	model  *model.Model // nil when none is named
+}
+
+// crawler reads with a reader, which is the tools' own or one made of it.
+func (t *tools) crawler(r site.Reader) site.Crawler {
+	c := site.Crawler{Client: t.client, Reader: r}
+	if t.model != nil {
+		c.Model = t.model
+	}
+	return c
 }
 
 func (t *tools) close() {
 	if t.shown != nil {
 		t.shown.Close()
+	}
+	if t.model != nil {
+		t.model.Close()
 	}
 	t.reader.Close()
 	t.client.Close()
@@ -79,7 +94,7 @@ func (c *call) reach() func(g *address.Guard, pages int) (*tools, error) {
 			}
 			o.Proxy = u
 		}
-		t := &tools{client: fetch.New(o)}
+		t := &tools{client: fetch.New(o), proxy: o.Proxy}
 		if *path == "" {
 			*path = browser.Find()
 		}
@@ -91,6 +106,62 @@ func (c *call) reach() func(g *address.Guard, pages int) (*tools, error) {
 		t.reader = scrape.NewReader(t.client, shows)
 		t.reader.Sessions = &session.Files{Clock: t.client.Clock()}
 		return t, nil
+	}
+}
+
+// naming adds the options that name a language model, and returns what gives it to the
+// tools, when there is one. limit adds what it may use.
+func (c *call) naming() func(t *tools, limit func(*model.Options)) error {
+	at := c.flags.String("model-url", c.env("WEBB_MODEL_URL"), "ask a language model at this `address`: that of its provider's API; its key is WEBB_MODEL_KEY")
+	name := c.flags.String("model", c.env("WEBB_MODEL"), "the `name` its provider has for the model")
+	input := c.flags.String("model-input", c.env("WEBB_MODEL_INPUT"), "give it at most this `number` of bytes of a page (100000)")
+	return func(t *tools, limit func(*model.Options)) error {
+		if *at == "" && *name == "" {
+			return nil
+		}
+		o := model.Options{URL: *at, Name: *name, Key: c.env("WEBB_MODEL_KEY"), Proxy: t.proxy, Version: release()}
+		if *input != "" {
+			n, err := strconv.Atoi(*input)
+			if err != nil || n < model.MinInput || n > model.MaxInput {
+				return usageError{fmt.Sprintf("--model-input takes a number from %d to %d", model.MinInput, model.MaxInput)}
+			}
+			o.Input = n
+		}
+		if limit != nil {
+			limit(&o)
+		}
+		var err error
+		t.model, err = model.New(o)
+		return err
+	}
+}
+
+// asking adds the options of what a language model is to say of a page, and returns what
+// takes them over. A question becomes the JSON of a request, as rules do.
+func (c *call) asking() func(o *scrape.Options) error {
+	question := c.flags.String("ask", "", "have a language model answer this `question` about the page, in words or as the API's JSON with a prompt and a schema")
+	summary := c.flags.Bool("summary", false, "have a language model summarize the page")
+	return func(o *scrape.Options) error {
+		o.Summary = *summary
+		if *question == "" {
+			return nil
+		}
+		var request any = map[string]string{"ask": *question}
+		if strings.HasPrefix(*question, "{") {
+			if !json.Valid([]byte(*question)) {
+				return usageError{`--ask takes a question in words, or JSON such as '{"prompt": "The price", "schema": {"type": "object"}}'`}
+			}
+			request = map[string]json.RawMessage{"ask": json.RawMessage(*question)}
+		}
+		var asked struct {
+			Ask *model.Ask `json:"ask"`
+		}
+		text, err := json.Marshal(request)
+		if err == nil {
+			err = wire.Read(text, &asked)
+		}
+		o.Ask = asked.Ask
+		return err
 	}
 }
 
@@ -176,8 +247,9 @@ func actions(given []string) ([]scrape.Action, error) {
 	return o.Actions, err
 }
 
-// page adds the options of a page, and returns what makes them of what was parsed.
-func (c *call) page() func() (scrape.Options, error) {
+// page adds the options of a page, and returns what makes them of what was parsed, with
+// what more adds to them.
+func (c *call) page(more ...func(*scrape.Options) error) func() (scrape.Options, error) {
 	var formats, languages list
 	var headers, fields, acts repeated
 	var entries *string
@@ -227,6 +299,11 @@ func (c *call) page() func() (scrape.Options, error) {
 		}
 		if o.Actions, err = actions(acts); err != nil {
 			return o, err
+		}
+		for _, add := range more {
+			if err := add(&o); err != nil {
+				return o, err
+			}
 		}
 		err = o.Compile()
 		return o, err

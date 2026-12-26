@@ -744,6 +744,8 @@ func TestWhatIsNoDefinition(t *testing.T) {
 		`{"urls": ["http://169.254.169.254/latest"], "schedule": "every 1h"}`:          "169.254.169.254",
 		`{"urls": ["@/a"], "schedule": "every 1h", "page": {"timeout": "9h"}}`:         "timeout",
 		`{"urls": ["@/a"], "schedule": "every 1h", "page": {"formats": ["links"]}}`:    "links",
+		`{"urls": ["@/a"], "schedule": "every 1h", "page": {"ask": "The price"}}`:      "take values with fields",
+		`{"urls": ["@/a"], "schedule": "every 1h", "page": {"summary": true}}`:         "take values with fields",
 		`{"urls": ["@/a"], "schedule": "every 1h", "colour": 1}`:                       "colour",
 		`{"urls": ["@/a"], "schedule": "every 1h", "notify_when": ["price falls"]}`:    "price",
 		`{"urls": ["@/a"], "schedule": "every 1h", "notify_when": "page has 'a'"}`:     "notify_when",

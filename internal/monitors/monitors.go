@@ -185,7 +185,7 @@ func (r *Runner) Read(ctx context.Context, text []byte) (at, title string, says 
 	at = d.pages()[0].URL
 	ctx, cancel := context.WithTimeout(ctx, d.Page.Timeout)
 	defer cancel()
-	page, err := r.crawler.Reader.Read(ctx, at, d.Page)
+	page, err := r.crawler.Read(ctx, at, d.Page)
 	if err == nil && page.Missing != nil {
 		err = page.Missing
 	}

@@ -507,7 +507,23 @@ func TestOptions(t *testing.T) {
 	} else if text, err := wire.Write(o); err != nil || strings.Contains(string(text), "formats") {
 		t.Errorf("rules alone are written as %s, %v, and read again as something else", text, err)
 	}
+	if o, err := options(`{"ask": "The price", "include": ["main"]}`); err != nil || o.Formats != nil || o.Ask.Prompt != "The price" || !o.Asks() {
+		t.Errorf("a question alone: %+v, %v", o, err)
+	} else if u := o.Unasked(); u.Asks() || strings.Join(u.Formats, " ") != Markdown || o.Formats != nil {
+		t.Errorf("the page that a model is given is read with %+v, and the question became %+v", u, o)
+	}
+	if o, err := options(`{"summary": true, "formats": ["links"], "fields": {"a": "h1"}, "ask": {"prompt": "The price", "schema": {"type": "object"}}}`); err != nil || strings.Join(o.Formats, " ") != Links {
+		t.Errorf("a model beside all else: %+v, %v", o, err)
+	} else if text, err := wire.Write(o); err != nil || !strings.Contains(string(text), `"ask":{"prompt":"The price","schema":{"type":"object"}}`) || !strings.Contains(string(text), `"summary":true`) {
+		t.Errorf("a question is written as %s, %v", text, err)
+	}
 	for text, names := range map[string]string{
+		`{"ask": ""}`:                          "ask",
+		`{"ask": 3}`:                           "ask: this option takes a question in words or an object",
+		`{"ask": {}}`:                          "ask",
+		`{"ask": {"schemas": {}}}`:             `"ask.schemas"`,
+		`{"ask": {"schema": {"type": "no"}}}`:  "ask: schema",
+		`{"summary": "short"}`:                 "summary",
 		`{"format": ["markdown"]}`:             `"format"`,
 		`{"fields": {"a": "div["}}`:            "fields.a",
 		`{"fields": {"a": {"b": 1}}}`:          `"fields.a.b"`,

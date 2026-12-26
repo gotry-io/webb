@@ -16,6 +16,7 @@ import (
 	"github.com/gotry-io/webb/internal/api"
 	"github.com/gotry-io/webb/internal/clock"
 	"github.com/gotry-io/webb/internal/crawls"
+	"github.com/gotry-io/webb/internal/model"
 	"github.com/gotry-io/webb/internal/monitors"
 	"github.com/gotry-io/webb/internal/notify"
 	"github.com/gotry-io/webb/internal/site"
@@ -27,13 +28,15 @@ const (
 	goodbye = 10 * time.Second
 	// maxPages are read at a time by all crawls and monitors together, and by an assistant.
 	maxPages = 50
+	// dailyTokens are what a language model may use in a day unless its user says otherwise.
+	dailyTokens = 1_000_000
 	// minToken is how many characters a token has at least, so that it cannot be guessed.
 	minToken = 16
 )
 
 // serve runs the server until ctx ends.
 func serve(ctx context.Context, c *call) error {
-	reach := c.reach()
+	reach, naming := c.reach(), c.naming()
 	f := c.flags
 	listen := f.String("listen", "127.0.0.1:9322", "answer at this `address`; one that others can reach needs WEBB_TOKEN")
 	data := f.String("data", "", "keep everything in this `directory`")
@@ -41,6 +44,7 @@ func serve(ctx context.Context, c *call) error {
 	var hosts list
 	f.Var(&hosts, "allow-host", "read the pages of this `host` wherever it is; may be repeated")
 	pages := f.Int("browser-pages", 2, "open at most this `number` of pages at a time in the browser")
+	tokens := f.Int("model-daily-tokens", dailyTokens, "have the language model read and write at most this `number` of tokens in a day")
 	if _, err := c.parse(0, 0); err != nil {
 		return err
 	}
@@ -56,6 +60,9 @@ func serve(ctx context.Context, c *call) error {
 	}
 	if *pages < 1 {
 		return usageError{"--browser-pages takes a number from 1"}
+	}
+	if *tokens < 1 {
+		return usageError{"--model-daily-tokens takes a number from 1"}
 	}
 	if *data == "" {
 		var err error
@@ -80,12 +87,14 @@ func serve(ctx context.Context, c *call) error {
 	}
 	defer t.close()
 	t.reader.Sessions = s
+	if err := naming(t, func(o *model.Options) { o.Daily, o.Meter, o.Log = *tokens, s, log }); err != nil {
+		return err
+	}
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", *listen)
 	if err != nil {
 		return err
 	}
-	crawler := site.Crawler{Client: t.client, Reader: t.reader}
-	many := site.Crawler{Client: t.client, Reader: site.Bounded(site.Wary(t.reader, s), maxPages)}
+	crawler, many := t.crawler(t.reader), t.crawler(site.Bounded(site.Wary(t.reader, s), maxPages))
 	runner := crawls.Start(s, many, log)
 	defer runner.Close()
 	watcher := monitors.Start(s, many, named, notify.New(t.client), log)
@@ -95,7 +104,7 @@ func serve(ctx context.Context, c *call) error {
 		Handler:           answers.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       time.Minute,
-		WriteTimeout:      10 * time.Minute, // a page may take five
+		WriteTimeout:      11 * time.Minute, // a page may take five, and a model as long for it
 		IdleTimeout:       2 * time.Minute,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
@@ -103,6 +112,9 @@ func serve(ctx context.Context, c *call) error {
 	ended := make(chan error, 1)
 	go func() { ended <- server.Serve(listener) }()
 	log.Info("webb listens", "address", "http://"+listener.Addr().String(), "data", *data, "version", release())
+	if t.model != nil {
+		log.Info("a language model can be asked", "model", t.model.Name, "at", t.model.Host(), "daily tokens", *tokens)
+	}
 	select {
 	case err := <-ended:
 		return err

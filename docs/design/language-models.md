@@ -39,6 +39,8 @@ Two APIs are spoken: Anthropic's Messages, to `api.anthropic.com` and to an addr
 
 What is sent is the page's title and text, or what changed on it, and what the user asked. Its address, the headers sent for it, the monitor's name and its destinations are not. What the provider does with it is between the user and the provider; with a local model, nothing leaves the network.
 
+**A page read with a [session](sessions.md)** is its user's own, and the same holds for it: what it says goes to the model when the request, the crawl or the monitor that names the session also asks the model something. Nothing else brings the two together, and who writes both into one request means both, so webb asks for no second yes. The login is never sent. What the page shows its user is: names, amounts, messages, and a link in it that holds a token. `include` sends the part that matters and leaves out the rest, and a local model is the way to have such pages judged without showing them to anybody.
+
 ## A page, once
 
 ```bash

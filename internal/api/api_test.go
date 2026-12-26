@@ -17,6 +17,7 @@ import (
 	"github.com/gotry-io/webb/internal/crawls"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/fetch"
+	"github.com/gotry-io/webb/internal/model"
 	"github.com/gotry-io/webb/internal/monitors"
 	"github.com/gotry-io/webb/internal/notify"
 	"github.com/gotry-io/webb/internal/scrape"
@@ -52,8 +53,9 @@ func origin(t *testing.T) string {
 	return s.URL
 }
 
-// server is a webb whose pages may come from this machine.
-func server(t *testing.T, token string) *httptest.Server {
+// server is a webb whose pages may come from this machine, and that has a language model
+// unless it is told otherwise.
+func server(t *testing.T, token string, set ...func(*site.Crawler)) *httptest.Server {
 	t.Helper()
 	named, err := notify.FromEnvironment([]string{"WEBB_NOTIFY_TEAM=ntfy://ntfy.example/topic"})
 	if err != nil {
@@ -67,7 +69,10 @@ func server(t *testing.T, token string) *httptest.Server {
 	client := fetch.New(fetch.Options{Version: "1", Guard: &address.Guard{Hosts: []string{"127.0.0.1"}}, Spacing: time.Microsecond})
 	reader := scrape.NewReader(client, nil)
 	reader.Sessions = kept
-	crawler := site.Crawler{Client: client, Reader: reader}
+	crawler := site.Crawler{Client: client, Reader: reader, Model: &model.Fake{}}
+	for _, s := range set {
+		s(&crawler)
+	}
 	runner := crawls.Start(kept, crawler, log)
 	watcher := monitors.Start(kept, crawler, named, notify.New(client), log)
 	s := httptest.NewServer(watch(t, (&Server{Crawler: crawler, Crawls: runner, Monitors: watcher, Store: kept, Token: token, Log: log}).Handler()))
@@ -187,6 +192,45 @@ func TestABusyBrowserIsAnsweredInTime(t *testing.T) {
 	status, body := ask(t, "POST", s.URL+"/v1/scrape", `{"url":"http://127.0.0.1/","browser":"always","timeout":"1s"}`)
 	if status != 422 || why(body)["code"] != "timeout" {
 		t.Errorf("%d %v", status, body)
+	}
+}
+
+func TestALanguageModel(t *testing.T) {
+	page := origin(t)
+	const wants = `"ask": "What is it?", "summary": true`
+	for name, test := range map[string]struct {
+		model  site.Model
+		status int
+		code   string
+	}{
+		"one that answers":      {&model.Fake{}, 200, ""},
+		"none":                  {nil, 400, "invalid_request"},
+		"one that fails":        {&model.Fake{Fails: failure.New(failure.Model, "it is out of reach")}, 422, "model"},
+		"one that is not asked": {&model.Fake{Busy: failure.New(failure.Model, "used up")}, 422, "model"},
+	} {
+		s := server(t, "", func(c *site.Crawler) { c.Model = test.model })
+		status, body := ask(t, "POST", s.URL+"/v1/scrape", `{"url": "`+page+`", `+wants+`}`)
+		if status != test.status {
+			t.Errorf("%s: %d %v", name, status, body)
+			continue
+		}
+		if test.status != 200 {
+			if why(body)["code"] != test.code {
+				t.Errorf("%s: %v", name, body)
+			}
+		} else if said := fmt.Sprint(body["model"]); said != "map[answer:map[asked:What is it?] input_tokens:100 name:a-model output_tokens:7 summary:About Home]" || body["markdown"] != nil {
+			t.Errorf("%s: %v", name, body)
+		}
+		if status, body = ask(t, "POST", s.URL+"/v1/crawls", `{"urls": ["`+page+`/a"], "page": {`+wants+`}}`); test.model == nil {
+			if status != 400 || !strings.Contains(why(body)["message"].(string), "WEBB_MODEL") {
+				t.Errorf("a crawl without a model: %d %v", status, body)
+			}
+			continue
+		}
+		pages, _ := follow(t, s.URL+"/v1/crawls/"+body["id"].(string))
+		if len(pages) != 1 || (test.status == 200) != (pages[0]["model"] != nil) || test.code != "" && why(pages[0])["code"] != test.code {
+			t.Errorf("%s: a crawl's pages are %v", name, pages)
+		}
 	}
 }
 

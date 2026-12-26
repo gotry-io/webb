@@ -19,6 +19,7 @@ import (
 	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/fetch"
+	"github.com/gotry-io/webb/internal/model"
 	"github.com/gotry-io/webb/internal/scrape"
 	"github.com/gotry-io/webb/internal/wire"
 )
@@ -785,5 +786,112 @@ func TestPagesAreReadAgain(t *testing.T) {
 	}
 	if read, _ := list.read(f); !slices.Equal(read, []string{"/a", "/b"}) {
 		t.Errorf("of a list: %q", read)
+	}
+}
+
+// asked is a crawler with a model, and a question about each page.
+func asked(m Model, text string) (Crawler, *model.Ask) {
+	c, _ := crawler()
+	c.Model = m
+	q := &model.Ask{Prompt: text}
+	if err := q.Compile(); err != nil {
+		panic(err)
+	}
+	return c, q
+}
+
+func TestAPageAndAModel(t *testing.T) {
+	f := newFake(t, map[string]string{"/": "<title>Plans</title><h1>Plans</h1><p>$20 a month</p>", "/missing": "404"})
+	of := func(formats ...string) scrape.Options {
+		o := scrape.Defaults()
+		o.Formats, o.Summary = formats, true
+		if err := o.Compile(); err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	fake := &model.Fake{}
+	c, q := asked(fake, "The price")
+	o := of()
+	o.Ask = q
+	page, err := c.Read(t.Context(), f.URL, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if said := page.Model; said == nil || said.Name != model.FakeName || string(said.Answer) != `{"asked":"The price"}` || said.Summary != "About Plans" || said.Tokens() != 107 || page.Markdown != "" || page.Title != "Plans" {
+		t.Errorf("%+v, %+v", page.Document, said)
+	}
+	if told := fake.Told(); len(told) != 1 || told[0] != "# Plans\n\n$20 a month" {
+		t.Errorf("the model was told %q", told)
+	}
+	if page, err := c.Read(t.Context(), f.URL, of(scrape.Markdown)); err != nil || page.Markdown == "" || page.Model.Answer != nil {
+		t.Errorf("with the page's Markdown: %+v, %v", page, err)
+	}
+
+	before := len(f.asked)
+	c.Model = nil
+	if _, err := c.Read(t.Context(), f.URL, o); !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), "WEBB_MODEL_URL") {
+		t.Errorf("without a model: %v", err)
+	}
+	c.Model = &model.Fake{Busy: failure.New(failure.Model, "used up")}
+	if _, err := c.Read(t.Context(), f.URL, o); !failure.Is(err, failure.Model) {
+		t.Errorf("with a model that is not to be asked: %v", err)
+	}
+	if len(f.asked) != before {
+		t.Error("a page was read that no model could be asked about")
+	}
+	o.Ask, o.Summary, o.Formats = nil, false, []string{scrape.Markdown}
+	if page, err := c.Read(t.Context(), f.URL, o); err != nil || page.Model != nil {
+		t.Errorf("a page that no model is asked about: %+v, %v", page, err)
+	}
+	fake = &model.Fake{}
+	c.Model = fake
+	if _, err := c.Read(t.Context(), f.URL+"/missing", of()); !failure.Is(err, failure.NotFound) || len(fake.Told()) != 0 {
+		t.Errorf("a page that is not there: %v, and the model was told %q", err, fake.Told())
+	}
+}
+
+func TestACrawlAndAModel(t *testing.T) {
+	f := newFake(t, map[string]string{"/robots.txt": "404", "/": links("/docs/a"), "/docs/a": links("/docs/b"), "/docs/b": links()})
+	crawl := func(m *model.Fake, set func(*Options)) *memory {
+		t.Helper()
+		c, q := asked(m, "What is it?")
+		o := Defaults()
+		o.Concurrency, o.Page.Ask, o.Page.Formats = 1, q, nil
+		if set != nil {
+			set(&o)
+		}
+		if err := o.Compile(); err != nil {
+			t.Fatal(err)
+		}
+		log := &memory{}
+		if err := c.Crawl(t.Context(), parse(t, f.URL), o, nil, log); err != nil {
+			t.Fatal(err)
+		}
+		return log
+	}
+	m := &model.Fake{}
+	log := crawl(m, nil)
+	read, failed := log.read(f)
+	if same(t, "the pages read", read, " /docs/a /docs/b"); len(failed) != 0 || len(m.Told()) != 3 {
+		t.Errorf("failures: %v, and the model was told %q", failed, m.Told())
+	}
+	for _, r := range log.results {
+		if r.Page.Model == nil || r.Page.Markdown != "" {
+			t.Errorf("%+v", r.Page.Document)
+		}
+	}
+
+	// A model that fails does not hide the site from the crawl.
+	read, failed = crawl(&model.Fake{Fails: failure.New(failure.Model, "it is out of reach")}, nil).read(f)
+	if len(read) != 0 || len(failed) != 3 || failed["/docs/b"] != failure.Model {
+		t.Errorf("without answers: %v read, failures %v", read, failed)
+	}
+
+	// The start page is read for its links here, and is not a result.
+	m = &model.Fake{}
+	read, _ = crawl(m, func(o *Options) { o.IncludePaths = []string{"^/docs/"} }).read(f)
+	if same(t, "the pages below /docs", read, "/docs/a /docs/b"); len(m.Told()) != 2 {
+		t.Errorf("the model was told %q", m.Told())
 	}
 }

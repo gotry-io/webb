@@ -36,10 +36,16 @@ var listens = regexp.MustCompile(`address=(http://\S+)`)
 // serving runs a server until stop, which returns its exit status.
 func serving(t *testing.T, token string, options ...string) (at string, log *record, stop func() int) {
 	t.Helper()
+	return servingWith(t, []string{"WEBB_TOKEN=" + token, "WEBB_NOTIFY_TEAM=ntfy://ntfy.example/topic"}, options...)
+}
+
+// servingWith runs a server in an environment.
+func servingWith(t *testing.T, environ []string, options ...string) (at string, log *record, stop func() int) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	log, ended := &record{}, make(chan int, 1)
-	environ := []string{"WEBB_TOKEN=" + token, "XDG_DATA_HOME=" + t.TempDir(), "WEBB_NOTIFY_TEAM=ntfy://ntfy.example/topic"}
+	environ = append(environ, "XDG_DATA_HOME="+t.TempDir())
 	go func() {
 		ended <- run(ctx, append([]string{"serve", "--listen", "127.0.0.1:0"}, options...), io.Discard, log, environ)
 	}()

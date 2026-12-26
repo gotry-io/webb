@@ -149,6 +149,7 @@ The parser and the Markdown converter know no limits of their own but for the de
 | `browser` | Chromium is missing, or failed to load the page | perhaps |
 | `action` | One of the `actions` could not be done; says which, and [what was in the way](actions.md#an-element-that-is-ready) | perhaps |
 | `session` | The page is not that of the [session](sessions.md#a-session-that-ran-out)'s user: the login has run out, or is not for a host the page needs | after another login |
+| `model` | The page was read, and the [language model](language-models.md) said nothing usable about it, or has used what it may in a day; says when to ask again | perhaps, or after that time |
 | `robots` | In a crawl: the site's `robots.txt` asks not to read it, or could not be read | only when it could not be read |
 | `internal` | webb itself failed on this page, which is a mistake to [report](../../CONTRIBUTING.md) | no |
 

@@ -43,6 +43,10 @@ func TestSessions(t *testing.T) {
 	if status != http.StatusOK || body["session"] != "work" || !strings.Contains(fmt.Sprint(body["markdown"]), "What you owe") {
 		t.Errorf("a page: %d %v", status, body)
 	}
+	status, body = ask(t, "POST", s.URL+"/v1/scrape", fmt.Sprintf(`{"url": "%s/bill", "session": "work", "ask": "How much?"}`, members.URL))
+	if status != http.StatusOK || body["session"] != "work" || body["model"] == nil {
+		t.Errorf("a page that a language model is asked about: %d %v", status, body)
+	}
 	for request, want := range map[string]struct {
 		status int
 		code   string

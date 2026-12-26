@@ -64,6 +64,9 @@ func read(text []byte) (*Definition, error) {
 			return nil, invalid("page.formats: a monitor compares markdown, fields and entries, and has no use for %s", f)
 		}
 	}
+	if d.Page.Asks() {
+		return nil, invalid("page.ask and page.summary: a monitor compares what a page says, and a language model says it in other words each time; take values with fields")
+	}
 	if d.KeepDays < 1 || d.KeepDays > maxKeepDays {
 		return nil, invalid("keep_days: %d is not between 1 and %d", d.KeepDays, maxKeepDays)
 	}

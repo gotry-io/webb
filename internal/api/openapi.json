@@ -48,6 +48,30 @@
                     "fields": {"newest": "time@datetime"},
                     "entries": {"selector": ".post", "key": "url", "fields": {"title": "h2", "url": "a@href"}}
                   }
+                },
+                "model": {
+                  "summary": "A question for a language model",
+                  "value": {
+                    "url": "https://example.com/pricing",
+                    "include": [".plans"],
+                    "ask": {
+                      "prompt": "The plans. Leave out those for students.",
+                      "schema": {
+                        "type": "object",
+                        "properties": {
+                          "plans": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {"name": {"type": "string"}, "monthly_dollars": {"type": ["number", "null"]}},
+                              "required": ["name", "monthly_dollars"]
+                            }
+                          }
+                        },
+                        "required": ["plans"]
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -88,6 +112,23 @@
                         {"title": "What is new", "url": "https://example.com/blog/new"},
                         {"title": "Hello", "url": "https://example.com/blog/hello"}
                       ]
+                    }
+                  },
+                  "model": {
+                    "summary": "What a language model answers",
+                    "value": {
+                      "url": "https://example.com/pricing",
+                      "final_url": "https://example.com/pricing",
+                      "status": 200,
+                      "content_type": "text/html; charset=utf-8",
+                      "read_at": "2026-12-01T08:00:00Z",
+                      "title": "Pricing",
+                      "model": {
+                        "name": "claude-opus-5-6",
+                        "answer": {"plans": [{"name": "Pro", "monthly_dollars": 25}, {"name": "Enterprise", "monthly_dollars": null}]},
+                        "input_tokens": 1874,
+                        "output_tokens": 61
+                      }
                     }
                   }
                 }
@@ -1359,7 +1400,8 @@
               "empty": {"value": {"error": {"code": "empty", "message": "no element of the page matches include, or those that do hold nothing", "status": 200}}},
               "browser": {"value": {"error": {"code": "browser", "message": "this needs a browser, and no Chrome or Chromium was found; install one, or name it with --browser-path"}}},
               "action": {"value": {"error": {"code": "action", "message": "actions.1, click \".load-more\": the element is covered by <div id=\"consent\">"}}},
-              "session": {"value": {"error": {"code": "session", "message": "app.example.com led to its login, /login, so the session has run out; log in again", "status": 200}}}
+              "session": {"value": {"error": {"code": "session", "message": "app.example.com led to its login, /login, so the session has run out; log in again", "status": 200}}},
+              "model": {"value": {"error": {"code": "model", "message": "the language model has used what it may in a day, 1000000 tokens (--model-daily-tokens)", "retry_at": "2026-12-02T00:00:00Z"}}}
             }
           }
         }
@@ -1404,7 +1446,7 @@
             "type": "array",
             "items": {"type": "string", "enum": ["markdown", "html", "raw", "links", "screenshot"]},
             "minItems": 1,
-            "description": "What to give of the page: `markdown`, `html`, `raw`, `links`, `screenshot` ([formats](https://github.com/gotry-io/webb/blob/main/docs/design/reading.md#formats)). Without it `[\"markdown\"]`, or none beside `fields` and `entries`"
+            "description": "What to give of the page: `markdown`, `html`, `raw`, `links`, `screenshot` ([formats](https://github.com/gotry-io/webb/blob/main/docs/design/reading.md#formats)). Without it `[\"markdown\"]`, or none beside `fields`, `entries`, `ask` and `summary`"
           },
           "content": {
             "type": "string",
@@ -1429,12 +1471,21 @@
             "additionalProperties": {"$ref": "#/components/schemas/FieldRule"},
             "minProperties": 1,
             "maxProperties": 100,
-            "description": "Values to take from the page, each a name with [its rule](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#fields): `{\"price\": \".price\", \"buy\": \"a.buy@href\"}`. They are looked for in the whole page: `content`, `include` and `exclude` are for the formats",
+            "description": "Values to take from the page, each a name with [its rule](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#fields): `{\"price\": \".price\", \"buy\": \"a.buy@href\"}`. They are looked for in the whole page: `content`, `include` and `exclude` are for the formats and for a language model",
             "examples": [{"price": ".plan-pro .price", "buy": ".plan-pro a@href"}]
           },
           "entries": {
             "$ref": "#/components/schemas/EntriesRule",
             "description": "A list to take from the page: [what an entry is, and its fields](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#entries). `{}` takes what a feed, a sitemap or an `llms.txt` lists"
+          },
+          "ask": {
+            "$ref": "#/components/schemas/Question",
+            "description": "A question about the page for [your language model](https://github.com/gotry-io/webb/blob/main/docs/design/language-models.md#a-page-once): in words, or an object with a `prompt`, a JSON `schema` of the answer, or both. It is given the page's Markdown, as `content`, `include` and `exclude` select it. Refused when the server has no model"
+          },
+          "summary": {
+            "type": "boolean",
+            "default": false,
+            "description": "Have your language model summarize the page"
           },
           "browser": {
             "type": "string",
@@ -1510,7 +1561,7 @@
             "type": "string",
             "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
             "default": "1m",
-            "description": "Give up after this time: `\"1s\"` to `\"5m\"`"
+            "description": "Give up after this time: `\"1s\"` to `\"5m\"`. A language model has as long again"
           }
         }
       },
@@ -1624,6 +1675,27 @@
         },
         "unevaluatedProperties": false
       },
+      "Question": {
+        "description": "What a language model is asked about a page: a text, which is the prompt, or an object",
+        "oneOf": [
+          {"type": "string", "maxLength": 4000, "examples": ["The price of each plan, in dollars a month"]},
+          {
+            "type": "object",
+            "properties": {
+              "prompt": {
+                "type": "string",
+                "maxLength": 4000,
+                "description": "The question, or what to look for, in words",
+                "examples": ["The plans. Leave out those for students."]
+              },
+              "schema": {
+                "description": "A [JSON schema](https://json-schema.org) of an object, which is the form of the answer. Let what a page may not say be `[\"number\", \"null\"]`, since a model that has to name a number names one",
+                "examples": [{"type": "object", "properties": {"price": {"type": ["number", "null"]}}, "required": ["price"]}]
+              }
+            }
+          }
+        ]
+      },
       "ScrapeRequest": {
         "description": "A page, and how to read it",
         "allOf": [
@@ -1683,9 +1755,23 @@
             },
             "description": "The list asked for, in the page's order, each entry with its fields"
           },
+          "model": {"$ref": "#/components/schemas/Answered", "description": "What a language model made of the page. It may be wrong, and nothing else in the answer is its"},
           "warning": {"type": "string", "description": "What a reader should know, such as that a part may be missing"}
         },
         "required": ["url", "final_url", "status", "read_at"]
+      },
+      "Answered": {
+        "type": "object",
+        "description": "What a language model said of a page",
+        "properties": {
+          "name": {"type": "string", "description": "The model's"},
+          "answer": {"description": "The answer to `ask`: an object, of the form of its `schema` when it had one"},
+          "summary": {"type": "string", "description": "The page in a few sentences"},
+          "cut": {"type": "boolean", "description": "The model was given the beginning of the page only"},
+          "input_tokens": {"type": "integer", "description": "How many tokens it read"},
+          "output_tokens": {"type": "integer", "description": "How many it wrote, with those of its thoughts"}
+        },
+        "required": ["name", "input_tokens", "output_tokens"]
       },
       "SiteOptions": {
         "type": "object",
@@ -1904,7 +1990,7 @@
         "required": ["url", "read_at", "error"]
       },
       "MonitorRequest": {
-        "description": "What to read, as in a crawl, and when. A monitor compares Markdown, fields and entries, so `formats` names no other format than `markdown`",
+        "description": "What to read, as in a crawl, and when. A monitor compares Markdown, fields and entries, so `formats` names no other format than `markdown`, and `ask` and `summary` are refused",
         "allOf": [
           {"$ref": "#/components/schemas/CrawlRequest"},
           {
@@ -2361,10 +2447,10 @@
         "type": "string",
         "enum": [
           "invalid_request", "address_not_allowed", "network", "timeout", "rate_limited", "refused", "challenge", "not_found", "http_error",
-          "too_large", "unsupported_type", "empty", "browser", "action", "session", "robots", "internal",
+          "too_large", "unsupported_type", "empty", "browser", "action", "session", "model", "robots", "internal",
           "unauthorized", "forbidden", "unknown_route", "unknown_crawl", "unknown_monitor", "unknown_change", "unknown_session", "ended", "paused", "busy"
         ],
-        "description": "What went wrong, for programs. Of a page, alone or in a crawl:\n\n- `invalid_request`: The request asks for something webb cannot do\n- `address_not_allowed`: The address is one this process may not reach\n- `network`: No answer, or only part of one: the name, the connection or TLS failed\n- `timeout`: The page took longer than allowed\n- `rate_limited`: 429, or 503 with `Retry-After`; says when to come back\n- `refused`: 401, 403 or 451, or a page known to be a denial\n- `challenge`: A page that asks for proof of being human\n- `not_found`: 404 or 410\n- `http_error`: Any other status outside 2xx\n- `too_large`: The body, or what is made of it, is over the limit\n- `unsupported_type`: A type webb cannot turn into what was asked for\n- `empty`: The page was read and holds no content, or nothing of what was asked for\n- `browser`: Chromium is missing, or failed to load the page\n- `action`: One of the `actions` could not be done; says which, and [what was in the way](https://github.com/gotry-io/webb/blob/main/docs/design/actions.md#an-element-that-is-ready)\n- `session`: The page is not that of the [session](https://github.com/gotry-io/webb/blob/main/docs/design/sessions.md#a-session-that-ran-out)'s user: the login has run out, or is not for a host the page needs\n- `robots`: In a crawl: the site's `robots.txt` asks not to read it, or could not be read\n- `internal`: webb itself failed on this page, which is a mistake to [report](https://github.com/gotry-io/webb/blob/main/CONTRIBUTING.md)\n\nOf a request:\n\n- `unauthorized`: The token is missing or wrong\n- `forbidden`: The request came from another site's page, or by a name that is not the server's\n- `unknown_route`, `unknown_crawl`, `unknown_monitor`, `unknown_change`, `unknown_session`: There is none\n- `ended`: The crawl to cancel has ended\n- `paused`: The monitor to check is paused\n- `busy`: The server has as much to do as it takes"
+        "description": "What went wrong, for programs. Of a page, alone or in a crawl:\n\n- `invalid_request`: The request asks for something webb cannot do\n- `address_not_allowed`: The address is one this process may not reach\n- `network`: No answer, or only part of one: the name, the connection or TLS failed\n- `timeout`: The page took longer than allowed\n- `rate_limited`: 429, or 503 with `Retry-After`; says when to come back\n- `refused`: 401, 403 or 451, or a page known to be a denial\n- `challenge`: A page that asks for proof of being human\n- `not_found`: 404 or 410\n- `http_error`: Any other status outside 2xx\n- `too_large`: The body, or what is made of it, is over the limit\n- `unsupported_type`: A type webb cannot turn into what was asked for\n- `empty`: The page was read and holds no content, or nothing of what was asked for\n- `browser`: Chromium is missing, or failed to load the page\n- `action`: One of the `actions` could not be done; says which, and [what was in the way](https://github.com/gotry-io/webb/blob/main/docs/design/actions.md#an-element-that-is-ready)\n- `session`: The page is not that of the [session](https://github.com/gotry-io/webb/blob/main/docs/design/sessions.md#a-session-that-ran-out)'s user: the login has run out, or is not for a host the page needs\n- `model`: The page was read, and the [language model](https://github.com/gotry-io/webb/blob/main/docs/design/language-models.md) said nothing usable about it, or has used what it may in a day; says when to ask again\n- `robots`: In a crawl: the site's `robots.txt` asks not to read it, or could not be read\n- `internal`: webb itself failed on this page, which is a mistake to [report](https://github.com/gotry-io/webb/blob/main/CONTRIBUTING.md)\n\nOf a request:\n\n- `unauthorized`: The token is missing or wrong\n- `forbidden`: The request came from another site's page, or by a name that is not the server's\n- `unknown_route`, `unknown_crawl`, `unknown_monitor`, `unknown_change`, `unknown_session`: There is none\n- `ended`: The crawl to cancel has ended\n- `paused`: The monitor to check is paused\n- `busy`: The server has as much to do as it takes"
       }
     }
   }

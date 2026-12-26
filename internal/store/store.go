@@ -162,6 +162,12 @@ CREATE TABLE checks (
 	error   TEXT              -- why its site could not be read, as JSON
 ) STRICT;
 CREATE INDEX checks_by_monitor ON checks (monitor, id);
+`, `
+-- What a language model has read and written on a day.
+CREATE TABLE tokens (
+	day  TEXT PRIMARY KEY, -- in UTC, as in 2026-12-01
+	used INTEGER NOT NULL
+) STRICT;
 `}
 
 // A Store is an open data directory. It is safe for concurrent use.

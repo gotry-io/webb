@@ -153,6 +153,7 @@ Whoever has a session is its user, for the site. So:
 - **On disk** it is in the server's [data directory](../architecture.md#storage), or in a file, that only webb's user can read. It is not encrypted. The key would have to lie next to it for a server that starts by itself. A copy of the data directory holds it.
 - **No answer has it.** `GET /v1/sessions/work` says for which hosts it is, how many cookies and entries it holds, when it was made and renewed, and when it ends. No failure, warning, log or notification has a value or a cookie's name in it, and the kept original of a change is the page's body without its headers.
 - **What was read with it** is kept and sent like any other page: in a crawl's results, a monitor's history, and the messages to its destinations.
+- **A [language model](language-models.md#naming-a-model)** is given what such a page says where the same request or monitor asks it something, and the login never.
 - **Deleted is gone,** by `DELETE` or by a new login in its place: from the database at once, and from its files within ten minutes.
 - An [assistant](mcp.md) is not offered sessions. A page could talk it into reading, and passing on, what only its user may see. One that is given a server's monitors does see what those found, those with a session too.
 

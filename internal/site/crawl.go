@@ -11,6 +11,7 @@ import (
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/fetch"
+	"github.com/gotry-io/webb/internal/model"
 	"github.com/gotry-io/webb/internal/scrape"
 	"github.com/gotry-io/webb/internal/session"
 )
@@ -139,6 +140,39 @@ func (w *wary) Read(ctx context.Context, at string, o scrape.Options) (page *scr
 type Crawler struct {
 	Client *fetch.Client
 	Reader Reader
+	Model  Model // nil when its user has named none
+}
+
+// A Model says what pages and changes are about: a *model.Model.
+type Model interface {
+	// Ready says why it cannot be asked now, before a page is read for it.
+	Ready(ctx context.Context) error
+	Page(ctx context.Context, title, text string, ask *model.Ask, summarize bool, within time.Duration) (*model.Said, error)
+	Change(ctx context.Context, c model.Change, about string, summarize bool, within time.Duration) (*model.Verdict, error)
+}
+
+// Read reads a page, and has the model say what the options want to know of it. It has
+// the page's time once more for that. When only the model fails, the page comes with its
+// failure, so that a crawl can follow the page's links.
+func (c Crawler) Read(ctx context.Context, at string, o scrape.Options) (*scrape.Page, error) {
+	if !o.Asks() {
+		return c.Reader.Read(ctx, at, o)
+	}
+	if c.Model == nil {
+		return nil, model.None()
+	}
+	if err := c.Model.Ready(ctx); err != nil {
+		return nil, err
+	}
+	page, err := c.Reader.Read(ctx, at, o.Unasked())
+	if err != nil {
+		return nil, err
+	}
+	page.Model, err = c.Model.Page(ctx, page.Title, page.Markdown, o.Ask, o.Summary, o.Timeout)
+	if !slices.Contains(o.Formats, scrape.Markdown) {
+		page.Markdown = ""
+	}
+	return page, err
 }
 
 // A crawl is one site being read.
@@ -265,17 +299,21 @@ func (r *crawl) begin(ctx context.Context) error {
 	}
 	r.begun[r.start.Hostname()] = r.Client.Clock().Now()
 	var page *scrape.Page
+	o := r.Page
+	if o.Asks() && !r.chosen(r.start) {
+		o = o.Unasked() // it is read for its links
+	}
 	err := r.again(ctx, r.start.Hostname(), func() (err error) {
-		page, err = r.Reader.Read(ctx, first.URL, r.Page)
+		page, err = r.Read(ctx, first.URL, o)
 		return err
 	})
 	if err != nil {
-		if ctx.Err() == nil && len(listed) == 0 {
-			r.log.Read(Result{Target: first, Err: err})
-			return err
-		}
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if page == nil && len(listed) == 0 {
+			r.log.Read(Result{Target: first, Err: err})
+			return err
 		}
 	}
 	if page != nil {
@@ -337,7 +375,7 @@ func (r *crawl) run(ctx context.Context) error {
 			}
 			reading.Go(func() {
 				result := Result{Target: t}
-				result.Page, result.Err = r.Reader.Read(ctx, t.URL, o)
+				result.Page, result.Err = r.Read(ctx, t.URL, o)
 				select {
 				case results <- result:
 				case <-ctx.Done():
@@ -536,7 +574,7 @@ func (r *crawl) took(ctx context.Context, result Result) error {
 	}
 	if r.start == nil || r.anew {
 		r.pages++
-		return r.log.Read(result)
+		return r.keep(result)
 	}
 	result.Silent = result.Page != nil && result.URL == r.start.String() && !r.chosen(r.start)
 	if result.Page != nil && !result.Silent {
@@ -555,6 +593,15 @@ func (r *crawl) took(ctx context.Context, result Result) error {
 		return err
 	}
 	r.queue = append(r.queue, result.Found...)
+	return r.keep(result)
+}
+
+// keep has the log take a result. A page of which the model said nothing is one that
+// failed, but for its links.
+func (r *crawl) keep(result Result) error {
+	if result.Err != nil {
+		result.Page = nil
+	}
 	return r.log.Read(result)
 }
 

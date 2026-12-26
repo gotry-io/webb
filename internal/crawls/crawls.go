@@ -13,6 +13,7 @@ import (
 
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/model"
 	"github.com/gotry-io/webb/internal/site"
 	"github.com/gotry-io/webb/internal/store"
 	"github.com/gotry-io/webb/internal/wire"
@@ -87,6 +88,9 @@ func (r *Runner) Add(ctx context.Context, q *site.Request) (*store.Crawl, error)
 		return nil, err
 	}
 	c := &store.Crawl{}
+	if q.Page.Asks() && r.crawler.Model == nil {
+		return nil, model.None()
+	}
 	if q.Start != nil {
 		if err := r.crawler.Client.Allowed(q.Start); err != nil {
 			return nil, err
