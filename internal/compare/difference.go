@@ -67,6 +67,8 @@ type Field struct {
 	Old  jsontext.Value `json:"old"`
 	New  jsontext.Value `json:"new"`
 	Cut  bool           `json:"cut,omitzero"` // a long text is shortened, where it holds "…"
+	// Currency is the one that a product's price is in.
+	Currency string `json:"currency,omitzero"`
 }
 
 // What a difference holds at most. Whoever wants more has both contents.
@@ -553,6 +555,18 @@ func ValueText(v jsontext.Value) string {
 	return text
 }
 
+// Priced is ValueText of a price, with its currency when that is known.
+func Priced(v jsontext.Value, currency string) string {
+	text := ValueText(v)
+	if currency == "" || v.Kind() != '0' {
+		return text
+	}
+	if at := strings.IndexByte(text, '.'); at > 0 && at == len(text)-2 {
+		text += "0" // 49.50, as prices are written
+	}
+	return text + " " + currency
+}
+
 // maxTaken is how much of a value is shown to who looks whether the rules are right.
 const maxTaken = 200
 
@@ -610,7 +624,7 @@ func (d *Difference) Marked() string { return d.text(math.MaxInt, Unchanged) }
 func (d *Difference) text(limit int, kept string) string {
 	var t text
 	for _, f := range d.Fields {
-		t.add(1, f.Name+": "+ValueText(f.Old)+" → "+ValueText(f.New))
+		t.add(1, f.Name+": "+ValueText(f.Old)+" → "+Priced(f.New, f.Currency))
 	}
 	for _, n := range d.News() {
 		t.add(1, n.Mark()+" "+n.Name)

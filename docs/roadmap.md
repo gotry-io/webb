@@ -61,7 +61,7 @@ Done when a new user has a page's Markdown a minute after finding the project, a
 - [x] [Hours](design/monitoring.md#hours): times of day and days of the week in which a monitor runs
 - [x] [Differences between screenshots](design/screenshots.md)
 - [x] [Import from changedetection.io](design/import.md)
-- [ ] A product's name, price, currency and availability without a rule for each shop
+- [x] [Products](design/products.md): name, price, currency and availability without a rule for each shop
 - [ ] A proxy for a page or a monitor, by name
 - [ ] Requests with a method and a body
 

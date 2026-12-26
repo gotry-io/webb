@@ -2253,7 +2253,7 @@
         "required": ["url", "read_at", "error"]
       },
       "MonitorRequest": {
-        "description": "What to read, as in a crawl, and when. A monitor compares Markdown, fields and entries, so `formats` names no other format than `markdown`, and `ask` and `summary` are refused",
+        "description": "What to read, as in a crawl, and when. A monitor compares Markdown, screenshots, a product, fields and entries, so `formats` names only `markdown` and `screenshot`, and `ask` and `summary` are refused",
         "allOf": [
           {"$ref": "#/components/schemas/ReadingOptions"},
           {
@@ -2524,7 +2524,8 @@
           "name": {"type": "string"},
           "old": {"description": "What it is compared with, any JSON value: what it was, or for `falls` and `rises` the highest or the lowest since the condition was last met. It is left out for a page that is new"},
           "new": {"description": "What it is, any JSON value"},
-          "number": {"type": "number", "description": "The number that was taken from it, where the condition is about one"}
+          "number": {"type": "number", "description": "The number that was taken from it, where the condition is about one"},
+          "currency": {"type": "string", "description": "Of a product's price, the currency it is in, by the three letters of ISO 4217"}
         },
         "required": ["name", "new"]
       },
@@ -2605,7 +2606,8 @@
           "name": {"type": "string"},
           "old": {"description": "What it was, any JSON value"},
           "new": {"description": "What it is, any JSON value"},
-          "cut": {"type": "boolean", "description": "A long text is shortened"}
+          "cut": {"type": "boolean", "description": "A long text is shortened"},
+          "currency": {"type": "string", "description": "Of a product's price, the currency it is in now, by the three letters of ISO 4217"}
         },
         "required": ["name", "old", "new"]
       },

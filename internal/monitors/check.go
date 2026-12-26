@@ -389,6 +389,7 @@ func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) err
 	}
 	appears := p.Held == nil && !p.First && p.Status == store.CouldNot
 	c.begun = c.begun || appears && !c.list() && p.Key == c.def.of(c.def.URL)
+	c.def.inCurrency(&r.Held.Content, r.Difference)
 	var changes []*store.Change
 	if c.told(p) && !appears {
 		changes = append(changes, &store.Change{URL: p.URL, At: page.ReadAt, Kind: store.PageRecovered, Title: page.Title})

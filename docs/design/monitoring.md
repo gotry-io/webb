@@ -45,7 +45,7 @@ A monitor reads pages on a schedule and tells what changed. What it reads is ask
 ## What is compared
 
 - **Markdown**, by default: the content as the options of the page select it, line by line. [JSON](#json) gets lines for that, and a [file](#files) that webb cannot read is known by its size and checksum.
-- **Fields**, when there are rules for them: each [value](extraction.md#fields) on its own, so a price is compared as a price and nothing around it matters.
+- **Fields**, when there are rules for them: each [value](extraction.md#fields) on its own, so a price is compared as a price and nothing around it matters. With [`product`](products.md#in-a-monitor), the values of the page's product are among them.
 - **What the page looks like**, when `formats` names `screenshot`: two pictures are compared by their places, whatever has moved, as [screenshots.md](screenshots.md#comparing) says.
 - **Entries**, when there is a rule for them: a list, such as posts, releases or a sitemap's addresses, by the [keys](extraction.md#entries) of its entries. A change is an entry whose key the monitor has not held before, and what somebody [waits for](#entries-of-a-list) of the others.
 
@@ -168,7 +168,7 @@ Of values, what comes and goes and what names the same moment is left out in the
 ```
 
 - **`parts`** are the places in the Markdown that changed, with the headings they stand under and up to two lines around them. A line that took the place of one much like it comes right behind it, and `words` mark what differs.
-- **`fields`** are the values that changed, with `name`, `old` and `new`.
+- **`fields`** are the values that changed, with `name`, `old` and `new`, and `currency` where one is the price of a [product](products.md#in-a-monitor).
 - **`entries`** are those of a list of which something is told, with `key`, `fields` and `op`: `added`, `changed` or `removed`. One that changed has under `was` the values that are others now, of those the [conditions](#conditions) are about. Those that meet no condition come last, with `held_back`.
 - **`areas`** are the places of a screenshot that [look different](screenshots.md#the-difference).
 - **`added` and `removed`** count the lines, all of them. A difference holds at most 300 lines and about 60 KB, and `cut` says how many changes it leaves out. A long line or value is shortened around what changed, with `…` and a `cut` of its own. The whole is in the page's content before and after.
@@ -210,7 +210,7 @@ A monitor tells of every change. With `notify_when` it tells only of those that 
 | `entry appears`, `entry leaves`, `entry changes` | An entry of a [list](#entries-of-a-list) is new, is not listed any more, or one of its values is another one |
 
 - **One of the conditions is enough.** What must be so together is one condition: `price below 500 and stock has 'In stock'`.
-- **It begins with the name** of a [field](extraction.md#fields), or of a field of the [entries](extraction.md#entries). `page` is the text of the whole page, for a monitor that compares its Markdown, and `entry` one of a list as a whole. A name with a space in it stands in quotation marks.
+- **It begins with the name** of a [field](extraction.md#fields), of a value of the page's [product](products.md#in-a-monitor), or of a field of the [entries](extraction.md#entries). `page` is the text of the whole page, for a monitor that compares its Markdown, and `entry` one of a list as a whole. A name with a space in it stands in quotation marks.
 - **A text is looked for** in the value, or in each line of the page, as a reader sees it: without the marks of the Markdown and the addresses of its links. It stands in quotation marks of either kind, and one that belongs to the text is written twice.
 - A condition that cannot be meant, such as one about a field the monitor does not have, is refused when the monitor is written, and the message names it. There are at most 20, each of up to 1,000 characters.
 - What it makes of a page can be [tried](api.md#monitoring) before the monitor is written: whether it is so now, and which number it takes.
@@ -242,7 +242,7 @@ Every change of a monitor with conditions says under `conditions` what became of
 }
 ```
 
-`old` is what the condition compares with, for `falls` and `rises` the highest or the lowest, and `number` what was taken from the new value. The `difference` is that to the change before, held back or not. A condition about a list has in place of `values` under `entries` how many of them meet it.
+`old` is what the condition compares with, for `falls` and `rises` the highest or the lowest, and `number` what was taken from the new value. The price of a product has its `currency` beside it. The `difference` is that to the change before, held back or not. A condition about a list has in place of `values` under `entries` how many of them meet it.
 
 ### Numbers
 

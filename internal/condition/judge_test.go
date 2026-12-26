@@ -278,3 +278,56 @@ func TestAFindingInWords(t *testing.T) {
 		t.Errorf("%q", f.WithNumbers())
 	}
 }
+
+// A product's values are asked for on each page, whether it says them or not.
+func TestWhatAPageIsAlwaysAskedFor(t *testing.T) {
+	names := Names{Fields: map[string]bool{"price": true, "stock": true, "badge": true}, Said: []string{"price", "stock"}}
+	w := watching(t, names, "stock has 'in stock'", "stock lacks 'in stock'", "badge has 'new'", "price below 50 and stock has 'in stock'")
+	w.says(fields("price=64; stock=; badge="), "stock has 'in stock': there is nothing where stock was looked for", "stock lacks 'in stock': there is nothing where stock was looked for")
+	w.says(fields("price=48; stock=; badge="), "price below 50 and stock has 'in stock': there is nothing where stock was looked for")
+	w.says(fields("price=48; stock=in stock; badge="), "stock has 'in stock': nothing → in stock", "price below 50 and stock has 'in stock': price 48, stock nothing → in stock")
+	w.says(fields("price=; stock=sold out; badge="), "stock lacks 'in stock': in stock → sold out")
+}
+
+// A price in another currency is no more and no less than the one before, and what is sold
+// out often has neither.
+func TestPricesAndTheirCurrency(t *testing.T) {
+	names := Names{Fields: map[string]bool{"price": true, "currency": true}, Prices: []string{"price"}}
+	w := watching(t, names, "price falls by 5%")
+	price := func(amount, currency string) compare.Content {
+		c := fields("price=; currency=" + currency)
+		if amount != "" {
+			c.Fields["price"] = jsontext.Value(amount)
+		}
+		return c
+	}
+	w.says(price("64", "EUR"))
+	w.says(price("12", "KWD"))
+	w.says(price("11", "KWD"), "price falls by 5%: 12 → 11 KWD")
+	w.says(price("64", "EUR"))
+	w.says(price("", ""), "price falls by 5%: there is nothing where price was looked for")
+	w.says(price("48", "EUR"), "price falls by 5%: 64 → 48 EUR")
+	w.says(price("", ""), "price falls by 5%: there is nothing where price was looked for")
+	w.says(price("12", "KWD"))
+	w.says(price("10", ""))
+	w.says(price("9", ""), "price falls by 5%: 10 → 9")
+
+	w = watching(t, names, "price changes")
+	w.says(price("64", "EUR"))
+	w.says(price("64", "USD"), "price changes: 64 USD")
+	w.says(price("64", "USD"))
+	w.says(price("48", "USD"), "price changes: 64 → 48 USD")
+}
+
+func TestAPriceIsShownWithItsCurrency(t *testing.T) {
+	for price, want := range map[string]string{"9": "9 EUR", "12": "12 EUR", "0": "0 EUR", "9.5": "9.50 EUR", "0.99": "0.99 EUR", "1.125": "1.125 EUR", "null": "nothing"} {
+		if got := compare.Priced(jsontext.Value(price), "EUR"); got != want {
+			t.Errorf("%s: got %s, want %s", price, got, want)
+		}
+	}
+	number := 1299.5
+	f := Finding{Condition: "price below 1300", Values: []Value{{Name: "price", Old: jsontext.Value(`1310`), New: jsontext.Value(`1299.5`), Number: &number, Currency: "EUR"}}}
+	if got := f.WithNumbers(); got != "price below 1300: 1310 → 1299.50 EUR" {
+		t.Errorf("got %s", got)
+	}
+}

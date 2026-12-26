@@ -68,11 +68,11 @@ func read(text []byte) (*Definition, error) {
 	d.Page.Lines, d.Page.Files = true, d.Start == nil
 	for _, f := range d.Page.Formats {
 		if f != scrape.Markdown && f != scrape.Screenshot {
-			return nil, invalid("page.formats: a monitor compares markdown, screenshot, fields and entries, and has no use for %s", f)
+			return nil, invalid("page.formats: a monitor compares markdown, screenshot, product, fields and entries, and has no use for %s", f)
 		}
 	}
-	if slices.Equal(d.Page.Formats, []string{scrape.Screenshot}) && d.Page.Fields == nil && d.Page.Entries == nil && (len(d.NotifyWhen) > 0 || d.reflects()) {
-		return nil, invalid("notify_when, notify_about and notify_summary: these are about what a page says, and this monitor compares only what it looks like; take values with page.fields, or name markdown beside screenshot in page.formats")
+	if slices.Equal(d.Page.Formats, []string{scrape.Screenshot}) && !d.Page.Product && d.Page.Fields == nil && d.Page.Entries == nil && (len(d.NotifyWhen) > 0 || d.reflects()) {
+		return nil, invalid("notify_when, notify_about and notify_summary: these are about what a page says, and this monitor compares only what it looks like; take values with page.product or page.fields, or name markdown beside screenshot in page.formats")
 	}
 	if d.Page.Asks() {
 		return nil, invalid("page.ask and page.summary: a monitor compares what a page says, and a language model says it in other words each time; take values with fields, and have the changes judged and summarized with notify_about and notify_summary")
@@ -112,7 +112,10 @@ func (d *Definition) names() condition.Names {
 		}
 		return out
 	}
-	n := condition.Names{Page: slices.Contains(d.Page.Formats, scrape.Markdown), Fields: written(d.Page.Fields)}
+	n := condition.Names{Page: slices.Contains(d.Page.Formats, scrape.Markdown), Fields: written(d.Page.Fields), Said: d.ofProduct(), Prices: d.prices()}
+	for _, name := range n.Said {
+		n.Fields[name] = true
+	}
 	if e := d.Page.Entries; e != nil {
 		n.Entries, n.Key = written(e.Fields), e.Key
 		if e.Key == nil {

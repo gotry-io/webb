@@ -1,6 +1,7 @@
 package condition
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -40,6 +41,8 @@ type state struct {
 	// Marks are for each statement about a number that moves the value it moves from: the
 	// highest since the condition was met, or the lowest.
 	Marks []jsontext.Value `json:"marks,omitzero"`
+	// Currency is the one that marks of prices are in.
+	Currency string `json:"currency,omitzero"`
 	// Unclear says that the condition could not be judged, which is told once.
 	Unclear bool `json:"unclear,omitzero"`
 }
@@ -68,6 +71,8 @@ type Value struct {
 	Old    jsontext.Value `json:"old,omitzero"` // what it was compared with, nil when that is nothing
 	New    jsontext.Value `json:"new"`
 	Number *float64       `json:"number,omitzero"` // taken from New, where the condition is about one
+	// Currency is the one that a product's price is in.
+	Currency string `json:"currency,omitzero"`
 }
 
 // ReadAs is the number that was taken from a value, "" for none.
@@ -92,13 +97,13 @@ func (f Finding) line(numbers bool) string {
 	}
 	var said []string
 	for _, v := range f.Values {
-		text := compare.ValueText(v.New)
+		text := compare.Priced(v.New, v.Currency)
 		if v.Old != nil {
-			if old := compare.ValueText(v.Old); old != text {
+			if old := compare.ValueText(v.Old); old != compare.ValueText(v.New) {
 				text = old + " → " + text
 			}
 		}
-		if number := v.ReadAs(); numbers && number != "" {
+		if number := v.ReadAs(); numbers && number != "" && v.New.Kind() != '0' {
 			text += " (read as " + number + ")"
 		}
 		if len(f.Values) > 1 {
@@ -173,10 +178,17 @@ func (c Conditions) Judge(ctx context.Context, r Reading) Judgment {
 
 // ofPage judges what the page says now, and gives what is to be known of it next time.
 func (c *condition) ofPage(ctx context.Context, before, now *side, r Reading, was state) (Finding, state) {
+	// A price in another currency neither fell nor rose. While there is none, as of what is
+	// sold out, the last one's currency holds.
+	currency, priced := cmp.Or(was.Currency, currencyOf(before)), c.priced(now)
+	anew := priced && currencyOf(now) != currency
+	if priced {
+		currency = currencyOf(now)
+	}
 	marks := make([]jsontext.Value, len(c.all))
 	for i := range c.all {
 		s := &c.all[i]
-		if !s.moves() {
+		if !s.moves() || s.price && anew {
 			continue
 		}
 		if i < len(was.Marks) {
@@ -188,11 +200,11 @@ func (c *condition) ofPage(ctx context.Context, before, now *side, r Reading, wa
 	}
 	is, why := c.ask(func(i int, s *statement) (answer, string) {
 		v := value(now.Fields, s.name)
-		if v == nil && s.numeric() && (r.Named || was.Unclear || value(before.Fields, s.name) != nil) {
+		if v == nil && (s.numeric() || s.said) && (r.Named || was.Unclear || value(before.Fields, s.name) != nil) {
 			return unclear, nothingThere(s.name)
 		}
 		if s.verb == changes {
-			return whether(r.Before != nil && !compare.SameValue(before.Fields[s.name], now.Fields[s.name], now.At.Sub(before.At)))
+			return whether(r.Before != nil && (s.price && anew || !compare.SameValue(before.Fields[s.name], now.Fields[s.name], now.At.Sub(before.At))))
 		}
 		return s.of(ctx, v, now, marks[i])
 	})
@@ -216,7 +228,7 @@ func (c *condition) ofPage(ctx context.Context, before, now *side, r Reading, wa
 		}
 		v := value(now.Fields, s.name)
 		n := s.numberOf(v)
-		old := value(before.Fields, s.name)
+		old, compared := value(before.Fields, s.name), r.Before != nil && !(s.moves() && s.price && anew)
 		if marks[i] != nil {
 			old = marks[i]
 		}
@@ -225,16 +237,22 @@ func (c *condition) ofPage(ctx context.Context, before, now *side, r Reading, wa
 		}
 		if marks[i] != nil {
 			next.Marks = marks
+			if s.price {
+				next.Currency = currency
+			}
 		}
 
 		at := slices.IndexFunc(f.Values, func(v Value) bool { return v.Name == s.name })
 		if at < 0 {
 			at = len(f.Values)
 			f.Values = append(f.Values, Value{Name: s.name, New: short(v)})
-			if r.Before != nil {
+			if compared {
 				f.Values[at].Old = short(old)
 			}
-		} else if s.moves() && r.Before != nil {
+			if s.price && v != nil {
+				f.Values[at].Currency = currency
+			}
+		} else if s.moves() && compared {
 			f.Values[at].Old = short(old)
 		}
 		if n != nil {
@@ -244,6 +262,13 @@ func (c *condition) ofPage(ctx context.Context, before, now *side, r Reading, wa
 	}
 	return f, next
 }
+
+// priced reports whether a page says one of the prices that the condition is about.
+func (c *condition) priced(page *side) bool {
+	return slices.ContainsFunc(c.all, func(s statement) bool { return s.price && value(page.Fields, s.name) != nil })
+}
+
+func currencyOf(page *side) string { return textOf(value(page.Fields, "currency")) }
 
 // An answer says whether something is so.
 type answer int8

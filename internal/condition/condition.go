@@ -40,6 +40,11 @@ type Names struct {
 	Fields, Entries map[string]bool
 	// Key are the fields of the entries that tell one from the others.
 	Key []string
+	// Said are the fields that each page is asked for in the same way, whether it has them or
+	// not. Nothing is judged without them, where a selector that matches nothing says so.
+	Said []string
+	// Prices are the fields that are in the currency which the field of that name has.
+	Prices []string
 }
 
 // Conditions are those of a monitor. A change that meets one of them is told.
@@ -94,6 +99,8 @@ type statement struct {
 	entry   bool   // it is about an entry as one of its list
 	verb    verb
 	written bool // a program wrote the value
+	said    bool // it is one of Said
+	price   bool // and of Prices
 
 	number *big.Rat // the limit, or by how much, nil for any
 	share  bool     // of the number before
@@ -183,7 +190,7 @@ func (c *condition) statement(words []word, names Names) (s statement, rest []wo
 	case inPage && inEntry:
 		return s, nil, "both the page and its entries have a field " + strconv.Quote(s.name) + "; give one of them another name"
 	case inPage || inEntry:
-		s.written = ofPage || ofEntry
+		s.written, s.said, s.price = ofPage || ofEntry, slices.Contains(names.Said, s.name), slices.Contains(names.Prices, s.name)
 	case words[0].is(thePage) && names.Page:
 		s.name = ""
 	case words[0].is(thePage):

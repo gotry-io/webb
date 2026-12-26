@@ -157,6 +157,16 @@ Not read:
 <message>
 `, []string{p.URL + "/: empty: the list has no entries: the page has another form, or the rule is wrong; allow_empty says that it may be"}, false, "write_monitor",
 		object{"name": "news", "urls": []string{p.URL + "/"}, "schedule": "daily at 9:00", "page": object{"entries": object{"selector": ".post", "fields": object{"title": "h2"}}}})
+	p.Write(`<script type="application/ld+json">{"@type": "Product", "name": "Arc", "offers": {"price": "49.50", "priceCurrency": "EUR", "availability": "InStock"}}</script>`)
+	is("a shop's product", `lamp: created on http://server. The check found 1 page: 1 new.
+What the site says is between the lines marked <mark>.
+
+<then>, lamp: new http://site/
+Not met: price falls; price is read as 49.5
+Met: availability has 'in stock'
+<change>
+`, []string{"title: Plans\navailability: in stock\ncurrency: EUR\nname: Arc\nprice: 49.5\nprice_to: nothing\nprice falls: 49.50 EUR\navailability has 'in stock': in stock"}, false, "write_monitor",
+		object{"name": "lamp", "urls": []string{p.URL + "/"}, "schedule": "daily at 9:00", "page": object{"product": true}, "notify_when": []string{"price falls", "availability has 'in stock'"}})
 	is("deleting", "laptop is deleted, with all it had recorded.", nil, false, "delete_monitor", object{"name": "laptop"})
 	is("deleting it again", "Not done.\nunknown_monitor: there is no such monitor\nlist_monitors gives those there are.", nil, true, "delete_monitor", object{"name": "laptop"})
 }

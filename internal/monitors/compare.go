@@ -14,7 +14,7 @@ import (
 
 // said is what a page says, in the form it is compared in.
 func said(page *scrape.Page) compare.Content {
-	c := compare.Content{At: page.ReadAt, Markdown: page.Markdown, Fields: page.Fields}
+	c := compare.Content{At: page.ReadAt, Markdown: page.Markdown, Fields: valuesOf(page)}
 	if page.Entries != nil {
 		c.Entries = make([]compare.Entry, len(page.Entries))
 	}

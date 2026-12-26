@@ -74,10 +74,11 @@ var monitorTools = []tool{
 			`"exclude":` + texts + `"CSS selectors of elements to leave out"},` +
 			`"content":{"type":"string","enum":["main","all"],"default":"main","description":"The main content, or all of the page"},` +
 			`"wait_for":{"type":"string","description":"Wait for an element that matches this CSS selector"},` +
+			`"product":{"type":"boolean","default":false,"description":"Watch what a shop's page says of its product for machines: name, price, currency and availability. No selector is needed"},` +
 			`"fields":{"type":"object","description":"Values to watch, each a name and a CSS selector, as in {\"price\": \".price\"}; a@href takes an attribute","additionalProperties":{"type":"string"}},` +
 			`"entries":{"type":"object","description":"Watch a list. New entries are told, and what else matters is said in notify_when. {} takes those of a feed or a sitemap, and {\"selector\": \".post\", \"fields\": {\"title\": \"h2\", \"url\": \"a@href\"}} those of a page; key names the field that stays the same when others change"},` +
 			`"formats":{"type":"array","items":{"type":"string","enum":["markdown","screenshot"]},"description":"Give markdown to watch the page's text beside its fields or entries, or screenshot to watch what the page, or the elements in include, looks like"}}}`},
-		[2]string{"notify_when", texts + `"Send only changes that meet one of these conditions: price falls by 5%, price below 500, stock has 'In stock', page has 'text', status changes. They are about fields, or the page's text. Of a list they are about the fields of each entry, and entry appears, entry leaves or entry changes: without one, only new entries are told"}`},
+		[2]string{"notify_when", texts + `"Send only changes that meet one of these conditions: price falls by 5%, price below 500, stock has 'In stock', page has 'text', status changes. They are about fields, or the page's text; of a product they are about price, currency and availability, which has 'in stock' while it can be bought. Of a list they are about the fields of each entry, and entry appears, entry leaves or entry changes: without one, only new entries are told"}`},
 		[2]string{"notify_about", `{"type":"string","maxLength":1000,"description":"Have the server's language model judge which changes matter, and send only these: a sentence in the user's words, such as a price or what a plan includes changes. What a condition can say belongs in notify_when. A server without a model refuses this"}`},
 		[2]string{"notify_summary", `{"type":"boolean","default":false,"description":"Have the server's language model summarize each change in its message"}`},
 		[2]string{"notify", texts + `"Where to send changes: names of destinations the server has, never addresses. list_monitors gives the names"}`},
@@ -400,6 +401,7 @@ type watch struct {
 		Exclude []string                  `json:"exclude"`
 		Content string                    `json:"content"`
 		WaitFor string                    `json:"wait_for"`
+		Product bool                      `json:"product"`
 		Fields  map[string]jsontext.Value `json:"fields"`
 		Entries jsontext.Value            `json:"entries"`
 		Formats []string                  `json:"formats"`
