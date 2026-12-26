@@ -47,11 +47,11 @@ In a crawl or a batch, a site whose last five pages held the same text both ways
 
 With `onlyMainContent`, the default, the Markdown and HTML hold the page without its frame:
 
-1. the page's `main` element, or `role="main"`, when it holds text;
+1. the page's `main` element, or `role="main"`;
 2. else its one `article`;
 3. else the body without `header`, `footer`, `aside` and the elements with the roles banner, contentinfo, complementary and search, unless they belong to an article or a section.
 
-Navigation is left out in each case. `includeTags` takes the elements its selectors match instead, as they are, and `excludeTags` leaves elements out of either.
+The first two count when they hold text, and at least a quarter of what the third would give: some pages mark a corner of themselves as `main`. Navigation is left out in each case. `includeTags` takes the elements its selectors match instead, as they are, and `excludeTags` leaves elements out of either.
 
 The rule reads what the page itself declares. It does not score text, so the same page gives the same answer, and a surprising one can be explained.
 

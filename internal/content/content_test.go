@@ -34,6 +34,11 @@ func TestMainContent(t *testing.T) {
 			"# Title\n\nText"},
 		"a main element without text gives way": {
 			`<main><img></main><article><p>Text</p></article>`, "Text"},
+		"a main element beside most of the content": {
+			`<header>Site</header><main><h1>Camera</h1></main><div><h2>Overview</h2><p>What it sees, by day and by night.</p></div><footer>Legal</footer>`,
+			"# Camera\n\n## Overview\n\nWhat it sees, by day and by night."},
+		"a main element beside a long frame": {
+			`<header>Site, with a menu longer than its page</header><main><h1>Camera</h1></main><footer>Legal, and all that is said there</footer>`, "# Camera"},
 		"the one article": {
 			`<div>Teaser</div><article><header>By Ann</header><p>Text</p></article><aside>More</aside>`, "By Ann\n\nText"},
 		"several articles are a list, read with what is around them": {

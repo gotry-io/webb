@@ -198,6 +198,10 @@ var (
 	frame = cascadia.MustCompile(`header, footer, aside, [role="banner"], [role="contentinfo"], [role="complementary"], [role="search"]`)
 )
 
+// mostly is the part of a page's content, one in this many, that an element must hold to
+// be taken for its main content. Those that do hold half of it and more.
+const mostly = 4
+
 // of are the elements the content is in, in the page's order, with what is not part of
 // it taken out.
 func (s Selection) of(doc *html.Node) []*html.Node {
@@ -227,16 +231,33 @@ func (s Selection) of(doc *html.Node) []*html.Node {
 		return []*html.Node{doc}
 	}
 	remove(navigation, nil)
-	withText := func(m cascadia.Matcher) []*html.Node {
-		return slices.DeleteFunc(outermost(doc, m), func(n *html.Node) bool { return !shows(n) })
+	own := func(n *html.Node) bool { return within(n, atom.Article, atom.Section) }
+	content := letters(doc)
+	for _, n := range outermost(doc, frame) {
+		if !own(n) {
+			content -= letters(n)
+		}
 	}
-	if found := withText(mains); len(found) > 0 {
+	// chosen are the elements that match and hold something, none when most of the
+	// content is elsewhere.
+	chosen := func(m cascadia.Matcher) []*html.Node {
+		found := slices.DeleteFunc(outermost(doc, m), func(n *html.Node) bool { return !shows(n) })
+		held := 0
+		for _, n := range found {
+			held += letters(n)
+		}
+		if held*mostly < content {
+			return nil
+		}
 		return found
 	}
-	if found := withText(articles); len(found) == 1 {
+	if found := chosen(mains); len(found) > 0 {
 		return found
 	}
-	remove(frame, func(n *html.Node) bool { return within(n, atom.Article, atom.Section) })
+	if found := chosen(articles); len(found) == 1 {
+		return found
+	}
+	remove(frame, own)
 	return []*html.Node{doc}
 }
 
