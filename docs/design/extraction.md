@@ -66,7 +66,7 @@ Matching has a bound, whatever a page's author made of the page. Trying every wa
 gives `"entries"`, a list with these fields for each element that matches, in the page's order.
 
 - Fields are looked for within the element. One without a selector is of the element itself: `"@href"` where each entry is a link, and `{}` for its text.
-- `key` names the field, or the list of fields, that tell one entry from another. Without it, all of them together do. An entry without its key fails the read as `empty`, and so does one without a `required` field.
+- `key` names the field, or the list of fields, that tell one entry from another. Without it, all of them together do, and a [monitor](monitoring.md#entries-of-a-list) takes an entry with another price for another entry. An entry without its key fails the read as `empty`, and so does one without a `required` field.
 - Entries that share a key are all given, and `warning` says how many there are: the key may be the wrong one.
 - A list without entries fails as `empty`, unless `allow_empty` says that it may be.
 

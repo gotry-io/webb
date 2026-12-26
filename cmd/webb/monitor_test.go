@@ -257,7 +257,7 @@ func TestAMonitorThatCannotRead(t *testing.T) {
 func TestAMonitorWithAWarning(t *testing.T) {
 	p, webb := watching(t, "text")
 	warning := "webb: " + p.URL + "/: 1 of the 2 entries has the key of another\n"
-	if out, errs, status := webb("monitor", "add", "twice", p.URL+"/", "--schedule", "daily at 9:00", "--entries", `{"selector": "body, main", "fields": {"a": {}}}`); out != "created    twice\n  "+p.URL+"/  Plans\n  2 entries, the first:\n    a: Plans text\ntwice: 1 page: 1 new\n" || errs != warning || status != done {
+	if out, errs, status := webb("monitor", "add", "twice", p.URL+"/", "--schedule", "daily at 9:00", "--entries", `{"selector": "body, main", "fields": {"a": {}}}`); out != "created    twice\n  "+p.URL+"/  Plans\n  2 entries, the first:\n    a: Plans text\n  new entries are told, and nothing else until conditions (notify_when) name it\ntwice: 1 page: 1 new\n" || errs != warning || status != done {
 		t.Errorf("adding it: %d %s\n%s", status, errs, out)
 	}
 	if out, errs, status := webb("monitor", "check", "twice"); out != "twice: 1 page: 1 same\n" || errs != warning || status != done {
@@ -310,7 +310,7 @@ func TestChangesOfAPageThatWasNeverRead(t *testing.T) {
 func TestADryRunOfRules(t *testing.T) {
 	p, webb := watching(t, "text")
 	out, errs, status := webb("monitor", "add", "plans", p.URL+"/", "--schedule", "daily at 9:00", "--fields", "name=h1", "--fields", "price=.price", "--entries", `{"selector": "body, main", "fields": {"a": {}, "b": "i"}}`, "--dry-run")
-	if want := "created    plans (dry run)\n  " + p.URL + "/  Plans\n  name: Plans\n  price: nothing\n  2 entries, the first:\n    a: Plans text\n    b: nothing\n"; out != want || errs != "webb: "+p.URL+"/: 1 of the 2 entries has the key of another\n" || status != done {
+	if want := "created    plans (dry run)\n  " + p.URL + "/  Plans\n  name: Plans\n  price: nothing\n  2 entries, the first:\n    a: Plans text\n    b: nothing\n  new entries are told, and nothing else until conditions (notify_when) name it\n"; out != want || errs != "webb: "+p.URL+"/: 1 of the 2 entries has the key of another\n" || status != done {
 		t.Errorf("%d %s\n%s\nand not\n%s", status, errs, out, want)
 	}
 	if out, _, _ := webb("monitor", "list"); strings.Contains(out, "plans") {

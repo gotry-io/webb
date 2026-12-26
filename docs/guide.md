@@ -147,6 +147,7 @@ created    releases
     published: Sat, 26 Dec 2026 09:39:52 GMT
     title: rowkeeper 2.4.1
     url: https://pypi.org/project/rowkeeper/2.4.1/
+  new entries are told, and nothing else until conditions (notify_when) name it
 releases: 1 page: 1 new
 ```
 

@@ -132,7 +132,7 @@ with an address of your own in place of `https://example.com/pricing`, shows onc
 | watch a whole site, with its new and removed pages | `--site` |
 | compare only a value, by its CSS selector | `--fields price=.price` |
 | be told only of what you wait for | `--fields price=.price --notify-when "price falls by 5%"` ([conditions](docs/design/monitoring.md#conditions)) |
-| compare the posts, releases or jobs in a list | [`--entries`](docs/recipes/watching.md#a-new-job-offer-or-anything-else-in-a-list) |
+| compare the posts, releases or jobs in a list | [`--entries`](docs/recipes/watching.md#a-new-job-offer-or-anything-else-in-a-list), and [its prices](docs/recipes/watching.md#a-price-in-a-list-of-products) |
 | compare what a page looks like, and be sent a picture of it | [`--formats screenshot`](docs/recipes/watching.md#a-chart-a-map-or-a-design-changes) |
 | read what changed in a feed reader | [`/v1/changes.atom`](docs/recipes/watching.md#in-a-feed-reader) |
 | try it before it is written | `--dry-run` |

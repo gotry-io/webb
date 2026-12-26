@@ -7,6 +7,7 @@ Tasks people have, each complete. Put your own addresses in place of `example.co
 - [A price falls, or a product is back](watching.md#a-price-falls-or-a-product-is-back)
 - [A new release, post or video](watching.md#a-new-release-post-or-video)
 - [A new job offer, or anything else in a list](watching.md#a-new-job-offer-or-anything-else-in-a-list)
+- [A price in a list of products](watching.md#a-price-in-a-list-of-products)
 - [Terms, a policy or documentation change](watching.md#terms-a-policy-or-documentation-change)
 - [A chart, a map or a design changes](watching.md#a-chart-a-map-or-a-design-changes)
 - [Fewer messages](watching.md#fewer-messages)

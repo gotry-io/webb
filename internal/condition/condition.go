@@ -4,6 +4,7 @@
 package condition
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"math/big"
@@ -23,8 +24,12 @@ const (
 	maxLength     = 1_000 // characters of each
 )
 
-// thePage names the text of the whole page.
-const thePage = "page"
+// What a condition can be about beside the fields, by name: the text of the whole page, and
+// an entry as one of its list.
+const (
+	thePage  = "page"
+	theEntry = "entry"
+)
 
 // Names are what conditions can be about.
 type Names struct {
@@ -32,6 +37,8 @@ type Names struct {
 	// Fields are those of the page, and Entries those of its entries, by name. They say
 	// whether a program wrote the value, for programs.
 	Fields, Entries map[string]bool
+	// Key are the fields of the entries that tell one from the others.
+	Key []string
 }
 
 // Conditions are those of a monitor. A change that meets one of them is told.
@@ -54,11 +61,36 @@ const (
 	has     verb = "has"
 	lacks   verb = "lacks"
 	matches verb = "matches"
+	changes verb = "changes"
+	appears verb = "appears"
+	leaves  verb = "leaves"
 )
 
-// A statement is about one value, or about the text of the page.
+var (
+	ofValues = []verb{falls, rises, below, above, has, lacks, matches, changes}
+	ofLists  = []verb{appears, leaves, changes}
+)
+
+// said are verbs as a sentence lists them.
+func said(verbs []verb) string {
+	var b strings.Builder
+	for i, v := range verbs {
+		switch {
+		case i == 0:
+		case i == len(verbs)-1:
+			b.WriteString(" and ")
+		default:
+			b.WriteString(", ")
+		}
+		b.WriteString(string(v))
+	}
+	return b.String()
+}
+
+// A statement is about one value, about the text of the page, or about an entry of a list.
 type statement struct {
-	name    string // of the field, "" for the page
+	name    string // of the field, "" for the page and an entry
+	entry   bool   // it is about an entry as one of its list
 	verb    verb
 	written bool // a program wrote the value
 
@@ -70,6 +102,9 @@ type statement struct {
 
 // moves says whether a statement compares a number with one from before.
 func (s *statement) moves() bool { return s.verb == falls || s.verb == rises }
+
+// ofBefore says whether a statement is about something that was before.
+func (s *statement) ofBefore() bool { return s.moves() || s.verb == changes }
 
 func (s *statement) numeric() bool { return s.moves() || s.verb == below || s.verb == above }
 
@@ -108,12 +143,30 @@ func Parse(texts []string, names Names) (Conditions, error) {
 				why = strconv.Quote(next.text) + " is not understood: conditions that must be so together are joined by and"
 			}
 		}
+		if why == "" {
+			why = c.never()
+		}
 		if why != "" {
 			return nil, wrong(text, "%s", why)
 		}
 		out = append(out, c)
 	}
 	return out, nil
+}
+
+// never says why a condition is never met, "" when it can be.
+func (c *condition) never() string {
+	for i, s := range c.all {
+		if s.verb != appears && s.verb != leaves {
+			continue
+		}
+		for j, other := range c.all {
+			if i != j && (other.ofBefore() || other.verb == appears || other.verb == leaves) {
+				return "an entry that " + string(s.verb) + " does nothing else at once: write them as two"
+			}
+		}
+	}
+	return ""
 }
 
 // statement reads one from the words that come next, and says which words are left or
@@ -134,6 +187,8 @@ func (c *condition) statement(words []word, names Names) (s statement, rest []wo
 		s.name = ""
 	case words[0].is(thePage):
 		return s, nil, "the text of the page is compared only with markdown in page.formats"
+	case words[0].is(theEntry) && names.Entries != nil:
+		s.name, s.entry, inEntry = "", true, true
 	default:
 		return s, nil, "there is no " + strconv.Quote(s.name) + ": " + names.begin()
 	}
@@ -142,21 +197,27 @@ func (c *condition) statement(words []word, names Names) (s statement, rest []wo
 	}
 	c.ofEntries = inEntry
 
-	const verbs = "falls, rises, below, above, has, lacks and matches"
+	verbs := ofValues
+	if s.entry {
+		verbs = ofLists
+	}
 	if len(words) == 1 {
-		return s, nil, "it does not say what is asked of " + words[0].text + ": one of " + verbs
+		return s, nil, "it does not say what is asked of " + words[0].text + ": one of " + said(verbs)
 	}
 	s.verb, rest = verb(strings.ToLower(words[1].text)), words[2:]
 	if words[1].quoted {
 		s.verb = ""
 	}
 	switch {
-	case !slices.Contains([]verb{falls, rises, below, above, has, lacks, matches}, s.verb):
-		return s, nil, strconv.Quote(words[1].text) + " is none of " + verbs
+	case !slices.Contains(verbs, s.verb):
+		return s, nil, strconv.Quote(words[1].text) + " is none of " + said(verbs)
 	case s.name == "" && s.numeric():
 		return s, nil, "a number is taken from a field, and not from the whole page"
-	case s.moves() && inEntry:
-		return s, nil, "an entry is told of when it is new, so nothing of it " + string(s.verb) + "; below and above are for its numbers"
+	case s.name == "" && !s.entry && s.verb == changes:
+		return s, nil, "every change of the page's text is told without a condition; name a text it has or lacks, or a field"
+	case inEntry && s.ofBefore() && names.fixed(s.name):
+		return s, nil, "an entry is known by " + names.known() + ", so one with another " + cmp.Or(s.name, "value") + " is another entry; name the field that stays the same, as in \"key\": \"url\", in page.entries"
+	case s.verb == changes || s.verb == appears || s.verb == leaves:
 	case s.moves():
 		rest, why = s.by(rest)
 	case s.numeric():
@@ -220,6 +281,28 @@ func (s *statement) words(words []word) (rest []word, why string) {
 	return words[1:], ""
 }
 
+// fixed says whether a field of an entry cannot change, or all of them for no name, since
+// the entry would be another one.
+func (n Names) fixed(name string) bool {
+	if name != "" {
+		return slices.Contains(n.Key, name)
+	}
+	for name := range n.Entries {
+		if !slices.Contains(n.Key, name) {
+			return false
+		}
+	}
+	return true
+}
+
+// known says by what an entry is known.
+func (n Names) known() string {
+	if len(n.Key) == len(n.Entries) {
+		return "all of its fields"
+	}
+	return strings.Join(n.Key, " and ")
+}
+
 // begin says how a condition can begin.
 func (n Names) begin() string {
 	var all []string
@@ -228,6 +311,9 @@ func (n Names) begin() string {
 	}
 	for _, name := range slices.Sorted(maps.Keys(n.Entries)) {
 		all = append(all, strconv.Quote(name))
+	}
+	if n.Entries != nil {
+		all = append(all, strconv.Quote(theEntry))
 	}
 	if n.Page {
 		all = append(all, strconv.Quote(thePage))

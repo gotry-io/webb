@@ -330,7 +330,7 @@ func TestValuesAndEntries(t *testing.T) {
 	b.show(map[string]string{"/a": page("$20", `<a href="/2">Two</a> <a href="/1">One, again</a>`)})
 	b.want("the price stands", b.comes("price"), "")
 	b.want("a post came", b.comes("posts"), "changed /a")
-	b.want("which one", last("posts"), `{"entries":[{"key":"/2","fields":{"title":"Two","url":"/2"}}]}`)
+	b.want("which one", last("posts"), `{"entries":[{"key":"/2","fields":{"title":"Two","url":"/2"},"op":"added"}]}`)
 
 	b.show(map[string]string{"/a": page("$25", `<a href="/2">Two</a>`)})
 	b.want("the price changed", b.comes("price"), "changed /a")

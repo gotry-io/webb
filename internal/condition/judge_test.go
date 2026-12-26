@@ -29,7 +29,7 @@ func watching(t *testing.T, names Names, texts ...string) *watch {
 // and those that cannot be judged from now on, each on a line.
 func (w *watch) says(now compare.Content, want ...string) Judgment {
 	w.t.Helper()
-	j := w.conditions.Judge(context.Background(), Reading{Before: w.held, Now: now, New: now.Entries, Named: w.named, Memory: w.memory})
+	j := w.conditions.Judge(context.Background(), Reading{Before: w.held, Now: now, Entries: now.Entries, Named: w.named, Memory: w.memory})
 	var got []string
 	for _, f := range append(slices.DeleteFunc(slices.Clone(j.Findings), func(f Finding) bool { return !f.Met }), j.Unclear...) {
 		got = append(got, f.String())
@@ -46,7 +46,7 @@ func (w *watch) says(now compare.Content, want ...string) Judgment {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	w.memory = nil
+	w.memory = Memory{}
 	if err := json.Unmarshal(text, &w.memory); err != nil {
 		w.t.Fatal(err)
 	}
@@ -210,7 +210,7 @@ func TestAConditionThatIsNew(t *testing.T) {
 	w.says(fields("$90"), "price falls: $100 → $90")
 	w.conditions = parse(t, shop, "price falls by 5%", "price below 95")
 	w.says(fields("$90"))
-	if len(w.memory) != 1 {
+	if len(w.memory.Page) != 1 {
 		t.Errorf("a condition that is gone is remembered: %v", w.memory)
 	}
 	w.says(fields("$85"), "price falls by 5%: $90 → $85")

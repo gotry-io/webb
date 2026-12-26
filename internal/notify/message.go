@@ -63,7 +63,7 @@ type Change struct {
 	Why        []string       // both for a person, a line each: the conditions that are met or cannot be judged, and the model's words
 	Difference jsontext.Value // for a program; nil when there is none
 	Expired    bool           // what the change held is gone
-	Entries    []compare.News // the same for a person: the new entries,
+	Entries    []compare.News // the same for a person: the entries of a list,
 	Others     string         // what is said of those that meet no condition, "" for none,
 	Text       string         // and the rest, in lines that begin with +, - or a space
 	Failure    *failure.Error // why the page cannot be read, nil when it can
@@ -141,16 +141,12 @@ var words = []struct{ kind, one, several string }{
 	{"unclear", "cannot be judged", "cannot be judged"},
 }
 
-// ofEntries reports whether all that changed is that entries came.
+// ofEntries reports whether all that changed is the entries of a list.
 func (c Change) ofEntries() bool { return c.Kind == "changed" && len(c.Entries) > 0 && c.Text == "" }
 
 func (c Change) says() string {
-	switch {
-	case !c.ofEntries():
-	case len(c.Entries) == 1:
-		return "has 1 new entry"
-	default:
-		return fmt.Sprintf("has %d new entries", len(c.Entries))
+	if c.ofEntries() {
+		return "has " + counted(c.Entries)
 	}
 	for _, w := range words {
 		if w.kind == c.Kind {
@@ -158,6 +154,38 @@ func (c Change) says() string {
 		}
 	}
 	return c.Kind
+}
+
+// counted says how many entries came, changed and left, as in "2 new entries, 1 changed".
+func counted(entries []compare.News) string {
+	var out []string
+	for _, w := range []struct {
+		op   compare.Fate
+		what string
+	}{{compare.Came, "new"}, {compare.Turned, "changed"}, {compare.Gone, "gone"}} {
+		n := 0
+		for _, e := range entries {
+			if e.Op == w.op {
+				n++
+			}
+		}
+		if n == 0 {
+			continue
+		}
+		noun := "entries"
+		if n == 1 {
+			noun = "entry"
+		}
+		switch {
+		case out != nil:
+			out = append(out, fmt.Sprintf("%d %s", n, w.what))
+		case w.op == compare.Gone:
+			out = append(out, fmt.Sprintf("%d %s %s", n, noun, w.what))
+		default:
+			out = append(out, fmt.Sprintf("%d %s %s", n, w.what, noun))
+		}
+	}
+	return strings.Join(out, ", ")
 }
 
 // title is the message on one line, as text.
@@ -197,7 +225,7 @@ func (m Message) leads() string {
 		return ""
 	}
 	switch c := m.Changes[0]; {
-	case c.ofEntries() && len(c.Entries) == 1:
+	case c.ofEntries() && len(c.Entries) == 1 && c.Entries[0].Op != compare.Gone:
 		return cmp.Or(href(c.Entries[0].URL), href(c.URL))
 	default:
 		return href(c.URL)
@@ -249,7 +277,7 @@ func (c Change) pieces(alone, shown bool) []piece {
 		out = append(out, piece{text: "\n" + line(why, maxLine)})
 	}
 	for _, e := range c.Entries {
-		out = append(out, piece{text: "\n+ "}, piece{text: line(e.Name, maxLine), href: href(e.URL)})
+		out = append(out, piece{text: "\n" + e.Mark() + " "}, piece{text: line(e.Name, maxLine), href: href(e.URL)})
 		for _, about := range e.About {
 			out = append(out, piece{text: "\n  " + line(about, maxLine)})
 		}

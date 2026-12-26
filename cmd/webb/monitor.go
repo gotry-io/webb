@@ -198,6 +198,9 @@ func (c *call) stands(url, title string, content *compare.Content, conditions []
 		for _, line := range content.Taken() {
 			fmt.Fprintf(c.out, "  %s\n", plain(line))
 		}
+		if content.Entries != nil && conditions == nil {
+			fmt.Fprintln(c.out, "  new entries are told, and nothing else until conditions (notify_when) name it")
+		}
 	}
 	for _, f := range conditions {
 		fmt.Fprintf(c.out, "  %s\n", judged(f, "so already", "not so now"))

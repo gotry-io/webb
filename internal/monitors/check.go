@@ -2,6 +2,7 @@ package monitors
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -310,8 +311,27 @@ func (c *check) remake(p *store.Watched) error {
 		return err
 	}
 	p.Whole = page.Whole
-	p.Held, err = written(held.Remade(said(page)))
+	now := held.Remade(said(page))
+	if p.Judged != nil && !compare.SameEntries(held.Entries, now.Entries) {
+		if p.Judged, err = c.unread(p.Judged); err != nil {
+			return err
+		}
+	}
+	p.Held, err = written(now)
 	return err
+}
+
+// unread is what the conditions know of a page without what they know of the entries of its
+// list, whose values are read in another way now.
+func (c *check) unread(judged []byte) (jsontext.Value, error) {
+	var known condition.Memory
+	if err := json.Unmarshal(judged, &known); err != nil {
+		return nil, err
+	}
+	if known.Asked, known.Entries = nil, nil; known.Empty() {
+		return nil, nil
+	}
+	return written(known)
 }
 
 // whole takes all of a page but its frame for its main content, as it was taken before
@@ -424,16 +444,21 @@ func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) err
 }
 
 // judge has the monitor's conditions look at a page, whether it changed or not: what a
-// condition cannot judge is to be told in any case. It puts the new entries that meet one
-// first in the difference, and marks the others.
+// condition cannot judge is to be told in any case. It puts the entries that meet one first
+// in the difference, and marks the others.
 func (c *check) judge(p *store.Watched, before *compare.Content, r *compare.Result) (condition.Judgment, error) {
 	if c.def.when == nil {
 		p.Judged = nil
 		return condition.Judgment{}, nil
 	}
-	reading := condition.Reading{Before: before, Now: r.Held.Content, New: r.New, Named: c.list()}
+	reading := condition.Reading{Before: before, Now: r.Held.Content, Entries: r.Entries, Named: c.list()}
 	if before == nil || p.Asked != c.asked { // it is held for the first time, or anew
-		reading.Before, reading.New = nil, r.Held.Entries
+		reading.Before, reading.Entries = nil, slices.Clone(r.Held.Entries)
+		for i := range reading.Entries {
+			if before == nil && !p.First {
+				reading.Entries[i].Op = compare.Came
+			}
+		}
 	} else if p.Judged != nil {
 		if err := json.Unmarshal(p.Judged, &reading.Memory); err != nil {
 			return condition.Judgment{}, err
@@ -449,7 +474,7 @@ func (c *check) judge(p *store.Watched, before *compare.Content, r *compare.Resu
 	if judged.Wanted != nil && c.def.NotifyAbout == "" {
 		r.Want(judged.Wanted)
 	}
-	if p.Judged = nil; len(judged.Memory) > 0 {
+	if p.Judged = nil; !judged.Memory.Empty() {
 		var err error
 		if p.Judged, err = written(judged.Memory); err != nil {
 			return judged, err

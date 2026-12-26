@@ -44,7 +44,7 @@ func (b *bench) reads() string {
 	for _, c := range b.last.Changes {
 		said := slices.Clone(c.Why)
 		for _, e := range c.Entries {
-			said = append(said, strings.TrimSuffix("+ "+e.Name+" at "+e.URL, " at "))
+			said = append(said, strings.TrimSuffix(e.Mark()+" "+e.Name+" at "+e.URL, " at "))
 			said = append(said, e.About...)
 		}
 		said = slices.DeleteFunc(append(said, c.Others, c.Text), func(s string) bool { return s == "" })
@@ -144,11 +144,94 @@ func TestConditionsOnEntries(t *testing.T) {
 	b.show(list("Rust 3", "Zig 2", "Go 1.27", "Rust 2", "Zig 1", "Go 1.26"))
 	b.want("one of them", b.comes("m"), "changed /a")
 	b.tells()
-	b.want("in these words", b.reads(), "title matches '^Go '\n+ Go 1.27 at "+b.site+"/Go-1.27\nand 2 new entries that meet no condition")
+	b.want("in these words", b.reads(), "title matches '^Go '\n+ Go 1.27 at "+b.site+"/Go-1.27\nand 2 other entries that meet no condition")
 	all, _ := b.store.Changes(t.Context(), "m", 0, 1<<20)
 	if d := string(all[2].Difference); strings.Count(d, `"held_back":true`) != 2 || strings.Index(d, "Go 1.27") > strings.Index(d, "Rust 3") {
 		t.Errorf("a program gets %s", d)
 	}
+}
+
+// goods is a list as in "lamp $10 3; desk $20 5": a name, a price and the votes for it.
+func goods(text string) map[string]string {
+	var out strings.Builder
+	for one := range strings.SplitSeq(text, "; ") {
+		f := strings.Fields(one)
+		fmt.Fprintf(&out, "<li><a href='/%[1]s'>%[1]s</a> <b>%s</b> <i>%s</i></li>", f[0], f[1], f[2])
+	}
+	return map[string]string{"/a": out.String()}
+}
+
+const listed = `"page": {"entries": {"selector": "li", "key": "url", "fields": {"name": "a", "url": {"selector": "a", "attribute": "href"}, "price": "b", "votes": "i"}}}`
+
+func TestEntriesThatComeToMeetACondition(t *testing.T) {
+	b := newBench(t, goods("lamp $10 3; desk $20 5; bulb $3 1"))
+	put := func(conditions string) {
+		b.put("m", `{"urls": ["@/a"], "schedule": "every 1h", "notify": ["`+chat+`"], "notify_when": [`+conditions+`], `+listed+`}`)
+	}
+	put(`"price below 9"`)
+	b.want("the first check", b.comes("m"), "new /a*")
+	b.want("how they stand", b.judged("m"), "price below 9, met")
+	b.want("votes move", func() string { b.show(goods("desk $20 7; lamp $10 8; bulb $3 1")); return b.comes("m") }(), "")
+	b.show(goods("desk $20 9; lamp $5 9; bulb $3 2"))
+	b.want("a price falls", b.comes("m"), "changed /a")
+	b.want("it is told", b.tells(), "chat.example: changed /a")
+	b.want("in these words", b.reads(), "price below 9\n~ lamp at "+b.site+"/lamp\nprice: $10 → $5")
+	all, _ := b.store.Changes(t.Context(), "m", 0, 1<<20)
+	if d := string(all[1].Difference); !strings.Contains(d, `"key":"`+b.site+`/lamp","fields":{`) || !strings.Contains(d, `"op":"changed","was":{"price":"$10"}`) {
+		t.Errorf("a program gets %s", d)
+	}
+	b.want("once", b.comes("m"), "")
+
+	b.show(map[string]string{"/a": goods("desk $8 9; lamp $5 9; bulb $3 2")["/a"] + "|" + goods("desk $20 9; lamp $5 9; bulb $3 2")["/a"]})
+	b.want("one read is not enough", b.comes("m"), "")
+	if p, _ := b.store.WatchedPage(t.Context(), "m", b.site+"/a"); !strings.Contains(string(p.Aside), "desk: price $8") {
+		t.Errorf("what is left for the next check: %s", p.Aside)
+	}
+	b.show(goods("desk $20 9; lamp $12 9; bulb $3 2"))
+	b.want("it is not so any more", b.comes("m"), "(changed /a)")
+	b.want("nobody is told", b.tells(), "")
+	b.show(goods("desk $20 9; lamp $7 9; bulb $3 2; bed $90 0"))
+	b.want("it is so again", b.comes("m"), "changed /a")
+	b.tells()
+	b.want("beside a new one", b.reads(), "price below 9\n~ lamp at "+b.site+"/lamp\nprice: $12 → $7\nand 1 other entry that meets no condition")
+
+	// Conditions that are edited begin with what is held.
+	b.show(goods("desk $8 9; lamp $7 9; bulb $3 2; bed $90 0"))
+	put(`"entry leaves", "price falls by 10%"`)
+	b.want("another condition", b.comes("m"), "changed /a")
+	b.tells()
+	b.want("in these words", b.reads(), "price falls by 10%\n~ desk at "+b.site+"/desk\nprice: $20 → $8")
+	b.show(goods("desk $8 9; lamp $7 9; bulb $3 2"))
+	b.want("an entry is gone", b.comes("m"), "changed /a")
+	b.tells()
+	b.want("in these words", b.reads(), "entry leaves\n- bed at "+b.site+"/bed")
+	b.show(map[string]string{"/a": "<p>Nothing here</p>"})
+	b.want("a page without the list", b.comes("m"), "")
+	b.show(goods("desk $8 9; lamp $7 9; bulb $3 2"))
+	b.want("the list is there again", b.comes("m"), "")
+
+	// Without conditions, new entries are what is told.
+	b.put("m", `{"urls": ["@/a"], "schedule": "every 1h", `+listed+`}`)
+	b.show(goods("desk $1 9; lamp $1 9"))
+	b.want("without conditions", b.comes("m"), "")
+	b.show(goods("desk $1 9; lamp $1 9; stool $4 0"))
+	b.want("a new one", b.comes("m"), "changed /a")
+}
+
+// Values that are read in another way are other values, and nobody's change.
+func TestEntriesAreMadeAgain(t *testing.T) {
+	b := newBench(t, goods("lamp $10 20; desk $20 5"))
+	put := func(price string) {
+		b.put("m", `{"urls": ["@/a"], "schedule": "every 1h", "notify_when": ["price below 9", "price falls"], `+strings.Replace(listed, `"price": "b"`, `"price": "`+price+`"`, 1)+`}`)
+	}
+	put("b")
+	b.comes("m")
+	b.show(goods("lamp $12 20; desk $20 5"))
+	b.want("a price rises", b.comes("m"), "(changed /a)")
+	put("i")
+	b.want("the votes are taken for the price", b.comes("m"), "")
+	b.show(goods("lamp $12 20; desk $20 4"))
+	b.want("they are compared from then on", b.comes("m"), "changed /a")
 }
 
 func TestConditionsOnASite(t *testing.T) {

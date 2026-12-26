@@ -351,16 +351,16 @@ const watchedColumns = "key, url, first, status, title, asked, made, known, whol
 
 func (s *Store) scanWatched(row interface{ Scan(...any) error }, id *int64) (*Watched, error) {
 	var (
-		p                  Watched
-		aside, judged, why sql.NullString
-		read, changed, due int64
-		held, doubt        []byte
+		p                   Watched
+		aside, why          sql.NullString
+		read, changed, due  int64
+		held, doubt, judged []byte
 	)
 	if err := row.Scan(id, &p.Key, &p.URL, &p.First, &p.Status, &p.Title, &p.Asked, &p.Made, &p.Known, &p.Whole, &aside, &p.Warning, &judged, &p.Failures, &why, &read, &changed, &due, &p.Picture, &p.Doubted, &held, &doubt); err != nil {
 		return nil, err
 	}
 	p.Read, p.Changed, p.Due = timeOf(read), timeOf(changed), timeOf(due)
-	p.Aside, p.Judged = raw(aside), raw(judged)
+	p.Aside = raw(aside)
 	var err error
 	if p.Failure, err = kept(why); err != nil {
 		return nil, err
@@ -368,7 +368,10 @@ func (s *Store) scanWatched(row interface{ Scan(...any) error }, id *int64) (*Wa
 	if p.Held, err = s.unpack(held); err != nil {
 		return nil, err
 	}
-	p.Doubt, err = s.unpack(doubt)
+	if p.Doubt, err = s.unpack(doubt); err != nil {
+		return nil, err
+	}
+	p.Judged, err = s.unpack(judged)
 	return &p, err
 }
 
@@ -397,7 +400,7 @@ func (s *Store) Watch(ctx context.Context, monitor string, p *Watched, changes .
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), nullif(?, 0), ?, nullif(?, ''), nullif(?, ''))
 			ON CONFLICT (monitor, key) DO UPDATE SET url = excluded.url, first = excluded.first, status = excluded.status, title = excluded.title, asked = excluded.asked, made = excluded.made, known = excluded.known, whole = excluded.whole,
 				held = excluded.held, doubt = excluded.doubt, aside = excluded.aside, warning = excluded.warning, judged = excluded.judged, failures = excluded.failures, error = excluded.error, read = excluded.read, changed = excluded.changed, due = excluded.due, picture = excluded.picture, doubted = excluded.doubted`,
-			monitor, p.Key, p.URL, p.First, p.Status, p.Title, p.Asked, p.Made, p.Known, p.Whole, s.pack(p.Held), s.pack(p.Doubt), text(p.Aside), p.Warning, text(p.Judged), p.Failures, why, millis(p.Read), millis(p.Changed), millis(p.Due), p.Picture, p.Doubted)
+			monitor, p.Key, p.URL, p.First, p.Status, p.Title, p.Asked, p.Made, p.Known, p.Whole, s.pack(p.Held), s.pack(p.Doubt), text(p.Aside), p.Warning, s.pack(p.Judged), p.Failures, why, millis(p.Read), millis(p.Changed), millis(p.Due), p.Picture, p.Doubted)
 		return err
 	})
 }

@@ -34,7 +34,7 @@ Done when everything the command line reads can be read over the API, and a craw
 - [x] Messages by email, Slack, Telegram, Discord, ntfy and Gotify, holding the change itself
 - [x] A message when a monitor cannot read its page, and when it can again
 - [x] Monitors as [files](design/cli.md#monitors-in-a-file), applied with one command; commands to write and check them, and to read what changed
-- [ ] Entries of a list that changed or left it, and those that come to meet a condition
+- [x] Entries of a list that changed or left it, and those that come to meet a condition
 - [x] Any other service by way of an [Apprise server](design/notifications.md#any-other-service)
 - [x] A [feed](design/notifications.md#a-feed) of what changed
 - [x] A [message](design/crawling.md#its-end) when a crawl has ended

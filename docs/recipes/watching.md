@@ -115,10 +115,44 @@ https://example.com/jobs · 26 Dec 2026, 09:45 UTC
 title has 'engineer'
 + Frontend engineer (https://example.com/jobs/127)
   place: Hamburg
-  and 1 new entry that meets no condition
+  and 1 other entry that meets no condition
 ```
 
-Leave `notify_when` out to be told of every new entry. An entry that disappears is not told of. Where that matters, watch the page's text, without `entries`.
+Leave `notify_when` out to be told of every new entry. To hear of one that is taken off the list too, ask for both: `["entry appears", "entry leaves"]`.
+
+## A price in a list of products
+
+One page lists many products, and each has its price. The rules are those of any list, and what matters beside new entries is said with conditions:
+
+```yaml
+monitors:
+  lamps:
+    urls: [https://example.com/lamps]
+    page:
+      entries:
+        selector: .product
+        key: url
+        fields:
+          title: h3
+          price: .price
+          url: a@href
+    schedule: every 1h
+    notify: [phone]
+    notify_when: ["price falls by 5%", "price below 30"]
+```
+
+```text
+lamps: Lamps has 1 changed entry
+
+https://example.com/lamps · 26 Dec 2026, 09:45 UTC
+price falls by 5%
+~ Desk lamp (https://example.com/lamps/7)
+  price: $49 → $39
+```
+
+- `key` names what stays the same while the price moves. Without it, a lamp with another price is another entry.
+- `price changes` tells of every other price, `entry leaves` of what is not offered any more, and `entry appears` of what is new. With conditions, a new entry is told when it meets one of them.
+- What else moves, such as stars or the number of reviews, is not told of until a condition names it.
 
 ## Terms, a policy or documentation change
 

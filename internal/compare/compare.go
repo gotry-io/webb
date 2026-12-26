@@ -34,14 +34,6 @@ type Content struct {
 // Values are values by name, each as JSON.
 type Values = map[string]jsontext.Value
 
-// An Entry is one of a list, told from the others by its key.
-type Entry struct {
-	Key    string `json:"key"`
-	Fields Values `json:"fields"`
-	// HeldBack is set in a difference, for an entry that nobody waits for.
-	HeldBack bool `json:"held_back,omitzero"`
-}
-
 // Held is what a monitor holds of a page: what the page said when it was last told of,
 // which is what a reader is shown, and what comparing has learned about the page.
 type Held struct {
@@ -53,8 +45,9 @@ type Held struct {
 // Awaited is what somebody said to wait for. When it comes and goes, that is no noise, and
 // it is told each time.
 type Awaited struct {
-	Page   bool // the Markdown
-	Fields []string
+	Page    bool // the Markdown
+	Fields  []string
+	Entries Watcher // nil when all that is told of a list is its new entries
 }
 
 // Hold is what a monitor holds after its first reading of a page, or the first one with
@@ -91,20 +84,21 @@ type Result struct {
 	Held Held
 	// Difference is what changed, nil unless the verdict is Changed.
 	Difference *Difference
-	// New are the new entries, all of them and whole.
-	New []Entry
+	// Entries are those of which something is told, all of them and whole: the new ones,
+	// those that changed and those that are gone.
+	Entries []Entry
 	// Aside is what differs and is not told, with the reason, for whoever asks.
 	Aside []Aside
 }
 
-// Want puts the new entries that somebody waits for, by their places in New, first in the
+// Want puts the entries that somebody waits for, by their places in Entries, first in the
 // difference, and marks the others.
 func (r *Result) Want(wanted []bool) {
 	if r.Difference == nil {
 		return
 	}
 	var first, others []Entry
-	for i, e := range r.New {
+	for i, e := range r.Entries {
 		if wanted[i] {
 			first = append(first, e)
 			continue
@@ -141,7 +135,8 @@ type comparison struct {
 	markdown   string   // to hold if the page changed
 	clocks     []string // the fields in which only a clock differs
 	difference Difference
-	news       []Entry
+	listing    []Entry // to hold if the page changed
+	entries    []Entry // of which something is told
 	aside      map[Reason]*Aside
 }
 
@@ -156,12 +151,12 @@ func newComparison(held Held, first Content, second *Content) *comparison {
 		c.fields()
 	}
 	if first.Entries != nil {
-		c.entries()
+		c.listed()
 	}
 	if first.Screenshot != nil {
 		c.pictures()
 	}
-	c.difference.list(c.news)
+	c.difference.list(c.entries)
 	return c
 }
 
@@ -169,10 +164,10 @@ func (c *comparison) result() Result {
 	r := Result{Verdict: Same, Held: c.held, Aside: c.asides()}
 	r.Held.Memory = c.mind.result()
 	if c.changed {
-		r.Verdict, r.Difference, r.New = Changed, &c.difference, c.news
+		r.Verdict, r.Difference, r.Entries = Changed, &c.difference, c.entries
 		// The time and what was read then go together: "3 hours ago" says something only
 		// with both.
-		r.Held.At, r.Held.Markdown = c.first.At, c.markdown
+		r.Held.At, r.Held.Markdown, r.Held.Entries = c.first.At, c.markdown, c.listing
 		for _, name := range c.clocks {
 			r.Held.Fields[name] = c.first.Fields[name]
 		}
@@ -321,6 +316,12 @@ func (c *comparison) fields() {
 	c.held.Fields = fields
 }
 
+// SameValue reports whether a value says what another one said so long before: it is the
+// same, or it names the same moment in other words.
+func SameValue(was, is jsontext.Value, passed time.Duration) bool {
+	return bytes.Equal(was, is) || canonical(was) == canonical(is) || sameTime(was, is, passed)
+}
+
 // canonical is a value in the one form it is compared in. What was not there is null.
 func canonical(v jsontext.Value) string {
 	if len(v) == 0 {
@@ -331,60 +332,4 @@ func canonical(v jsontext.Value) string {
 		return string(v) // no JSON is the same as itself only
 	}
 	return string(v)
-}
-
-// entries finds the entries whose keys were never listed. One that only one reading has
-// is left for the next check.
-func (c *comparison) entries() {
-	isOld := func(key string) bool { _, old := c.Keys[digest(0, key)]; return old }
-	confirmed := map[string]bool{}
-	if c.second != nil {
-		for _, e := range c.second.Entries {
-			confirmed[e.Key] = true
-		}
-	}
-	var listed []Entry
-	fresh := map[string]bool{}
-	for _, e := range c.first.Entries {
-		if isOld(e.Key) || fresh[e.Key] {
-			listed = append(listed, e)
-			continue
-		}
-		if c.second != nil && !confirmed[e.Key] {
-			c.setAside(Unstable, Line{Op: Removed, Text: e.name()})
-			continue
-		}
-		fresh[e.Key] = true
-		listed = append(listed, e)
-		c.changed = true
-		c.news = append(c.news, e)
-	}
-	if c.second != nil {
-		for _, e := range c.second.Entries {
-			if !isOld(e.Key) && !fresh[e.Key] {
-				c.setAside(Unstable, Line{Op: Added, Text: e.name()})
-			}
-		}
-		if len(fresh) > 0 {
-			c.held.Entries = listed
-		}
-	}
-	c.list(listed, c.first.At)
-}
-
-// list notes when the keys of entries were last listed.
-func (m *Memory) list(entries []Entry, at time.Time) {
-	if len(entries) == 0 {
-		return
-	}
-	keys := maps.Clone(m.Keys)
-	if keys == nil {
-		keys = make(map[uint64]int64, len(entries))
-	}
-	now := at.Unix()
-	for _, e := range entries {
-		keys[digest(0, e.Key)] = now
-	}
-	newest(keys, len(entries)+maxKeys)
-	m.Keys = keys
 }

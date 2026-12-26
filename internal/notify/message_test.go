@@ -78,8 +78,8 @@ func TestWhyAChangeIsTold(t *testing.T) {
 // New entries lead where they are.
 func TestNewEntries(t *testing.T) {
 	one := Change{ID: 1, URL: "https://example.com/jobs", Title: "Jobs", Kind: "changed", At: now, Why: []string{"title has 'engineer'"},
-		Entries: []compare.News{{Name: "Frontend <b> engineer", URL: "https://example.com/jobs/127", About: []string{"place: Hamburg\r\n<i>"}}},
-		Others:  "and 1 new entry that meets no condition"}
+		Entries: []compare.News{{Op: compare.Came, Name: "Frontend <b> engineer", URL: "https://example.com/jobs/127", About: []string{"place: Hamburg\r\n<i>"}}},
+		Others:  "and 1 other entry that meets no condition"}
 	m := Message{Monitor: "jobs", Changes: []Change{one}}
 	if got := m.title(); got != "jobs: Jobs has 1 new entry" {
 		t.Error(got)
@@ -88,7 +88,7 @@ func TestNewEntries(t *testing.T) {
 title has 'engineer'
 + Frontend <b> engineer (https://example.com/jobs/127)
   place: Hamburg <i>
-  and 1 new entry that meets no condition`
+  and 1 other entry that meets no condition`
 	if got := write(m.body(bytes(asPlain), ntfyLimit), asPlain); got != want {
 		t.Errorf("%s\n\nwant\n\n%s", got, want)
 	}
@@ -100,7 +100,7 @@ title has 'engineer'
 	}
 
 	two := one
-	two.Entries = []compare.News{{Name: "https://example.com/a", URL: "https://example.com/a"}, {Name: "b", URL: "https://me:s3cret@example.com/"}}
+	two.Entries = []compare.News{{Op: compare.Came, Name: "https://example.com/a", URL: "https://example.com/a"}, {Op: compare.Came, Name: "b", URL: "https://me:s3cret@example.com/"}}
 	two.Why, two.Others = nil, ""
 	m.Changes = []Change{two}
 	want = "https://example.com/jobs · 1 Dec 2026, 09:00 UTC\n+ https://example.com/a\n+ b"
@@ -140,6 +140,25 @@ GET /v1/crawls/01990a2e/pages gives them until 2 Dec 2026, 09:00 UTC`
 	c = Crawl{ID: "01990a2e", State: "cancelled", Ended: now}
 	if got := write(m.body(bytes(asPlain), ntfyLimit), asPlain); got != "A list of pages · 1 Dec 2026, 09:00 UTC\n0 pages read" || m.title() != "crawl of a list: cancelled" || m.leads() != "" || m.mood() != "info" {
 		t.Errorf("%s: %s", m.title(), got)
+	}
+}
+
+func TestEntriesThatChangedOrLeft(t *testing.T) {
+	was, gone := compare.News{Op: compare.Turned, Name: "Lamp", URL: "https://example.com/lamp", About: []string{"price: $10 → $5"}}, compare.News{Op: compare.Gone, Name: "Desk", URL: "https://example.com/desk"}
+	came := compare.News{Op: compare.Came, Name: "Bed"}
+	c := Change{ID: 1, URL: "https://example.com/", Title: "Shop", Kind: "changed", At: now, Entries: []compare.News{was}}
+	m := Message{Monitor: "shop", Changes: []Change{c}}
+	want := "https://example.com/ · 1 Dec 2026, 09:00 UTC\n~ Lamp (https://example.com/lamp)\n  price: $10 → $5"
+	if got := write(m.body(bytes(asPlain), ntfyLimit), asPlain); got != want || m.title() != "shop: Shop has 1 changed entry" || m.leads() != "https://example.com/lamp" {
+		t.Errorf("%s: %s, to %s", m.title(), got, m.leads())
+	}
+	m.Changes[0].Entries = []compare.News{gone}
+	if got := write(m.body(bytes(asPlain), ntfyLimit), asPlain); !strings.HasSuffix(got, "\n- Desk (https://example.com/desk)") || m.title() != "shop: Shop has 1 entry gone" || m.leads() != "https://example.com/" {
+		t.Errorf("%s: %s, to %s", m.title(), got, m.leads())
+	}
+	m.Changes[0].Entries = []compare.News{came, came, was, gone, gone}
+	if got := m.title(); got != "shop: Shop has 2 new entries, 1 changed, 2 gone" {
+		t.Error(got)
 	}
 }
 

@@ -50,7 +50,7 @@ func atomOf(t *testing.T, f Feed) (atom, string) {
 
 func TestAFeed(t *testing.T) {
 	jobs := Message{Monitor: "jobs", Changes: []Change{{ID: 7, URL: "https://example.com/jobs?a=1&b=2", Title: "Jobs", Kind: "changed", At: now.Add(-time.Hour), Why: []string{"title has 'engineer'"},
-		Entries: []compare.News{{Name: "Engineer", URL: "https://example.com/jobs/127", About: []string{"place: Hamburg"}}}}}}
+		Entries: []compare.News{{Op: compare.Came, Name: "Engineer", URL: "https://example.com/jobs/127", About: []string{"place: Hamburg"}}}}}}
 	odd := Message{Monitor: "odd", Changes: []Change{{ID: 6, URL: "javascript:alert(1)", Title: "\x00\x1b[2J", Kind: "new", At: now.Add(-time.Hour)}}}
 	f := Feed{Store: "5f0c93ae", Entries: []Message{changed, jobs, odd}, More: true}
 	got, text := atomOf(t, f)

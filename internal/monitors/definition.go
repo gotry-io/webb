@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/json/jsontext"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -112,7 +113,10 @@ func (d *Definition) names() condition.Names {
 	}
 	n := condition.Names{Page: slices.Contains(d.Page.Formats, scrape.Markdown), Fields: written(d.Page.Fields)}
 	if e := d.Page.Entries; e != nil {
-		n.Entries = written(e.Fields)
+		n.Entries, n.Key = written(e.Fields), e.Key
+		if e.Key == nil {
+			n.Key = slices.Collect(maps.Keys(e.Fields)) // of a feed the feed says it
+		}
 		if e.Fields == nil {
 			for _, name := range extract.Listed {
 				n.Entries[name] = false

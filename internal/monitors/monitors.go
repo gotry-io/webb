@@ -267,7 +267,7 @@ func (r *Runner) Read(ctx context.Context, text []byte) (*Reading, error) {
 		return out, nil
 	}
 	out.Title, out.Warning, out.Content = page.Title, page.Warning, &now
-	out.Conditions = d.when.Judge(ctx, condition.Reading{Now: now, New: now.Entries, Named: d.Start == nil}).Findings
+	out.Conditions = d.when.Judge(ctx, condition.Reading{Now: now, Entries: now.Entries, Named: d.Start == nil}).Findings
 	return out, nil
 }
 

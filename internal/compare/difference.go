@@ -16,7 +16,7 @@ import (
 type Difference struct {
 	Parts   []Part  `json:"parts,omitzero"`   // of the Markdown
 	Fields  []Field `json:"fields,omitzero"`  // by name
-	Entries []Entry `json:"entries,omitzero"` // the new ones, in the page's order; those held back come last
+	Entries []Entry `json:"entries,omitzero"` // of which something is told, those held back last
 	Areas   []Area  `json:"areas,omitzero"`   // of the page's picture, from the top down
 
 	Added   int `json:"added,omitzero"`   // lines of the Markdown that came
@@ -407,7 +407,7 @@ func shortValues(was, is jsontext.Value) (old, now jsontext.Value, cut, lost boo
 	return old, now, cut, lost
 }
 
-// list puts the new entries into the difference, in place of any it has.
+// list puts entries into the difference, in place of any it has.
 func (d *Difference) list(entries []Entry) {
 	if d.before == nil {
 		d.before = &[2]int{d.size, d.Cut}
@@ -423,7 +423,8 @@ func (d *Difference) entry(e Entry) {
 		d.Cut++
 		return
 	}
-	short := Entry{Key: e.Key, Fields: Values{}, HeldBack: e.HeldBack}
+	short := e
+	short.Fields = make(Values, len(e.Fields))
 	size := len(e.Key)
 	for name, value := range e.Fields {
 		if len(value) > longLine {
@@ -434,6 +435,18 @@ func (d *Difference) entry(e Entry) {
 		short.Fields[name] = value
 		size += len(name) + len(value)
 	}
+	if e.Was != nil {
+		short.Was = make(Values, len(e.Was))
+	}
+	for name, was := range e.Was {
+		if is := e.Fields[name]; len(was)+len(is) > longLine {
+			var lost bool
+			was, short.Fields[name], _, lost = shortValues(was, is)
+			d.lost = d.lost || lost
+		}
+		short.Was[name] = was
+		size += len(name) + len(was)
+	}
 	if d.fits(size) {
 		d.Entries = append(d.Entries, short)
 	}
@@ -441,35 +454,62 @@ func (d *Difference) entry(e Entry) {
 
 // name is what a person knows an entry by.
 func (e Entry) name() string {
-	if title, ok := e.Fields["title"]; ok {
-		if text := ValueText(title); text != nothing {
-			return text
+	for _, field := range []string{"title", "name"} {
+		if v, ok := e.Fields[field]; ok {
+			if text := ValueText(v); text != nothing {
+				return text
+			}
 		}
 	}
 	return e.Key
 }
 
-// News is a new entry as a person reads of it.
+// News is an entry as a person reads of it: one that came, that is another or that is gone.
 type News struct {
-	Name  string
-	URL   string   // where it is, "" when it does not say
-	About []string // its other values with their names, but for those that say one of these again
+	Op   Fate
+	Name string
+	URL  string // where it is, "" when it does not say
+	// About are its other values with their names, but for those that say one of these again.
+	// Of one that is another they are those that changed, before and after, and of one that is
+	// gone there are none.
+	About []string
+}
+
+// Mark is what stands before what became of the entry.
+func (n News) Mark() string {
+	switch n.Op {
+	case Turned:
+		return "~"
+	case Gone:
+		return "-"
+	}
+	return "+"
 }
 
 func (e Entry) news() News {
-	n := News{Name: e.name()}
+	n := News{Op: e.Op, Name: e.name()}
 	if url := ValueText(e.Fields["url"]); strings.HasPrefix(url, "https://") || strings.HasPrefix(url, "http://") {
 		n.URL = url
 	}
-	for _, field := range slices.Sorted(maps.Keys(e.Fields)) {
-		if value := ValueText(e.Fields[field]); value != nothing && value != n.Name && value != n.URL {
+	if e.Op == Gone {
+		return n
+	}
+	about := e.Fields
+	if e.Op == Turned {
+		about = e.Was
+	}
+	for _, field := range slices.Sorted(maps.Keys(about)) {
+		value := ValueText(e.Fields[field])
+		if was, ok := e.Was[field]; ok {
+			n.About = append(n.About, field+": "+ValueText(was)+" → "+value)
+		} else if value != nothing && value != n.Name && value != n.URL {
 			n.About = append(n.About, field+": "+value)
 		}
 	}
 	return n
 }
 
-// News are the new entries, but for those that meet no condition.
+// News are the entries of which something is told, but for those that meet no condition.
 func (d *Difference) News() (out []News) {
 	for _, e := range d.Entries {
 		if !e.HeldBack {
@@ -479,7 +519,7 @@ func (d *Difference) News() (out []News) {
 	return out
 }
 
-// Others says how many new entries meet no condition, "" when each does.
+// Others says how many entries meet no condition, "" when each does.
 func (d *Difference) Others() string {
 	n := 0
 	for _, e := range d.Entries {
@@ -491,9 +531,9 @@ func (d *Difference) Others() string {
 	case 0:
 		return ""
 	case 1:
-		return "and 1 new entry that meets no condition"
+		return "and 1 other entry that meets no condition"
 	}
-	return "and " + strconv.Itoa(n) + " new entries that meet no condition"
+	return "and " + strconv.Itoa(n) + " other entries that meet no condition"
 }
 
 const nothing = "nothing"
@@ -554,8 +594,9 @@ func fieldLine(op Op, name, value string) Line {
 func (d *Difference) Whole() bool { return d.Cut == 0 && !d.lost }
 
 // Text shows the difference in at most so many characters, line by line as "diff" does:
-// "- " before what went, "+ " before what came. A value that changed is on one line, as
-// "price: $20 → $25". It says how much it leaves out.
+// "- " before what went, "+ " before what came, and "~ " before an entry or a place that is
+// another. A value that changed is on one line, as "price: $20 → $25". It says how much it
+// leaves out.
 func (d *Difference) Text(limit int) string { return d.text(limit, "  ") }
 
 // Unchanged is what stands before the lines around a change in Marked.
@@ -572,12 +613,12 @@ func (d *Difference) text(limit int, kept string) string {
 		t.add(1, f.Name+": "+ValueText(f.Old)+" → "+ValueText(f.New))
 	}
 	for _, n := range d.News() {
-		t.add(1, "+ "+n.Name)
+		t.add(1, n.Mark()+" "+n.Name)
 		for _, about := range n.About {
-			t.add(0, "+   "+about)
+			t.add(0, n.Mark()+"   "+about)
 		}
 		if n.URL != "" && n.URL != n.Name {
-			t.add(0, "+   url: "+n.URL)
+			t.add(0, n.Mark()+"   url: "+n.URL)
 		}
 	}
 	if others := d.Others(); others != "" {

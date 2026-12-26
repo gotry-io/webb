@@ -127,7 +127,7 @@ CREATE TABLE pages (
 	doubted  TEXT REFERENCES pictures,   -- and doubt
 	aside    TEXT,                       -- what differed the last time and was not told, as JSON
 	warning  TEXT NOT NULL,              -- what a reader of the page should know, empty for nothing
-	judged   TEXT,                       -- what the monitor's conditions know of it, as JSON
+	judged   BLOB,                       -- what the monitor's conditions know of it, as JSON, compressed
 	failures INTEGER NOT NULL DEFAULT 0, -- in a row
 	error    TEXT,                       -- why it could not be read the last time, as JSON
 	read     INTEGER,

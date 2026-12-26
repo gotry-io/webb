@@ -1,10 +1,12 @@
 package monitors
 
 import (
+	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 
 	"github.com/gotry-io/webb/internal/compare"
+	"github.com/gotry-io/webb/internal/condition"
 	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/scrape"
 	"github.com/gotry-io/webb/internal/store"
@@ -44,7 +46,15 @@ func (c *check) compared(p *store.Watched, before jsontext.Value, page *scrape.P
 	if err := json.Unmarshal(p.Held, &held); err != nil {
 		return now, r, err
 	}
-	held.Awaited = c.def.when.Awaited()
+	var known condition.Memory
+	if p.Judged != nil {
+		if err := json.Unmarshal(p.Judged, &known); err != nil {
+			return now, r, err
+		}
+	}
+	ctx, cancel := context.WithTimeout(c.ctx, c.def.Page.Timeout)
+	defer cancel()
+	held.Awaited = c.def.when.Awaited(ctx, known)
 	var first compare.Content
 	if before != nil {
 		if err := json.Unmarshal(before, &first); err != nil {

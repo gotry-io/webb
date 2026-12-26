@@ -237,13 +237,13 @@ func TestEntriesThatSomebodyWaitsFor(t *testing.T) {
 	}
 	r := w.check(time.Hour, entries(many...))
 	left := r.Difference.Cut
-	wanted := make([]bool, len(r.New))
+	wanted := make([]bool, len(r.Entries))
 	wanted[1998], wanted[3] = true, true
 	for range 2 {
 		r.Want(wanted)
 		d := r.Difference
-		if len(r.New) != 2000 || d.Entries[0].Key != "entry-3" || d.Entries[1].Key != "entry-1998" || d.Entries[2].Key != "entry-0" || d.Entries[1].HeldBack || !d.Entries[2].HeldBack || d.Cut != left {
-			t.Fatalf("%d are new, %d left out, and the first are %+v", len(r.New), d.Cut, d.Entries[:3])
+		if len(r.Entries) != 2000 || d.Entries[0].Key != "entry-3" || d.Entries[1].Key != "entry-1998" || d.Entries[2].Key != "entry-0" || d.Entries[1].HeldBack || !d.Entries[2].HeldBack || d.Cut != left {
+			t.Fatalf("%d are new, %d left out, and the first are %+v", len(r.Entries), d.Cut, d.Entries[:3])
 		}
 	}
 	r = w.check(time.Hour, entries("x", "y", "z"))
@@ -251,7 +251,7 @@ func TestEntriesThatSomebodyWaitsFor(t *testing.T) {
 		t.Errorf("all are waited for: %+v, %q", news, r.Difference.Others())
 	}
 	r.Want([]bool{false, true, false})
-	if got, want := r.Difference.Text(4000), "+ About y\n+   url: https://example.com/y\n  and 2 new entries that meet no condition"; got != want {
+	if got, want := r.Difference.Text(4000), "+ About y\n+   url: https://example.com/y\n  and 2 other entries that meet no condition"; got != want {
 		t.Errorf("%q, want %q", got, want)
 	}
 }

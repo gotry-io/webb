@@ -86,7 +86,7 @@ Compared in December 2026, from their documentation: urlwatch sends a test with 
 
 ## Messages
 
-When a check has ended, a person is sent one message with every change they have not been told of. Its title says the monitor and what happened: `pricing: Plans and prices changed`, or `pricing: 2 changed, 1 cannot be read`. When all that changed on a page is that its list has [entries](extraction.md#entries) it had not, it says how many: `jobs: Jobs has 2 new entries`. For each change follow the page, with its address, the time in the monitor's time zone, and the difference or the reason why it cannot be read. Where the monitor has [conditions](monitoring.md#conditions), those that were met come before the difference, each with its value, and with the one before where that was another. A value told there is not told again below:
+When a check has ended, a person is sent one message with every change they have not been told of. Its title says the monitor and what happened: `pricing: Plans and prices changed`, or `pricing: 2 changed, 1 cannot be read`. When all that changed on a page are [entries](monitoring.md#entries-of-a-list) of its list, it says how many: `jobs: Jobs has 2 new entries`, or `shop: Shop has 1 new entry, 2 changed, 1 gone`. For each change follow the page, with its address, the time in the monitor's time zone, and the difference or the reason why it cannot be read. Where the monitor has [conditions](monitoring.md#conditions), those that were met come before the difference, each with its value, and with the one before where that was another. A value told there is not told again below:
 
 ```text
 laptop: Example Laptop changed
@@ -105,8 +105,10 @@ https://example.com/jobs · 1 Dec 2026, 09:00 CET
 title has 'engineer'
 + Frontend engineer (https://example.com/jobs/127)
   place: Hamburg
-  and 1 new entry that meets no condition
+  and 1 other entry that meets no condition
 ```
+
+One that changed has `~` in place of the `+`, and its values before and after: `price: $10 → $5`. One that is gone has `-`, and its address leads nowhere the reader wants to go, so the page's leads instead.
 
 What [cannot be judged](monitoring.md#numbers) is told in the same way: `price falls by 5%: there is no number in “Contact us”`. A change that is [held back](monitoring.md#what-is-held-back) is in no message.
 
@@ -134,7 +136,7 @@ GET /v1/crawls/01990a2e-7c1b-7d3a-9a53-0c4e8a7f1b20/pages gives them until 2 Dec
 | Slack | rich text blocks | 4,000 characters |
 | Telegram | HTML | 4,096 characters |
 | Discord | Markdown, below the title in an embed | 4,096 characters |
-| ntfy | plain text; a click opens the page when there is one change, and the entry when that is one new entry | 4,096 bytes |
+| ntfy | plain text; a click opens the page when there is one change, and the entry when it is about one that is there | 4,096 bytes |
 | Gotify | plain text, with the same click; its priority is 5, at which the app gives a sound. An application there has 0 unless its user says otherwise, and with that no notice is shown | 4,000 characters |
 | Apprise | [plain text](#any-other-service) | 4,000 characters |
 | Email | plain text and HTML, one beside the other | 100,000 characters each |

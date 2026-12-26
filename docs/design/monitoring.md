@@ -46,7 +46,7 @@ A monitor reads pages on a schedule and tells what changed. What it reads is ask
 - **Markdown**, by default: the content as the options of the page select it, line by line.
 - **Fields**, when there are rules for them: each [value](extraction.md#fields) on its own, so a price is compared as a price and nothing around it matters.
 - **What the page looks like**, when `formats` names `screenshot`: two pictures are compared by their places, whatever has moved, as [screenshots.md](screenshots.md#comparing) says.
-- **Entries**, when there is a rule for them: the [keys](extraction.md#entries) of a list, such as posts, releases or a sitemap's addresses. A change is an entry whose key the monitor has not held before, and it carries the new entries. One that leaves the list, or says something else under the same key, is no change.
+- **Entries**, when there is a rule for them: a list, such as posts, releases or a sitemap's addresses, by the [keys](extraction.md#entries) of its entries. A change is an entry whose key the monitor has not held before, and what somebody [waits for](#entries-of-a-list) of the others.
 
 With rules, what they give is compared and nothing else, unless `formats` names `markdown` or `screenshot` beside them. A monitor takes no other format: the page's HTML at a change is there as [the response itself](#history).
 
@@ -57,6 +57,36 @@ A page is compared with what it said when it was last told of, or read for the f
 A page is read the same way on every check. One with scripts is read [both ways](reading.md#two-ways-to-read) each time, where a crawl would learn to leave Chromium out: what the scripts add would seem to go and to come back. When Chromium fails, the plain answer can still show that the page says the same. If it differs, the page is an `error`. For pages known to be whole without their scripts, `"browser": "never"` is faster.
 
 A page whose [main content](reading.md#main-content) was once taken to be all of it but its frame is read like that from then on, also when its `main` would count now. One that stands near the bound would seem to lose its menus and to get them back, and all of the page holds its `main`, so nothing is missed. The other way is a change: what holds most of the page has moved out of its `main`.
+
+### Entries of a list
+
+| An entry | Is told |
+|---|---|
+| is new: the monitor did not hold its key | always, or when it meets one of the [conditions](#conditions), where there are some |
+| says something else under the same key | when a condition comes to be so of it, such as `price below 9` |
+| leaves the list | when a condition asks for that: `entry leaves` |
+
+Told of everything, nobody would read it: on a front page the votes and comments of each entry are other ones at every check, and each new entry pushes an old one off the end. webb cannot see which of a list's values is a price and which a count of views, and its user can. So a list is quiet about all but its new entries until a condition names what else matters.
+
+- **Each entry is judged by itself,** as a page is: `price falls by 5%` counts from the highest price of this entry since it was last told of. What is so from the beginning is not told, and what comes to be so is, each time anew. Where the conditions about a list are edited, all of them begin with what the monitor holds.
+- **With conditions, a new entry has to meet one too.** `["entry appears", "price changes"]` tells of new entries and of every other price, and `["price falls"]` of falls only.
+- **Both reads have to say it,** and say it alike: that `points above 100` is so, whether the one read 101 and the other 103. With `price changes` they have to say the same price. An entry has left when neither read has it.
+- **What turns no condition is no change.** It is not recorded either, or a list would add a change and its whole page to the history at every check. Recorded, and [held back](#what-is-held-back), is that a condition is not so any more, and a new highest or lowest number for one that counts from it.
+- **An entry that comes back** is compared with what it said when it left, so that one which moves between the first and the second page of a list is not told of each time. This holds for the last 10,000 that left, with up to 1 MB of values. One that was told as gone is new when it comes back.
+- **A list that shows only its newest** loses its last entry for each new one, and `entry leaves` is met by each of them. It is for lists that hold all there is.
+- **It takes a `key`.** Without one, all fields together tell an entry from the others, so one with another price is another entry, and nothing of it falls or changes. Such a condition is refused, and so is one about a field that belongs to the key. Where several entries share a key, the first is looked at.
+
+Compared in December 2026, from their documentation:
+
+| | An entry is known by | Told |
+|---|---|---|
+| Firecrawl's monitors | `x-key` in the schema, or the first of `id`, `url`, `sku`, `title` and others that each entry has | what came, went and changed, all of it; another order is nothing. A language model may judge it |
+| Browse AI | not said | rows that came, went and changed |
+| Dataset Change Monitor on Apify | the fields named, or else all of them | what came, went and changed, each with a switch, and a list of fields to watch or to ignore |
+| Huginn | all of an entry | each that was not there before; to leave out a score that moves, another agent compares by one field |
+| changedetection.io | | nothing yet: prices in a list are asked for in its issue #3237 |
+
+All that tell of every change need a list of fields to leave out, or to look at, and switches for what came and went. A condition says both in the words that webb has for a page.
 
 ### What does not count
 
@@ -75,7 +105,7 @@ A message about nothing teaches its reader to ignore the next one, and a change 
 - **Not listed** are white space, characters that are not seen, the numbers of a list's items, and tracking parameters in links.
 - **A counter only grows.** `1,903 stars` after `1,900 stars` is a change like any other until it has shown that it goes on like that. A number that falls is told at once each time, since fewer seats left may be the last ones. So is one of money or of percent, one with decimals such as a version, one in the address of a link, and whatever else changes in the line. What a [condition](#conditions) is about is told each time, too. To leave a counter out for good, name it in `exclude`, or name what matters as [fields](extraction.md#fields).
 
-Of values, what comes and goes and what names the same moment is left out in the same way, and an entry that only one of the two reads has waits for the next check. Of [pictures](screenshots.md#what-does-not-count) too, by their places, which are listed as `areas`.
+Of values, what comes and goes and what names the same moment is left out in the same way, and an entry that only one of the two reads has, or lacks, waits for the next check. Of [pictures](screenshots.md#what-does-not-count) too, by their places, which are listed as `areas`.
 
 ### The difference
 
@@ -97,7 +127,8 @@ Of values, what comes and goes and what names the same moment is left out in the
 ```
 
 - **`parts`** are the places in the Markdown that changed, with the headings they stand under and up to two lines around them. A line that took the place of one much like it comes right behind it, and `words` mark what differs.
-- **`fields`** are the values that changed, with `name`, `old` and `new`. **`entries`** are the new ones, with `key` and `fields`. Those that meet no [condition](#conditions) come last, with `held_back`.
+- **`fields`** are the values that changed, with `name`, `old` and `new`.
+- **`entries`** are those of a list of which something is told, with `key`, `fields` and `op`: `added`, `changed` or `removed`. One that changed has under `was` the values that are others now, of those the [conditions](#conditions) are about. Those that meet no condition come last, with `held_back`.
 - **`areas`** are the places of a screenshot that [look different](screenshots.md#the-difference).
 - **`added` and `removed`** count the lines, all of them. A difference holds at most 300 lines and about 60 KB, and `cut` says how many changes it leaves out. A long line or value is shortened around what changed, with `…` and a `cut` of its own. The whole is in the page's content before and after.
 
@@ -134,9 +165,11 @@ A monitor tells of every change. With `notify_when` it tells only of those that 
 | `price falls by 5%`, `price rises by 10` | It is so by this much or more, a share or an amount |
 | `stock has 'In stock'`, `stock lacks 'Sold out'` | The value holds this text, in any case, or does not |
 | `version matches '^v2\.'` | The value matches this [regular expression](https://github.com/google/re2/wiki/Syntax) |
+| `status changes` | The value is another one than before |
+| `entry appears`, `entry leaves`, `entry changes` | An entry of a [list](#entries-of-a-list) is new, is not listed any more, or one of its values is another one |
 
 - **One of the conditions is enough.** What must be so together is one condition: `price below 500 and stock has 'In stock'`.
-- **It begins with the name** of a [field](extraction.md#fields), or of a field of the [entries](extraction.md#entries). `page` is the text of the whole page, for a monitor that compares its Markdown. A name with a space in it stands in quotation marks.
+- **It begins with the name** of a [field](extraction.md#fields), or of a field of the [entries](extraction.md#entries). `page` is the text of the whole page, for a monitor that compares its Markdown, and `entry` one of a list as a whole. A name with a space in it stands in quotation marks.
 - **A text is looked for** in the value, or in each line of the page, as a reader sees it: without the marks of the Markdown and the addresses of its links. It stands in quotation marks of either kind, and one that belongs to the text is written twice.
 - A condition that cannot be meant, such as one about a field the monitor does not have, is refused when the monitor is written, and the message names it. There are at most 20, each of up to 1,000 characters.
 - What it makes of a page can be [tried](api.md#monitoring) before the monitor is written: whether it is so now, and which number it takes.
@@ -146,7 +179,7 @@ A monitor tells of every change. With `notify_when` it tells only of those that 
 - **When it comes to be so,** and again only after it was not. `price below 500` is met when the price comes below, and not by each change that follows. `price falls and price below 500` is met by each fall that ends there. A text that appears is `has`, one that goes is `lacks`, and a product that is back is `stock has 'In stock'`.
 - **`falls` and `rises` count from the highest or the lowest number since the condition was last met,** and not from the last check. A price that falls by 1 % every day meets `falls by 5%` on the sixth day. One that rises from 100 to 120 and then falls to 113 meets it too.
 - **By what both reads say.** Conditions look at a change once it is [confirmed](../adr/0008-a-change-is-confirmed.md). What a condition is about does not [wait](#what-does-not-count) for coming and going: a product that sells out and is back for the third time in a week is what its user waits for.
-- **An entry or a page that is new** meets what is so of it. Of an entry nothing falls or rises, so that is refused there. When some of the new entries meet a condition, these are told, and the others stand behind them with `held_back`.
+- **An entry or a page that is new** meets what is so of it, and nothing of it falls, rises or changes. When some of the [entries](#entries-of-a-list) meet a condition, these are told, and the others stand behind them with `held_back`.
 - **What is so from the beginning** is not told, as nobody is told of a monitor's first check. The first change of each page says how its conditions stand. A condition that is added later begins with what the monitor holds then.
 - A page that is gone, that cannot be read, or that can be read again is told of whatever the conditions say. While it cannot be read, nothing is judged, and the next comparison goes on from before.
 
@@ -168,7 +201,7 @@ Every change of a monitor with conditions says under `conditions` what became of
 }
 ```
 
-`old` is what the condition compares with, for `falls` and `rises` the highest or the lowest, and `number` what was taken from the new value. The `difference` is that to the change before, held back or not.
+`old` is what the condition compares with, for `falls` and `rises` the highest or the lowest, and `number` what was taken from the new value. The `difference` is that to the change before, held back or not. A condition about a list has in place of `values` under `entries` how many of them meet it.
 
 ### Numbers
 
@@ -182,7 +215,9 @@ A number is taken from a value as people write it. `$1,299.00`, `1.299,00 €`, 
 A condition that needs a number and finds none cannot be judged, and webb says so: with a change of the kind `unclear`, whose `conditions` give the reason. It is told once, from the first check on, and again only after the condition could be judged in between. So it is when a value is not there any more. The number from before stays, and the next one is compared with it. So it is too when a text is so long, and an expression so hard to look for, that the page's `timeout` ends before it is known: "not found" would be a guess. Two cases are none:
 
 - Another part of the condition is not so. `price below 500 and stock has 'In stock'` needs no price while the product is sold out.
-- A page of a site, or an entry, never had such a value. An entry whose value is there and is no number is told of with the others, since it may be one that was asked for.
+- A page of a site, or an entry, never had such a value.
+
+An entry that cannot be judged is told of with the others, once, since it may be one that was asked for.
 
 ### Why this form
 

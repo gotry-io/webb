@@ -17,13 +17,23 @@ import (
 type Reading struct {
 	Before *compare.Content // what is held of it, nil when that is nothing
 	Now    compare.Content  // what it is taken to say; the same when it did not change
-	New    []compare.Entry  // its new entries
-	Named  bool             // its user named the page, which then has the values asked for
-	Memory Memory           // from the reading before
+	// Entries are those of a list of which something may be told: the new ones, those that
+	// changed and those that are gone. All of them have no Op when they are there from the
+	// beginning.
+	Entries []compare.Entry
+	Named   bool   // its user named the page, which then has the values asked for
+	Memory  Memory // from the reading before
 }
 
-// Memory is what judging a page has to know of it from before, by the conditions' texts.
-type Memory map[string]state
+// Memory is what judging a page has to know of it from before.
+type Memory struct {
+	Page    map[string]state `json:"page,omitzero"`    // by the conditions' texts
+	Asked   []string         `json:"asked,omitzero"`   // the texts of the conditions about entries
+	Entries map[uint64]known `json:"entries,omitzero"` // by what tells them apart
+}
+
+// Empty reports whether nothing is to be known.
+func (m Memory) Empty() bool { return len(m.Page)+len(m.Entries) == 0 }
 
 type state struct {
 	// Marks are for each statement about a number that moves the value it moves from: the
@@ -37,7 +47,7 @@ type state struct {
 type Judgment struct {
 	Findings []Finding // one for each condition
 	Told     bool      // one of them is met
-	Wanted   []bool    // of the new entries, those to be told; nil when no condition is about entries
+	Wanted   []bool    // of the entries, those to be told; nil when no condition is about entries
 	Unclear  []Finding // of those that cannot be judged from now on
 	Memory   Memory
 }
@@ -48,6 +58,7 @@ type Finding struct {
 	Met       bool    `json:"met"`
 	Unclear   string  `json:"unclear,omitzero"` // why it cannot be judged
 	Values    []Value `json:"values,omitzero"`  // that it is about
+	Entries   int     `json:"entries,omitzero"` // of a list, how many meet it
 }
 
 // A Value is one that a condition looked at.
@@ -70,7 +81,8 @@ func (v Value) ReadAs() string {
 // with what it was where that was another.
 func (f Finding) String() string { return f.line(false) }
 
-// WithNumbers is String with the number that was taken from a value beside it.
+// WithNumbers is String with the number that was taken from a value beside it, and with
+// how many entries meet the condition.
 func (f Finding) WithNumbers() string { return f.line(true) }
 
 func (f Finding) line(numbers bool) string {
@@ -93,18 +105,26 @@ func (f Finding) line(numbers bool) string {
 		}
 		said = append(said, text)
 	}
-	if said == nil {
+	switch {
+	case numbers && f.Entries == 1:
+		said = []string{"1 entry"}
+	case numbers && f.Entries > 1:
+		said = []string{strconv.Itoa(f.Entries) + " entries"}
+	case said == nil:
 		return f.Condition
 	}
 	return f.Condition + ": " + strings.Join(said, ", ")
 }
 
-// Awaited is what the conditions are about.
-func (c Conditions) Awaited() (a compare.Awaited) {
+// Awaited is what the conditions are about, for a comparison that has as long as ctx.
+func (c Conditions) Awaited(ctx context.Context, m Memory) (a compare.Awaited) {
+	if l := c.list(ctx, m); l != nil {
+		a.Entries = l
+	}
 	for _, one := range c {
 		for _, s := range one.all {
 			switch {
-			case one.ofEntries: // they are told once
+			case one.ofEntries:
 			case s.name == "":
 				a.Page = true
 			default:
@@ -117,7 +137,13 @@ func (c Conditions) Awaited() (a compare.Awaited) {
 
 // Judge says which conditions a reading meets. Those it has no time for are unclear.
 func (c Conditions) Judge(ctx context.Context, r Reading) Judgment {
-	j := Judgment{Memory: Memory{}}
+	j := Judgment{Memory: Memory{Page: map[string]state{}}}
+	var ofEntries map[*condition]Finding
+	if l := c.list(ctx, r.Memory); l != nil {
+		if ofEntries, j.Wanted, j.Memory.Entries = l.judge(r); j.Memory.Entries != nil {
+			j.Memory.Asked = l.texts
+		}
+	}
 	now := &side{Content: r.Now}
 	before := &side{}
 	if r.Before != nil {
@@ -125,15 +151,12 @@ func (c Conditions) Judge(ctx context.Context, r Reading) Judgment {
 	}
 	for _, one := range c {
 		if one.ofEntries {
-			if j.Wanted == nil {
-				j.Wanted = make([]bool, len(r.New))
-			}
-			f := one.amongEntries(ctx, r.New, j.Wanted)
+			f := ofEntries[one]
 			j.Findings = append(j.Findings, f)
 			j.Told = j.Told || f.Met || f.Unclear != ""
 			continue
 		}
-		was := r.Memory[one.text]
+		was := r.Memory.Page[one.text]
 		f, next := one.ofPage(ctx, before, now, r, was)
 		j.Findings = append(j.Findings, f)
 		j.Told = j.Told || f.Met
@@ -141,25 +164,10 @@ func (c Conditions) Judge(ctx context.Context, r Reading) Judgment {
 			j.Unclear = append(j.Unclear, f)
 		}
 		if next.Unclear || next.Marks != nil {
-			j.Memory[one.text] = next
+			j.Memory.Page[one.text] = next
 		}
 	}
 	return j
-}
-
-// amongEntries looks for new entries that meet the condition. One that cannot be judged
-// is told of too.
-func (c *condition) amongEntries(ctx context.Context, entries []compare.Entry, wanted []bool) Finding {
-	f := Finding{Condition: c.text}
-	for i, e := range entries {
-		is, why := c.ask(func(_ int, s *statement) (answer, string) { return s.of(ctx, value(e.Fields, s.name), nil, nil) })
-		f.Met = f.Met || is == yes
-		if is == unclear && f.Unclear == "" {
-			f.Unclear = why
-		}
-		wanted[i] = wanted[i] || is != no
-	}
-	return f
 }
 
 // ofPage judges what the page says now, and gives what is to be known of it next time.
@@ -180,13 +188,19 @@ func (c *condition) ofPage(ctx context.Context, before, now *side, r Reading, wa
 	is, why := c.ask(func(i int, s *statement) (answer, string) {
 		v := value(now.Fields, s.name)
 		if v == nil && s.numeric() && (r.Named || was.Unclear || value(before.Fields, s.name) != nil) {
-			return unclear, "there is nothing where " + s.name + " was looked for"
+			return unclear, nothingThere(s.name)
+		}
+		if s.verb == changes {
+			return whether(r.Before != nil && !compare.SameValue(before.Fields[s.name], now.Fields[s.name], now.At.Sub(before.At)))
 		}
 		return s.of(ctx, v, now, marks[i])
 	})
 	met := is == yes
 	if met && r.Before != nil {
 		then, _ := c.ask(func(i int, s *statement) (answer, string) {
+			if s.verb == changes {
+				return no, ""
+			}
 			return s.of(ctx, value(before.Fields, s.name), before, marks[i])
 		})
 		met = then != yes
@@ -239,6 +253,17 @@ const (
 	yes
 )
 
+func (a answer) String() string { return [...]string{"no", "unclear", "yes"}[a] }
+
+func whether(so bool) (answer, string) {
+	if so {
+		return yes, ""
+	}
+	return no, ""
+}
+
+func nothingThere(name string) string { return "there is nothing where " + name + " was looked for" }
+
 // ask asks of each statement whether it is so. All have to be, and one that is not says
 // enough: then it does not matter that another cannot be judged.
 func (c *condition) ask(of func(i int, s *statement) (answer, string)) (is answer, why string) {
@@ -258,12 +283,6 @@ func (c *condition) ask(of func(i int, s *statement) (answer, string)) (is answe
 // of says whether the statement is so of a value, nil for none, or of the text of a page.
 // mark is the value that a number moves from, nil when there is none.
 func (s *statement) of(ctx context.Context, v jsontext.Value, page *side, mark jsontext.Value) (answer, string) {
-	so := func(is bool) (answer, string) {
-		if is {
-			return yes, ""
-		}
-		return no, ""
-	}
 	if !s.numeric() {
 		var lines []string
 		if s.name == "" {
@@ -277,7 +296,7 @@ func (s *statement) of(ctx context.Context, v jsontext.Value, page *side, mark j
 		if ctx.Err() != nil {
 			return unclear, "there is too much of it to look through in the time a page has"
 		}
-		return so(found != (s.verb == lacks))
+		return whether(found != (s.verb == lacks))
 	}
 	if v == nil {
 		return no, ""
@@ -288,9 +307,9 @@ func (s *statement) of(ctx context.Context, v jsontext.Value, page *side, mark j
 	}
 	switch s.verb {
 	case below:
-		return so(n.Cmp(s.number) < 0)
+		return whether(n.Cmp(s.number) < 0)
 	case above:
-		return so(n.Cmp(s.number) > 0)
+		return whether(n.Cmp(s.number) > 0)
 	}
 	from := s.numberOf(mark)
 	if from == nil {
@@ -308,7 +327,7 @@ func (s *statement) of(ctx context.Context, v jsontext.Value, page *side, mark j
 		least.Mul(least, new(big.Rat).Abs(from))
 		least.Quo(least, big.NewRat(100, 1))
 	}
-	return so(by.Sign() > 0 && by.Cmp(least) >= 0)
+	return whether(by.Sign() > 0 && by.Cmp(least) >= 0)
 }
 
 // longLine is a line that an expression is looked for in with an eye on the time.

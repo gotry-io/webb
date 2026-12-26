@@ -249,7 +249,7 @@ It takes the options of a [crawl](#reading-many-pages), and:
 | `schedule` | | [When](monitoring.md#schedules) to check |
 | `timezone` | `"UTC"` | The time zone the schedule's times of day are in, as in `"Europe/Berlin"` |
 | `notify` | | [Where](notifications.md) to send changes |
-| `notify_when` | | [Conditions](monitoring.md#conditions), at most 20. A change has to meet one of them to be sent |
+| `notify_when` | | [Conditions](monitoring.md#conditions), at most 20. A change has to meet one of them to be sent. Of a [list](monitoring.md#entries-of-a-list) new entries alone are told without them |
 | `notify_about` | | [In plain words](language-models.md#a-monitor), up to 1,000 characters, which changes matter. Your language model judges each that meets no condition, and one that does not matter is recorded and not sent |
 | `notify_summary` | `false` | Have your language model summarize each change |
 | `keep_days` | `30` | How long the history is kept, up to 3,650 days, and [500 MB](monitoring.md#history) |

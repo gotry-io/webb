@@ -304,6 +304,7 @@ var sets = map[string][][2]string{
 	"PageStatus":            {{"../store", "Same"}},
 	"Change.kind":           {{"../store", "PageNew"}},
 	"Line.op":               {{"../compare", "Kept"}},
+	"Entry.op":              {{"../compare", "Came"}},
 	"SetAside.reason":       {{"../compare", "Clock"}},
 	"Destination.kind":      {{"../notify", "webhook"}},
 	"FailureCode":           {{"../failure", "InvalidRequest"}, {".", "unauthorized"}},

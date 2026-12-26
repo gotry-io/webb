@@ -2240,7 +2240,7 @@
                 "type": "array",
                 "items": {"type": "string", "examples": ["page has 'In stock'"]},
                 "maxItems": 20,
-                "description": "[Conditions](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#conditions), at most 20. A change has to meet one of them to be sent, and the others are recorded with `held_back`. One is written as in `price falls by 5%`, `price below 500 and stock has 'In stock'` or `page lacks 'Sold out'`, and begins with the name of a field, or with `page` for the text of the page"
+                "description": "[Conditions](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#conditions), at most 20. A change has to meet one of them to be sent. Of a [list](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#entries-of-a-list) new entries alone are told without them. What meets none is recorded with `held_back`. One is written as in `price falls by 5%`, `price below 500 and stock has 'In stock'` or `page lacks 'Sold out'`, and begins with the name of a field, or with `page` for the text of the page. Of a list they are about the fields of each entry, or as in `entry leaves` about the entry as a whole"
               },
               "notify_about": {
                 "type": "string",
@@ -2472,7 +2472,8 @@
             "type": "array",
             "items": {"$ref": "#/components/schemas/ComparedValue"},
             "description": "The fields it is about. One about the text of the page or about entries has none"
-          }
+          },
+          "entries": {"type": "integer", "description": "How many entries of a list meet it"}
         },
         "required": ["condition", "met"]
       },
@@ -2504,7 +2505,7 @@
           "entries": {
             "type": "array",
             "items": {"$ref": "#/components/schemas/Entry"},
-            "description": "The new entries, in the page's order"
+            "description": "The entries of a list of which something is told: the new ones, those that changed and those that are gone"
           },
           "areas": {
             "type": "array",
@@ -2573,8 +2574,14 @@
         "description": "An entry of a list",
         "properties": {
           "key": {"type": "string", "description": "What tells it from the others"},
-          "fields": {"type": "object", "additionalProperties": {"description": "Any JSON value"}, "description": "Its values by name, each any JSON value"},
-          "held_back": {"type": "boolean", "description": "It is new and meets none of the monitor's conditions. Such entries stand behind the others of a difference"}
+          "fields": {"type": "object", "additionalProperties": {"description": "Any JSON value"}, "description": "Its values by name, each any JSON value. Of one that is gone they are those it had"},
+          "op": {
+            "type": "string",
+            "enum": ["added", "changed", "removed"],
+            "description": "What became of it, in a difference"
+          },
+          "was": {"type": "object", "additionalProperties": {"description": "Any JSON value"}, "description": "In a difference, the values that are others now, as they were: of those that the monitor's conditions are about, since one of these last turned"},
+          "held_back": {"type": "boolean", "description": "In a difference, that it meets none of the monitor's conditions. Such entries stand behind the others"}
         },
         "required": ["key", "fields"]
       },
