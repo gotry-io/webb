@@ -19,6 +19,8 @@ Pages and sites, from the command line and over the API.
 - [x] The [HTTP API](design/api.md) for pages, maps and crawls of a site or a list; crawls that outlive a restart
 - [x] PDF, Word, Excel and PowerPoint documents as Markdown
 - [x] Feeds (RSS, Atom, JSON Feed) as Markdown and links
+- [ ] A document from the disk or from standard input, on the command line
+- [ ] The content of embedded frames, or a word that it is missing
 
 Done when everything the command line reads can be read over the API, and a crawl of 1,000 pages survives a restart in the middle.
 
@@ -32,6 +34,10 @@ Done when everything the command line reads can be read over the API, and a craw
 - [x] Messages by email, Slack, Telegram, Discord and ntfy, holding the change itself
 - [x] A message when a monitor cannot read its page, and when it can again
 - [x] Monitors as [files](design/cli.md#monitors-in-a-file), applied with one command; commands to write and check them, and to read what changed
+- [ ] Entries of a list that changed or left it, and those that come to meet a condition
+- [ ] Any other service by way of an [Apprise](https://github.com/caronc/apprise-api) server
+- [ ] A feed of what changed, and a message when a crawl has ended
+- [ ] A copy of the data directory while the server runs
 
 Done when a monitor of 100 pages runs for a week without a false alarm on pages that did not change.
 
@@ -54,6 +60,9 @@ Done when a new user has a page's Markdown a minute after finding the project, a
 - [x] [Hours](design/monitoring.md#hours): times of day and days of the week in which a monitor runs
 - [x] [Differences between screenshots](design/screenshots.md)
 - [x] [Import from changedetection.io](design/import.md)
+- [ ] A product's name, price, currency and availability without a rule for each shop
+- [ ] A proxy for a page or a monitor, by name
+- [ ] Requests with a method and a body
 
 ## M5 Language models
 
