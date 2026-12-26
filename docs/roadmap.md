@@ -2,7 +2,7 @@
 
 | Milestone | Status |
 |---|---|
-| [M1 Read](#m1-read) | in progress |
+| [M1 Read](#m1-read) | done |
 | [M2 Keep reading](#m2-keep-reading) | planned |
 | [M3 Easy to start](#m3-easy-to-start), first release | planned |
 | [M4 Pages that need more](#m4-pages-that-need-more) | planned |
