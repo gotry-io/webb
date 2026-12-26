@@ -170,7 +170,7 @@ func TestActionsThatEndBeforeThePageDoes(t *testing.T) {
 	t.Parallel()
 	b, s := local(t, &address.Guard{Private: true}), workshop(t)
 	for name, test := range map[string]struct{ path, actions, want string }{
-		"clicks with more to come":            {"/more", `{"click": "#more", "times": 2}`, `actions.0, click "#more": the element was still there after 2 times, so the page may hold more`},
+		"clicks with more to come":            {"/more", `{"click": "#more", "times": 2}`, `actions.0, click "#more": the element was still there after the last click, so the page may hold more`},
 		"clicks, the last of which ends it":   {"/more", `{"click": "#more", "times": 3}`, ""},
 		"clicks that found the end":           {"/more", `{"click": "#more", "times": 50}`, ""},
 		"one click":                           {"/more", `{"click": "#more"}`, ""},

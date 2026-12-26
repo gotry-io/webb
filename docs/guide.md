@@ -92,7 +92,7 @@ quotes/quotes.toscrape.com/login.md
 quotes/quotes.toscrape.com/tag/change/page/1/index.md
 quotes/quotes.toscrape.com/author/Albert-Einstein/index.md
 webb: 5 pages read, 0 could not be
-webb: 42 more pages were found; --limit reads more
+webb: 42 more pages found; --limit reads more
 ```
 
 This writes a Markdown file for each page to the folder `quotes`. webb finds the pages in the site's sitemap and in its links, and keeps to its `robots.txt`. Without `--limit` it stops after 100. [How far a crawl goes](design/crawling.md#which-addresses-belong).

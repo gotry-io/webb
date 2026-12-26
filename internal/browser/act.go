@@ -134,7 +134,7 @@ func (p *page) click(a scrape.Action) error {
 	}
 	e, err := p.ask(ask{Do: "find", Selector: a.Click})
 	if err == nil && e.Why == "" {
-		p.short = append(p.short, fmt.Sprintf("%s: the element was still there after %d times, so the page may hold more", p.doing, times))
+		p.short = append(p.short, p.doing+": the element was still there after the last click, so the page may hold more")
 	}
 	return err
 }

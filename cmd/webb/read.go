@@ -290,13 +290,13 @@ func (p *printer) toldLast(err error) bool { return err != nil && err == p.last 
 // sum says how many pages there were, and how many a crawl that came to its end left out.
 func (p *printer) sum(ended bool) {
 	if p.directory != "" || p.failed > 0 {
-		fmt.Fprintf(p.err, "webb: %d pages read, %d could not be\n", p.read, p.failed)
+		fmt.Fprintf(p.err, "webb: %s read, %d could not be\n", count(p.read, "page"), p.failed)
 	}
 	if p.model != "" {
 		fmt.Fprintf(p.err, "webb: %s\n", used(p.model, p.use))
 	}
 	if ended && p.left > 0 {
-		fmt.Fprintf(p.err, "webb: %d more pages were found; --limit reads more\n", p.left)
+		fmt.Fprintf(p.err, "webb: %s found; --limit reads more\n", count(p.left, "more page"))
 	}
 }
 
@@ -394,7 +394,7 @@ func mapSite(ctx context.Context, c *call) error {
 		return writeJSON(c.out, found)
 	}
 	if found.Left > 0 {
-		fmt.Fprintf(c.err, "webb: %d more addresses were found; --limit lists more\n", found.Left)
+		fmt.Fprintf(c.err, "webb: %s found; --limit lists more\n", count(found.Left, "more address"))
 	}
 	for _, l := range found.Links {
 		if _, err := fmt.Fprintln(c.out, l.URL); err != nil {

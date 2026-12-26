@@ -147,8 +147,14 @@ func TestCrawl(t *testing.T) {
 			t.Errorf("%s: %q, %v", name, got, err)
 		}
 	}
-	if out, errs, status := webb(t, "crawl", at, "--limit", "1"); strings.Count(out, "\n") != 1 || errs != "webb: 4 more pages were found; --limit reads more\n" || status != done {
+	if out, errs, status := webb(t, "crawl", at, "--limit", "1"); strings.Count(out, "\n") != 1 || errs != "webb: 4 more pages found; --limit reads more\n" || status != done {
 		t.Errorf("up to a limit: %q, %d", errs, status)
+	}
+	if _, errs, _ := webb(t, "crawl", at, "--exclude-paths", "missing", "--limit", "3"); errs != "webb: 1 more page found; --limit reads more\n" {
+		t.Errorf("one left: %q", errs)
+	}
+	if _, errs, _ := webb(t, "crawl", at+"/docs/", "--output", t.TempDir()); errs != "webb: 1 page read, 0 could not be\n" {
+		t.Errorf("one read: %q", errs)
 	}
 	if _, errs, status := webb(t, "crawl", at+"/missing"); status != failed || strings.Count(errs, "not_found") != 1 {
 		t.Errorf("a site that is not there: %q, %d", errs, status)
@@ -196,8 +202,11 @@ func TestMap(t *testing.T) {
 	if !strings.Contains(out, `"left":4`) || status != done || errs != "" {
 		t.Errorf("as JSON: %q, %q, %d", out, errs, status)
 	}
-	if _, errs, _ := webb(t, "map", at, "--limit", "1"); errs != "webb: 4 more addresses were found; --limit lists more\n" {
+	if _, errs, _ := webb(t, "map", at, "--limit", "1"); errs != "webb: 4 more addresses found; --limit lists more\n" {
 		t.Errorf("up to a limit: %q", errs)
+	}
+	if _, errs, _ := webb(t, "map", at, "--limit", "4"); errs != "webb: 1 more address found; --limit lists more\n" {
+		t.Errorf("one left: %q", errs)
 	}
 }
 

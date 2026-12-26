@@ -93,10 +93,14 @@ func repeated(keys []string) string {
 	for _, k := range keys {
 		seen[k] = true
 	}
-	if n := len(keys) - len(seen); n > 0 {
+	switch n := len(keys) - len(seen); n {
+	case 0:
+		return ""
+	case 1:
+		return fmt.Sprintf("1 of the %d entries has the key of another", len(keys))
+	default:
 		return fmt.Sprintf("%d of the %d entries have the key of another", n, len(keys))
 	}
-	return ""
 }
 
 // A reading is the state of applying rules to one response.
