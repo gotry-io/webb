@@ -37,7 +37,7 @@ webb is one executable. It reads a page or a site when asked, and, as a server, 
 
 ## Storage
 
-A server keeps everything in one SQLite database, `webb.db` in its data directory: crawls, their pages, monitors, checks, changes and deliveries, and how much a language model was used on each day. What pages said is compressed with zstd.
+A server keeps everything in one SQLite database, `webb.db` in its data directory: crawls, their pages, monitors, checks, changes and deliveries, and how much a language model was used on each day. What pages said is compressed with zstd. Screenshots are kept as they were taken, each once for all that name it.
 
 - The directory can be read by its user only. One server uses it at a time.
 - Crawls continue after a restart where they stopped.

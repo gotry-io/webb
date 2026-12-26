@@ -74,6 +74,17 @@ type Watched struct {
 	Read     time.Time       // zero until it was
 	Changed  time.Time       // zero until it did
 	Due      time.Time       // not to be read before, after failures
+
+	// The digests of the pictures that Held and Doubt name, "" for none.
+	Picture, Doubted string
+	// Pictures are, for Watch, those of these and of the changes that may not be stored yet.
+	Pictures map[string]Picture
+}
+
+// A Picture is what a page looked like.
+type Picture struct {
+	PNG   []byte
+	Lines json.RawMessage // what it says where
 }
 
 // A Change is what a monitor found to have happened to a page.
@@ -90,6 +101,7 @@ type Change struct {
 	Model      json.RawMessage // what a language model said of it
 	Difference json.RawMessage
 	Failure    *failure.Error
+	Was, Shows string // the digests of the pictures that Before and After name, "" for none
 
 	// What Changes leaves out and Change gives.
 	Before, After json.RawMessage
@@ -290,8 +302,7 @@ func (s *Store) DeleteMonitor(ctx context.Context, name string) error {
 	if err := s.one(ctx, "DELETE FROM monitors WHERE name = ?", name); err != nil {
 		return err
 	}
-	_, err := s.write.ExecContext(ctx, "PRAGMA incremental_vacuum")
-	return err
+	return s.sweep(ctx, true)
 }
 
 // one makes a change to one row, which is there or ErrNotFound.
@@ -335,7 +346,7 @@ func (s *Store) WatchedPage(ctx context.Context, monitor, key string) (*Watched,
 	return p, err
 }
 
-const watchedColumns = "key, url, first, status, title, asked, made, known, whole, aside, warning, judged, failures, error, coalesce(read, 0), coalesce(changed, 0), due"
+const watchedColumns = "key, url, first, status, title, asked, made, known, whole, aside, warning, judged, failures, error, coalesce(read, 0), coalesce(changed, 0), due, coalesce(picture, ''), coalesce(doubted, '')"
 
 func (s *Store) scanWatched(row interface{ Scan(...any) error }, id *int64) (*Watched, error) {
 	var (
@@ -344,7 +355,7 @@ func (s *Store) scanWatched(row interface{ Scan(...any) error }, id *int64) (*Wa
 		read, changed, due int64
 		held, doubt        []byte
 	)
-	if err := row.Scan(id, &p.Key, &p.URL, &p.First, &p.Status, &p.Title, &p.Asked, &p.Made, &p.Known, &p.Whole, &aside, &p.Warning, &judged, &p.Failures, &why, &read, &changed, &due, &held, &doubt); err != nil {
+	if err := row.Scan(id, &p.Key, &p.URL, &p.First, &p.Status, &p.Title, &p.Asked, &p.Made, &p.Known, &p.Whole, &aside, &p.Warning, &judged, &p.Failures, &why, &read, &changed, &due, &p.Picture, &p.Doubted, &held, &doubt); err != nil {
 		return nil, err
 	}
 	p.Read, p.Changed, p.Due = timeOf(read), timeOf(changed), timeOf(due)
@@ -368,6 +379,11 @@ func (s *Store) Watch(ctx context.Context, monitor string, p *Watched, changes .
 		return err
 	}
 	return s.change(ctx, func(tx *sql.Tx) error {
+		for digest, picture := range p.Pictures {
+			if _, err := tx.Exec("INSERT INTO pictures (digest, png, lines) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", digest, picture.PNG, string(picture.Lines)); err != nil {
+				return err
+			}
+		}
 		for _, c := range changes {
 			if err := s.add(tx, monitor, c); err != nil {
 				return err
@@ -376,11 +392,11 @@ func (s *Store) Watch(ctx context.Context, monitor string, p *Watched, changes .
 				p.Known = c.ID
 			}
 		}
-		_, err := tx.Exec(`INSERT INTO pages (monitor, key, url, first, status, title, asked, made, known, whole, held, doubt, aside, warning, judged, failures, error, read, changed, due)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), nullif(?, 0), ?)
+		_, err := tx.Exec(`INSERT INTO pages (monitor, key, url, first, status, title, asked, made, known, whole, held, doubt, aside, warning, judged, failures, error, read, changed, due, picture, doubted)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), nullif(?, 0), ?, nullif(?, ''), nullif(?, ''))
 			ON CONFLICT (monitor, key) DO UPDATE SET url = excluded.url, first = excluded.first, status = excluded.status, title = excluded.title, asked = excluded.asked, made = excluded.made, known = excluded.known, whole = excluded.whole,
-				held = excluded.held, doubt = excluded.doubt, aside = excluded.aside, warning = excluded.warning, judged = excluded.judged, failures = excluded.failures, error = excluded.error, read = excluded.read, changed = excluded.changed, due = excluded.due`,
-			monitor, p.Key, p.URL, p.First, p.Status, p.Title, p.Asked, p.Made, p.Known, p.Whole, s.pack(p.Held), s.pack(p.Doubt), text(p.Aside), p.Warning, text(p.Judged), p.Failures, why, millis(p.Read), millis(p.Changed), millis(p.Due))
+				held = excluded.held, doubt = excluded.doubt, aside = excluded.aside, warning = excluded.warning, judged = excluded.judged, failures = excluded.failures, error = excluded.error, read = excluded.read, changed = excluded.changed, due = excluded.due, picture = excluded.picture, doubted = excluded.doubted`,
+			monitor, p.Key, p.URL, p.First, p.Status, p.Title, p.Asked, p.Made, p.Known, p.Whole, s.pack(p.Held), s.pack(p.Doubt), text(p.Aside), p.Warning, text(p.Judged), p.Failures, why, millis(p.Read), millis(p.Changed), millis(p.Due), p.Picture, p.Doubted)
 		return err
 	})
 }
@@ -390,8 +406,8 @@ func (s *Store) add(tx *sql.Tx, monitor string, c *Change) error {
 	if err != nil {
 		return err
 	}
-	done, err := tx.Exec(`INSERT INTO changes (monitor, url, at, kind, first, held_back, title, conditions, model, difference, error, before, after, original, type, final) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		monitor, c.URL, c.At.UnixMilli(), c.Kind, c.First, c.HeldBack, c.Title, text(c.Conditions), text(c.Model), text(c.Difference), why, s.pack(c.Before), s.pack(c.After), s.pack(c.Original), c.Type, c.Final)
+	done, err := tx.Exec(`INSERT INTO changes (monitor, url, at, kind, first, held_back, title, conditions, model, difference, error, before, after, original, type, final, was, shows) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, ''), nullif(?, ''))`,
+		monitor, c.URL, c.At.UnixMilli(), c.Kind, c.First, c.HeldBack, c.Title, text(c.Conditions), text(c.Model), text(c.Difference), why, s.pack(c.Before), s.pack(c.After), s.pack(c.Original), c.Type, c.Final, c.Was, c.Shows)
 	if err != nil {
 		return err
 	}
@@ -483,13 +499,40 @@ func (s *Store) Checks(ctx context.Context, monitor string) ([]Check, error) {
 	return out, rows.Err()
 }
 
-const changeColumns = "id, monitor, url, at, kind, first, held_back, title, conditions, model, difference, error"
+// Picture is one that a page or a change names, or ErrNotFound.
+func (s *Store) Picture(ctx context.Context, digest string) (*Picture, error) {
+	var p Picture
+	var lines string
+	err := s.reads.QueryRowContext(ctx, "SELECT png, lines FROM pictures WHERE digest = ?", digest).Scan(&p.PNG, &lines)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	p.Lines = json.RawMessage(lines)
+	return &p, err
+}
+
+// sweep deletes the pictures that nothing names, and gives back the space of these and of
+// what was deleted before.
+func (s *Store) sweep(ctx context.Context, before bool) error {
+	done, err := s.write.ExecContext(ctx, `DELETE FROM pictures WHERE NOT EXISTS (SELECT 1 FROM pages WHERE picture = digest) AND NOT EXISTS (SELECT 1 FROM pages WHERE doubted = digest)
+		AND NOT EXISTS (SELECT 1 FROM changes WHERE was = digest) AND NOT EXISTS (SELECT 1 FROM changes WHERE shows = digest)`)
+	if err != nil {
+		return err
+	}
+	if n, err := done.RowsAffected(); err != nil || n == 0 && !before {
+		return err
+	}
+	_, err = s.write.ExecContext(ctx, "PRAGMA incremental_vacuum")
+	return err
+}
+
+const changeColumns = "id, monitor, url, at, kind, first, held_back, title, conditions, model, difference, error, coalesce(was, ''), coalesce(shows, '')"
 
 func scanChange(row interface{ Scan(...any) error }, more ...any) (*Change, error) {
 	var c Change
 	var at int64
 	var conditions, model, difference, why sql.NullString
-	if err := row.Scan(append([]any{&c.ID, &c.Monitor, &c.URL, &at, &c.Kind, &c.First, &c.HeldBack, &c.Title, &conditions, &model, &difference, &why}, more...)...); err != nil {
+	if err := row.Scan(append([]any{&c.ID, &c.Monitor, &c.URL, &at, &c.Kind, &c.First, &c.HeldBack, &c.Title, &conditions, &model, &difference, &why, &c.Was, &c.Shows}, more...)...); err != nil {
 		return nil, err
 	}
 	c.At = timeOf(at)
@@ -563,9 +606,10 @@ func (s *Store) Change(ctx context.Context, id int64) (*Change, error) {
 	return c, err
 }
 
-// ExpireChanges deletes a monitor's changes from before a time, and gives their space
-// back. Those stay whose responses are what the monitor holds of its pages, and up to
-// another time those that a destination is still to be told of.
+// ExpireChanges deletes a monitor's changes from before a time, with the pictures that
+// nothing names any more, and gives their space back. Those stay whose responses are what
+// the monitor holds of its pages, and up to another time those that a destination is still
+// to be told of.
 func (s *Store) ExpireChanges(ctx context.Context, monitor string, before, untold time.Time) error {
 	done, err := s.write.ExecContext(ctx, `DELETE FROM changes WHERE monitor = ?1 AND at < ?2
 		AND id NOT IN (SELECT known FROM pages WHERE monitor = ?1)
@@ -574,9 +618,9 @@ func (s *Store) ExpireChanges(ctx context.Context, monitor string, before, untol
 	if err != nil {
 		return err
 	}
-	if n, err := done.RowsAffected(); err != nil || n == 0 {
+	n, err := done.RowsAffected()
+	if err != nil {
 		return err
 	}
-	_, err = s.write.ExecContext(ctx, "PRAGMA incremental_vacuum")
-	return err
+	return s.sweep(ctx, n > 0)
 }

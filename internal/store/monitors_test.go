@@ -120,6 +120,68 @@ func TestChanges(t *testing.T) {
 	}
 }
 
+func TestPictures(t *testing.T) {
+	s, now := open(t, t.TempDir())
+	put(t, s, "a", start)
+	put(t, s, "b", start)
+	watch := func(monitor string, p Watched, changes ...*Change) {
+		t.Helper()
+		p.Key, p.URL, p.Status = "example.com", "https://example.com/", Same
+		for _, digest := range []string{p.Picture, p.Doubted} {
+			if digest != "" && p.Pictures == nil {
+				p.Pictures = map[string]Picture{}
+			}
+			if digest != "" {
+				p.Pictures[digest] = Picture{PNG: []byte("PNG " + digest), Lines: json.RawMessage(`["` + digest + `"]`)}
+			}
+		}
+		check(t, s.Watch(t.Context(), monitor, &p, changes...))
+	}
+	left := func() (out string) {
+		t.Helper()
+		check(t, s.ExpireChanges(t.Context(), "a", now.Now(), now.Now()))
+		for _, digest := range []string{"one", "two", "three"} {
+			p, err := s.Picture(t.Context(), digest)
+			if errors.Is(err, ErrNotFound) {
+				continue
+			}
+			check(t, err)
+			if string(p.PNG) != "PNG "+digest || string(p.Lines) != `["`+digest+`"]` {
+				t.Errorf("%s: %+v", digest, p)
+			}
+			out += digest + " "
+		}
+		return out
+	}
+	watch("a", Watched{Picture: "one", Doubted: "two"})
+	watch("b", Watched{Picture: "one"})
+	if p, err := s.WatchedPage(t.Context(), "a", "example.com"); err != nil || p.Picture != "one" || p.Doubted != "two" {
+		t.Errorf("%+v, %v", p, err)
+	}
+	if got := left(); got != "one two " {
+		t.Errorf("those of a page and its doubt: %s", got)
+	}
+	c := &Change{At: now.Now(), Kind: PageChanged, URL: "https://example.com/", Was: "one", Shows: "two"}
+	watch("a", Watched{Picture: "three"}, c)
+	if got, err := s.Change(t.Context(), c.ID); err != nil || got.Was != "one" || got.Shows != "two" {
+		t.Errorf("%+v, %v", got, err)
+	}
+	if got := left(); got != "one two three " {
+		t.Errorf("those of a change: %s", got)
+	}
+	now.Advance(time.Hour)
+	if got := left(); got != "one three " {
+		t.Errorf("once the change expired: %s", got)
+	}
+	check(t, s.DeleteMonitor(t.Context(), "a"))
+	if got := left(); got != "one " {
+		t.Errorf("once the monitor was deleted: %s", got)
+	}
+	if err := s.Watch(t.Context(), "b", &Watched{Key: "x", URL: "x", Status: Same, Picture: "none"}); err == nil {
+		t.Error("a page names a picture that is not there")
+	}
+}
+
 func TestChecks(t *testing.T) {
 	s, _ := open(t, t.TempDir())
 	put(t, s, "a", start)

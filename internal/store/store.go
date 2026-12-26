@@ -89,6 +89,13 @@ CREATE TABLE monitors (
 ) STRICT;
 CREATE INDEX monitors_by_due ON monitors (paused, due);
 
+-- What pages looked like, each picture once for all that name it.
+CREATE TABLE pictures (
+	digest TEXT PRIMARY KEY, -- of the PNG
+	png    BLOB NOT NULL,
+	lines  TEXT NOT NULL     -- what it says where, as comparing keeps it, as JSON
+) STRICT;
+
 -- What a monitor holds of its pages.
 CREATE TABLE pages (
 	id       INTEGER PRIMARY KEY,
@@ -104,6 +111,8 @@ CREATE TABLE pages (
 	whole    INTEGER NOT NULL,           -- 1 when what is held is all of the page but its frame
 	held     BLOB,                       -- what it said, as comparing keeps it, compressed; null until it was read
 	doubt    BLOB,                       -- what it said when it was found to differ, until it is read again
+	picture  TEXT REFERENCES pictures,   -- the one that held names
+	doubted  TEXT REFERENCES pictures,   -- and doubt
 	aside    TEXT,                       -- what differed the last time and was not told, as JSON
 	warning  TEXT NOT NULL,              -- what a reader of the page should know, empty for nothing
 	judged   TEXT,                       -- what the monitor's conditions know of it, as JSON
@@ -114,6 +123,8 @@ CREATE TABLE pages (
 	due      INTEGER NOT NULL DEFAULT 0, -- not to be read before, after failures
 	UNIQUE (monitor, key)
 ) STRICT;
+CREATE INDEX pages_by_picture ON pages (picture) WHERE picture IS NOT NULL;
+CREATE INDEX pages_by_doubted ON pages (doubted) WHERE doubted IS NOT NULL;
 
 -- What this data directory is called, so that a change's number is not taken for one of
 -- another's.
@@ -138,8 +149,12 @@ CREATE TABLE changes (
 	after      BLOB,
 	original   BLOB,
 	type       TEXT,             -- the response's
-	final      TEXT              -- the address it came from
+	final      TEXT,             -- the address it came from
+	was        TEXT REFERENCES pictures, -- the pictures that before and after name
+	shows      TEXT REFERENCES pictures
 ) STRICT;
+CREATE INDEX changes_by_was ON changes (was) WHERE was IS NOT NULL;
+CREATE INDEX changes_by_shows ON changes (shows) WHERE shows IS NOT NULL;
 CREATE INDEX changes_by_monitor ON changes (monitor, id);
 CREATE INDEX changes_to_tell ON changes (monitor, id) WHERE first = 0 AND held_back = 0;
 
