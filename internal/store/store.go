@@ -68,6 +68,15 @@ CREATE TABLE reading (
 	cut INTEGER NOT NULL DEFAULT 0  -- how often that happened in a row
 ) STRICT;
 
+-- Logins, by the names their users gave them. A number is never given twice.
+CREATE TABLE sessions (
+	id      INTEGER PRIMARY KEY AUTOINCREMENT,
+	name    TEXT NOT NULL UNIQUE,
+	state   TEXT NOT NULL,             -- as JSON, a credential
+	created INTEGER NOT NULL,
+	renewed INTEGER NOT NULL DEFAULT 0 -- when a site changed it last
+) STRICT;
+
 CREATE TABLE monitors (
 	name       TEXT PRIMARY KEY,
 	definition TEXT NOT NULL,              -- as it was written, as JSON
