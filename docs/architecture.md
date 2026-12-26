@@ -66,7 +66,7 @@ Reporting a problem: [SECURITY.md](../SECURITY.md).
 | Markdown | `github.com/JohannesKaufmann/html-to-markdown` |
 | Documents | PDFium in WebAssembly, `github.com/klippa-app/go-pdfium` with `github.com/tetratelabs/wazero`; `github.com/xuri/excelize` ([why](design/documents.md#why-pdfium)) |
 | Browser | Chromium over the DevTools protocol, `github.com/chromedp/chromedp` |
-| Storage | SQLite through `modernc.org/sqlite`; `github.com/klauspost/compress` for zstd |
+| Storage | SQLite through `modernc.org/sqlite`; `github.com/klauspost/compress` for zstd, and for screenshots in memory |
 | Monitors in files | YAML through `go.yaml.in/yaml` ([why](design/cli.md#monitors-in-a-file)) |
 | Language models | Two small HTTP APIs over the standard library; `github.com/santhosh-tekuri/jsonschema` for their answers ([why](design/language-models.md#how-it-is-asked)) |
 | Website | A module of its own over the standard library, with `github.com/yuin/goldmark` for Markdown ([why](design/website.md#why-a-program-of-our-own)) |
@@ -94,6 +94,7 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/scrape` | Reading one page: options, the choice between a request and Chromium, formats and values |
 | `internal/site` | Reading a site: `robots.txt`, sitemaps, links, order and limits |
 | `internal/diff` | Where two sequences differ, for texts by line and pictures by row |
+| `internal/picture` | Screenshots: where two differ, what two of three agree on, and the one a person is shown |
 | `internal/compare` | Whether a page has changed, and the difference |
 | `internal/condition` | What a monitor's user waits for: conditions on values and texts, and the numbers in them |
 | `internal/schedule` | When a check is due: phrases and cron expressions in a time zone |

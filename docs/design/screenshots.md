@@ -34,7 +34,7 @@ The same page has to give the same picture, to the pixel. So for each screenshot
 
 - **The page is asked for less motion** (`prefers-reduced-motion`) before it loads.
 - **It is passed through** for `full_page` and `include`, window by window down to its end and back, since much is loaded or faded in once it is scrolled to. Images that wait for that (`loading="lazy"`) are told to load at once.
-- **Fonts, images and videos** have up to 3 seconds more to be ready. Videos stand at their beginning. What had not loaded then is counted in the page's `warning`.
+- **Fonts, images and videos** have up to 3 seconds more to be ready. Videos stand at their beginning. Images and fonts that are missing even then are counted in the page's `warning`.
 - **Animations and transitions** are at their end, and those without an end at their beginning. The text cursor is not shown.
 
 What a script moves by itself, such as a carousel, stands where it stands. Comparing takes [care](#what-does-not-count) of it.
@@ -49,11 +49,11 @@ A line at the top of a page moves everything below it, and compared pixel by pix
 
 - The page is taken in strips of 16 pixels across. In each, the rows of both pictures are compared like the lines of two texts, by a shortest difference. Rows that came in, and rows that went, are then known, and the others are compared where they belong.
 - Strips next to each other take one alignment where it explains both. So a table's new row is new in all of its columns, a tick in one of them included, and a sidebar stays where it is while the column beside it grows.
-- **More room between two things is no difference,** and neither is less of it.
+- **More room between two things is no difference,** and neither is less of it. But what became higher where there is room for it, such as a logo in the place of another, moved nothing.
 
 ### What looks different
 
-A pixel does when its color is another one by more than half of what sets things off from each other around it, and by more than 8 of 255 in red, green or blue, which nobody sees. So light gray print on white is judged by its own contrast, and a `5` is told from a `6` in the smallest print.
+A pixel does when its color is another one by more than half of what sets things off from each other around it, and by more than 8 of 255 in red, green or blue, which nobody sees. So light gray print on white is judged by its own contrast, and a `5` is told from a `6` in the smallest print. Less is enough where all that is around it became darker or lighter: a text in another color. One that is drawn half a pixel further is as dark as it was, and looks the same.
 
 A photograph is harder. Chromium makes it smaller in one of several ways, depending on what it drew before, and then has other pixels each time that nobody can tell from the first. There, where nothing around a pixel is of one color, none next to it may have had its color either, and the place as a whole has to be darker or lighter.
 
@@ -70,7 +70,7 @@ What is set aside is listed under `set_aside` with the page, with the `reason` t
 | `clock` | A line of text that names the same moment as before: "3 hours ago", and two hours later "5 hours ago" |
 | `counter` | A line in which only whole numbers grew, once it was told of three times within 7 days. From then on it is told once a day |
 
-- **By place, and not by page.** A price beside a carousel is told while the carousel is set aside.
+- **By place, and not by page.** A price beside a carousel is told while the carousel is set aside. What is less than 8 pixels apart is one thing: when a quarter of it is set aside, so is the rest, in which two reads agree by chance. On a page that puts dozens of things in another order each time, two reads may agree on one of them, which is told; by the next check webb knows these places.
 - **A line of text is known as one.** The browser says which text stands where. So a clock or a counter in a picture is judged by the same rules as in Markdown, and only when nothing but that line differs in its place.
 - **Order counts.** Two sections that change places look different.
 
@@ -121,7 +121,7 @@ The PNG as it was taken, once for all that point to it: what the monitor holds, 
 
 ## What it takes
 
-Measured on a laptop in December 2026, for 1280 by 20,000 pixels: 0.2 seconds to read a picture, and a second or less to compare it with another one, or up to 3 where hundreds of rows moved in many places. Uncompressed, it would be 100 MB. webb unpacks it row by row and keeps it compressed, in 5 to 20 MB.
+Measured on a laptop in December 2026, for 1280 by 20,000 pixels: 0.2 seconds to read a picture, and a second or less to compare it with another one, or up to 2 where rows moved in many places. Uncompressed, it would be 100 MB. webb unpacks it row by row and keeps it compressed, in 5 to 20 MB.
 
 When both pictures have the same bytes, which is the usual case, nothing of this is done.
 
