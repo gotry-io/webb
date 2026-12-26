@@ -7,6 +7,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,7 +31,8 @@ type Rules struct {
 	Entries *Entries `json:"entries,omitzero"`
 }
 
-// A Field says where a value is. In JSON it is an object, or its selector alone.
+// A Field says where a value is. In JSON it is an object, or a text: its selector, then
+// an @ and the attribute if it takes one.
 type Field struct {
 	Selector  string `json:"selector,omitzero"`
 	Attribute string `json:"attribute,omitzero"`
@@ -54,12 +56,24 @@ type Key []string
 
 var errKind = errors.New("neither of the forms it has")
 
+// attributed is a selector with an attribute after it. In a selector, an @ stands only
+// between quotation marks or behind a backslash.
+var attributed = regexp.MustCompile(`(?s)^(|.*[^\\])@([A-Za-z_][\w:.-]*)$`)
+
 // UnmarshalJSONFrom reads a field in either form.
 func (f *Field) UnmarshalJSONFrom(d *jsontext.Decoder) error {
 	type object Field
 	switch d.PeekKind() {
 	case '"':
-		return json.UnmarshalDecode(d, &f.Selector)
+		var text string
+		if err := json.UnmarshalDecode(d, &text); err != nil {
+			return err
+		}
+		f.Selector = text
+		if m := attributed.FindStringSubmatch(text); m != nil {
+			f.Selector, f.Attribute = m[1], m[2]
+		}
+		return nil
 	case '{':
 		return json.UnmarshalDecode(d, (*object)(f))
 	}

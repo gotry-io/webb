@@ -29,6 +29,8 @@ func TestRulesAreReadAndWritten(t *testing.T) {
 		`{"url": "a"}`: {},
 		`{"fields": {"a": "h1", "b": {"selector": "a", "attribute": "href", "required": true}, "c": {"path": ""}}}`: {
 			Fields: map[string]Field{"a": {Selector: "h1"}, "b": {Selector: "a", Attribute: "href", Required: true}, "c": {Path: to("")}}},
+		`{"fields": {"a": "a@href", "b": "@data-a", "c": "[a='b@c']@xlink:href", "d": "[a='b@c'] .d\\@e"}}`: {
+			Fields: map[string]Field{"a": {Selector: "a", Attribute: "href"}, "b": {Attribute: "data-a"}, "c": {Selector: "[a='b@c']", Attribute: "xlink:href"}, "d": {Selector: `[a='b@c'] .d\@e`}}},
 		`{"entries": {}}`: {Entries: &Entries{}},
 		`{"entries": {"selector": "li", "key": "a", "fields": {"a": {}}}}`: {
 			Entries: &Entries{Selector: "li", Key: Key{"a"}, Fields: map[string]Field{"a": {}}}},
@@ -66,6 +68,9 @@ func TestWhatIsWrongWithRulesIsNamed(t *testing.T) {
 		`{"fields": {"a": {"selector": "h1", "required": 1}}}`:                                 "fields.a.required: this option takes true or false",
 		`{"fields": {"a": "h1["}}`:                                                             `fields.a: "h1[" is not a selector`,
 		`{"fields": {"a": "//h1"}}`:                                                            `fields.a: "//h1" is not a selector`,
+		`{"fields": {"a": "h1@"}}`:                                                             `fields.a: "h1@" is not a selector`,
+		`{"fields": {"a": "@href"}}`:                                                           "fields.a: a field needs a selector",
+		`{"fields": {"a": {"selector": "a@href"}}}`:                                            `fields.a: "a@href" is not a selector`,
 		`{"fields": {"a": "` + long + `"}}`:                                                    "is not a selector: it has more than 2000 characters",
 		`{"fields": {"a": {}}}`:                                                                "fields.a: a field needs a selector",
 		`{"fields": {"a": {"attribute": "href"}}}`:                                             "fields.a: a field needs a selector",

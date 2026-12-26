@@ -31,6 +31,12 @@ type Response struct {
 // Values are what fields hold, by name, each as JSON. One that holds nothing is null.
 type Values map[string]jsontext.Value
 
+// MarshalJSON writes the values in the order of their names, whoever asks, so that the
+// same page gives the same answer to the byte.
+func (v Values) MarshalJSON() ([]byte, error) {
+	return json.Marshal(map[string]jsontext.Value(v), json.Deterministic(true))
+}
+
 // A Result is what rules gave. Its JSON is the API's.
 type Result struct {
 	Fields  Values   `json:"fields,omitzero"`
@@ -54,7 +60,7 @@ func (x *Extraction) Of(ctx context.Context, sent, page Response, address string
 		if out.Fields, err = r.values(in, x.fields); err != nil {
 			return nil, err
 		}
-		if out.Fields.empty() {
+		if out.Fields.Held() == 0 {
 			return nil, failure.New(failure.Empty, "none of the fields matched anything: the page has another form, or the rules are wrong")
 		}
 	}
@@ -146,13 +152,15 @@ func (r *reading) late() error {
 // null is the value of a field that holds nothing.
 var null = jsontext.Value("null")
 
-func (v Values) empty() bool {
+// Held counts the fields that hold something.
+func (v Values) Held() int {
+	held := 0
 	for _, value := range v {
 		if value.Kind() != 'n' {
-			return false
+			held++
 		}
 	}
-	return true
+	return held
 }
 
 // values are those of the fields in a place.

@@ -2,7 +2,7 @@
 
 A page's Markdown is for reading. A program often needs one price, or the list of posts, and a monitor needs to compare exactly that. Two [options of a page](api.md#reading-a-page), `fields` and `entries`, give them by rules, without a language model ([ADR 0007](../adr/0007-optional-language-models.md)), so the same page always gives the same answer. What they give stands in the answer under the same name, beside the formats, or alone when `formats` is left out.
 
-Rules look at the whole page, as it was sent or as Chromium rendered it, whatever `content`, `include` and `exclude` choose for the formats: a rule names its element itself, and a price may well stand in the page's head. [Documents and feeds](documents.md) are looked at as the pages they become.
+Rules look at the whole page, as it was sent or as Chromium rendered it: a rule names its element itself, and a price may well stand in the page's head. [Documents and feeds](documents.md) are looked at as the pages they become.
 
 ## Fields
 
@@ -11,26 +11,27 @@ Rules look at the whole page, as it was sent or as Chromium rendered it, whateve
   "url": "https://example.com/pricing",
   "fields": {
     "price": ".plan-pro .price",
-    "buy": {"selector": ".plan-pro a", "attribute": "href"}
+    "buy": ".plan-pro a@href"
   }
 }
 ```
 
 gives `"fields": {"price": "$20", "buy": "https://example.com/buy/pro"}`.
 
-- A field is a CSS selector, or an object with a `selector`, the `attribute` to take instead of the text, a [`path`](#json-within-a-page) into JSON that stands there, and `required`.
+- A field is a [selector](#selectors). With `@` and a name after it, it takes that attribute of the element and not its text: `a@href`.
+- Or it is an object: `selector`, `attribute`, a [`path`](#json) into JSON, and `required`. `"a@href"` is short for `{"selector": "a", "attribute": "href"}`.
 - A value is the text a reader sees in the first element that matches, with its white space collapsed, or that element's attribute. An address is made absolute.
 - A field is `null` when nothing matches or the match holds nothing. When a `required` one is, or all of them are, the read fails as `empty`: the page changed its form, or the rule is wrong.
 
 | On the page | Its rule |
 |---|---|
-| The address of a link or an image | `attribute` `href` or `src`. An image that is loaded late gives the address it will have |
-| `<meta itemprop="price" content="20">` | `attribute` `content` |
-| `<time datetime="2026-12-01">today</time>` | `attribute` `datetime` |
-| `<li data-price="20">` | `attribute` `data-price` |
-| What a form's `<input>` holds | `attribute` `value` |
-| The choice of a `<select>` | The selector `select option[selected]` |
-| A cell of a table, by its row | The selector `tr:has(th:contains("Price")) td` |
+| The address of a link or an image | `a@href`, `img@src`. An image that is loaded late gives the address it will have |
+| `<meta itemprop="price" content="20">` | `[itemprop=price]@content` |
+| `<time datetime="2026-12-01">today</time>` | `time@datetime` |
+| `<li data-price="20">` | `li@data-price` |
+| What a form's `<input>` holds | `input[name=amount]@value` |
+| The choice of a `<select>` | `select option[selected]` |
+| A cell of a table, by its row | `tr:has(th:contains("Price")) td` |
 | What occurs many times, such as a table's rows | [Entries](#entries) |
 
 An attribute is what the page's HTML says. What a script or a visitor has typed or chosen since is not in it.
@@ -51,7 +52,7 @@ Matching has a bound, whatever a page's author made of the page. Trying every wa
     "key": "url",
     "fields": {
       "title": "h2",
-      "url": {"selector": "a", "attribute": "href"},
+      "url": "a@href",
       "date": "time"
     }
   }
@@ -60,7 +61,7 @@ Matching has a bound, whatever a page's author made of the page. Trying every wa
 
 gives `"entries"`, a list with these fields for each element that matches, in the page's order.
 
-- Fields are looked for within the element. One without a selector is of the element itself: `{"attribute": "href"}` where each entry is a link.
+- Fields are looked for within the element. One without a selector is of the element itself: `"@href"` where each entry is a link, and `{}` for its text.
 - `key` names the field, or the list of fields, that tell one entry from another. Without it, all of them together do. An entry without its key fails the read as `empty`, and so does one without a `required` field.
 - Entries that share a key are all given, and `warning` says how many there are: the key may be the wrong one.
 - A list without entries fails as `empty`, unless `allow_empty` says that it may be.
@@ -120,7 +121,8 @@ A rule that cannot be meant, such as a selector that is none, a key that no fiel
 
 Firecrawl's `parse`, ScrapingBee's `extract_rules`, Crawl4AI 0.9 and changedetection.io, all as documented in December 2026, take values by rules too.
 
-- **No XPath.** All of them but Firecrawl take it beside CSS. What it adds to CSS is finding an element by its text, by what is in it, and reaching an attribute, and `:contains`, `:has` and `attribute` do that. A second language would do the same things twice.
+- **`a@href`** is how Firecrawl and ScrapingBee write an attribute too. An `@` has no meaning in a selector outside quotation marks, so nothing is hidden by it.
+- **No XPath.** All of them but Firecrawl take it beside CSS. What it adds to CSS is finding an element by its text, by what is in it, and reaching an attribute, and `:contains`, `:has` and `@` do that. A second language would do the same things twice.
 - **Paths, not JSONPath or jq,** which changedetection.io takes. A rule points at a value. What computes one is a program, with its own errors, limits and risks, and the program that asks can do it better.
 - **JSON within a page is named.** changedetection.io looks through all the JSON of a page and takes the first match. Here the selector says which element is meant, so a value cannot come from somewhere else.
 - **The whole page.** Firecrawl looks in what is left after its choice of the main content. A page that is laid out anew would then lose a value that is still there.
