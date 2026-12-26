@@ -40,9 +40,24 @@ Changing a monitor's options is not a change of its pages. Pages are compared fr
 
 ## Schedules
 
-- `schedule` is a phrase such as `every 30m` or `daily at 9:00`, or a cron expression with five fields, in a `timezone`. The shortest interval is one minute.
-- Checks due at the same moment are spread over the interval by the monitor's identity.
-- After three failures in a row, a page's checks move apart, up to a day, and return to the schedule with the first success.
+A `schedule` is written in one of these forms, and read in the monitor's `timezone`, a name such as `Europe/Berlin`. Without one it is in UTC.
+
+| Written | Due |
+|---|---|
+| `every 30m`, `every 2h`, `every 1h30m` | after each such interval, from a minute to 30 days (`720h`) |
+| `daily at 9:00` | every day at this time, written from `0:00` to `23:59` |
+| `weekdays at 9:00` | Monday to Friday |
+| `mondays at 9:00`, and so for each day of the week | on this day |
+| `0 9 1 * *` | as a cron expression says: minute, hour, day of the month, month, day of the week |
+
+Anything else is refused, with the form that was probably meant.
+
+- **Cron fields** hold `*`, numbers, ranges (`9-17`), steps (`*/15`, `9-17/2`) and lists of these with commas. Months and days of the week may be written as `jan` and `mon`, and Sunday is 0 or 7. When both the day of the month and the day of the week are given, either is enough, as POSIX has it. `31` leaves out the months that have none. An expression that never comes, such as 31 February, is refused.
+- **When the clocks change,** a time that is skipped is due the moment they have moved on, and one that comes twice is due the first time. An expression for every hour (`*/15 * * * *`) goes by the time that passes instead: it is due in both of the hours that look the same, and nothing is made up for the one that is missing. So is `every`, always.
+- **Spreading:** checks due at the same moment are moved apart by the monitor's identity, always by the same amount, so that a restart changes nothing. Those of `every 30m` are spread over the 30 minutes. A time of day is kept to the minute: `daily at 9:00` is due at some second of 9:00.
+- **After failures:** from the third failure in a row on, a page's checks move apart: to twice the interval, then four times, and so on, up to a day. They stay at times of the schedule, and return to all of them with the first success.
+
+The forms are few on purpose. Vixie cron runs what a change of the clocks skipped soon after it, and what comes twice once, which is what a person means by "daily"; Kubernetes and most libraries skip the first and repeat the second.
 
 ## Telling a program
 
