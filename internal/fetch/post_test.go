@@ -69,6 +69,17 @@ func TestPostGivesTheAnswerAsItIs(t *testing.T) {
 	}
 }
 
+func TestPostWithAnotherMethod(t *testing.T) {
+	s := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, r.Method, strings.Repeat("x", maxAnswer))
+	})
+	c, _ := client()
+	resp, err := c.Post(t.Context(), Post{Method: http.MethodDelete, URL: at(t, s.URL), Most: 1 << 20})
+	if err != nil || len(resp.Body) != len("DELETE")+maxAnswer || !strings.HasPrefix(string(resp.Body), "DELETE") {
+		t.Errorf("%.10s, %v", resp.Body, err)
+	}
+}
+
 func TestPostIsNotSentTwice(t *testing.T) {
 	var asked atomic.Int32
 	s := serve(t, func(w http.ResponseWriter, r *http.Request) {

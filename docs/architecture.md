@@ -94,6 +94,7 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/crawls` | Crawls that run on a server: starting, going on after a restart, cancelling, expiring |
 | `internal/api` | The HTTP API |
 | `internal/client` | The API from outside: the server a command or an assistant talks to |
+| `internal/apitest` | A server and a page to watch, for the tests of what talks to one |
 | `internal/mcp` | The MCP server: the protocol, the tools, and long answers in parts |
 | `packaging` | What a release is made of beside the program ([design/release.md](design/release.md)) |
 

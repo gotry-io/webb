@@ -36,18 +36,20 @@ var boundaries = []boundary{
 	{"net/smtp", []string{"Dial", "SendMail"}, nil, "connections are opened by internal/fetch"},
 	{"os", []string{"Getenv", "LookupEnv", "Environ"}, []string{"cmd/webb"}, "the environment is read in one place"},
 	{"database/sql", nil, []string{"internal/store"}, "only the store touches the database"},
-	{module + "internal/api", nil, []string{"cmd/webb"}, "the command puts the parts together"},
+	{module + "internal/api", nil, []string{"cmd/webb", "internal/apitest"}, "the command puts the parts together"},
 	{module + "internal/mcp", nil, []string{"cmd/webb"}, "the command puts the parts together"},
 	{module + "internal/browser", nil, []string{"cmd/webb"}, "the command puts the parts together"},
 }
 
 // httpUsers are the packages that import net/http, and why.
 var httpUsers = map[string]string{
-	"internal/fetch":  "makes the requests",
-	"internal/scrape": "names the headers of a request",
-	"internal/notify": "names the headers and statuses of a request",
-	"internal/api":    "answers requests",
-	"cmd/webb":        "runs the server",
+	"internal/fetch":   "makes the requests",
+	"internal/scrape":  "names the headers of a request",
+	"internal/notify":  "names the headers and statuses of a request",
+	"internal/client":  "names the headers and statuses of a request",
+	"internal/api":     "answers requests",
+	"internal/apitest": "answers requests in tests",
+	"cmd/webb":         "runs the server",
 }
 
 func TestBoundaries(t *testing.T) {

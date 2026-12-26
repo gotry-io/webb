@@ -2,6 +2,7 @@ package fetch
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"io"
 	"maps"
@@ -16,12 +17,15 @@ import (
 // maxAnswer is how much is read of an answer to what was sent.
 const maxAnswer = 64 << 10
 
-// A Post is something to send to a host, rather than to read from it.
+// A Post is something to send to a host, rather than a page to read from it: a message, or
+// a request to an API.
 type Post struct {
+	Method  string // POST when empty
 	URL     *url.URL
 	Header  http.Header
 	Body    []byte
 	Timeout time.Duration // for the answer, from when the request is sent; 0 for ctx's own, or a minute
+	Most    int64         // how much of the answer is read, 64 KB when 0
 }
 
 // Post sends something, once, and gives the answer with whatever status and as much as is
@@ -46,7 +50,7 @@ func (c *Client) Post(ctx context.Context, p Post) (*Response, error) {
 	}
 	ctx, cancel := c.bounded(ctx)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, to.String(), bytes.NewReader(p.Body))
+	req, err := http.NewRequestWithContext(ctx, cmp.Or(p.Method, http.MethodPost), to.String(), bytes.NewReader(p.Body))
 	if err != nil {
 		return nil, failure.New(failure.InvalidRequest, "the address at %s is not one a request can be sent to", host)
 	}
@@ -59,7 +63,7 @@ func (c *Client) Post(ctx context.Context, p Post) (*Response, error) {
 	defer resp.Body.Close()
 	out := &Response{URL: to.String(), Status: resp.StatusCode, Type: resp.Header.Get("Content-Type"), Header: resp.Header, At: c.clock.Now()}
 	// The status is the answer. What else there is may end early.
-	out.Body, _ = io.ReadAll(io.LimitReader(resp.Body, maxAnswer))
+	out.Body, _ = io.ReadAll(io.LimitReader(resp.Body, cmp.Or(p.Most, maxAnswer)))
 	if hold := c.turns.hold(host, out); hold != nil {
 		return out, hold
 	}
