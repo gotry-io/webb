@@ -27,6 +27,7 @@ import (
 
 const (
 	quiet    = 500 * time.Millisecond // without a request, a page has settled
+	stuck    = 4 * time.Second        // a request that brought nothing for this long is not waited for
 	settling = 10 * time.Second       // the longest a page is given to
 	poll     = 100 * time.Millisecond
 	maxImage = 20_000 // pixels of a screenshot's height
@@ -53,9 +54,10 @@ type page struct {
 
 	mu       sync.Mutex
 	frame    cdp.FrameID
-	at       string            // the host the main frame is on, or on its way to
-	document *network.Response // the main frame's last
-	underWay map[network.RequestID]time.Time
+	at       string                          // the host the main frame is on, or on its way to
+	document *network.Response               // the main frame's last
+	complete time.Time                       // when the document was, zero until then
+	underWay map[network.RequestID]time.Time // and when each last brought something
 	quietAt  time.Time
 }
 
@@ -63,11 +65,13 @@ func (p *page) show(agent string) (*scrape.Rendering, error) {
 	if err := p.prepare(agent); err != nil {
 		return nil, err
 	}
-	if _, err := chromedp.Run(p.ctx, chromedp.NavigateResponse(p.URL.String())); err != nil {
-		if text := err.Error(); strings.Contains(text, "net::ERR_") {
-			return nil, failure.New(failure.Network, "%s could not be opened in the browser: %s", p.URL.Hostname(), text[strings.Index(text, "net::"):])
-		}
+	// The page's load event waits for each of its parts, and some take for ever.
+	to, err := chromedp.Call(p.ctx, devpage.Navigate, devpage.NavigateParams{URL: p.URL.String()})
+	if err != nil {
 		return nil, err
+	}
+	if to.ErrorText != "" {
+		return nil, failure.New(failure.Network, "%s could not be opened in the browser: %s", p.URL.Hostname(), to.ErrorText)
 	}
 	if err := p.settle(); err != nil {
 		return nil, err
@@ -151,9 +155,11 @@ func (p *page) listen(ev any) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	switch e := ev.(type) {
+	case *devpage.EventDomContentEventFired:
+		p.complete = p.clock.Now()
 	case *network.EventRequestWillBeSent:
 		if e.Type == network.ResourceTypeDocument && (p.frame == "" || p.frame == e.FrameID) {
-			p.frame = e.FrameID
+			p.frame, p.complete = e.FrameID, time.Time{}
 			if to, err := url.Parse(e.Request.URL); err == nil {
 				p.at = to.Hostname()
 			}
@@ -164,6 +170,10 @@ func (p *page) listen(ev any) {
 	case *network.EventResponseReceived:
 		if e.Type == network.ResourceTypeDocument && e.FrameID == p.frame {
 			p.document = e.Response
+		}
+	case *network.EventDataReceived:
+		if _, ok := p.underWay[e.RequestID]; ok {
+			p.underWay[e.RequestID] = p.clock.Now()
 		}
 	case *network.EventLoadingFinished:
 		p.done(e.RequestID)
@@ -205,16 +215,18 @@ func (p *page) passed(e *devfetch.EventRequestPaused) {
 	chromedp.Call(p.ctx, devfetch.ContinueRequest, on)
 }
 
-// settle waits until the page has made no request for a moment. A request that takes
-// long, such as one the page keeps open to be told news, does not hold it up for ever.
+// settle waits until the page's document is complete and it has made no request for a
+// moment. One that brings nothing, as those do that a page keeps open to be told news,
+// does not hold it up.
 func (p *page) settle() error {
-	end := p.clock.Now().Add(settling)
 	for {
 		p.mu.Lock()
-		now := p.clock.Now()
-		still := len(p.underWay) == 0 && now.Sub(p.quietAt) >= quiet
+		now, complete := p.clock.Now(), !p.complete.IsZero()
+		maps.DeleteFunc(p.underWay, func(_ network.RequestID, last time.Time) bool { return now.Sub(last) >= stuck })
+		still := len(p.underWay) == 0 && now.Sub(p.quietAt) >= quiet && now.Sub(p.complete) >= quiet
+		over := now.Sub(p.complete) >= settling
 		p.mu.Unlock()
-		if still || !now.Before(end) {
+		if complete && (still || over) {
 			return nil
 		}
 		if err := p.clock.Sleep(p.ctx, poll); err != nil {

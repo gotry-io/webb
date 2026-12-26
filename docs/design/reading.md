@@ -8,17 +8,22 @@ One page is read for an address and options, and gives formats or a [failure](#f
 |---|---|---|
 | Reads | what the server sent | the page after its scripts ran |
 | Cost | milliseconds, little memory | seconds, about 200 MB |
-| Needed for | most pages, all files and feeds | pages built in the browser, screenshots, waiting |
+| Enough for | files, feeds, pages without scripts | every page |
 
-`auto`, the default, starts with a plain request and uses Chromium when:
+`auto`, the default, starts with a plain request. What follows depends on what comes back:
 
-1. an option needs it: `waitFor`, `mobile`, `viewport` or a screenshot;
-2. the page is an empty shell: HTML that holds scripts and next to no text;
-3. the page refused the request or answered with a challenge.
+| The answer | Then |
+|---|---|
+| a page that holds scripts | it is read in Chromium too, and the fuller one is given ([ADR 0009](../adr/0009-read-both-ways.md)) |
+| a page without scripts, or anything that is not a page | that is the answer |
+| `refused`, `challenge`, `http_error` or `network` | Chromium tries once. If it fails too, the first failure is reported |
+| any other failure | that is the answer |
 
-Chromium is tried once. If it fails as well, the first failure is reported for case 3, and Chromium's for the others. A page that does not exist, or a server's error, is not tried again. `always` starts with Chromium, and `never` does without.
+The fuller one is Chromium's, unless it failed or the plain answer holds over a quarter more text. When Chromium fails and the plain answer holds content, that is given with a warning. Chromium has 30 seconds for such a page.
 
-When no Chromium is found, `auto` returns what it has with a warning in case 2, and fails in case 1.
+An option that needs Chromium (`waitFor`, `mobile`, `viewport`, a screenshot) skips the plain request, and so does `always`. `never` does without Chromium, and so does `auto` where none is found; a page that is empty until its scripts ran then carries a warning.
+
+In a crawl or a batch, a site whose last five pages held the same text both ways, within 2 %, is read plainly from then on, but for one page in ten. When that one differs, its pages are read both ways again.
 
 ## Requests
 
@@ -34,7 +39,7 @@ When no Chromium is found, `auto` returns what it has with a warning in case 2, 
 - webb uses the Chromium or Chrome it finds on the machine, or the one named by `--browser-path`. `--browser-url` connects to one running elsewhere, such as a container.
 - It is started for the first page that needs it and stopped after a minute without one. Each page has a context of its own, without cookies from another.
 - The page's requests go through a proxy inside webb, its only way out.
-- A page is ready when its content has loaded and its requests have been quiet for 500 ms, for at most 10 seconds. `waitFor` then waits for a selector to match or a number of milliseconds to pass.
+- A page is ready when its document is complete and its requests have been quiet for 500 ms, for at most 10 seconds. A request that brought nothing for 4 seconds, such as one a page keeps open to be told news, is not waited for. `waitFor` then waits for a selector to match or a number of milliseconds to pass.
 - Images, fonts and media are loaded only for a screenshot.
 - Two pages are open at a time, or as many as `--browser-pages` says.
 

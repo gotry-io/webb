@@ -9,7 +9,7 @@ webb map https://example.com                       # every address of a site
 webb serve                                         # the same over HTTP
 ```
 
-- **Reads what others leave blank.** Pages that build themselves in the browser are read in your Chrome or Chromium, and only those.
+- **Reads the whole page.** A page with scripts is read twice, with a plain request and in your Chrome or Chromium, and you get the fuller answer. Many pages look finished without their scripts and are not.
 - **Reads documents as well.** PDF, Word, Excel and PowerPoint files, CSV and feeds become Markdown like any page.
 - **Says when it could not read.** A refusal, a challenge page or an error is a failure with a name, never passed off as content.
 - **Polite by default.** webb names itself, follows `robots.txt` when it crawls, spaces its requests and keeps `Retry-After`.
@@ -28,7 +28,7 @@ There is no release yet. With [Go](https://go.dev/dl/) installed:
 go install github.com/gotry-io/webb/cmd/webb@latest
 ```
 
-webb uses the Chrome or Chromium it finds on the machine for pages that need one. Everything else works without.
+webb uses the Chrome or Chromium it finds on the machine for pages with scripts. Without one, it reads what the server sends.
 
 ## Use
 

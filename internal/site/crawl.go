@@ -211,6 +211,7 @@ func (r *crawl) sitemaps() []string {
 // run reads what is waiting, and what is found on the way, up to the limit.
 func (r *crawl) run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
+	r.Page.Sites = scrape.NewSites()
 	results := make(chan Result)
 	var reading sync.WaitGroup
 	defer reading.Wait()

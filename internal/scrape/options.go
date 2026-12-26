@@ -70,6 +70,7 @@ type Options struct {
 	KeepImages      bool // images held in the page itself stay in the Markdown
 	PDFPages        int  // how many pages of a PDF are read, all when 0
 	Browser         Mode
+	Sites           *Sites // what a crawl or a batch has learned
 
 	selection content.Selection
 }

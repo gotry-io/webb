@@ -12,7 +12,7 @@ Many sites refuse automated clients. Services that sell scraping answer with rot
 - Requests carry webb's name and version in `User-Agent`, in Chromium too, where they follow the browser's own. A user may set other headers for their own requests.
 - webb does not disguise the browser, solve CAPTCHAs, or rotate addresses to get past a refusal.
 - A page that refuses webb fails as `refused` or `challenge`, with what was seen.
-- In the automatic mode, a page that a plain request cannot read is read once more in Chromium. That is a different capability, not another identity.
+- In the automatic mode, a page that refuses a plain request is tried once in Chromium, under the same name. That is a different capability, not another identity.
 - A crawl follows the site's `robots.txt`, unless its user turns that off for a site they are responsible for. Requests to one host are spaced, and `Retry-After` is kept.
 - Users may route requests through a proxy, or use a browser running elsewhere.
 

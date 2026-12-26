@@ -200,6 +200,11 @@ func (b *Browser) Show(ctx context.Context, v scrape.View) (*scrape.Rendering, e
 	if err := b.o.Client.Wait(ctx, host); err != nil {
 		return nil, err
 	}
+	if v.Within > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, v.Within)
+		defer cancel()
+	}
 	root, agent, err := b.take()
 	if err != nil {
 		return nil, err

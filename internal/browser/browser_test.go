@@ -82,6 +82,10 @@ func newSite(t *testing.T) *site {
 		case "/text":
 			w.Header().Set("Content-Type", "text/plain")
 			fmt.Fprint(w, "text")
+		case "/hangs":
+			fmt.Fprint(w, `<p>Text</p><script async src="/never.js"></script>`)
+		case "/never.js":
+			<-r.Context().Done()
 		case "/tall":
 			fmt.Fprint(w, `<body style="margin:0"><div style="height:3000px">tall</div>`)
 		case "/away":
@@ -179,6 +183,24 @@ func TestShow(t *testing.T) {
 			t.Errorf("a host that is down: %v", err)
 		}
 	})
+}
+
+// A part of a page that never comes does not keep the page from being read, or not for
+// longer than the page may take.
+func TestAPageThatNeverSettles(t *testing.T) {
+	t.Parallel()
+	b, s := local(t, &address.Guard{Private: true}), newSite(t)
+	t.Cleanup(s.CloseClientConnections)
+	v := view(t, s.URL+"/hangs", scrape.Defaults())
+	v.Within = time.Second
+	if _, err := b.Show(t.Context(), v); !failure.Is(err, failure.Timeout) {
+		t.Errorf("within a second: %v", err)
+	}
+	v.Within = 0
+	got, err := b.Show(t.Context(), v)
+	if err != nil || !strings.Contains(string(got.Body), "<p>Text</p>") {
+		t.Errorf("given time: %v", err)
+	}
 }
 
 func TestABrowserReachesOnlyWhatWebbMay(t *testing.T) {

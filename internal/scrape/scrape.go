@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"net/url"
 	"strconv"
+	"time"
 
 	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/document"
@@ -46,7 +47,8 @@ type View struct {
 	URL       *url.URL
 	Options   *Options
 	Languages []string
-	Image     bool // a screenshot is wanted
+	Image     bool          // a screenshot is wanted
+	Within    time.Duration // how long the page may take once it has a tab, 0 for as long as the request
 }
 
 // A Rendering is a page as Chromium shows it.
@@ -75,6 +77,9 @@ func NewReader(c *fetch.Client, b Browser) *Reader {
 // Close lets go of what reading documents holds.
 func (r *Reader) Close() { r.documents.Close() }
 
+// patience is how long Chromium may take for a page of which there is a plain reading.
+const patience = 30 * time.Second
+
 const noBrowser = "no Chrome or Chromium was found; install one, or name it with --browser-path"
 
 // Read reads a page with options that were compiled.
@@ -94,38 +99,77 @@ func (r *Reader) Read(ctx context.Context, u *url.URL, o Options) (page *Page, e
 		return r.show(ctx, u, o)
 	}
 	resp, err := r.client.Get(ctx, fetch.Request{URL: u, Header: o.header(), Languages: o.Languages, Insecure: o.Insecure})
+	may := o.Browser == Auto && r.browser != nil
 	if err != nil {
-		if o.Browser == Auto && r.browser != nil && failure.Is(err, failure.Refused, failure.Challenge) {
-			if page, again := r.show(ctx, u, o); again == nil {
-				return page, nil
+		if may && failure.Is(err, failure.Refused, failure.Challenge, failure.HTTPError, failure.Network) {
+			if shown, again := r.show(ctx, u, o); again == nil {
+				return shown, nil
 			}
 		}
 		return nil, err
 	}
-	page, shell, err := r.document(ctx, u, resp, nil, o)
-	if !shell || o.Browser == Never {
+	page, plain, err := r.document(ctx, u, resp, nil, o)
+	switch {
+	case !plain.Scripts || o.Browser == Never:
 		return page, err
-	}
-	if r.browser == nil {
-		if page != nil {
+	case !may:
+		if page != nil && plain.Shell {
 			page.Warning = "the page seems to need a browser to show its content, and " + noBrowser
 		}
 		return page, err
 	}
-	return r.show(ctx, u, o)
+	if page != nil && !plain.Shell && o.Sites.whole(u.Hostname()) {
+		return page, nil
+	}
+	return r.fuller(ctx, u, page, plain, o)
+}
+
+// fuller reads in Chromium a page that was read plainly and holds scripts, and returns
+// the reading that holds more. page is nil when the plain one holds nothing.
+func (r *Reader) fuller(ctx context.Context, u *url.URL, page *Page, plain held, o Options) (*Page, error) {
+	useful := page != nil && !plain.Shell
+	within := time.Duration(0)
+	if useful {
+		within = patience
+	}
+	shown, seen, err := r.look(ctx, u, o, within)
+	if err != nil {
+		if f := failure.Of(err); useful && f != nil {
+			page.Warning = "what the page's scripts add may be missing: " + f.Message
+			return page, nil
+		}
+		return nil, err
+	}
+	o.Sites.compared(u.Hostname(), plain.Letters, seen.Letters)
+	if useful && plain.Letters > seen.Letters+seen.Letters/4 {
+		return page, nil
+	}
+	return shown, nil
 }
 
 func (r *Reader) show(ctx context.Context, u *url.URL, o Options) (*Page, error) {
-	shown, err := r.browser.Show(ctx, View{URL: u, Options: &o, Languages: o.Languages, Image: o.wants(Screenshot)})
-	if err != nil {
-		return nil, err
-	}
-	page, _, err := r.document(ctx, u, &shown.Response, shown.Image, o)
+	page, _, err := r.look(ctx, u, o, 0)
 	return page, err
 }
 
-// document makes the formats of a response, and reports whether the page is a shell.
-func (r *Reader) document(ctx context.Context, asked *url.URL, resp *fetch.Response, image []byte, o Options) (*Page, bool, error) {
+// look reads a page in Chromium, within a time unless that is 0.
+func (r *Reader) look(ctx context.Context, u *url.URL, o Options, within time.Duration) (*Page, held, error) {
+	shown, err := r.browser.Show(ctx, View{URL: u, Options: &o, Languages: o.Languages, Image: o.wants(Screenshot), Within: within})
+	if err != nil {
+		return nil, held{}, err
+	}
+	return r.document(ctx, u, &shown.Response, shown.Image, o)
+}
+
+// held is what a response turned out to hold, whichever formats are asked for.
+type held struct {
+	Scripts bool // scripts that may change the page
+	Shell   bool // scripts and next to no text
+	Letters int  // of the content's text
+}
+
+// document makes the formats of a response.
+func (r *Reader) document(ctx context.Context, asked *url.URL, resp *fetch.Response, image []byte, o Options) (*Page, held, error) {
 	body, contentType, pages, warning := resp.Body, resp.Type, 0, ""
 	kind := document.KindOf(body, contentType)
 	if kind != "" {
@@ -134,7 +178,7 @@ func (r *Reader) document(ctx context.Context, asked *url.URL, resp *fetch.Respo
 			if f := failure.Of(err); f != nil {
 				f.Status = resp.Status
 			}
-			return nil, false, err
+			return nil, held{}, err
 		}
 		body, contentType, pages = p.HTML, "text/html; charset=utf-8", p.Pages
 		if len(p.Pictures) > 0 {
@@ -143,8 +187,9 @@ func (r *Reader) document(ctx context.Context, asked *url.URL, resp *fetch.Respo
 	}
 	c, err := content.Of(body, contentType, resp.URL, o.selection, o.KeepImages)
 	if err != nil {
-		return nil, false, err
+		return nil, held{}, err
 	}
+	h := held{Scripts: c.Scripts && kind == "", Shell: c.Shell, Letters: c.Letters}
 	page := &Page{Anchors: c.Anchors, Document: Document{
 		Metadata: Metadata{Metadata: c.Metadata, SourceURL: asked.String(), URL: resp.URL, StatusCode: resp.Status, NumPages: pages, ContentType: resp.Type},
 		Warning:  warning,
@@ -157,7 +202,7 @@ func (r *Reader) document(ctx context.Context, asked *url.URL, resp *fetch.Respo
 		if len(o.IncludeTags) > 0 {
 			what = "no element of the page matches includeTags, or those that do hold nothing"
 		}
-		return nil, c.Shell, failure.New(failure.Empty, "%s", what).WithStatus(resp.Status)
+		return nil, h, failure.New(failure.Empty, "%s", what).WithStatus(resp.Status)
 	}
 	if o.wants(Markdown) {
 		page.Markdown = c.Markdown
@@ -178,7 +223,7 @@ func (r *Reader) document(ctx context.Context, asked *url.URL, resp *fetch.Respo
 	if o.wants(Screenshot) {
 		page.Screenshot = "data:image/png;base64," + base64.StdEncoding.EncodeToString(image)
 	}
-	return page, c.Shell, nil
+	return page, h, nil
 }
 
 // ranges writes page numbers that ascend, as in "pages 1, 3-5".

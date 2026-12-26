@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/andybalholm/cascadia"
 	"golang.org/x/net/html"
@@ -56,7 +57,9 @@ type Content struct {
 	Metadata Metadata
 	Anchors  []Anchor // of the whole page, its frame included
 	Empty    bool     // the selection holds nothing a reader would see
-	Shell    bool     // the page holds scripts and next to no text: they are to build it
+	Letters  int      // of the content's text, spaces not counted
+	Scripts  bool     // the page holds scripts, which may change it
+	Shell    bool     // it holds scripts and next to no text: they are to build it
 }
 
 // An Anchor is a link of a page and what it says.
@@ -156,7 +159,8 @@ func ofHTML(body []byte, address string, s Selection, keepImages bool) (*Content
 		return nil, failure.New(failure.UnsupportedType, "the page is not HTML that can be read: %w", err)
 	}
 	base := baseOf(doc, address)
-	c := &Content{Metadata: metadataOf(doc, base), Shell: shell(doc)}
+	c := &Content{Metadata: metadataOf(doc, base), Scripts: scripted(doc)}
+	c.Shell = c.Scripts && letters(cascadia.Query(doc, cascadia.MustCompile("body"))) < fewLetters
 	absolute(doc, base)
 	c.Anchors = anchors(doc)
 	roots := s.of(doc)
@@ -166,6 +170,9 @@ func ofHTML(body []byte, address string, s Selection, keepImages bool) (*Content
 	c.Empty = !slices.ContainsFunc(roots, shows)
 	if c.Empty {
 		return c, nil
+	}
+	for _, root := range roots {
+		c.Letters += letters(root)
 	}
 	for _, a := range anchors(roots...) {
 		c.Links = append(c.Links, a.URL)
@@ -323,22 +330,35 @@ func textOf(n *html.Node) string {
 // fewLetters is how little text a page that is still to be built by its scripts holds.
 const fewLetters = 200
 
-// shell reports whether a page is empty until its scripts have run.
-func shell(doc *html.Node) bool {
-	scripts := false
+// scripted reports whether a page holds scripts that run.
+func scripted(doc *html.Node) bool {
 	for n := range doc.Descendants() {
 		if n.DataAtom == atom.Script && (attribute(n, "src") != "" || n.FirstChild != nil) {
 			if t := attribute(n, "type"); t == "" || t == "module" || strings.Contains(t, "javascript") {
-				scripts = true
-				break
+				return true
 			}
 		}
 	}
-	if !scripts {
-		return false
+	return false
+}
+
+// letters counts an element's text without its spaces.
+func letters(n *html.Node) int {
+	if unseen[n.DataAtom] {
+		return 0
 	}
-	body := cascadia.Query(doc, cascadia.MustCompile("body"))
-	return body == nil || len([]rune(textOf(body))) < fewLetters
+	count := 0
+	if n.Type == html.TextNode {
+		for _, r := range n.Data {
+			if !unicode.IsSpace(r) {
+				count++
+			}
+		}
+	}
+	for c := range n.ChildNodes() {
+		count += letters(c)
+	}
+	return count
 }
 
 // baseOf is the address a page's links are relative to.

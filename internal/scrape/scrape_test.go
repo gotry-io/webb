@@ -34,6 +34,9 @@ func (s *stub) Show(_ context.Context, v View) (*Rendering, error) {
 
 const shell = `<div id="root"></div><script src="/app.js"></script>`
 
+// part is a page that says something without its scripts, and may say more with them.
+var part = "<main><h1>Prices</h1><p>" + strings.Repeat("What a plan costs. ", 20) + "</p></main><script src=/app.js></script>"
+
 func origin(t *testing.T) *httptest.Server {
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
@@ -44,6 +47,12 @@ func origin(t *testing.T) *httptest.Server {
 			fmt.Fprint(w, shell)
 		case "/half":
 			fmt.Fprint(w, "<p>Loading</p>"+shell)
+		case "/part", "/part/2", "/part/3", "/part/4", "/part/5", "/part/6", "/part/7":
+			fmt.Fprint(w, part)
+		case "/busy":
+			w.WriteHeader(567)
+		case "/slow":
+			w.WriteHeader(http.StatusTooManyRequests)
 		case "/denied":
 			w.WriteHeader(http.StatusForbidden)
 		default:
@@ -155,24 +164,34 @@ func TestRanges(t *testing.T) {
 func TestWhenTheBrowserIsUsed(t *testing.T) {
 	s := origin(t)
 	rendered := "<main>Rendered</main>"
+	full := "<main>Rendered " + strings.Repeat("Pro costs $20. ", 40) + "</main>"
+	no := failure.New(failure.Browser, "no")
 	for name, test := range map[string]struct {
 		path     string
 		set      func(*Options)
 		browser  *stub
 		shown    int
 		markdown string
+		warning  string
 		code     failure.Code
 	}{
-		"a page with content":                 {"/page", nil, &stub{page: rendered}, 0, "# Title", ""},
-		"a shell":                             {"/shell", nil, &stub{page: rendered}, 1, "Rendered", ""},
-		"a shell, never":                      {"/shell", func(o *Options) { o.Browser = Never }, &stub{page: rendered}, 0, "", failure.Empty},
-		"a page, always":                      {"/page", func(o *Options) { o.Browser = Always }, &stub{page: rendered}, 1, "Rendered", ""},
-		"an option that needs it":             {"/page", func(o *Options) { o.WaitSelector = "main" }, &stub{page: rendered}, 1, "Rendered", ""},
-		"a refusal the browser does not get":  {"/denied", nil, &stub{page: rendered}, 1, "Rendered", ""},
-		"a refusal the browser gets too":      {"/denied", nil, &stub{err: failure.New(failure.Browser, "no")}, 1, "", failure.Refused},
-		"a page that does not exist":          {"/missing", nil, &stub{page: rendered}, 0, "", failure.NotFound},
-		"a shell the browser cannot show":     {"/shell", nil, &stub{err: failure.New(failure.Browser, "no")}, 1, "", failure.Browser},
-		"a shell that stays empty when shown": {"/shell", nil, &stub{page: shell}, 1, "", failure.Empty},
+		"a page without scripts":              {"/page", nil, &stub{page: rendered}, 0, "# Title", "", ""},
+		"a page with scripts":                 {"/part", nil, &stub{page: full}, 1, "Rendered", "", ""},
+		"a page with scripts, never":          {"/part", func(o *Options) { o.Browser = Never }, &stub{page: full}, 0, "# Prices", "", ""},
+		"a page that shows less when shown":   {"/part", nil, &stub{page: rendered}, 1, "# Prices", "", ""},
+		"a page the browser cannot show":      {"/part", nil, &stub{err: no}, 1, "# Prices", "scripts", ""},
+		"a shell":                             {"/shell", nil, &stub{page: rendered}, 1, "Rendered", "", ""},
+		"a shell, never":                      {"/shell", func(o *Options) { o.Browser = Never }, &stub{page: rendered}, 0, "", "", failure.Empty},
+		"a shell the browser cannot show":     {"/shell", nil, &stub{err: no}, 1, "", "", failure.Browser},
+		"half a shell it cannot show":         {"/half", nil, &stub{err: no}, 1, "", "", failure.Browser},
+		"a shell that stays empty when shown": {"/shell", nil, &stub{page: shell}, 1, "", "", failure.Empty},
+		"a page, always":                      {"/page", func(o *Options) { o.Browser = Always }, &stub{page: rendered}, 1, "Rendered", "", ""},
+		"an option that needs it":             {"/page", func(o *Options) { o.WaitSelector = "main" }, &stub{page: rendered}, 1, "Rendered", "", ""},
+		"a refusal the browser does not get":  {"/denied", nil, &stub{page: rendered}, 1, "Rendered", "", ""},
+		"a refusal the browser gets too":      {"/denied", nil, &stub{err: no}, 1, "", "", failure.Refused},
+		"an odd status":                       {"/busy", nil, &stub{page: rendered}, 1, "Rendered", "", ""},
+		"a page that is asked too often":      {"/slow", nil, &stub{page: rendered}, 0, "", "", failure.RateLimited},
+		"a page that does not exist":          {"/missing", nil, &stub{page: rendered}, 0, "", "", failure.NotFound},
 	} {
 		page, err := read(t, test.browser, s.URL+test.path, test.set)
 		if test.browser.shown != test.shown {
@@ -183,9 +202,41 @@ func TestWhenTheBrowserIsUsed(t *testing.T) {
 			if !failure.Is(err, test.code) || page != nil {
 				t.Errorf("%s: %v, %v; want %s", name, page, err, test.code)
 			}
-		case err != nil || !strings.HasPrefix(page.Markdown, test.markdown):
-			t.Errorf("%s: %+v, %v; want %q", name, page, err, test.markdown)
+		case err != nil || !strings.HasPrefix(page.Markdown, test.markdown) || (page.Warning == "") != (test.warning == "") || !strings.Contains(page.Warning, test.warning):
+			t.Errorf("%s: %+v, %v; want %q with warning %q", name, page, err, test.markdown, test.warning)
 		}
+	}
+}
+
+// A crawl reads a site's pages plainly once they have proven to be whole without their
+// scripts, and still looks now and then.
+func TestWhatACrawlLearns(t *testing.T) {
+	s := origin(t)
+	b := &stub{page: part}
+	r := reader(b)
+	defer r.Close()
+	learned := NewSites()
+	pages := func(n int) int {
+		before := b.shown
+		for range n {
+			if _, err := readWith(t, r, s.URL+"/part", func(o *Options) { o.Sites = learned }); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return b.shown - before
+	}
+	if got := pages(5); got != 5 {
+		t.Errorf("the first five pages were shown %d times", got)
+	}
+	if got := pages(20); got != 2 {
+		t.Errorf("of the next twenty pages %d were shown, want 2", got)
+	}
+	b.page = "<main>" + strings.Repeat("Pro costs $20. ", 60) + "</main>"
+	if got := pages(10); got != 1 {
+		t.Errorf("of ten more pages %d were shown, want 1", got)
+	}
+	if got := pages(5); got != 5 {
+		t.Errorf("after one that differed, %d of five pages were shown", got)
 	}
 }
 

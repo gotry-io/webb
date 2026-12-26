@@ -15,7 +15,7 @@ Pages and sites, from the command line and over the API.
 - [x] Scrape a page over HTTP: Markdown, HTML, raw HTML, links, metadata; main content; include and exclude selectors
 - [x] Named failures: refusals, challenge pages, error pages, empty shells
 - [x] Map a site from its sitemaps and links; crawl it with limits, path rules and `robots.txt`
-- [x] Chromium for pages that need it: waiting, screenshots, mobile and viewport
+- [x] Pages with scripts read both plainly and in Chromium, the fuller answer given; waiting, screenshots, mobile and viewport
 - [x] The v2 API for scrape, map, crawl and batch; jobs that outlive a restart
 - [x] PDF, Word, Excel and PowerPoint documents as Markdown
 - [x] Feeds (RSS, Atom, JSON Feed) as Markdown and links
