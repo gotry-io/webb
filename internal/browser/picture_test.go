@@ -207,3 +207,31 @@ func TestPictureOfAPart(t *testing.T) {
 		t.Errorf("a part that is not there: %v", err)
 	}
 }
+
+// A page can put functions of its own in the place of the browser's, and is not asked by
+// them.
+func TestPictureOfAPageThatLies(t *testing.T) {
+	t.Parallel()
+	b := local(t, &address.Guard{Private: true})
+	s := gallery(t, map[string]string{"/": `<div class="plan" style="width:100px;height:100px;background:blue"></div><p style="margin:0;font:16px/20px sans-serif">$20 a month</p>
+		<script>
+			const none = () => { throw new Error("no") };
+			for (const of of [Document, Element, ShadowRoot]) of.prototype.querySelectorAll = () => [];
+			Element.prototype.getBoundingClientRect = Range.prototype.getBoundingClientRect = () => ({left: 0, top: 0, right: 1e300, bottom: NaN, width: -5, height: Infinity});
+			for (const size of ["scrollWidth", "scrollHeight"]) Object.defineProperty(Element.prototype, size, {get: () => 1e9});
+			Object.defineProperty(CharacterData.prototype, "data", {get: () => "x".repeat(1e8)});
+			Object.defineProperty(document, "fonts", {get: none});
+			Document.prototype.createTreeWalker = CSSStyleSheet.prototype.replaceSync = Array.prototype.map = Map.prototype.set = none;
+			window.Promise = function () { none() };
+			window.requestAnimationFrame = window.setTimeout = window.scrollTo = () => {};
+			document.addEventListener("scroll", (e) => e.stopImmediatePropagation(), true);
+		</script>`})
+	got, img := shot(t, b, s.URL, whole)
+	if img.Bounds() != image.Rect(0, 0, 800, 600) || !is(img, 50, 50, blue) || len(got.Lines) != 1 || got.Lines[0].Text != "$20 a month" || got.Lines[0].Y/10 != 10 || got.Warning != "" {
+		t.Errorf("%v, %v, %d lines, %q", img.Bounds(), img.At(50, 50), len(got.Lines), got.Warning)
+	}
+	got, img = shot(t, b, s.URL, func(o *scrape.Options) { o.Include = []string{".plan"} })
+	if img.Bounds() != image.Rect(0, 0, 100, 100) || len(got.Lines) != 0 {
+		t.Errorf("a part of it: %v, %d lines", img.Bounds(), len(got.Lines))
+	}
+}
