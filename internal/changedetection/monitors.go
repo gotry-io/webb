@@ -28,11 +28,12 @@ type File struct {
 
 	Out   []string // the monitors that stand in comments, by name
 	Less  int      // how many of the others have something left out
-	Names []string // the destinations the server needs, as its environment names them
+	Names []string // what the server needs, as its environment names it: the destinations and a language model
 	// Hidden is that a value which may be secret is to be filled in.
 	Hidden bool
 	// login is that one of them brings a cookie or types something, as for a login.
 	login bool
+	model bool // one of them asks a language model
 }
 
 // hidden stands in place of what may be secret. A server refuses a monitor that has it
@@ -47,6 +48,9 @@ type definition struct {
 	Timezone   string   `json:"timezone,omitzero"`
 	Notify     []string `json:"notify,omitempty"`
 	NotifyWhen []string `json:"notify_when,omitempty"`
+
+	NotifyAbout   string `json:"notify_about,omitzero"`
+	NotifySummary bool   `json:"notify_summary,omitzero"`
 }
 
 type page struct {
@@ -119,6 +123,7 @@ func (b *Backup) Monitors(ctx context.Context) (*File, error) {
 		d.compare()
 		d.schedule()
 		d.notify()
+		d.words()
 		d.rest()
 		text, err := wire.Write(d.definition)
 		if err != nil {
@@ -143,10 +148,13 @@ func (b *Backup) Monitors(ctx context.Context) (*File, error) {
 		if d.out == nil {
 			out.Hidden = out.Hidden || d.hidden
 			out.login = out.login || d.login
+			out.model = out.model || d.NotifyAbout != "" || d.NotifySummary
 		}
 		out.Monitors = append(out.Monitors, file.Shown{Name: name, Definition: text, About: append(about, d.comments...), Out: d.out != nil})
 	}
-	out.Names = to.names()
+	if out.Names = to.names(); out.model {
+		out.Names = append(out.Names, "WEBB_MODEL_URL", "WEBB_MODEL")
+	}
 	out.About = b.about(out, to, whole)
 	return out, nil
 }

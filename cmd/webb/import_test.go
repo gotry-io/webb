@@ -51,7 +51,7 @@ func TestImportFromChangedetection(t *testing.T) {
 	}
 	files := map[string]string{
 		"changedetection.json":                            `{"settings": {"application": {"notification_urls": ["ntfys://hush/topic"], "password": "hush", "scheduler_timezone_default": "Europe/Berlin"}, "requests": {"time_between_check": {"hours": 3}}}}`,
-		"11111111-1111-4111-8111-111111111111/watch.json": `{"date_created": 1, "url": "` + site.URL + `/pro", "title": "Pro", "include_filters": ["//p[1]"], "trigger_text": ["$20"], "text_should_not_be_present": ["Sold out"], "ignore_text": ["Updated"]}`,
+		"11111111-1111-4111-8111-111111111111/watch.json": `{"date_created": 1, "url": "` + site.URL + `/pro", "title": "Pro", "llm_intent": "a lower price", "include_filters": ["//p[1]"], "trigger_text": ["$20"], "text_should_not_be_present": ["Sold out"], "ignore_text": ["Updated"]}`,
 		"22222222-2222-4222-8222-222222222222/watch.json": `{"date_created": 2, "url": "` + site.URL + `/basic", "title": "Basic", "extract_text": ["/[0-9]+/"], "conditions": [{"field": "extracted_number", "operator": "<", "value": "15"}], "include_filters": ["p"],
 			"time_between_check": {"minutes": 30}, "time_between_check_use_default": false, "time_schedule_limit": {"enabled": true, "monday": {"enabled": true, "start_time": "08:00", "duration": {"hours": "10", "minutes": "30"}}}}`,
 		"33333333-3333-4333-8333-333333333333/watch.json": `{"date_created": 3, "url": "` + site.URL + `/form", "title": "Form", "method": "POST", "headers": {"Cookie": "hush"}}`,
@@ -59,7 +59,7 @@ func TestImportFromChangedetection(t *testing.T) {
 	out, errs, status := webb("import", "changedetection", backup(t, files))
 	want := `2 monitors, 1 with something left out: look for "left out" in the file.
 Not watched, and written as comments with the reason: form
-Next: read the file, set WEBB_NOTIFY_NTFY for the server, and try it with "webb monitor apply <file> --dry-run".
+Next: read the file, set WEBB_NOTIFY_NTFY, WEBB_MODEL_URL, WEBB_MODEL for the server, and try it with "webb monitor apply <file> --dry-run".
 `
 	if status != done || errs != want || strings.Contains(out, "hush") {
 		t.Fatalf("%d, %s\n%s\nwant\n%s", status, out, errs, want)
@@ -81,7 +81,7 @@ Next: read the file, set WEBB_NOTIFY_NTFY for the server, and try it with "webb 
 	files["22222222-2222-4222-8222-222222222222/watch.json"] = `{"url": hush`
 	out, errs, status = webb("import", "changedetection", backup(t, files))
 	want = `2 monitors.
-Next: read the file, set WEBB_NOTIFY_NTFY for the server, fill in what is …, and try it with "webb monitor apply <file> --dry-run".
+Next: read the file, set WEBB_NOTIFY_NTFY, WEBB_MODEL_URL, WEBB_MODEL for the server, fill in what is …, and try it with "webb monitor apply <file> --dry-run".
 webb: could not read the watch 22222222-2222-4222-8222-222222222222: it is not valid JSON
 `
 	if status != failed || errs != want {

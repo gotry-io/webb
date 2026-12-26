@@ -27,7 +27,7 @@ What can be read once can be monitored with the same options, and both give the 
 ## What sets it apart
 
 1. **One program for both.** Crawl a site, then keep watching it, with one set of options and one API.
-2. **All of it is yours to run.** Every feature is in the open source program. Nothing is kept for a hosted service, and webb sends nothing to anyone but the sites it reads and the destinations you name.
+2. **All of it is yours to run.** Every feature is in the open source program. Nothing is kept for a hosted service, and webb sends nothing to anyone but the sites it reads, and the destinations and the language model you name.
 3. **It says when it could not read.** A refusal, a challenge page, an error page or an empty shell is a failure with a name, never content and never "nothing changed".
 4. **Changes you can trust.** A change counts once a second read confirms it. Its notification is retried until it is delivered, and the original page is kept as evidence.
 5. **Easy to build on.** The command line, the API and the MCP server take the same options under the same names, so what was tried in a terminal can be copied into a program.

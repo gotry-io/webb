@@ -38,7 +38,7 @@ monitors:
   #  schedule: every 3h
 ```
 
-On standard error stands how many monitors there are and how many have something left out, which watches are not watched, which destinations the server needs, and what to do next.
+On standard error stands how many monitors there are and how many have something left out, which watches are not watched, which destinations the server needs and whether it needs a language model, and what to do next.
 
 What follows was checked against changedetection.io 0.71.5, its interface, its API's description and its backups, in December 2026.
 
@@ -59,7 +59,7 @@ A watch that cannot be read is named on standard error and at the top of the fil
 3. **What would watch something else is not watched.** A form that is sent with POST, or a page behind steps that webb cannot do, has no monitor that could stand in for it. Such a one is written as comments, whole, with the reason: nothing is lost, and it is one edit away from being used. Left out, it would have to be looked for in the old program. Written as if it worked, it would be silent about what it was made for.
 4. **No secret is printed,** see [below](#secrets).
 
-What webb itself would refuse is written as comments too, with what webb says of it. So the file can be applied once the server knows its [destinations](#destinations) and what is [secret](#secrets) is filled in.
+What webb itself would refuse is written as comments too, with what webb says of it. So the file can be applied once the server knows its [destinations](#destinations) and, where one is asked, a [language model](#a-language-model), and what is [secret](#secrets) is filled in.
 
 A command that writes to the server at once, as Miniflux takes a list of feeds and [DeltaWatch](https://deltawatch.ing/docs/import/) a backup of changedetection.io, is quicker and says less. The differences would be shown once, in a list, and what became of a watch would have to be found by comparing two programs. A file can be read beside the old one, corrected with an editor, and applied again.
 
@@ -101,7 +101,8 @@ A command that writes to the server at once, as Miniflux takes a list of feeds a
 | `trim_text_whitespace`, `ignore_whitespace` | nothing | webb compares so |
 | `strip_ignored_lines`, `render_anchor_tag_content` | nothing | What is excluded is not shown, and links are compared with their addresses, which is said at the top |
 | `track_ldjson_price_data` | the field `offers` | What a page says of its product for search engines |
-| `llm_intent`, `llm_change_summary` | said | webb asks no language model |
+| `llm_intent` | [`notify_about`](language-models.md#a-monitor) | The watch's own, and else that of its first group which has one. Beside `notify_when`, webb tells of what meets either, and changedetection.io of what meets both: said. The server needs a [language model](#a-language-model) |
+| `llm_change_summary` | `notify_summary` | webb writes a sentence or two in a form of its own, above the difference: said |
 
 ### When, and who is told
 
@@ -220,3 +221,7 @@ changedetection.io sends through [Apprise](https://github.com/caronc/apprise), w
 ```
 
 A name the server does not have is refused, so no monitor loses its destination without a word.
+
+### A language model
+
+Who had changes judged or summarized there has a key for it, and a watch with `llm_intent` is one that would tell of too much without it. So its words come over, and the top of the file says how the server learns of a [model](language-models.md#naming-a-model). A server without one refuses the monitor and says the same. `notify_about` is then taken out, to be told of every change, or replaced by a condition.

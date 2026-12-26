@@ -17,7 +17,7 @@ webb mcp                                           # the same for an AI assistan
 - **Tells of changes, not of noise.** A page that differs is read a second time, and only what both readings say is told: to a webhook, by email, or to Slack, Telegram, Discord or ntfy.
 - **Polite by default.** webb names itself, follows `robots.txt` when it crawls, spaces its requests and keeps `Retry-After`.
 - **The same in a terminal and in a program.** The command line and the [HTTP API](docs/design/api.md) take the same options under the same names.
-- **Yours.** One executable without a database server, a queue or an account. It sends nothing to anyone but the sites you name.
+- **Yours.** One executable without a database server, a queue or an account. It sends nothing to anyone but the sites you name, and a [language model](#ask-a-language-model) only where you ask one.
 
 Status: **in development** ([roadmap](docs/roadmap.md)). What is above works today.
 
@@ -183,6 +183,19 @@ claude mcp add webb -- webb mcp
 ```
 
 adds webb to Claude Code; [other assistants](docs/mcp.md) take one line or a few. The assistant can then read pages, find them on a site and read whole sites. It is told when a page could not be read, and it reaches the public internet only, unless you allow more. With `--server`, it can also [watch pages](docs/mcp.md#let-it-watch-pages) for you.
+
+### Ask a language model
+
+webb needs none. With a key of your own, at Anthropic, at a provider with an API like OpenAI's, or with a model on your machine, it can answer a question about a page and say which changes matter to you:
+
+```bash
+export WEBB_MODEL_URL=https://api.anthropic.com WEBB_MODEL=claude-opus-5-6 WEBB_MODEL_KEY=…
+webb scrape https://example.com/pricing --ask "The plans, with their monthly price in dollars"
+webb monitor add pricing https://example.com/pricing --schedule "every 1h" --notify team \
+  --notify-about "a price or what a plan includes changes; not new customer quotes" --notify-summary
+```
+
+It is asked only where you say so, and never decides whether a page changed. What it says is marked with its name, and a change it finds unimportant is kept with the reason. For monitors, the server has the three variables in its environment ([what it is given, and what it may cost](docs/design/language-models.md)).
 
 ### When a page cannot be read
 

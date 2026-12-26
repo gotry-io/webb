@@ -34,8 +34,6 @@ var leftovers = []leftover{
 	{"history_snapshot_max_length", "webb keeps what it read for 30 days, or as keep_days says", own},
 	{"ignore_status_codes", "for webb a page that answers with an error cannot be read, and it says so", own},
 	{"link_to_open", "webb's messages lead to the page itself", own},
-	{"llm_change_summary", "webb asks no language model", shared},
-	{"llm_intent", "webb asks no language model, and tells of every change. notify_when says what to wait for", shared},
 	{"notification_body", "webb writes its messages itself, with the difference in them", shared},
 	{"notification_screenshot", "webb's messages hold the difference as text", own},
 	{"notification_title", "webb writes its messages itself", shared},
@@ -47,7 +45,8 @@ var leftovers = []leftover{
 // those that hold no wish: what was seen, and how changedetection.io shows it.
 var others = strings.Fields(`
 	body browser_steps conditions conditions_match_logic content-type css_filter date_created fetch_backend
-	fetch_backend_group_mode headers ignore_text in_stock_only include_filters method minutes_between_check
+	fetch_backend_group_mode headers ignore_text in_stock_only include_filters llm_change_summary llm_intent
+	method minutes_between_check
 	notification_group_mode notification_muted notification_urls overrides_watch page_title paused
 	processor processor_config_restock_diff processor_group_mode proxy proxy_group_mode restock_settings
 	subtractive_selectors tag tags text_should_not_be_present time_between_check time_between_check_group_mode
@@ -113,6 +112,9 @@ func (b *Backup) about(f *File, to *destinations, whole bool) []string {
 	if len(to.all) > 0 {
 		out = append(out, "", "Messages go to these names, whose addresses the server reads from its environment:")
 		out = append(out, to.about()...)
+	}
+	if f.model {
+		out = append(out, "", "notify_about and notify_summary ask a language model, which the server reads from its environment too: WEBB_MODEL_URL is the address of the provider's API, WEBB_MODEL the model's name there, and WEBB_MODEL_KEY your key. What changedetection.io had for them is not taken out of the backup.")
 	}
 
 	out = append(out, "", "For all of them:")

@@ -275,8 +275,12 @@ func TestWhatBecomesOfAnOption(t *testing.T) {
 		"muted":                     {`"notification_muted": true, "notification_urls": ["json://example.com/hush"]`, ``, ``, []string{"notification_muted: it tells nobody"}, "notify:"},
 		"all are muted":             {`"notification_urls": ["json://example.com/hush"]`, `"all_muted": true`, ``, nil, "notify"},
 		"what the watch has itself": {`"notification_urls": ["jsons://example.com/hush"]`, `"notification_urls": ["slack://hush"]`, ``, []string{"notify:\n    - webhook\n"}, "slack"},
-		"other options": {`"filter_text_added": false, "filter_text_removed": true, "check_unique_lines": true, "llm_intent": "tell me", "link_to_open": "https://example.com/hush", "history_snapshot_max_length": 5, "ignore_status_codes": true, "trim_text_whitespace": true`, ``, ``,
-			[]string{"filter_text_added is left out", "check_unique_lines is left out", "llm_intent is left out", "link_to_open is left out", "history_snapshot_max_length is left out", "ignore_status_codes is left out"}, "hush"},
+		"other options": {`"filter_text_added": false, "filter_text_removed": true, "check_unique_lines": true, "link_to_open": "https://example.com/hush", "history_snapshot_max_length": 5, "ignore_status_codes": true, "trim_text_whitespace": true`, ``, ``,
+			[]string{"filter_text_added is left out", "check_unique_lines is left out", "link_to_open is left out", "history_snapshot_max_length is left out", "ignore_status_codes is left out"}, "hush"},
+		"what matters, in words": {`"llm_intent": "Tell me when the price falls\n\nbelow $300.\u001b[2J"`, ``, ``, []string{"schedule: every 3h\n    notify_about: Tell me when the price falls below $300.[2J\n", "# llm_intent: webb tells of a change when your language model finds that it matters. "}, "left out"},
+		"words and a condition":  {`"llm_intent": "a lower price", "trigger_text": ["In stock"]`, ``, ``, []string{"notify_when:\n    - page has 'In stock'\n    notify_about: a lower price\n", "finds that it matters, and also when notify_when is met, where changedetection.io asks for both. "}, "left out"},
+		"too many words":         {`"llm_intent": "` + strings.Repeat("a", 1001) + `"`, ``, ``, []string{"NOT WATCHED. webb would refuse it: notify_about: ", "#  notify_about: aaa"}, ""},
+		"a summary":              {`"llm_change_summary": "Three points, in German"`, ``, ``, []string{"schedule: every 3h\n    notify_summary: true\n", "the wording of llm_change_summary is left out: "}, "German"},
 		"an interval too short":  {`"time_between_check": {"seconds": 5}, "time_between_check_use_default": false`, ``, ``, []string{"every 1m\n", "time_between_check: it was 5s, and webb checks at most every minute"}, ""},
 		"an interval too long":   {`"time_between_check": {"weeks": 8}, "time_between_check_use_default": false`, ``, ``, []string{"every 720h\n"}, ""},
 		"an interval with hours": {`"time_between_check": {"days": 2}, "time_between_check_use_default": false, "time_schedule_limit": {"enabled": true, "sunday": {"enabled": true, "start_time": "00:00", "duration": {"hours": "24", "minutes": "00"}}}`, ``, ``, []string{"every 24h on sundays\n", "it was 48h; with hours or days it is at most a day", "it names no time zone"}, "timezone:"},
@@ -340,6 +344,8 @@ func TestGroups(t *testing.T) {
 		"a browser":                        {`"fetch_backend": "system"`, `"fetch_backend": "html_webdriver"`, `"fetch_backend": "html_webdriver", "fetch_backend_group_mode": "fallback"`, "browser: always\n", ""},
 		"a proxy":                          {`"proxy": null`, `"proxy": "ui-a", "proxy_group_mode": "replace"`, `"a": 0`, "proxy is left out", ""},
 		"a processor":                      {`"processor": "text_json_diff"`, `"processor": "restock_diff", "processor_group_mode": "fallback", "overrides_watch": true, "processor_config_restock_diff": {"in_stock_processing": "off", "follow_price_changes": true, "price_change_min": 20, "price_change_max": "50.5"}`, `"a": 0`, "    notify_when:\n    - price falls and price below 20\n    - price falls and price above 50.5\n    - price rises and price below 20\n    - price rises and price above 50.5\n", "stock:"},
+		"what matters to a group":          {`"llm_intent": ""`, `"llm_intent": "a lower price"`, `"llm_intent": "a new product", "llm_change_summary": "short"`, "    notify_about: a lower price\n    notify_summary: true\n", "new product"},
+		"what matters to a watch":          {`"llm_intent": "a lower price"`, `"llm_intent": "a new product"`, `"a": 0`, "    notify_about: a lower price\n", "new product"},
 		"messages of the main settings":    {`"a": 0`, `"notification_urls": ["slack://hush"], "notification_group_mode": "off", "notification_body": "hush"`, `"a": 0`, "notify:\n    - discord\n", "left out"},
 		"messages of a group":              {`"a": 0`, `"notification_urls": ["slack://hush"], "notification_body": "hush"`, `"notification_urls": ["ntfy://hush"]`, "notify:\n    - slack\n", "ntfy"},
 		"messages of a group beside":       {`"notification_urls": ["tgram://hush"]`, `"notification_urls": ["slack://hush"], "notification_group_mode": "add"`, `"notification_urls": ["ntfy://hush"], "notification_group_mode": "add"`, "notify:\n    - slack\n    - ntfy\n    - telegram\n", "discord"},
@@ -626,5 +632,24 @@ func TestWhateverABackupHolds(t *testing.T) {
 	}
 	if out == 0 || out > 320 {
 		t.Errorf("%d of 400 are not watched: the test shows little", out)
+	}
+}
+
+func TestTheServerNeedsALanguageModel(t *testing.T) {
+	backup := func(options string) string {
+		return zipOf(t, map[string]string{
+			newForm:               `{"settings": {"application": {"notification_urls": ["discord://hush"], "llm": {"api_key": "hush"}}}}`,
+			first + "/watch.json": `{"url": "https://example.com/", ` + options + `}`,
+		})
+	}
+	const top = "# notify_about and notify_summary ask a language model"
+	f, out := made(t, backup(`"llm_intent": "a lower price"`))
+	if !slices.Equal(f.Names, []string{"WEBB_NOTIFY_DISCORD", "WEBB_MODEL_URL", "WEBB_MODEL"}) || !strings.Contains(out, top) || strings.Contains(out, "hush") {
+		t.Errorf("%v\n%s", f.Names, out)
+	}
+	for _, options := range []string{`"title": "a"`, `"llm_intent": "a lower price", "paused": true`} {
+		if f, out := made(t, backup(options)); !slices.Equal(f.Names, []string{"WEBB_NOTIFY_DISCORD"}) || strings.Contains(out, top) {
+			t.Errorf("%s: %v\n%s", options, f.Names, out)
+		}
 	}
 }
