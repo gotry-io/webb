@@ -1,0 +1,33 @@
+name: Something does not work
+description: webb fails, or reads a page wrongly
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What did you run, and what came?
+      description: The command or request with its output. Leave out tokens, cookies and passwords.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+      description: For a page that is read wrongly, which part is missing, wrong or too much.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: What `webb version` prints.
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      placeholder: Ubuntu 24.04 on arm64, Chrome 159
+    validations:
+      required: true

@@ -4,7 +4,7 @@ Thanks for your interest. People act on what webb tells them a page says, so cha
 
 ## Before you start
 
-- **Bugs:** open an issue with the version (`webb version`), the platform, the command or request, what you expected and what happened. For a page that is read wrongly, include its address and the part that is wrong.
+- **Bugs:** open an issue with what its form asks for. For a page that is read wrongly, include its address and the part that is wrong.
 - **Security issues:** do not open a public issue; see [SECURITY.md](SECURITY.md).
 - **Features and design changes:** open an issue first, so that we agree on the design before you write code. The [scope](docs/vision.md#scope) says what belongs in webb.
 

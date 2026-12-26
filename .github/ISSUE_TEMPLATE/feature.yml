@@ -1,0 +1,16 @@
+name: Something is missing
+description: Propose a feature or a change of the design
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to do?
+      description: The task, rather than the feature. What webb is for is in docs/vision.md, and what is planned in docs/roadmap.md.
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How could webb do it?
+      description: What you do today, and how other tools solve it.
