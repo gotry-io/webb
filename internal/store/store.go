@@ -101,6 +101,7 @@ CREATE TABLE pages (
 	asked    TEXT NOT NULL,              -- a digest of how the site was asked for it
 	made     TEXT NOT NULL,              -- a digest of what makes what is held of the response
 	known    INTEGER NOT NULL DEFAULT 0, -- the change whose response is what is held, 0 for none
+	whole    INTEGER NOT NULL,           -- 1 when what is held is all of the page but its frame
 	held     BLOB,                       -- what it said, as comparing keeps it, compressed; null until it was read
 	doubt    BLOB,                       -- what it said when it was found to differ, until it is read again
 	aside    TEXT,                       -- what differed the last time and was not told, as JSON

@@ -55,6 +55,8 @@ A page is compared with what it said when it was last told of, or read for the f
 
 A page is read the same way on every check. One with scripts is read [both ways](reading.md#two-ways-to-read) each time, where a crawl would learn to leave Chromium out: what the scripts add would seem to go and to come back. When Chromium fails, the plain answer can still show that the page says the same. If it differs, the page is an `error`. For pages known to be whole without their scripts, `"browser": "never"` is faster.
 
+A page whose [main content](reading.md#main-content) was once taken to be all of it but its frame is read like that from then on, also when its `main` would count now. One that stands near the bound would seem to lose its menus and to get them back, and all of the page holds its `main`, so nothing is missed. The other way is a change: what holds most of the page has moved out of its `main`.
+
 ### What does not count
 
 A message about nothing teaches its reader to ignore the next one, and a change that is not told is worse still. So webb leaves out only what a general rule gives a reason for, and tells everything else. What it left out is listed with the page, under `set_aside`:

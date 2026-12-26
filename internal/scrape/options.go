@@ -87,6 +87,7 @@ type Options struct {
 
 	Sites *Sites `json:"-"` // what a crawl has learned
 	Found bool   `json:"-"` // a crawl came upon the page, and its user did not name it
+	Whole bool   `json:"-"` // its main content is all but its frame, whatever it calls main
 
 	visit      *session.Visit // the session as the page uses it, nil when it uses none
 	selection  content.Selection

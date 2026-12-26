@@ -3,6 +3,7 @@ package monitors
 import (
 	"bytes"
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -356,6 +357,48 @@ func TestWhatTwoReadsDisagreeOnIsNoChange(t *testing.T) {
 	b.show(map[string]string{"/b": "two|503"})
 	b.want("the second failed", b.comes("n"), "")
 	b.want("it stands", b.stands("n"), "/b error")
+}
+
+func TestAPageNearTheBoundOfItsMainContent(t *testing.T) {
+	// With $20 its main holds less than a quarter of the page, and with $200 it does not.
+	page := func(price string) string {
+		return "It costs " + price + "</main><div>" + strings.Repeat("menu", 8) + "</div><main>"
+	}
+	b := newBench(t, map[string]string{"/all": page("$20"), "/main": page("$200")})
+	b.put("m", `{"urls": ["@/all", "@/main"], "schedule": "every 1h"}`)
+	b.comes("m")
+	differs := func(path string) string {
+		t.Helper()
+		changes, err := b.store.Changes(t.Context(), "m", 0, 1<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		slices.Reverse(changes)
+		i := slices.IndexFunc(changes, func(c *store.Change) bool { return c.URL == b.site+path })
+		var d compare.Difference
+		if err := json.Unmarshal(changes[i].Difference, &d); err != nil {
+			t.Fatal(err)
+		}
+		return d.Text(1000)
+	}
+
+	b.show(map[string]string{"/all": page("$200"), "/main": page("$20")})
+	b.want("the price changed", b.comes("m"), "changed /all, changed /main")
+	if got := differs("/all"); strings.Contains(got, "- menu") || !strings.Contains(got, "+ It costs $200") {
+		t.Errorf("all of a page seems to have lost its menu:\n%s", got)
+	}
+	if got := differs("/main"); !strings.Contains(got, "+ menu") {
+		t.Errorf("what left the main content is not told:\n%s", got)
+	}
+	b.want("afterwards", b.comes("m"), "")
+	b.show(map[string]string{"/main": page("$200")})
+	b.want("the price changed again", b.comes("m"), "changed /main")
+	if got := differs("/main"); strings.Contains(got, "- menu") {
+		t.Errorf("a page that is watched whole seems to have lost its menu:\n%s", got)
+	}
+
+	b.put("m", `{"urls": ["@/all", "@/main"], "schedule": "every 1h", "page": {"exclude": [".ad"]}}`)
+	b.want("its definition is written anew", b.comes("m"), "")
 }
 
 func TestAPageThatCannotBeRead(t *testing.T) {

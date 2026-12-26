@@ -51,6 +51,7 @@ type Page struct {
 	Anchors  []content.Anchor
 	Keys     []string // what tells each of the entries from the others, in their order
 	Original []byte   // the response as it was served, or as Chromium rendered it
+	Whole    bool     // its main content is all but its frame
 
 	// Missing is why Chromium could not add what the page's scripts do, nil when it could
 	// or when there is none.
@@ -326,6 +327,7 @@ func (r *Reader) document(ctx context.Context, resp *fetch.Response, image []byt
 	}
 	c, err := &content.Content{}, unmade
 	if unmade == nil {
+		o.selection.Whole = o.Whole
 		c, err = content.Of(ctx, body, contentType, resp.URL, o.selection, o.InlineImages)
 	}
 	switch {
@@ -336,7 +338,7 @@ func (r *Reader) document(ctx context.Context, resp *fetch.Response, image []byt
 		return nil, held{}, err
 	}
 	h := held{Scripts: c.Scripts && kind == "", Shell: c.Shell, Letters: c.Letters}
-	page := &Page{Anchors: c.Anchors, Original: resp.Body, Document: Document{
+	page := &Page{Anchors: c.Anchors, Original: resp.Body, Whole: c.Whole, Document: Document{
 		FinalURL: resp.URL, Status: resp.Status, ContentType: resp.Type, Metadata: c.Metadata, PDFPages: pages, Warning: warning,
 	}}
 	if c.Empty && (o.wants(Markdown) || o.wants(HTML) || o.wants(Links)) {

@@ -28,6 +28,7 @@ const MaxHTML = 10 << 20
 // A Selection says which part of a page is its content.
 type Selection struct {
 	Main    bool // the main content, without the page's frame
+	Whole   bool // of the main content, all but the frame, whatever the page calls main
 	Include []*Selector
 	Exclude []*Selector
 }
@@ -58,6 +59,7 @@ type Content struct {
 	Links    []string // of the content, each once
 	Metadata Metadata
 	Anchors  []Anchor // of the whole page, its frame included
+	Whole    bool     // the main content is all but the frame: no part of the page is it
 	Empty    bool     // the selection holds nothing a reader would see
 	Letters  int      // of the content's text, spaces not counted
 	Scripts  bool     // the page holds scripts, which may change it
@@ -186,7 +188,8 @@ func ofHTML(ctx context.Context, body []byte, contentType, address string, s Sel
 	c := &Content{Metadata: metadataOf(doc, base), Scripts: scripted(doc)}
 	c.Shell = c.Scripts && letters(cascadia.Query(doc, cascadia.MustCompile("body"))) < fewLetters
 	c.Anchors = anchors(b, doc)
-	roots := s.of(ctx, doc)
+	roots, whole := s.of(ctx, doc)
+	c.Whole = whole
 	for _, root := range roots {
 		tidy(b, root)
 	}
@@ -231,8 +234,9 @@ var (
 const mostly = 4
 
 // of are the elements the content is in, in the page's order, with what is not part of
-// it taken out. They are not to be used once ctx is done.
-func (s Selection) of(ctx context.Context, doc *html.Node) []*html.Node {
+// it taken out, and whether they are all but the page's frame. They are not to be used once
+// ctx is done.
+func (s Selection) of(ctx context.Context, doc *html.Node) (roots []*html.Node, whole bool) {
 	remove := func(m *Selector, unless func(*html.Node) bool) {
 		for _, n := range outermost(ctx, doc, m) {
 			if unless == nil || !unless(n) {
@@ -254,9 +258,9 @@ func (s Selection) of(ctx context.Context, doc *html.Node) []*html.Node {
 	}
 	switch {
 	case len(s.Include) > 0:
-		return outermost(ctx, doc, s.Include...)
+		return outermost(ctx, doc, s.Include...), false
 	case !s.Main:
-		return []*html.Node{doc}
+		return []*html.Node{doc}, false
 	}
 	remove(navigation, nil)
 	own := func(n *html.Node) bool { return within(n, atom.Article, atom.Section) }
@@ -269,6 +273,9 @@ func (s Selection) of(ctx context.Context, doc *html.Node) []*html.Node {
 	// chosen are the elements that match and hold something, none when most of the
 	// content is elsewhere.
 	chosen := func(m *Selector) []*html.Node {
+		if s.Whole {
+			return nil
+		}
 		found := slices.DeleteFunc(outermost(ctx, doc, m), func(n *html.Node) bool { return !shows(n) })
 		held := 0
 		for _, n := range found {
@@ -280,13 +287,13 @@ func (s Selection) of(ctx context.Context, doc *html.Node) []*html.Node {
 		return found
 	}
 	if found := chosen(mains); len(found) > 0 {
-		return found
+		return found, false
 	}
 	if found := chosen(articles); len(found) == 1 {
-		return found
+		return found, false
 	}
 	remove(frame, own)
-	return []*html.Node{doc}
+	return []*html.Node{doc}, true
 }
 
 // outermost are the elements any of the selectors match, in the page's order, without

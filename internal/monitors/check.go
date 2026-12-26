@@ -251,12 +251,17 @@ func (c *check) took(r site.Result) error {
 	if len(r.Page.Markdown) > compare.MaxMarkdown {
 		return c.failed(p, failure.New(failure.TooLarge, "the page's Markdown is larger than %d MB, and is not compared", compare.MaxMarkdown>>20))
 	}
-	now := said(r.Page)
 	if p.Held != nil && p.Asked == c.asked && p.Made != c.made {
 		if err := c.remake(p); err != nil {
 			return err
 		}
 	}
+	if p.Held != nil && p.Asked == c.asked && p.Whole && !r.Page.Whole && r.Page.Markdown != "" {
+		if err := c.whole(r.Page); err != nil {
+			return err
+		}
+	}
+	now := said(r.Page)
 	if p.Held == nil || p.Asked != c.asked {
 		if r.Page.Missing != nil {
 			return c.failed(p, r.Page.Missing)
@@ -302,8 +307,23 @@ func (c *check) remake(p *store.Watched) error {
 	if err := json.Unmarshal(p.Held, &held); err != nil {
 		return err
 	}
+	p.Whole = page.Whole
 	p.Held, err = written(held.Remade(said(page)))
 	return err
+}
+
+// whole takes all of a page but its frame for its main content, as it was taken before
+// (docs/design/monitoring.md, What is compared). Where that cannot be done, the page stays
+// as it was read.
+func (c *check) whole(page *scrape.Page) error {
+	o := c.def.Page
+	o.Whole = true
+	all, err := c.crawler.Reader.Remake(c.ctx, &fetch.Response{URL: page.FinalURL, Status: page.Status, Type: page.ContentType, Body: page.Original, At: page.ReadAt}, o)
+	if err != nil {
+		return c.ctx.Err()
+	}
+	page.Markdown, page.Whole = all.Markdown, all.Whole
+	return nil
 }
 
 // keep stores what the monitor holds of a page, and what happened to it.
@@ -345,6 +365,9 @@ func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) err
 		changes = append(changes, &store.Change{URL: p.URL, At: page.ReadAt, Kind: store.PageRecovered, Title: page.Title})
 	}
 	p.Status = store.Same
+	if p.Held == nil || p.Asked != c.asked || r.Difference != nil {
+		p.Whole = page.Whole
+	}
 	if p.Held == nil || r.Difference != nil {
 		change := &store.Change{URL: p.URL, At: page.ReadAt, Kind: store.PageNew, First: p.First, Title: page.Title, Original: page.Original, Type: page.ContentType, Final: page.FinalURL}
 		p.Status = store.New
