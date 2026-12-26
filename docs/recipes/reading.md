@@ -166,6 +166,34 @@ webb scrape https://shop.example.com/search \
 
 `--wait-for` names what must be there in the end, so a page on which a step went wrong is a failure and not a short answer. [All actions](../design/actions.md).
 
+## What a page shows in a frame
+
+A page can show another one within it: a status board, a price table, a map, a form. One of the same site is read with the page. In the place of any other stands a link on a line of its own:
+
+```bash
+webb scrape https://example.com/status
+```
+
+```markdown
+# Status
+
+We tell you here when something does not work.
+
+[Current incidents](https://status.example.net/board?of=example)
+```
+
+webb did not read what stands there. Read or watch it by its own address:
+
+```bash
+webb scrape 'https://status.example.net/board?of=example'
+webb monitor add incidents 'https://status.example.net/board?of=example' --schedule "every 15m"
+```
+
+- When the page holds nothing but such a frame, it fails as `empty`, and the message names the address.
+- `--exclude iframe` leaves out all frames, `--include 'iframe[title="Prices"]'` takes one.
+
+[Which frames count](../design/reading.md#frames).
+
 ## A page in another language, or as a phone shows it
 
 ```bash

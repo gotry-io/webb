@@ -1,0 +1,99 @@
+package browser
+
+import (
+	_ "embed"
+	"encoding/json"
+	"html"
+	"regexp"
+	"slices"
+
+	"github.com/chromedp/cdproto/network"
+
+	"github.com/gotry-io/webb/internal/content"
+	"github.com/gotry-io/webb/internal/fetch"
+	"github.com/gotry-io/webb/internal/scrape"
+)
+
+const (
+	looksAt       = 1000 // frames of a page, to see whether they are seen
+	mostFrames    = 50   // of the page's own that are filled
+	deepestFrames = 3    // in one another
+)
+
+//go:embed capture.js
+var capturing string
+
+// A wish is what is asked of a page that is to be read (capture.js).
+type wish struct {
+	Most           int      `json:"most"`
+	Looks          int      `json:"looks"`
+	Frames         int      `json:"frames"`
+	Deep           int      `json:"deep"`
+	Thinnest       int      `json:"thinnest"`
+	Advertisements [][2]int `json:"advertisements"`
+	Late           bool     `json:"late"`
+	Typed          bool     `json:"typed"`
+}
+
+// A sight is the page's document as a script finds it.
+type sight struct {
+	HTML, URL, Type string
+	Empty           bool // it has no element
+	Late            bool // frames of its own are being loaded, that had waited to be scrolled to
+	response        *network.Response
+}
+
+// look finds the document, for which it waits a little while there is none: another one
+// may be about to take its place.
+func (p *page) look() (sight, error) {
+	w := wish{Most: content.MaxHTML, Looks: looksAt, Frames: mostFrames, Deep: deepestFrames, Thinnest: content.Thinnest, Advertisements: content.Advertisements, Late: true,
+		Typed: slices.ContainsFunc(p.Options.Actions, func(a scrape.Action) bool { return a.Fill != "" })}
+	for began := p.clock.Now(); ; {
+		text, err := json.Marshal(w)
+		if err != nil {
+			return sight{}, err
+		}
+		before := p.showing()
+		now, err := evaluate[sight](p, "("+capturing+")("+string(text)+")")
+		if err != nil {
+			return now, err
+		}
+		same := before == p.showing() // or the answer may be another document's
+		switch {
+		case now.Late:
+			w.Late = false
+			if err := p.did(quiet); err != nil {
+				return now, err
+			}
+			continue
+		case same && (!now.Empty || p.clock.Now().Sub(began) >= doubt):
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			now.response = before.response
+			return now, nil
+		}
+		if err := p.clock.Sleep(p.ctx, poll); err != nil {
+			return now, err
+		}
+	}
+}
+
+// framed finds the pages that a page has in its frames.
+var framed = regexp.MustCompile(` srcdoc="[^"]*"`)
+
+// check is the failure that a page stands for, nil for a page. A challenge in one of its
+// frames is none of the page's, and none of its content either: the frame stays unfilled.
+func (p *page) check(r *fetch.Response) error {
+	alone := *r
+	alone.Body = framed.ReplaceAll(r.Body, nil)
+	if err := p.client.Check(&alone); err != nil {
+		return err
+	}
+	r.Body = framed.ReplaceAllFunc(r.Body, func(own []byte) []byte {
+		if p.client.Check(&fetch.Response{URL: r.URL, Status: 200, Type: r.Type, Body: []byte(html.UnescapeString(string(own)))}) != nil {
+			return nil
+		}
+		return own
+	})
+	return nil
+}

@@ -88,6 +88,10 @@ func TestPagesThatAskForMuch(t *testing.T) {
 		{"formulas in one another", "<p><math>" + r("<msup><mrow><mi>a</mi>", 200) + r("<mfrac><mi>a</mi><mi>b</mi></mfrac>", 50_000), nil},
 		{"formulas beside pictures", "<p>" + r("<b><math><mi>a</mi></math></b><i aria-hidden=true>a</i>", 50_000), nil},
 		{"a table with an empty column", "<table>" + r("<tr><td><td>a<td>b", 50_000) + "</table>", nil},
+		{"frames of other sites in forms", r("<form>a<iframe src=https://other.example/></iframe></form>", 50_000), nil},
+		{"frames written out in the page", r("<iframe srcdoc='<p>a'></iframe>", 100_000), nil},
+		{"frames in one another", r("<iframe srcdoc='", 1) + r("<div>", 300) + r("<iframe srcdoc=&quot;"+r("<p>", 300)+"&quot;></iframe>", 5000) + "'>", nil},
+		{"links to a long address in a frame", "<iframe srcdoc='<base href=http://example.com/" + r("a", 100_000) + "/>" + r("<a href=b>c</a>", 2000) + "'>", []failure.Code{large}},
 		{"JSON of many things", `<script type="application/ld+json">[` + r("{},", 200_000) + "{}]</script>a", nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {

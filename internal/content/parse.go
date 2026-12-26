@@ -22,9 +22,16 @@ const MaxNodes = 2_000_000
 // ParseHTML reads HTML into a tree, as browsers do, whose texts and attributes hold only
 // what a text may.
 func ParseHTML(ctx context.Context, text []byte) (*html.Node, error) {
-	doc, err := parse(ctx, text)
+	doc, _, err := parseHTML(ctx, text, 0)
+	return doc, err
+}
+
+// parseHTML is ParseHTML for a part of a page whose others hold so many elements, texts and
+// attributes. It also returns how many they hold with it.
+func parseHTML(ctx context.Context, text []byte, others int) (*html.Node, int, error) {
+	doc, nodes, err := parse(ctx, text, others)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	for n := range doc.Descendants() {
 		n.Data = chars.Clean(n.Data)
@@ -38,7 +45,7 @@ func ParseHTML(ctx context.Context, text []byte) (*html.Node, error) {
 			}
 		}
 	}
-	return doc, nil
+	return doc, nodes, nil
 }
 
 // parse reads HTML into a tree.
@@ -48,18 +55,18 @@ func ParseHTML(ctx context.Context, text []byte) (*html.Node, error) {
 // elements that way, inside one call of a library that cannot be interrupted. So the
 // library is given the page tag by tag, and between two of them it is seen what it has
 // repeated and what the next tag can make it repeat.
-func parse(ctx context.Context, text []byte) (*html.Node, error) {
-	f := &feeder{ctx: ctx, text: text}
+func parse(ctx context.Context, text []byte, others int) (*html.Node, int, error) {
+	f := &feeder{ctx: ctx, text: text, nodes: others}
 	doc, err := html.ParseWithOptions(f, watched(html.ParseOptionEnableScripting(true), f.watch))
 	switch {
 	case f.err != nil:
-		return nil, f.err
+		return nil, 0, f.err
 	case err != nil && strings.Contains(err.Error(), "open stack of elements exceeds"):
-		return nil, failure.New(failure.TooLarge, "the page's elements are nested too deep in one another")
+		return nil, 0, failure.New(failure.TooLarge, "the page's elements are nested too deep in one another")
 	case err != nil:
-		return nil, failure.New(failure.UnsupportedType, "the page is not HTML that can be read: %w", err)
+		return nil, 0, failure.New(failure.UnsupportedType, "the page is not HTML that can be read: %w", err)
 	}
-	return doc, nil
+	return doc, f.nodes, nil
 }
 
 // watched is an option of the library that shows its parser and does nothing else. The
@@ -76,7 +83,7 @@ type feeder struct {
 	text  []byte
 	at    int // how much was given
 	until int // where the piece being given ends
-	nodes int // that the tree may hold by now
+	nodes int // that the tree may hold by now, and other parts of the page
 	err   error
 
 	// What the library's parser knows: the elements that are open, those among them and

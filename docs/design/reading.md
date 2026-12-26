@@ -14,8 +14,8 @@ One page is read for an address and options, and gives formats, [values and entr
 
 | The answer | Then |
 |---|---|
-| a page that holds scripts | it is read in Chromium too, and the [fuller one](#the-fuller-answer) is given ([ADR 0009](../adr/0009-read-both-ways.md)) |
-| a page without scripts, or anything that is not a page | that is the answer |
+| a page that holds scripts, or a [frame of its own](#frames) | it is read in Chromium too, and the [fuller one](#the-fuller-answer) is given ([ADR 0009](../adr/0009-read-both-ways.md)) |
+| a page with neither, or anything that is not a page | that is the answer |
 | `refused`, `challenge`, `http_error` or `network` | Chromium tries once. If it fails too, the first failure is reported |
 | any other failure | that is the answer |
 
@@ -52,7 +52,7 @@ When Chromium fails, and the plain answer holds what was asked for, that is give
 - What webb asks of a page is asked beside the page's scripts: it has the same document, and nothing of what they have put in the place of the browser's own functions.
 - What a browser that webb started tells by itself of a page is in the page's words, such as an address it asks for or what it sends there. A text of it is cut after 64 KB, and what is over 256 KB even so is left out.
 - The page's requests go through a proxy inside webb, its only way out. What Chrome would ask Google by itself, such as for updates, goes nowhere.
-- A page is ready when its document is complete and its requests have been quiet for 500 ms, for at most 10 seconds. Only those count that can add to what is read: documents, scripts, styles and data that the page itself asks for, and for a screenshot also its images and fonts and what its frames ask for. A request that brought nothing for 4 seconds, such as one a page keeps open to be told news, is not waited for. Then the [`actions`](actions.md) are done, `wait_for` waits for a selector to match, and `wait` for a time to pass.
+- A page is ready when its document is complete and its requests have been quiet for 500 ms, for at most 10 seconds. Only those count that can add to what is read: documents, scripts, styles and data that the page itself or a [frame of its own](#frames) asks for, and for a screenshot also its images and fonts and what its other frames ask for. A request that brought nothing for 4 seconds, such as one a page keeps open to be told news, is not waited for. Then the [`actions`](actions.md) are done, `wait_for` waits for a selector to match, and `wait` for a time to pass.
 - A page that leads on by itself, by a script or a refresh, is read where it ends. When it ends nowhere, that is its failure and not a page: `address_not_allowed` for an address webb may not reach, `network` for one that cannot be opened or a page that is cut short, `browser` for `about:blank` or a page that a script made up under an address of its own (`blob:`). One that leaves for a download or a mail is read as it was.
 - A page that fails on the way is the failure it is at once, whatever was being done. One whose scripts take everything out of it has 3 seconds to put something in its place; then it is `empty`.
 - When the browser gives a page up, as it does when the machine is short of memory, the page fails with `browser` at once. A browser that has ended, or answers nothing when a page's time is over, is replaced: the next page is shown in a new one.
@@ -106,13 +106,41 @@ Compared in December 2026, from their documentation:
 
 Scores and lists of names find more of the frame on the pages they were made with. They also drop a short paragraph or a table now and then, and whoever watches a page would be told of a change when a score moves over its bound.
 
+## Frames
+
+A page can show other pages within it, in an `iframe` or, on old sites, in a `frame` each: a video, a map, a table of prices, a player. Advertisements, consent dialogs and what counts visitors stand in frames too. In the place of each, webb writes:
+
+| A frame | In its place |
+|---|---|
+| that is the page's own: from the same scheme, host and port, or written out in the page (`srcdoc`) | What it holds, as if it stood in the page |
+| of another site | A link to it, on a line of its own. Its text is what the frame calls itself (`title`, `aria-label`), or else its host |
+| that nobody sees, or that is none of the content | Nothing |
+
+- **The last are** frames that hide themselves or are under 10 pixels wide or high; those that stand over the page and do not scroll with it, such as consent dialogs; those that declare themselves decoration (`role="presentation"`, `aria-hidden`) or stand in a form, such as captchas and fields for a card; those of another site in exactly one of the [sizes for advertisements](https://www.iab.com/newadportfolio/); and those without an address, which scripts fill: they mostly hold advertisements. A form around most of a page is no form for this.
+- **A frame in a hidden part of the page,** such as a tab that is not open, stays when it has a name, as the text beside it does. One beside the page does not, where captchas keep theirs until they are wanted.
+- **What a frame of another site shows is not read.** The link says that there is something, and is the address to read it by: `webb scrape`, or a monitor of its own. A page that holds nothing beside such a frame is `empty`, and the failure names the address.
+- **The page's own frames are filled by Chromium.** A plain request brings the page without them, so in `auto` a page that has one is read in Chromium too, even without scripts. With `never`, they are links.
+- **To the options, a frame is an element** that holds what stands in its place: `"exclude": ["iframe"]` leaves all of them out, `"include": ["iframe[title='Prices']"]` takes one, and a [rule](extraction.md) for `.price` finds one in the page's own frames as well. The [main content](#main-content) is looked for in the page and not in its frames.
+- **Its links are the page's,** in `links` and for a [crawl](crawling.md), and so is the link in the place of a frame.
+- **`raw`** has the page's own frames in it, as Chromium rendered them: each `iframe` holds its page in `srcdoc`, and one that nobody sees is `hidden`. A browser shows such a file as the page was.
+- **Bounds:** the first 50 of a page's own frames are filled, up to three in one another, as far as the page stays below the [limit](#limits) for HTML. The others are links, and so is one that could not be loaded. Whether a frame can be seen is looked at for the first 1,000.
+
+What was decided, after reading 58 public pages with and without it in December 2026:
+
+- **Without an option.** Ten of the pages had a frame worth something: a video, examples of code, a table of markets, the login of a site, a player, a manual that is all frames. On the other 48 nothing changed, though many of them hold frames. The most links in place of frames were 21, for the examples in an article.
+- **Not the text of other sites' frames.** It is not the page's, it often is a player's buttons, and Chromium runs each in a process of its own, whose end the page is not told: waiting for them made some pages take seconds longer.
+- **No list of addresses** to know an advertisement by. It would never be complete, and somebody would have to keep it.
+- **A link has the whole address,** since some hold in their query which video or map it is. A part of it that is another one each time is no change to a [monitor](monitoring.md#what-does-not-count): its two readings disagree about it.
+
+Compared, from their documentation: Firecrawl puts the content of frames into the page and leaves out those for advertisements, captchas and the like by itself; `includeFrames` has all of them or none. Crawl4AI does so with `process_iframes`, and Zyte with `includeIframes`, both off by default. Without them, neither says that a page had any.
+
 ## Formats
 
 | Format | Contents |
 |---|---|
 | `markdown` | The content as GitHub-flavored Markdown, with absolute links |
 | `html` | The content as HTML, without scripts and styles, with absolute links |
-| `raw` | The page as it was sent, or as Chromium rendered it |
+| `raw` | The page as it was sent, or as Chromium rendered it with [its own frames](#frames) |
 | `links` | The addresses the content links to, each once, in order |
 | `screenshot` | A PNG of the window, of the whole page with `full_page`, or of the elements in `include` ([screenshots.md](screenshots.md#taking-one)) |
 

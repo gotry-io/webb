@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -70,12 +69,14 @@ type page struct {
 	mu       sync.Mutex
 	unnamed  []string // hosts that were asked for data without the session, which does not name them
 	frame    cdp.FrameID
-	known    map[cdp.LoaderID]*document      // that the page showed, or meant to
-	shown    *document                       // what the browser shows
-	coming   *document                       // what is to take its place, nil when nothing is
-	acted    time.Time                       // when the last action was done, zero when none was
-	underWay map[network.RequestID]time.Time // requests that the page is not ready without, and when each last brought something
-	quietAt  time.Time                       // when the last of them ended
+	known    map[cdp.LoaderID]*document        // that the page showed, or meant to
+	frames   map[cdp.FrameID]bool              // those within it that show a page of its own host, or are to
+	shown    *document                         // what the browser shows
+	coming   *document                         // what is to take its place, nil when nothing is
+	acted    time.Time                         // when the last action was done, zero when none was
+	underWay map[network.RequestID]time.Time   // requests that the page is not ready without, and when each last brought something
+	asking   map[network.RequestID]cdp.FrameID // the frames within it that ask for some of them
+	quietAt  time.Time                         // when the last of them ended
 }
 
 // A document is what the main frame shows, or is about to.
@@ -90,7 +91,8 @@ type document struct {
 // page is a page that is to be shown in a tab, whose context end ends.
 func (b *Browser) page(tab context.Context, end context.CancelFunc, v scrape.View) *page {
 	p := &page{View: v, ctx: tab, end: end, heard: &b.heard, large: b.large, clock: b.o.Clock, client: b.o.Client,
-		underWay: map[network.RequestID]time.Time{}, known: map[cdp.LoaderID]*document{}}
+		underWay: map[network.RequestID]time.Time{}, asking: map[network.RequestID]cdp.FrameID{},
+		known: map[cdp.LoaderID]*document{}, frames: map[cdp.FrameID]bool{}}
 	p.shown = &document{origin: p.origin()}
 	return p
 }
@@ -301,10 +303,25 @@ func (p *page) listen(ev any) {
 				p.coming.host, p.coming.origin = to.Hostname(), to.Scheme+"://"+to.Host
 			}
 			p.known[e.LoaderID] = p.coming
+		} else if e.Type == network.ResourceTypeDocument {
+			to, err := url.Parse(e.Request.URL)
+			p.frames[e.FrameID] = err == nil && to.Scheme+"://"+to.Host == p.shown.origin
 		}
 		if p.awaits(e) {
 			p.underWay[e.RequestID] = p.clock.Now()
+			if p.frames[e.FrameID] {
+				p.asking[e.RequestID] = e.FrameID
+			}
 		}
+	case *devpage.EventFrameDetached:
+		// It is gone, or it is shown by a process of its own, as one is that may do nothing in
+		// the page's name. What became of its requests is told to nobody here.
+		for id, frame := range p.asking {
+			if frame == e.FrameID && !p.Image {
+				p.done(id)
+			}
+		}
+		delete(p.frames, e.FrameID)
 	case *network.EventResponseReceived:
 		if d := p.known[e.LoaderID]; d != nil && e.Type == network.ResourceTypeDocument && e.FrameID == p.frame {
 			d.response = e.Response
@@ -345,13 +362,12 @@ func (p *page) shows(f *cdp.Frame, how devpage.NavigationType) {
 	}
 }
 
-// awaits reports whether a request can add to what is read of the page. What a frame within
-// it asks for cannot, unless a picture is taken; and the end of a frame of another site is
-// told to nobody here.
+// awaits reports whether a request can add to what is read of the page. What a frame of
+// another site asks for cannot, unless a picture is taken; and its end is told to nobody here.
 func (p *page) awaits(e *network.EventRequestWillBeSent) bool {
 	switch e.Type {
 	case network.ResourceTypeDocument, network.ResourceTypeScript, network.ResourceTypeStylesheet, network.ResourceTypeXHR, network.ResourceTypeFetch:
-		return p.Image || e.FrameID == "" || e.FrameID == p.frame
+		return p.Image || e.FrameID == "" || e.FrameID == p.frame || p.frames[e.FrameID]
 	case network.ResourceTypeImage, network.ResourceTypeFont, network.ResourceTypeMedia:
 		return p.Image
 	}
@@ -361,6 +377,7 @@ func (p *page) awaits(e *network.EventRequestWillBeSent) bool {
 func (p *page) done(id network.RequestID) {
 	if _, ok := p.underWay[id]; ok {
 		delete(p.underWay, id)
+		delete(p.asking, id)
 		p.quietAt = p.clock.Now()
 	}
 }
@@ -477,44 +494,6 @@ func (p *page) appears(selector string) error {
 	}
 }
 
-// A sight is the page's document as a script finds it.
-type sight struct {
-	HTML, URL, Type string
-	Empty           bool // it has no element
-	response        *network.Response
-}
-
-// look finds the document, for which it waits a little while there is none: another one
-// may be about to take its place.
-func (p *page) look() (sight, error) {
-	typed := slices.ContainsFunc(p.Options.Actions, func(a scrape.Action) bool { return a.Fill != "" })
-	script := fmt.Sprintf(`(() => {
-		const root = document.documentElement;
-		if (!root) return {Empty: true, URL: document.location.href, Type: document.contentType};
-		// Some frameworks write what is typed into the page's HTML, and a password is not to be kept.
-		if (%t) for (const e of document.querySelectorAll("input[type=password]")) e.removeAttribute("value");
-		const html = root.outerHTML;
-		return {HTML: html.length > %d ? "" : "<!DOCTYPE html>" + html, URL: document.location.href, Type: document.contentType};
-	})()`, typed, content.MaxHTML)
-	for began := p.clock.Now(); ; {
-		before := p.showing()
-		now, err := evaluate[sight](p, script)
-		if err != nil {
-			return now, err
-		}
-		same := before == p.showing() // or the answer may be another document's
-		if same && (!now.Empty || p.clock.Now().Sub(began) >= doubt) {
-			p.mu.Lock()
-			defer p.mu.Unlock()
-			now.response = before.response
-			return now, nil
-		}
-		if err := p.clock.Sleep(p.ctx, poll); err != nil {
-			return now, err
-		}
-	}
-}
-
 func (p *page) showing() *document {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -537,7 +516,7 @@ func (p *page) capture() (*scrape.Rendering, error) {
 	out := &scrape.Rendering{Response: *answer(document)}
 	out.URL, out.Type, out.Body, out.At = now.URL, "text/html; charset=utf-8", []byte(now.HTML), p.clock.Now()
 	out.Unfinished = p.short
-	if err := p.client.Check(&out.Response); err != nil {
+	if err := p.check(&out.Response); err != nil {
 		return nil, err
 	}
 	if now.Type != "text/html" && now.Type != "application/xhtml+xml" {

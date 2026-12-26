@@ -328,6 +328,9 @@ func titleOf(candidates, content []*html.Node, title string) *html.Node {
 	told := map[string]bool{}
 	for _, root := range content {
 		for _, n := range matching(root, isHeading) {
+			if inFrame(n) {
+				continue
+			}
 			if n.DataAtom == atom.H1 && shows(n) {
 				return nil
 			}

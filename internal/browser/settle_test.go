@@ -30,8 +30,10 @@ func TestWhatHoldsAPageUp(t *testing.T) {
 		{"a style", network.ResourceTypeStylesheet, "main", stuck, stuck},
 		{"data that a worker asks for", network.ResourceTypeFetch, "", stuck, stuck},
 		{"an image", network.ResourceTypeImage, "main", quiet, stuck},
-		{"a frame's document", network.ResourceTypeDocument, "within", quiet, stuck},
-		{"a frame's data", network.ResourceTypeFetch, "within", quiet, stuck},
+		{"the page of a frame of its own", network.ResourceTypeDocument, "own", stuck, stuck},
+		{"what that asks for", network.ResourceTypeFetch, "own", stuck, stuck},
+		{"what a frame of its own asked for that is gone", network.ResourceTypeFetch, "gone", quiet, stuck},
+		{"what another site's frame asks for", network.ResourceTypeFetch, "other", quiet, stuck},
 		{"the site's icon, or a page to come", network.ResourceTypeOther, "main", quiet, quiet},
 		{"word to who counts visitors", network.ResourceTypePing, "main", quiet, quiet},
 		{"news", network.ResourceTypeEventSource, "main", quiet, quiet},
@@ -41,11 +43,19 @@ func TestWhatHoldsAPageUp(t *testing.T) {
 			p := &page{
 				View: scrape.View{Image: image}, ctx: t.Context(), heard: &atomic.Uint64{}, clock: at,
 				known: map[cdp.LoaderID]*document{}, shown: &document{}, underWay: map[network.RequestID]time.Time{},
+				frames: map[cdp.FrameID]bool{}, asking: map[network.RequestID]cdp.FrameID{},
 			}
 			p.listen(&network.EventRequestWillBeSent{RequestID: "1", LoaderID: "1", FrameID: "main", Type: network.ResourceTypeDocument, Request: &network.Request{URL: "https://example.com/"}})
 			p.listen(&devpage.EventFrameNavigated{Frame: &cdp.Frame{ID: "main", LoaderID: "1"}})
 			p.listen(&network.EventLoadingFinished{RequestID: "1"})
+			for id, address := range map[cdp.FrameID]string{"own": "https://example.com/own", "gone": "https://example.com/gone", "other": "https://other.example/"} {
+				if id == c.frame {
+					p.listen(&network.EventRequestWillBeSent{RequestID: "within", LoaderID: "within", FrameID: id, Type: network.ResourceTypeDocument, Request: &network.Request{URL: address}})
+					p.listen(&network.EventLoadingFinished{RequestID: "within"})
+				}
+			}
 			p.listen(&network.EventRequestWillBeSent{RequestID: "2", LoaderID: "1", FrameID: c.frame, Type: c.kind, Request: &network.Request{URL: "https://example.com/2"}})
+			p.listen(&devpage.EventFrameDetached{FrameID: "gone"})
 			p.listen(&devpage.EventDomContentEventFired{})
 			began := at.Now()
 			if err := p.settle(quiet); err != nil {

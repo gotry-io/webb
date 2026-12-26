@@ -15,7 +15,7 @@ import (
 func asWritten(t *testing.T, page string) {
 	t.Helper()
 	read := func() *html.Node {
-		doc, err := parse(t.Context(), []byte(page))
+		doc, _, err := parse(t.Context(), []byte(page), 0)
 		if err != nil {
 			t.Skip()
 		}

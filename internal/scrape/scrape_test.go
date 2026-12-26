@@ -82,6 +82,10 @@ func origin(t *testing.T) *httptest.Server {
 			fmt.Fprint(w, "<p>Loading</p>"+shell)
 		case "/part", "/part/2", "/part/3", "/part/4", "/part/5", "/part/6", "/part/7":
 			fmt.Fprint(w, part)
+		case "/frame":
+			fmt.Fprint(w, `<h1>Prices</h1><iframe src="/prices" title="What it costs"></iframe>`)
+		case "/player":
+			fmt.Fprint(w, `<iframe src="https://video.example/1"></iframe>`)
 		case "/busy":
 			w.WriteHeader(567)
 		case "/slow":
@@ -215,6 +219,10 @@ func TestWhenTheBrowserIsUsed(t *testing.T) {
 		"half a shell it cannot show":         {"/half", nil, &stub{err: no}, 1, "", "", failure.Browser},
 		"a shell that stays empty when shown": {"/shell", nil, &stub{page: shell}, 1, "", "", failure.Empty},
 		"a page, always":                      {"/page", func(o *Options) { o.Browser = Always }, &stub{page: rendered}, 1, "Rendered", "", ""},
+		"a page with a frame of its own":      {"/frame", nil, &stub{page: full}, 1, "Rendered", "", ""},
+		"a frame the browser cannot fill":     {"/frame", nil, &stub{err: no}, 1, "# Prices\n\n[What it costs](", "frames hold", ""},
+		"a frame of its own, never":           {"/frame", func(o *Options) { o.Browser = Never }, &stub{page: rendered}, 0, "# Prices\n\n[What it costs](", "", ""},
+		"a page that is another site's frame": {"/player", nil, &stub{page: rendered}, 0, "", "", failure.Empty},
 		"actions":                             {"/page", func(o *Options) { o.Actions = []Action{{Click: "a"}} }, &stub{page: rendered}, 1, "Rendered", "", ""},
 		"an option that needs it":             {"/page", func(o *Options) { o.WaitFor = "main" }, &stub{page: rendered}, 1, "Rendered", "", ""},
 		"a refusal the browser does not get":  {"/denied", nil, &stub{page: rendered}, 1, "Rendered", "", ""},
@@ -267,6 +275,34 @@ func TestWhatACrawlLearns(t *testing.T) {
 	}
 	if got := pages(5); got != 5 {
 		t.Errorf("after one that differed, %d of five pages were shown", got)
+	}
+}
+
+// A frame of the page's own is filled each time, whatever its site has proven.
+func TestWhatACrawlLearnsOfFrames(t *testing.T) {
+	b, at := &stub{page: part}, served(t, "text/html", part+`<iframe src="/prices"></iframe>`)
+	r := reader(b)
+	defer r.Close()
+	learned := NewSites()
+	for range 8 {
+		if _, err := readWith(t, r, at, func(o *Options) { o.Sites = learned }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if b.shown != 8 {
+		t.Errorf("%d of 8 pages were shown", b.shown)
+	}
+}
+
+// A page that shows nothing but a frame says where to read on.
+func TestAPageThatIsAFrame(t *testing.T) {
+	at := served(t, "text/html", `<title>Status</title><iframe src="https://status.example/shop?id=1"></iframe>`)
+	for options, want := range map[string]string{
+		`{}`: "by its own address: https://status.example/shop?id=1", `{"include": ["main"]}`: "matches include",
+	} {
+		if page, err := read(t, nil, at, rules(t, options)); !failure.Is(err, failure.Empty) || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %+v, %v", options, page, err)
+		}
 	}
 }
 

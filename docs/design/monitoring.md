@@ -49,13 +49,15 @@ A monitor reads pages on a schedule and tells what changed. What it reads is ask
 - **What the page looks like**, when `formats` names `screenshot`: two pictures are compared by their places, whatever has moved, as [screenshots.md](screenshots.md#comparing) says.
 - **Entries**, when there is a rule for them: a list, such as posts, releases or a sitemap's addresses, by the [keys](extraction.md#entries) of its entries. A change is an entry whose key the monitor has not held before, and what somebody [waits for](#entries-of-a-list) of the others.
 
+What a page shows in [frames](reading.md#frames) of its own is compared with it. In the place of another site's frame stands a link, and a change within that frame is none of the page's: a monitor of the frame's own address tells of it.
+
 With rules, what they give is compared and nothing else, unless `formats` names `markdown` or `screenshot` beside them. A monitor takes no other format: the page's HTML at a change is there as [the response itself](#history).
 
 A rule that finds nothing is an `error`, not a change.
 
 A page is compared with what it said when it was last told of, or read for the first time, and not with the last read. So a change that comes in small steps is not lost.
 
-A page is read the same way on every check. One with scripts is read [both ways](reading.md#two-ways-to-read) each time, where a crawl would learn to leave Chromium out: what the scripts add would seem to go and to come back. When Chromium fails, the plain answer can still show that the page says the same. If it differs, the page is an `error`. For pages known to be whole without their scripts, `"browser": "never"` is faster.
+A page is read the same way on every check. One with scripts or [frames of its own](reading.md#frames) is read [both ways](reading.md#two-ways-to-read) each time, where a crawl would learn to leave Chromium out: what the scripts add would seem to go and to come back. When Chromium fails, the plain answer can still show that the page says the same. If it differs, the page is an `error`. For pages known to be whole without their scripts, `"browser": "never"` is faster.
 
 A page whose [main content](reading.md#main-content) was once taken to be all of it but its frame is read like that from then on, also when its `main` would count now. One that stands near the bound would seem to lose its menus and to get them back, and all of the page holds its `main`, so nothing is missed. The other way is a change: what holds most of the page has moved out of its `main`.
 

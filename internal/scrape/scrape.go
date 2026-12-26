@@ -268,18 +268,18 @@ func (r *Reader) read(all context.Context, u *url.URL, o Options) (page *Page, e
 		page.warn("the session has local storage for this page too, which only a browser can use, and " + noBrowser)
 	}
 	switch {
-	case !plain.Scripts || o.Browser == Never:
+	case !plain.Scripts && !plain.Frames || o.Browser == Never:
 		return page, err
 	case !may:
 		if page != nil && plain.Shell {
 			page.warn("the page seems to need a browser to show its content, and " + noBrowser)
 		}
 		if f := failure.Of(err); f != nil && f.Code == failure.Empty {
-			f.Add("; its scripts may add what is missing, and " + noBrowser)
+			f.Add("; a browser may show what is missing, and " + noBrowser)
 		}
 		return page, err
 	}
-	if page != nil && !plain.Shell && o.Sites.whole(u.Hostname()) {
+	if page != nil && !plain.Shell && !plain.Frames && o.Sites.whole(u.Hostname()) {
 		return page, nil
 	}
 	o.Timeout -= r.client.Clock().Now().Sub(began)
@@ -300,7 +300,11 @@ func (r *Reader) fuller(ctx context.Context, u *url.URL, page *Page, plain held,
 		// A page whose scripts lead to a login is not what the plain one makes it seem.
 		if f := failure.Of(err); useful && f != nil && f.Code != failure.Session {
 			page.Missing = f
-			page.warn("what the page's scripts add may be missing: " + f.Own())
+			what := "scripts add"
+			if !plain.Scripts {
+				what = "frames hold"
+			}
+			page.warn("what the page's " + what + " may be missing: " + f.Own())
 			return page, nil
 		}
 		return nil, err
@@ -354,6 +358,7 @@ func (r *Reader) look(ctx context.Context, u *url.URL, o Options, within time.Du
 type held struct {
 	Scripts bool // scripts that may change the page
 	Shell   bool // scripts and next to no text
+	Frames  bool // frames of its own that a browser fills
 	Letters int  // of the content's text
 	Fields  int  // that hold something, and a product's values
 	Entries int
@@ -417,7 +422,7 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 	default:
 		return nil, held{}, err
 	}
-	h := held{Scripts: c.Scripts && kind == "", Shell: c.Shell, Letters: c.Letters}
+	h := held{Scripts: c.Scripts && kind == "", Shell: c.Shell, Frames: c.Unfinished && kind == "", Letters: c.Letters}
 	page := &Page{Anchors: c.Anchors, Original: resp.Body, Whole: c.Whole, Document: Document{
 		FinalURL: resp.URL, Status: resp.Status, ContentType: resp.Type, Metadata: c.Metadata, PDFPages: pages, Warning: warning,
 	}}
@@ -429,7 +434,11 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 		if len(o.Include) > 0 {
 			what = "no element of the page matches include, or those that do hold nothing"
 		}
-		return nil, h, lacking(failure.New(failure.Empty, "%s", what).WithStatus(resp.Status), at, resp.URL)
+		f := failure.New(failure.Empty, "%s", what)
+		if c.Elsewhere != "" && len(o.Include) == 0 {
+			f = failure.New(failure.Empty, "the page holds nothing but a frame, and what that shows is to be read by its own address: %s", failure.Said(c.Elsewhere))
+		}
+		return nil, h, lacking(f.WithStatus(resp.Status), at, resp.URL)
 	}
 	if c.File {
 		page.warn("webb cannot read a file of this type, and compares only its size and checksum")
@@ -462,7 +471,7 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 		if f := failure.Of(err); f != nil {
 			f.Status = resp.Status
 			if f.Code != failure.Empty {
-				h.Scripts = false // the page is not of the kind the rules are for, and its scripts do not change that
+				h.Scripts, h.Frames = false, false // the page is not of the kind the rules are for, which a browser does not change
 			}
 			lacking(f, at, resp.URL)
 		}

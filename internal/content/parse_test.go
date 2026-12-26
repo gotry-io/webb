@@ -20,7 +20,7 @@ func nodesOf(doc *html.Node) (n int) {
 func asLibrary(t *testing.T, page []byte) {
 	t.Helper()
 	want, wrong := html.Parse(bytes.NewReader(page))
-	got, err := parse(t.Context(), page)
+	got, _, err := parse(t.Context(), page, 0)
 	if (err != nil) != (wrong != nil) {
 		t.Fatalf("%q: got %v, the library %v", page, err, wrong)
 	}

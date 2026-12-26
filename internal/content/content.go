@@ -68,6 +68,9 @@ type Content struct {
 	Scripts  bool     // the page holds scripts, which may change it
 	Shell    bool     // it holds scripts and next to no text: they are to build it
 	File     bool     // it is a file that is only described
+
+	Unfinished bool   // it has frames of its own that only a browser fills
+	Elsewhere  string // the address of its first frame that is a link here
 }
 
 // An Anchor is a link of a page and what it says.
@@ -179,7 +182,7 @@ func fenced(text, language string) string {
 }
 
 // Parse reads an HTML page and the address its links are relative to. Its links and
-// images have their addresses in full.
+// images have their addresses in full, and its frames hold what the page has of them.
 func Parse(b *Budget, body []byte, contentType, address string) (*html.Node, *url.URL, error) {
 	if kind := TypeOf(body, contentType); !isHTML(kind) {
 		return nil, nil, failure.New(failure.UnsupportedType, "a response of type %s has no elements to select", failure.Said(kind))
@@ -193,12 +196,17 @@ func Parse(b *Budget, body []byte, contentType, address string) (*html.Node, *ur
 			return nil, nil, err
 		}
 	}
-	doc, err := ParseHTML(b.ctx, body)
+	doc, nodes, err := parseHTML(b.ctx, body, 0)
 	if err != nil {
 		return nil, nil, err
 	}
 	base := baseOf(doc, address)
-	absolute(b, doc, base)
+	if absolute(b, doc, base); b.Err() != nil {
+		return nil, nil, b.Err()
+	}
+	if err := (&filler{b, nodes}).fill(doc, base, 0); err != nil {
+		return nil, nil, err
+	}
 	return doc, base, b.Err()
 }
 
@@ -209,19 +217,21 @@ func ofHTML(ctx context.Context, body []byte, contentType, address string, s Sel
 		return nil, err
 	}
 	c := &Content{Metadata: metadataOf(doc, base), Scripts: scripted(doc)}
-	c.Shell = c.Scripts && letters(cascadia.Query(doc, cascadia.MustCompile("body"))) < fewLetters
-	c.Anchors = anchors(b, doc)
+	c.Shell = c.Scripts && letters(bodyOf(doc)) < fewLetters
 	page := pageOf(address)
+	c.Elsewhere, c.Unfinished = linkFrames(doc, page)
+	c.Anchors = anchors(b, doc)
 	roots, whole := s.of(ctx, doc, page, c.Metadata)
 	c.Whole = whole
+	c.Empty = !slices.ContainsFunc(roots, ownContent)
+	unframe(roots)
 	for _, root := range roots {
 		tidy(b, root, page)
 	}
 	if b.Goes(); b.Err() != nil {
 		return nil, b.Err()
 	}
-	c.Empty = !slices.ContainsFunc(roots, shows)
-	if c.Empty {
+	if c.Empty = c.Empty || !slices.ContainsFunc(roots, shows); c.Empty {
 		return c, nil
 	}
 	for _, root := range roots {
@@ -240,7 +250,7 @@ func ofHTML(ctx context.Context, body []byte, contentType, address string, s Sel
 }
 
 // unseen are the elements a reader sees nothing of, or nothing that is text.
-var unseen = map[atom.Atom]bool{atom.Script: true, atom.Style: true, atom.Template: true, atom.Noscript: true, atom.Iframe: true,
+var unseen = map[atom.Atom]bool{atom.Script: true, atom.Style: true, atom.Template: true, atom.Noscript: true,
 	atom.Object: true, atom.Embed: true, atom.Svg: true, atom.Canvas: true, atom.Link: true, atom.Meta: true, atom.Title: true,
 	atom.Noembed: true, atom.Noframes: true, atom.Input: true, atom.Select: true, atom.Textarea: true}
 
@@ -279,8 +289,8 @@ func (s Selection) of(ctx context.Context, doc *html.Node, page string, about Me
 		return []*html.Node{doc}, false
 	}
 	leaveOut(ctx, doc, page, about.CanonicalURL)
-	titles := matching(doc, func(n *html.Node) bool { return n.DataAtom == atom.H1 })
-	around := slices.DeleteFunc(outermost(ctx, doc, frame), func(n *html.Node) bool { return within(n, atom.Article, atom.Section) })
+	titles := matching(doc, func(n *html.Node) bool { return n.DataAtom == atom.H1 && !inFrame(n) })
+	around := slices.DeleteFunc(outermost(ctx, doc, frame), func(n *html.Node) bool { return within(n, atom.Article, atom.Section) || inFrame(n) })
 	content := letters(doc)
 	for _, n := range around {
 		content -= letters(n)
@@ -298,7 +308,7 @@ func (s Selection) of(ctx context.Context, doc *html.Node, page string, about Me
 		if s.Whole {
 			return nil
 		}
-		found := slices.DeleteFunc(outermost(ctx, doc, m), func(n *html.Node) bool { return !shows(n) })
+		found := slices.DeleteFunc(outermost(ctx, doc, m), func(n *html.Node) bool { return !shows(n) || inFrame(n) })
 		held := 0
 		for _, n := range found {
 			held += letters(n)
@@ -346,18 +356,23 @@ func outermost(ctx context.Context, doc *html.Node, selectors ...*Selector) []*h
 }
 
 // shows reports whether a reader sees something of an element: text or an image.
-func shows(n *html.Node) bool {
+func shows(n *html.Node) bool { return showsBut(n, func(*html.Node) bool { return false }) }
+
+// ownContent is shows without what stands on other pages, to which there are links only.
+func ownContent(n *html.Node) bool { return showsBut(n, isElsewhere) }
+
+func showsBut(n *html.Node, not func(*html.Node) bool) bool {
 	if n.Type == html.TextNode {
 		return strings.TrimSpace(n.Data) != ""
 	}
 	if n.DataAtom == atom.Img {
 		return attribute(n, "src") != ""
 	}
-	if unseen[n.DataAtom] {
+	if unseen[n.DataAtom] || not(n) {
 		return false
 	}
 	for c := range n.ChildNodes() {
-		if shows(c) {
+		if showsBut(c, not) {
 			return true
 		}
 	}
@@ -438,18 +453,22 @@ const fewLetters = 200
 // scripted reports whether a page holds scripts that run.
 func scripted(doc *html.Node) bool {
 	for n := range doc.Descendants() {
-		if n.DataAtom == atom.Script && (attribute(n, "src") != "" || n.FirstChild != nil) {
-			if t := attribute(n, "type"); t == "" || t == "module" || strings.Contains(t, "javascript") {
-				return true
-			}
+		if n.DataAtom == atom.Script && runs(n) {
+			return true
 		}
 	}
 	return false
 }
 
+// runs reports whether a script runs, and is not data that other scripts use.
+func runs(n *html.Node) bool {
+	t := attribute(n, "type")
+	return (attribute(n, "src") != "" || n.FirstChild != nil) && (t == "" || t == "module" || strings.Contains(t, "javascript"))
+}
+
 // letters counts an element's text without its spaces.
 func letters(n *html.Node) int {
-	if unseen[n.DataAtom] {
+	if unseen[n.DataAtom] || isElsewhere(n) {
 		return 0
 	}
 	count := 0
@@ -487,16 +506,17 @@ func baseOf(doc *html.Node, address string) *url.URL {
 // addresses are the attributes that hold one.
 var addresses = []string{"href", "src", "poster", "action", "formaction", "cite"}
 
-// lateSource is where a page that loads its images late holds their addresses meanwhile.
+// lateSource is where a page that loads images and frames late holds their addresses
+// meanwhile.
 const lateSource = "data-src"
 
 // absolute writes the addresses in a page's attributes in full, as long as there is a
 // budget for it: each may take over what its base says.
 func absolute(b *Budget, doc *html.Node, base *url.URL) {
 	for n := range doc.Descendants() {
-		if n.DataAtom == atom.Img {
+		if n.DataAtom == atom.Img || isFrame(n) {
 			src := strings.TrimSpace(attribute(n, "src"))
-			if late := strings.TrimSpace(attribute(n, lateSource)); late != "" && (src == "" || strings.HasPrefix(src, "data:")) {
+			if late := strings.TrimSpace(attribute(n, lateSource)); late != "" && (src == "" || strings.HasPrefix(src, "data:") || src == "about:blank") {
 				setAttribute(n, "src", late)
 			}
 		}
@@ -653,7 +673,7 @@ func (w *bounded) Write(p []byte) (int, error) {
 var blocks = map[atom.Atom]bool{
 	atom.Address: true, atom.Article: true, atom.Aside: true, atom.Blockquote: true, atom.Br: true, atom.Caption: true,
 	atom.Dd: true, atom.Details: true, atom.Div: true, atom.Dl: true, atom.Dt: true, atom.Fieldset: true, atom.Figcaption: true,
-	atom.Figure: true, atom.Footer: true, atom.Form: true, atom.H1: true, atom.H2: true, atom.H3: true, atom.H4: true,
+	atom.Figure: true, atom.Footer: true, atom.Form: true, atom.Frame: true, atom.Frameset: true, atom.Iframe: true, atom.H1: true, atom.H2: true, atom.H3: true, atom.H4: true,
 	atom.H5: true, atom.H6: true, atom.Header: true, atom.Hr: true, atom.Li: true, atom.Main: true, atom.Nav: true,
 	atom.Ol: true, atom.P: true, atom.Pre: true, atom.Section: true, atom.Summary: true, atom.Table: true, atom.Tbody: true,
 	atom.Tfoot: true, atom.Thead: true, atom.Tr: true, atom.Td: true, atom.Th: true, atom.Ul: true, atom.Body: true,
