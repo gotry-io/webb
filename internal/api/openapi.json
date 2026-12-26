@@ -2046,7 +2046,8 @@
             "type": "array",
             "items": {"$ref": "#/components/schemas/SetAside"},
             "description": "What differed in the last check and was not told, with the reasons"
-          }
+          },
+          "warning": {"type": "string", "description": "What a reader of the page should know, such as that a part may be missing"}
         },
         "required": ["url", "status"]
       },

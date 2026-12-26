@@ -104,6 +104,7 @@ CREATE TABLE pages (
 	held     BLOB,                       -- what it said, as comparing keeps it, compressed; null until it was read
 	doubt    BLOB,                       -- what it said when it was found to differ, until it is read again
 	aside    TEXT,                       -- what differed the last time and was not told, as JSON
+	warning  TEXT NOT NULL,              -- what a reader of the page should know, empty for nothing
 	judged   TEXT,                       -- what the monitor's conditions know of it, as JSON
 	failures INTEGER NOT NULL DEFAULT 0, -- in a row
 	error    TEXT,                       -- why it could not be read the last time, as JSON

@@ -76,6 +76,7 @@ type Page struct {
 	ChangedAt time.Time       `json:"changed_at"`
 	Error     *failure.Error  `json:"error"`
 	SetAside  []compare.Aside `json:"set_aside"`
+	Warning   string          `json:"warning"`
 
 	Raw jsontext.Value `json:"-"`
 }

@@ -66,6 +66,7 @@ type Watched struct {
 	Held     json.RawMessage // what it said, as comparing keeps it; nil until it was read
 	Doubt    json.RawMessage // what it said when it was found to differ, until it is read again
 	Aside    json.RawMessage // what differed the last time and was not told
+	Warning  string          // what a reader of the page should know, empty for nothing
 	Judged   json.RawMessage // what the monitor's conditions know of it
 	Failures int             // in a row
 	Failure  *failure.Error  // why it could not be read the last time
@@ -332,7 +333,7 @@ func (s *Store) WatchedPage(ctx context.Context, monitor, key string) (*Watched,
 	return p, err
 }
 
-const watchedColumns = "key, url, first, status, title, asked, made, known, aside, judged, failures, error, coalesce(read, 0), coalesce(changed, 0), due"
+const watchedColumns = "key, url, first, status, title, asked, made, known, aside, warning, judged, failures, error, coalesce(read, 0), coalesce(changed, 0), due"
 
 func (s *Store) scanWatched(row interface{ Scan(...any) error }, id *int64) (*Watched, error) {
 	var (
@@ -341,7 +342,7 @@ func (s *Store) scanWatched(row interface{ Scan(...any) error }, id *int64) (*Wa
 		read, changed, due int64
 		held, doubt        []byte
 	)
-	if err := row.Scan(id, &p.Key, &p.URL, &p.First, &p.Status, &p.Title, &p.Asked, &p.Made, &p.Known, &aside, &judged, &p.Failures, &why, &read, &changed, &due, &held, &doubt); err != nil {
+	if err := row.Scan(id, &p.Key, &p.URL, &p.First, &p.Status, &p.Title, &p.Asked, &p.Made, &p.Known, &aside, &p.Warning, &judged, &p.Failures, &why, &read, &changed, &due, &held, &doubt); err != nil {
 		return nil, err
 	}
 	p.Read, p.Changed, p.Due = timeOf(read), timeOf(changed), timeOf(due)
@@ -373,11 +374,11 @@ func (s *Store) Watch(ctx context.Context, monitor string, p *Watched, changes .
 				p.Known = c.ID
 			}
 		}
-		_, err := tx.Exec(`INSERT INTO pages (monitor, key, url, first, status, title, asked, made, known, held, doubt, aside, judged, failures, error, read, changed, due)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), nullif(?, 0), ?)
+		_, err := tx.Exec(`INSERT INTO pages (monitor, key, url, first, status, title, asked, made, known, held, doubt, aside, warning, judged, failures, error, read, changed, due)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), nullif(?, 0), ?)
 			ON CONFLICT (monitor, key) DO UPDATE SET url = excluded.url, first = excluded.first, status = excluded.status, title = excluded.title, asked = excluded.asked, made = excluded.made, known = excluded.known,
-				held = excluded.held, doubt = excluded.doubt, aside = excluded.aside, judged = excluded.judged, failures = excluded.failures, error = excluded.error, read = excluded.read, changed = excluded.changed, due = excluded.due`,
-			monitor, p.Key, p.URL, p.First, p.Status, p.Title, p.Asked, p.Made, p.Known, s.pack(p.Held), s.pack(p.Doubt), text(p.Aside), text(p.Judged), p.Failures, why, millis(p.Read), millis(p.Changed), millis(p.Due))
+				held = excluded.held, doubt = excluded.doubt, aside = excluded.aside, warning = excluded.warning, judged = excluded.judged, failures = excluded.failures, error = excluded.error, read = excluded.read, changed = excluded.changed, due = excluded.due`,
+			monitor, p.Key, p.URL, p.First, p.Status, p.Title, p.Asked, p.Made, p.Known, s.pack(p.Held), s.pack(p.Doubt), text(p.Aside), p.Warning, text(p.Judged), p.Failures, why, millis(p.Read), millis(p.Changed), millis(p.Due))
 		return err
 	})
 }

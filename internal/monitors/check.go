@@ -377,7 +377,7 @@ func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) err
 			return err
 		}
 	}
-	p.Title, p.Asked, p.Made, p.Held, p.Read = page.Title, c.asked, c.made, held, page.ReadAt
+	p.Title, p.Asked, p.Made, p.Held, p.Read, p.Warning = page.Title, c.asked, c.made, held, page.ReadAt, page.Warning
 	p.Failures, p.Failure, p.Due = 0, nil, time.Time{}
 	c.counts[p.Status]++
 	c.await(p.Due)
@@ -472,7 +472,7 @@ func (c *check) failed(p *store.Watched, err error) error {
 	case counts && p.Failures == patience && (p.Held != nil || c.list()):
 		changes = append(changes, &store.Change{URL: p.URL, At: now, Kind: store.PageFailed, Title: p.Title, Failure: why})
 	}
-	p.Failure = why
+	p.Failure, p.Warning = why, ""
 	if c.list() {
 		p.Due = time.Time{}
 		if p.Failures >= patience || !why.RetryAt.IsZero() {

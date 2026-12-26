@@ -245,6 +245,9 @@ func (c *call) showMonitor(ctx context.Context, name string) (*reading, error) {
 			if p.Error != nil {
 				line += " (" + said(p.Error) + ")"
 			}
+			if p.Warning != "" {
+				line += " (" + p.Warning + ")"
+			}
 			lines = append(lines, oneLine(line))
 		}
 		r.add("Its pages, each with what the last check made of it:", "pages", strings.Join(lines, "\n"))

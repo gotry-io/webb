@@ -250,6 +250,7 @@ type watched struct {
 	ChangedAt time.Time      `json:"changed_at,omitzero"`
 	Error     *failure.Error `json:"error,omitzero"`
 	SetAside  jsontext.Value `json:"set_aside,omitzero"`
+	Warning   string         `json:"warning,omitzero"`
 }
 
 type monitorPages struct {
@@ -272,7 +273,7 @@ func (s *Server) monitorPages(w http.ResponseWriter, r *http.Request) error {
 	}
 	var out monitorPages
 	for _, p := range pages {
-		out.Pages = append(out.Pages, watched{p.URL, p.Title, p.Status, p.Read, p.Changed, p.Failure, jsontext.Value(p.Aside)})
+		out.Pages = append(out.Pages, watched{p.URL, p.Title, p.Status, p.Read, p.Changed, p.Failure, jsontext.Value(p.Aside), p.Warning})
 	}
 	if len(pages) == maxWatched {
 		out.Next = strconv.FormatInt(next, 10)

@@ -458,6 +458,9 @@ func (c *call) showPages(ctx context.Context, s *client.Client, name string, asJ
 		if p.Error != nil {
 			fmt.Fprintf(c.out, "         %s\n", oneLine(p.Error.Error()))
 		}
+		if p.Warning != "" {
+			fmt.Fprintf(c.out, "         %s\n", oneLine(p.Warning))
+		}
 		for _, aside := range p.SetAside {
 			fmt.Fprintf(c.out, "         differs and is not told (%s):\n", aside.Reason)
 			for _, line := range aside.Lines {

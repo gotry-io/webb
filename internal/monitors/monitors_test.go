@@ -690,7 +690,8 @@ func TestAPageBehindALogin(t *testing.T) {
 	reader.Sessions = b.store
 	b.crawler.Reader = reader
 	login := func(sid string) {
-		s, err := session.Read(fmt.Appendf(nil, `{"hosts": [%q], "cookies": [{"name": "sid", "value": %q, "domain": "127.0.0.1", "path": "/", "expires": -1}]}`, b.site, sid), b.now.Now())
+		s, err := session.Read(fmt.Appendf(nil, `{"hosts": [%q], "cookies": [{"name": "sid", "value": %q, "domain": "127.0.0.1", "path": "/", "expires": -1}],
+			"origins": [{"origin": %[1]q, "localStorage": [{"name": "a", "value": "1"}]}]}`, b.site, sid), b.now.Now())
 		if err == nil {
 			_, err = b.store.PutSession(t.Context(), "work", s)
 		}
@@ -710,12 +711,15 @@ func TestAPageBehindALogin(t *testing.T) {
 	}
 	b.put("m", definition)
 	b.want("the first check", b.comes("m"), "new /a*")
+	if pages, _, err := b.store.Watched(t.Context(), "m", 0, 10); err != nil || len(pages) != 1 || !strings.Contains(pages[0].Warning, "local storage") {
+		t.Errorf("%+v, %v; want one that says what only a browser can use", pages, err)
+	}
 
 	login("out")
 	b.want("the session has run out", b.comes("m"), "")
 	b.want("the page is unknown", b.stands("m"), "/a error")
 	pages, _, err := b.store.Watched(t.Context(), "m", 0, 10)
-	if err != nil || len(pages) != 1 || pages[0].Failure == nil || pages[0].Failure.Code != failure.Session {
+	if err != nil || len(pages) != 1 || pages[0].Failure == nil || pages[0].Failure.Code != failure.Session || pages[0].Warning != "" {
 		t.Errorf("%+v, %v; want why", pages, err)
 	}
 	login("in")
