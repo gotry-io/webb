@@ -7,6 +7,7 @@ User-visible changes by version. Versions follow [Semantic Versioning](https://s
 - `webb scrape` reads pages as Markdown, HTML, links or screenshots. A page with scripts is also read in Chrome or Chromium, and the fuller answer is given.
 - PDF, Word, Excel and PowerPoint documents, CSV files and RSS, Atom and JSON feeds are read as pages, with their headings, lists, tables and links.
 - `webb crawl` reads a site from its sitemaps and links, following `robots.txt`, and prints or saves each page.
+- `--fields` and `--entries` take values and lists from pages, JSON, feeds, sitemaps and `llms.txt` by CSS selector or JSON path, the same way each time.
 - `webb map` lists a site's addresses.
 - `webb serve` offers the same over an HTTP API: pages, maps, and crawls of a site or of a list of addresses, which go on after a restart.
 - `webb mcp` gives AI assistants webb as a tool over the Model Context Protocol: `scrape`, `map` and `crawl`, with long answers in parts.

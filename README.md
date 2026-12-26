@@ -49,6 +49,18 @@ prints the page's main content as Markdown, without its header, navigation and f
 | read a page behind a login | `--headers "Cookie: session=…"` |
 | take the page with its frame | `--content all` |
 
+Take the values a program needs, by selectors:
+
+```bash
+webb scrape https://example.com/pricing --fields price=.price --fields buy=a.buy@href
+```
+
+```json
+{"buy":"https://example.com/buy/pro","price":"$20"}
+```
+
+`--entries` takes a list, such as a blog's posts, and `--entries '{}'` what a feed or a sitemap lists ([rules](docs/design/extraction.md)).
+
 ### Read a site
 
 ```bash

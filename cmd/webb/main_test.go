@@ -57,6 +57,51 @@ func TestScrape(t *testing.T) {
 	}
 }
 
+func TestScrapeOfValues(t *testing.T) {
+	at := origin(t)
+	for want, args := range map[string][]string{
+		`{"title":"Home","url":"@/docs/a"}`: {"--fields", "title=h1", "--fields", "url=a@href"},
+		`{"url":"@/missing"}`:               {"--fields", `url={"selector": "a:contains('M')", "attribute": "href"}`},
+		"{\"a\":\"A\"}\n{\"a\":\"M\"}":      {"--entries", `{"selector": "a[href$=a], a[href$=missing]", "fields": {"a": {}}}`},
+	} {
+		out, errs, status := webb(t, append([]string{"scrape", at}, args...)...)
+		if out != strings.ReplaceAll(want, "@", at)+"\n" || errs != "" || status != done {
+			t.Errorf("%v: %q, %q, %d", args, out, errs, status)
+		}
+	}
+	for _, args := range [][]string{{"--json"}, {"--formats", "links"}, {"--entries", `{"selector": "h1", "fields": {"a": {}}}`}} {
+		out, _, _ := webb(t, append([]string{"scrape", at, "--fields", "title=h1"}, args...)...)
+		if !strings.HasPrefix(out, `{"url":`) || !strings.Contains(out, `"fields":{"title":"Home"}`) || strings.Contains(out, "markdown") {
+			t.Errorf("%v: %q, want the API's JSON with the fields and no Markdown", args, out)
+		}
+	}
+	if out, _, _ := webb(t, "scrape", at+"/docs/a", at+"/docs/", "--fields", "title=h1"); out != "{\"title\":\"/docs/a\"}\n{\"title\":\"/docs/\"}\n" {
+		t.Errorf("of two pages: %q, want a line for each", out)
+	}
+	if out, errs, status := webb(t, "scrape", at, "--fields", "price=.price"); out != "" || !strings.Contains(errs, "none of the fields matched") || status != failed {
+		t.Errorf("a field that is not there: %q, %q, %d", out, errs, status)
+	}
+}
+
+func TestCrawlOfValues(t *testing.T) {
+	at := origin(t)
+	out, errs, status := webb(t, "crawl", at+"/docs/", "--fields", "title=h1", "--fields", "links=a")
+	if !strings.Contains(out, `"fields":{"links":null,"title":"/docs/"}`) || strings.Contains(out, "markdown") || errs != "" || status != done {
+		t.Errorf("%q, %q, %d", out, errs, status)
+	}
+	host := strings.NewReplacer("http://", "", ":", "-").Replace(at)
+	for name, c := range map[string]struct{ option, value, want string }{
+		"index.json":  {"--fields", "title=h1", "{\"title\":\"/docs/\"}\n"},
+		"index.jsonl": {"--entries", `{"selector": "h1", "fields": {"title": {}}}`, "{\"title\":\"/docs/\"}\n"},
+	} {
+		dir := t.TempDir()
+		webb(t, "crawl", at+"/docs/", "--output", dir, c.option, c.value)
+		if got, err := os.ReadFile(filepath.Join(dir, host, "docs", name)); err != nil || string(got) != c.want {
+			t.Errorf("%s: %q, %v", name, got, err)
+		}
+	}
+}
+
 func TestCrawl(t *testing.T) {
 	at := origin(t)
 	out, errs, status := webb(t, "crawl", at)
@@ -113,6 +158,14 @@ func TestCommandsThatAreNotUnderstood(t *testing.T) {
 		{[]string{"scrape", "example.com", "--full-page"}, "content: all"},
 		{[]string{"scrape", "example.com", "--viewport", "wide"}, "1280x800"},
 		{[]string{"scrape", "example.com", "--headers", "Cookie"}, "Name: value"},
+		{[]string{"scrape", "example.com", "--fields", ".price"}, "name=selector"},
+		{[]string{"scrape", "example.com", "--fields", "a=b", "--fields", "a=i"}, `two rules for "a"`},
+		{[]string{"scrape", "example.com", "--fields", "a={selector: b}"}, `"a" is not valid JSON`},
+		{[]string{"scrape", "example.com", "--fields", `a={"select": "b"}`}, `no option "fields.a.select"`},
+		{[]string{"scrape", "example.com", "--fields", "a=b["}, "fields.a"},
+		{[]string{"scrape", "example.com", "--entries", ".post"}, "--entries takes JSON"},
+		{[]string{"scrape", "example.com", "--entries", ""}, "--entries takes JSON"},
+		{[]string{"crawl", "example.com", "--entries", `{"selector": ".post"}`}, "name the fields"},
 		{[]string{"map", "example.com", "--limit", "0"}, "limit"},
 		{[]string{"scrape", "example.com", "--proxy", "ftp://proxy"}, "--proxy"},
 		{[]string{"serve", "--listen", "0.0.0.0:9322"}, "set a token in WEBB_TOKEN"},

@@ -14,8 +14,8 @@ webb version             Print the version
 ## Output
 
 - Results go to standard output, and everything else to standard error, so output can be piped.
-- `webb scrape` prints Markdown. With `--formats` naming one other format it prints that, and with several, or with `--json`, it prints JSON as the API gives it.
-- `webb crawl` prints one JSON object per line as pages are read. With `--output <directory>` it writes one Markdown file per page instead, in folders that follow the addresses.
+- `webb scrape` prints Markdown, or the one thing it was asked for instead: another format, the [`--fields`](extraction.md) as a line of JSON, or the `--entries` as a line of JSON each. Asked for several, or with `--json`, it prints JSON as the API gives it.
+- `webb crawl` prints one JSON object per line as pages are read. With `--output <directory>` it writes a file per page instead, in folders that follow the addresses: Markdown, or what `webb scrape` would print.
 - `webb map` prints one address per line.
 - When a limit leaves pages or addresses out, a line on standard error says how many.
 - Progress is shown only when standard error is a terminal.
@@ -49,6 +49,7 @@ A failure is one line on standard error: `webb: https://example.com/a: refused: 
 Options have the API's names, defaults and [meaning](api.md), in the form of the command line: `include_paths` is `--include-paths`. Lists are given by repeating the option, and lists of plain words with commas too: `--formats markdown,links`.
 
 - of a page: `--formats`, `--content main|all`, `--include`, `--exclude`, `--browser auto|always|never`, `--wait-for`, `--wait`, `--mobile`, `--viewport 1280x800`, `--full-page`, `--inline-images`, `--pdf-pages`, `--headers "Name: value"`, `--languages`, `--insecure`, `--timeout`.
+- of a page's [values and entries](extraction.md): `--fields`, `--entries`.
 - which addresses belong: `--scope path|host|domain`, `--external-links`, `--include-paths`, `--exclude-paths`, `--match-full-url`, `--sitemap include|only|skip`, `--ignore-query`.
 - `scrape`: those of a page, and `--json`, `--output`.
 - `crawl`: those of a page and of which addresses belong, and `--limit`, `--max-depth`, `--ignore-robots`, `--delay`, `--concurrency`, `--output`.
@@ -56,5 +57,15 @@ Options have the API's names, defaults and [meaning](api.md), in the form of the
 - `serve`: `--listen`, `--data`, `--allow-private`, `--allow-host`, `--browser-pages`.
 - `mcp`: `--allow-private`, `--allow-host`, `--browser-pages`.
 - everywhere pages are read: `--browser-path`, `--browser-url`, `--no-sandbox`, `--proxy`.
+
+`--fields` takes one field and is repeated for others, since most rules are short:
+
+```bash
+webb scrape https://example.com/pricing --fields price=.plan-pro\ .price --fields 'buy=.plan-pro a@href'
+webb scrape https://example.com/blog/feed.xml --entries '{}'
+webb scrape https://example.com/blog --entries '{"selector": ".post", "fields": {"title": "h2", "url": "a@href"}}'
+```
+
+What follows the `=` is the field as the API has it: a selector, or an object when it begins with `{`, as in `--fields 'price={"path": "offers.0.price"}'`. No selector begins so. `--entries` is an object with rules of its own, and is written as in the API. A longer one is kept in a file: `--entries "$(cat posts.json)"`.
 
 `WEBB_TOKEN`, `WEBB_PROXY`, `WEBB_BROWSER_PATH` and `WEBB_BROWSER_URL` can be set in the environment. The token is read from there only, since a command line can be seen by other users of the machine.

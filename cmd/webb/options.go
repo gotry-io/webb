@@ -1,16 +1,20 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/browser"
+	"github.com/gotry-io/webb/internal/extract"
 	"github.com/gotry-io/webb/internal/fetch"
 	"github.com/gotry-io/webb/internal/scrape"
 	"github.com/gotry-io/webb/internal/site"
+	"github.com/gotry-io/webb/internal/wire"
 )
 
 // A list is an option that is given several times, or with commas.
@@ -104,13 +108,53 @@ func (w window) Set(text string) error {
 	return nil
 }
 
+// rules reads the fields and entries of a command line. They become the JSON of a
+// request, so that both are understood, and refused, by the same code.
+func rules(fields []string, entries *string) (extract.Rules, error) {
+	var r extract.Rules
+	request, named := map[string]any{}, map[string]any{}
+	for _, text := range fields {
+		name, rule, ok := strings.Cut(text, "=")
+		switch {
+		case !ok:
+			return r, usageError{"--fields takes name=selector, such as price=.price"}
+		case named[name] != nil:
+			return r, usageError{fmt.Sprintf("--fields has two rules for %q", name)}
+		case !strings.HasPrefix(rule, "{"):
+			named[name] = rule
+		case !json.Valid([]byte(rule)):
+			return r, usageError{fmt.Sprintf("--fields: the rule for %q is not valid JSON", name)}
+		default:
+			named[name] = json.RawMessage(rule)
+		}
+		request["fields"] = named
+	}
+	if entries != nil {
+		if !json.Valid([]byte(*entries)) {
+			return r, usageError{`--entries takes JSON, such as '{"selector": ".post", "fields": {"title": "h2"}}'`}
+		}
+		request["entries"] = json.RawMessage(*entries)
+	}
+	text, err := json.Marshal(request)
+	if err == nil {
+		err = wire.Read(text, &r)
+	}
+	return r, err
+}
+
 // page adds the options of a page, and returns what makes them of what was parsed.
 func (c *call) page() func() (scrape.Options, error) {
 	var formats, languages list
-	var headers repeated
+	var headers, fields repeated
+	var entries *string
 	o := scrape.Defaults()
 	f := c.flags
-	f.Var(&formats, "formats", "give these `formats`: markdown, html, raw, links or screenshot; several with commas (markdown)")
+	f.Var(&formats, "formats", "give these `formats`: markdown, html, raw, links or screenshot; several with commas (markdown, unless fields or entries are taken)")
+	f.Var(&fields, "fields", "take a value, `name=selector`: price=.price, link=a@href, or the API's JSON after the =; may be repeated")
+	f.Func("entries", "take a list by these `rules`, the API's JSON; {} takes what a feed or a sitemap lists", func(text string) error {
+		entries = &text
+		return nil
+	})
 	f.StringVar(&o.Content, "content", o.Content, "take the page's `part` without header, navigation and footer (main), or all")
 	f.Var((*repeated)(&o.Include), "include", "take only the elements this `selector` matches; may be repeated")
 	f.Var((*repeated)(&o.Exclude), "exclude", "leave out the elements this `selector` matches; may be repeated")
@@ -141,7 +185,12 @@ func (c *call) page() func() (scrape.Options, error) {
 			}
 			o.Headers[strings.TrimSpace(name)] = strings.TrimSpace(value)
 		}
-		return o, o.Compile()
+		var err error
+		if o.Rules, err = rules(fields, entries); err != nil {
+			return o, err
+		}
+		err = o.Compile()
+		return o, err
 	}
 }
 

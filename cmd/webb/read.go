@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/gotry-io/webb/internal/address"
@@ -52,6 +53,10 @@ func scrapePages(ctx context.Context, c *call) error {
 		return err
 	}
 	defer t.close()
+	parts := asked(o)
+	if *asJSON {
+		parts = nil
+	}
 	wrong := false
 	for i, at := range args {
 		got, err := t.reader.Read(ctx, at, o)
@@ -66,15 +71,10 @@ func scrapePages(ctx context.Context, c *call) error {
 		if got.Warning != "" {
 			fmt.Fprintf(c.err, "webb: %s: %s\n", at, got.Warning)
 		}
-		if *asJSON || len(o.Formats) > 1 {
-			err = writeJSON(c.out, got.Document)
-		} else {
-			if i > 0 && o.Formats[0] != scrape.Screenshot {
-				fmt.Fprintln(c.out)
-			}
-			err = write(c.out, got.Document, o.Formats[0])
+		if i > 0 && len(parts) == 1 && slices.Contains([]string{scrape.Markdown, scrape.HTML, scrape.Raw, scrape.Links}, parts[0]) {
+			fmt.Fprintln(c.out)
 		}
-		if err != nil {
+		if err := write(c.out, got.Document, parts); err != nil {
 			return err
 		}
 	}
@@ -92,10 +92,40 @@ func writeJSON(w io.Writer, v any) error {
 	return e.Encode(v)
 }
 
-// write prints one format as itself.
-func write(w io.Writer, d scrape.Document, format string) error {
+// The parts of an answer that are no formats.
+const (
+	fieldsPart  = "fields"
+	entriesPart = "entries"
+)
+
+// asked names the parts of an answer that options ask for.
+func asked(o scrape.Options) []string {
+	parts := slices.Clone(o.Formats)
+	if o.Fields != nil {
+		parts = append(parts, fieldsPart)
+	}
+	if o.Entries != nil {
+		parts = append(parts, entriesPart)
+	}
+	return parts
+}
+
+// write prints the one part that was asked for as itself, and else the API's JSON.
+func write(w io.Writer, d scrape.Document, parts []string) error {
+	if len(parts) != 1 {
+		return writeJSON(w, d)
+	}
 	text := d.Markdown
-	switch format {
+	switch parts[0] {
+	case fieldsPart:
+		return writeJSON(w, d.Fields)
+	case entriesPart:
+		for _, e := range d.Entries {
+			if err := writeJSON(w, e); err != nil {
+				return err
+			}
+		}
+		return nil
 	case scrape.HTML:
 		text = d.HTML
 	case scrape.Raw:
@@ -145,7 +175,7 @@ func crawlSite(ctx context.Context, c *call) error {
 		return err
 	}
 	defer t.close()
-	p := &printer{call: c, format: o.Page.Formats[0], several: len(o.Page.Formats) > 1, directory: *output, names: map[string]bool{}}
+	p := &printer{call: c, parts: asked(o.Page), directory: *output, names: map[string]bool{}}
 	err = site.Crawler{Client: t.client, Reader: t.reader}.Crawl(ctx, start, o, nil, p)
 	p.sum()
 	if err == nil && p.failed > 0 || p.toldLast(err) {
@@ -157,8 +187,7 @@ func crawlSite(ctx context.Context, c *call) error {
 // A printer is a crawl's log that prints it.
 type printer struct {
 	*call
-	format       string
-	several      bool
+	parts        []string
 	directory    string
 	names        map[string]bool
 	read, failed int
@@ -236,12 +265,12 @@ func (p *printer) save(d scrape.Document) error {
 		}
 		parts[i] = part[:min(len(part), 120)]
 	}
-	extension := map[string]string{scrape.HTML: ".html", scrape.Raw: ".html", scrape.Links: ".txt", scrape.Screenshot: ".png"}[p.format]
-	if extension == "" {
-		extension = ".md"
-	}
-	if p.several {
-		extension = ".json"
+	extension := ".json"
+	if len(p.parts) == 1 {
+		extension = map[string]string{
+			scrape.Markdown: ".md", scrape.HTML: ".html", scrape.Raw: ".html", scrape.Links: ".txt", scrape.Screenshot: ".png",
+			fieldsPart: ".json", entriesPart: ".jsonl",
+		}[p.parts[0]]
 	}
 	name := filepath.Join(append([]string{p.directory}, parts...)...)
 	for n := 2; p.names[strings.ToLower(name)]; n++ {
@@ -256,10 +285,7 @@ func (p *printer) save(d scrape.Document) error {
 		return err
 	}
 	defer file.Close()
-	if p.several {
-		return writeJSON(file, d)
-	}
-	return write(file, d, p.format)
+	return write(file, d, p.parts)
 }
 
 // mapSite lists the addresses of a site.

@@ -24,7 +24,7 @@ Done when everything the command line reads can be read over the API, and a craw
 
 ## M2 Keep reading
 
-- [ ] [Values and entries](design/extraction.md) by selector or JSON path, and those of feeds, sitemaps and `llms.txt`
+- [x] [Values and entries](design/extraction.md) by selector or JSON path, and those of feeds, sitemaps and `llms.txt`
 - [ ] Monitors on pages and sites, with cron or plain schedules in a time zone
 - [ ] Changes confirmed by a second read, with differences by line and by field, and new entries of a list
 - [ ] What a page must hold to count as read, for pages that load in parts
