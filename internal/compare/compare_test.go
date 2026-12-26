@@ -377,6 +377,8 @@ func TestWhatOnlyMoved(t *testing.T) {
 	}{
 		{"sections", sections, "# Plans\n\n## Team\n\n$50\n\n## Pro\n\n$20\n\n## Notes\n\nPrices are without taxes, which depend on where you live.\n\nEvery plan can be cancelled at any time before the month ends.", true},
 		{"prices that changed places", sections, with(sections, "$20", "$50", "$50", "$20").Markdown, false},
+		{"headings above what stays", "# Plans\n\nCheapest first.\n\n## Basic\n\n$10\n\n5 projects\n\n## Pro\n\n$30\n\n50 projects", "# Plans\n\nCheapest first.\n\n## Pro\n\n$10\n\n5 projects\n\n## Basic\n\n$30\n\n50 projects", false},
+		{"names above what stays", "# Offers\n\n[Ant, the small one](https://example.com/ant)\n\n$10\n\nin stock\n\n[Bee, the big one](https://example.com/bee)\n\n$30\n\nsold out", "# Offers\n\n[Bee, the big one](https://example.com/bee)\n\n$10\n\nin stock\n\n[Ant, the small one](https://example.com/ant)\n\n$30\n\nsold out", false},
 		{"a list of links", "- [Ant](https://example.com/products/ant)\n- [Bee](https://example.com/products/bee)", "- [Bee](https://example.com/products/bee)\n- [Ant](https://example.com/products/ant)", true},
 		{"a ranking", "1. [Ant](https://example.com/products/ant)\n2. [Bee](https://example.com/products/bee)", "1. [Bee](https://example.com/products/bee)\n2. [Ant](https://example.com/products/ant)", false},
 		{"rows of a table", "| Plan | Price |\n|---|---|\n| Pro | $20 |\n| Team | $50 |", "| Plan | Price |\n|---|---|\n| Team | $50 |\n| Pro | $20 |", true},
@@ -392,6 +394,25 @@ func TestWhatOnlyMoved(t *testing.T) {
 			t.Errorf("%s: the page is %s, want same to be %t; told %q, set aside %+v", c.name, r.Verdict, c.same, textOf(r), r.Aside)
 		}
 	}
+}
+
+// Two headings that change places are told beside something else, too.
+func TestHeadingsThatSwapBesideNews(t *testing.T) {
+	w := watching(t, page("# Plans\n\n## Basic\n\n$10\n\n5 projects\n\n## Pro\n\n$30\n\n50 projects\n\n## Notes\n\nSupport by mail"))
+	r := w.check(time.Hour, page("# Plans\n\n## Pro\n\n$10\n\n5 projects\n\n## Basic\n\n$30\n\n50 projects\n\n## Notes\n\nSupport by phone"))
+	w.tells(r, `Plans
+- ## Basic
++ ## Pro
+  $10
+  5 projects
+- ## Pro
++ ## Basic
+  $30
+  50 projects
+
+Plans > Notes
+- Support by mail
++ Support by phone`)
 }
 
 // What moved is held in its new order once something is told, and in one piece.
@@ -540,5 +561,57 @@ func TestEntriesForgetOnlyWhatIsNotListed(t *testing.T) {
 		if _, ok := m.Keys[digest(0, e.Key)]; !ok {
 			t.Errorf("the listed key %s is forgotten", e.Key)
 		}
+	}
+}
+
+// A page is the same when each of its lines says what it said before of the same thing,
+// wherever that stands, and only then.
+func TestTheSameOnlyWhenEachLineSaysTheSame(t *testing.T) {
+	r := rand.New(rand.NewPCG(5, 6))
+	lines := func() []string {
+		out := make([]string, 4+r.IntN(20))
+		for i := range out {
+			n := r.IntN(4)
+			out[i] = []string{"## Plan %d", "$%d", "$%d", "up to %d", "- Item %d", "- [Article %d](https://example.com/)", "[Offer %d](https://example.com/)", "| Row %d | $5 |", "What plan %d gives to each of the people in a team:"}[r.IntN(9)]
+			out[i] = fmt.Sprintf(out[i], n)
+		}
+		return out
+	}
+	same := 0
+	for range 10_000 {
+		was := lines()
+		is := slices.Clone(was)
+		for range 1 + r.IntN(2) {
+			i, j := r.IntN(len(is)), r.IntN(len(is))
+			if r.IntN(2) == 0 {
+				is[i], is[j] = is[j], is[i]
+				continue
+			}
+			moved := is[i]
+			is = slices.Insert(slices.Delete(is, i, i+1), min(j, len(is)-1), moved)
+		}
+		held := Hold(page(strings.Join(was, "\n")))
+		held.At = time.Unix(1e9, 0)
+		read := page(strings.Join(is, "\n"))
+		read.At = held.At.Add(time.Hour)
+		names := table{}
+		says := func(markdown string) (out []uint64) {
+			for _, p := range places(names.lines(markdown)) {
+				out = append(out, p.id)
+			}
+			slices.Sort(out)
+			return out
+		}
+		a, b := says(held.Markdown), says(read.Markdown)
+		got := Confirm(held, read, read)
+		if want := slices.Equal(a, b); (got.Verdict == Same) != want {
+			t.Fatalf("%s\n\nand then\n\n%s\n\nare the same: %t, want %t", held.Markdown, read.Markdown, !want, want)
+		}
+		if got.Verdict == Same {
+			same++
+		}
+	}
+	if same < 500 {
+		t.Errorf("only %d pages were the same, which proves little", same)
 	}
 }

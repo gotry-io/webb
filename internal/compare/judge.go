@@ -36,7 +36,7 @@ type change struct {
 type judge struct {
 	*mind
 	held, now         []line
-	heldAt, nowAt     []uint64 // their places
+	heldAt, nowAt     []place
 	heldMark, nowMark []mark
 	passed            time.Duration // between the two
 	awaited           bool          // nothing of it waits
@@ -96,22 +96,25 @@ func (j *judge) changes(hunks []hunk) []change {
 		out[n] = change{hunk: h, gone: make([]state, h.a1-h.a0), came: make([]state, h.b1-h.b0)}
 		group[n] = n
 		for i := h.a0; i < h.a1; i++ {
-			left[j.heldAt[i]] = append(left[j.heldAt[i]], [2]int{n, i})
+			left[j.heldAt[i].id] = append(left[j.heldAt[i].id], [2]int{n, i})
 		}
 	}
+	went := map[int][2]int{} // where the lines that moved were: stretch and line
 	for n, h := range hunks {
 		for k := h.b0; k < h.b1; k++ {
-			from := left[j.nowAt[k]]
+			from := left[j.nowAt[k].id]
 			if len(from) == 0 || j.held[from[0][1]].text != j.now[k].text && !sameMoments(j.held[from[0][1]], j.now[k], j.passed) {
 				continue
 			}
-			left[j.nowAt[k]] = from[1:]
+			left[j.nowAt[k].id] = from[1:]
 			out[n].came[k-h.b0] = moved
 			other := from[0][0]
 			out[other].gone[from[0][1]-out[other].a0] = moved
+			went[k] = from[0]
 			group[first(n)] = first(other)
 		}
 	}
+	j.unmove(out, went)
 	fates := make([]fate, len(hunks))
 	for n := range out {
 		fates[first(n)] = max(fates[first(n)], j.fateOf(&out[n]))
@@ -148,6 +151,75 @@ func (j *judge) changes(hunks []hunk) []change {
 		}
 	}
 	return out
+}
+
+// unmove takes back that lines moved which left something behind that now speaks of
+// something else: two headings that change places above their prices. went leads from each
+// line that moved to the stretch and the place it was in.
+func (j *judge) unmove(changes []change, went map[int][2]int) {
+	if len(went) == 0 {
+		return
+	}
+	// What stands below a line that is new, or gone, speaks of something else for that
+	// reason, which is told.
+	freshHeld, freshNow := make([]bool, len(j.held)), make([]bool, len(j.now))
+	for _, c := range changes {
+		for i, s := range c.gone {
+			freshHeld[c.a0+i] = s != moved
+		}
+		for i, s := range c.came {
+			freshNow[c.b0+i] = s != moved
+		}
+	}
+	below(j.heldAt, freshHeld)
+	below(j.nowAt, freshNow)
+
+	// The lines that stayed and stand below others than before, each with the stretch
+	// before it. Where as many say the same of the same thing, none was left behind.
+	type stay struct{ at, after int }
+	var stayed []stay
+	says := map[uint64]int{}
+	for n, c := range changes {
+		end := len(j.held)
+		if n+1 < len(changes) {
+			end = changes[n+1].a0
+		}
+		for i, k := c.a1, c.b1; i < end; i, k = i+1, k+1 {
+			if j.heldAt[i].id != j.nowAt[k].id && !freshHeld[i] && !freshNow[k] {
+				stayed = append(stayed, stay{k, n})
+				says[j.heldAt[i].id]++
+			}
+		}
+	}
+	left := map[int]bool{}
+	for _, s := range stayed {
+		if id := j.nowAt[s.at].id; says[id] > 0 {
+			says[id]--
+		} else {
+			left[s.after] = true
+		}
+	}
+	if len(left) == 0 {
+		return
+	}
+	for n := range changes {
+		c := &changes[n]
+		for i, s := range c.came {
+			from, ok := went[c.b0+i]
+			if s == moved && ok && (left[n] || left[from[0]]) {
+				c.came[i], changes[from[0]].gone[from[1]-changes[from[0]].a0] = news, news
+			}
+		}
+	}
+}
+
+// below marks what speaks of a line that is marked, too.
+func below(places []place, marked []bool) {
+	for i, p := range places {
+		for _, on := range p.on {
+			marked[i] = marked[i] || on != none && marked[on]
+		}
+	}
 }
 
 // tracked are the digests by which a stretch that waits is found again: of what came, or

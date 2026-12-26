@@ -10,38 +10,54 @@ import (
 // headings: "Not supported" and "$20" do not.
 func speaks(said string) bool { return strings.Contains(said, "](") || letters(said) >= 40 }
 
+// A place is what a line says and what it says it of.
+type place struct {
+	id uint64
+	on [2]int // the lines above that say what it speaks of, or none
+}
+
+const none = -1
+
 // places gives each line a digest of what it says and what it says it of: the headings
 // above it, the head of its table, the item its own belongs to, and the line that leads
 // to its list. A line that says little by itself is taken with those before it, back to
 // one that says more. Two lines with one digest say the same thing in either place, so a
 // line that only moved between such places tells nothing.
-func places(lines []line) []uint64 {
-	out := make([]uint64, len(lines))
-	type parent struct {
-		depth int
-		id    uint64
-	}
+func places(lines []line) []place {
+	out := make([]place, len(lines))
+	type parent struct{ depth, at int }
 	var headings, items []parent
-	above := func(of []parent, depth int) ([]parent, uint64) {
+	above := func(of []parent, depth int) ([]parent, int) {
 		for len(of) > 0 && of[len(of)-1].depth >= depth {
 			of = of[:len(of)-1]
 		}
 		if len(of) == 0 {
-			return of, 0
+			return of, none
 		}
-		return of, of[len(of)-1].id
+		return of, of[len(of)-1].at
+	}
+	id := func(at int) uint64 {
+		if at == none {
+			return 0
+		}
+		return out[at].id
+	}
+	of := func(said string, on ...int) place {
+		if len(on) == 1 {
+			return place{digest(id(on[0]), said), [2]int{on[0], none}}
+		}
+		return place{digest(both(id(on[0]), id(on[1])), said), [2]int(on)}
 	}
 	var (
-		section uint64 // the heading a line stands under
-		label   uint64 // the last line of text that says of what the next ones speak
-		list    uint64 // what leads to a list or a table, or its head
-		before  uint64
+		section = none // the heading a line stands under
+		label   = none // the last line of text that says of what the next ones speak
+		list    = none // what leads to a list or a table, or its head
 		last    form
 		in      outline
 	)
 	for i, l := range lines {
-		f := in.next(l.said)
-		id := digest(before, l.said) // what says little, and code, goes with what is before it
+		f, before := in.next(l.said), i-1
+		out[i] = of(l.said, before) // what says little, and code, goes with what is before it
 		if starts := f != last && (f == item || f == row); starts {
 			list, items = label, nil
 			if last == prose {
@@ -52,36 +68,38 @@ func places(lines []line) []uint64 {
 		case heading:
 			level := levelOf(l.said)
 			headings, section = above(headings, level)
-			id = digest(section, l.said)
-			headings = append(headings, parent{level, id})
-			section, label = id, id
+			out[i] = of(l.said, section)
+			headings = append(headings, parent{level, i})
+			section, label = i, i
 		case item:
 			depth := len(l.text) - len(strings.TrimLeft(l.text, " \t"))
-			var owner uint64
-			if items, owner = above(items, depth); owner == 0 {
-				owner = both(section, list)
-			}
+			var owner int
+			items, owner = above(items, depth)
 			// The place of a numbered item is part of what it says.
 			if speaks(l.said) && !numbered.MatchString(l.said) {
-				id = digest(owner, l.said)
+				if owner == none {
+					out[i] = of(l.said, section, list)
+				} else {
+					out[i] = of(l.said, owner)
+				}
 			}
-			items = append(items, parent{depth, id})
+			items = append(items, parent{depth, i})
 		case row:
 			if last != row {
-				id = digest(both(section, list), l.said)
-				list = id
+				out[i] = of(l.said, section, list)
+				list = i
 			} else if named(l.said) {
-				id = digest(list, l.said)
+				out[i] = of(l.said, list)
 			}
 		case prose:
 			if speaks(l.said) {
-				id = digest(both(section, label), l.said)
+				out[i] = of(l.said, section, label)
 			}
 			if !speaks(l.said) || strings.HasSuffix(l.said, ":") || strings.HasSuffix(l.said, "：") {
-				label = id
+				label = i
 			}
 		}
-		out[i], before, last = id, id, f
+		last = f
 	}
 	return out
 }
