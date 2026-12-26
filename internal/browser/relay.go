@@ -24,18 +24,45 @@ const (
 // ended is how its process ended, once the browser is stopped.
 func launch(ctx context.Context, options ...chromedp.ExecAllocatorOption) (first context.Context, stop context.CancelFunc, ended func() string) {
 	var browser *exec.Cmd
+	var files string
 	root, end := chromedp.NewExecAllocator(ctx, append(options, chromedp.ModifyCmdFunc(func(cmd *exec.Cmd) {
 		browser = cmd
 		endWithWebb(cmd)
 		relay(cmd)
+		files = temporary(cmd)
 	}))...)
 	first, shut := chromedp.NewContext(root)
-	return first, func() { shut(); end() }, func() string {
+	stop = func() {
+		shut()
+		end()
+		if files != "" {
+			os.RemoveAll(files)
+		}
+	}
+	return first, stop, func() string {
 		if browser == nil || browser.ProcessState == nil {
 			return ""
 		}
 		return browser.ProcessState.String()
 	}
+}
+
+// temporary gives a browser a directory for its temporary files, which it does not remove
+// when it is ended rather than closed. A socket is among them, and the path of one has 103
+// characters at most, so the directory is not made below a long one. Without a directory,
+// the browser leaves its files where everybody's are.
+func temporary(cmd *exec.Cmd) string {
+	where := os.TempDir()
+	if len(where) > 32 {
+		where = "/tmp"
+	}
+	files, err := os.MkdirTemp(where, "webb-")
+	if err != nil {
+		return ""
+	}
+	// The second is what Chrome looks at on macOS.
+	cmd.Env = append(cmd.Env, "TMPDIR="+files, "MAC_CHROMIUM_TMPDIR="+files)
+	return files
 }
 
 // relay stands between a browser and chromedp, which takes in whatever it is told, and

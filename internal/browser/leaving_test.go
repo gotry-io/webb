@@ -197,9 +197,14 @@ func TestABrowserEndsWithWebb(t *testing.T) {
 		select {}
 	}
 	installed(t)
+	files, err := os.MkdirTemp("/tmp", "webb-") // for what nobody is left to remove
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(files)
 	for range 3 {
 		webb := exec.Command(os.Args[0], "-test.run=^TestABrowserEndsWithWebb$")
-		webb.Env = append(os.Environ(), killed+"="+newSite(t).URL+"/app", "TMPDIR="+t.TempDir())
+		webb.Env = append(os.Environ(), killed+"="+newSite(t).URL+"/app", "TMPDIR="+files)
 		out, err := webb.StdoutPipe()
 		if err != nil {
 			t.Fatal(err)

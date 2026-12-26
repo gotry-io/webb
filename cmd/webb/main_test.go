@@ -86,7 +86,11 @@ func TestACommandThatIsEndedEarly(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			files := t.TempDir()
+			files, err := os.MkdirTemp("/tmp", "webb-") // a test's own is too long for the browser's
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer os.RemoveAll(files)
 			args := []string{"crawl", at, "--delay", "1s", "--limit", "4"}
 			if browser.Find() != "" {
 				args = append(args, "--browser", "always")
@@ -95,7 +99,7 @@ func TestACommandThatIsEndedEarly(t *testing.T) {
 				args = append(args, "--no-sandbox") // its runners have no user namespace for one
 			}
 			webb := exec.Command(os.Args[0], args...)
-			webb.Env = append(os.Environ(), itself+"=1", "TMPDIR="+files)
+			webb.Env = append(os.Environ(), itself+"=1", "TMPDIR="+files, "MAC_CHROMIUM_TMPDIR="+files)
 			out, err := webb.StdoutPipe()
 			var errs bytes.Buffer
 			webb.Stderr = &errs
