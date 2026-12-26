@@ -4,6 +4,7 @@
 # Build output
 /webb
 /dist/
+/website/public/
 
 # Data a local server writes
 /data/

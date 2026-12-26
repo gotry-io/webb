@@ -69,6 +69,7 @@ Reporting a problem: [SECURITY.md](../SECURITY.md).
 | Storage | SQLite through `modernc.org/sqlite`; `github.com/klauspost/compress` for zstd |
 | Monitors in files | YAML through `go.yaml.in/yaml` ([why](design/cli.md#monitors-in-a-file)) |
 | Language models | Two small HTTP APIs over the standard library; `github.com/santhosh-tekuri/jsonschema` for their answers ([why](design/language-models.md#how-it-is-asked)) |
+| Website | A module of its own over the standard library, with `github.com/yuin/goldmark` for Markdown ([why](design/website.md#why-a-program-of-our-own)) |
 | Checks | `gofmt`, `go vet`, `staticcheck`, `go test -race`; `github.com/santhosh-tekuri/jsonschema` for the API's description ([why](design/openapi.md#the-validator)) |
 
 A dependency beyond this table needs a reason, a permissive license compatible with Apache-2.0 (MIT, BSD, ISC, Apache-2.0 or MPL-2.0), and a line here.
@@ -106,5 +107,6 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/apitest` | A server and a page to watch, for the tests of what talks to one |
 | `internal/mcp` | The MCP server: the protocol, the tools, and long answers in parts |
 | `packaging` | What a release is made of beside the program ([design/release.md](design/release.md)) |
+| `website` | The program that writes the website, a module of its own ([design/website.md](design/website.md)) |
 
 `internal/lint` checks the boundaries: only `internal/clock` reads the time, only `internal/fetch` makes requests and opens connections, but for the one to a browser, only `internal/store` opens the database, and only `cmd/webb` puts the parts together.

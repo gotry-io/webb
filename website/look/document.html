@@ -1,0 +1,13 @@
+{{define "alternate"}}
+<link rel="alternate" type="text/markdown" href="{{.Root}}{{.Markdown}}">{{end}}
+
+{{define "main"}}<main id="content" class="wide doc">
+<h1>{{.Title}}</h1>
+{{template "contents" .}}
+<div class="text">
+{{.Body}}</div>
+</main>
+<footer class="wide">
+<a href="{{.Root}}{{.Markdown}}">This page as Markdown</a>
+<a href="{{.Source}}">Its source on GitHub</a>
+</footer>{{end}}

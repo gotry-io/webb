@@ -1,0 +1,97 @@
+{{define "alternate"}}
+<link rel="alternate" type="application/json" href="{{.Root}}openapi.json">{{end}}
+
+{{define "main"}}<main id="content" class="wide doc">
+<h1>{{.Title}}</h1>
+{{template "contents" .}}
+{{with .API}}<div class="text">
+{{.About}}
+<p><strong>The address</strong> is <code>{{.Server}}</code>, unless the server is told otherwise.</p>
+{{.Token}}
+<pre class="command" tabindex="0"><code class="language-bash">curl -H 'Authorization: Bearer …' {{.Server}}/v1/monitors
+</code></pre>
+<p>The same is there for programs, in OpenAPI: <a href="{{$.Root}}openapi.json">openapi.json</a>. The <a href="{{$.Root}}design/api/">design of the API</a> tells it as a text.</p>
+{{range .Groups}}
+<h2 id="{{.ID}}">{{.Name}}{{template "here" .ID}}</h2>
+{{.About}}
+{{range .Calls}}{{template "call" .}}{{end}}
+{{end}}
+<h2 id="errors">Errors{{template "here" "errors"}}</h2>
+{{range .Failures}}
+<h3 id="{{.ID}}">{{.Status}} {{.Name}}{{template "here" .ID}}</h3>
+{{.About}}{{with .Headers}}
+<p>{{template "headers" .}}.</p>{{end}}
+{{.Example}}
+{{end}}
+<h2 id="types">Types{{template "here" "types"}}</h2>
+<p>What a request has to have is required. In an answer, that is what is always there, and the rest is there when there is something to say.</p>
+{{range .Types}}
+<h3 id="{{.Name}}">{{.Name}}{{template "here" .Name}}</h3>
+{{template "kind" .}}
+{{end}}
+</div>{{end}}
+</main>
+<footer class="wide">
+<a href="{{.Root}}openapi.json">This page as OpenAPI</a>
+<a href="{{.Source}}">Its source on GitHub</a>
+</footer>{{end}}
+
+{{define "call"}}
+<h3 id="{{.ID}}">{{.Name}}{{template "here" .ID}}</h3>
+<p class="route"><b>{{.Method}}</b> <code>{{.Path}}</code></p>
+{{.About}}
+{{- range $i, $sample := .Samples}}
+{{- if eq $i 0}}
+{{.Request}}
+{{.Answer}}
+{{- else}}
+<details>
+<summary>{{.Name}}</summary>
+{{.Request}}
+{{.Answer}}
+</details>
+{{- end}}
+{{- end}}
+{{- with .Parameters}}
+<h4>Parameters</h4>
+{{template "rows" .}}{{end}}
+{{- with .Request}}
+<h4>Options</h4>
+{{.}}{{end}}
+{{- with .Options}}
+{{template "rows" .}}{{end}}
+<h4>Answers</h4>
+<div class="table" tabindex="0">
+<table class="answers">
+<thead><tr><th>Status</th><th>Meaning</th></tr></thead>
+<tbody>
+{{- range .Answers}}
+<tr><td>{{if .ID}}<a href="#{{.ID}}">{{.Status}}</a>{{else}}{{.Status}}{{end}}</td><td>{{.About}}{{with .Body}}: {{.}}{{end}}{{if not .ID}}{{with .Headers}}. {{template "headers" .}}{{end}}{{end}}</td></tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+{{end}}
+
+{{define "headers"}}{{range .}}With the header <code>{{.Name}}</code>: {{.About}}{{end}}{{end}}
+
+{{define "rows"}}<div class="table" tabindex="0">
+<table class="rows">
+<thead><tr><th>Name</th><th>Type</th><th>Meaning</th></tr></thead>
+<tbody>
+{{- range $row := .}}
+<tr id="{{.ID}}"><td><code>{{.Name}}</code>{{template "here" .ID}}</td><td>{{.Type}}{{with .Limits}}, {{.}}{{end}}{{if .Required}}, required{{end}}{{with .Default}}, default {{.}}{{end}}</td><td>{{.About}}{{with .Example}}{{if $row.About}}. {{end}}Example: {{.}}{{end}}</td></tr>
+{{- end}}
+</tbody>
+</table>
+</div>{{end}}
+
+{{define "kind"}}{{.About}}
+{{- with .Type}}
+<p>Type: {{.}}{{with $.Limits}}, {{.}}{{end}}</p>{{end}}
+{{- with .Beside}}
+<p>It has what {{.}} has, and:</p>{{end}}
+{{- with .Members}}
+{{template "rows" .}}{{end}}
+{{- range .Alternatives}}
+{{template "kind" .}}{{end}}{{end}}

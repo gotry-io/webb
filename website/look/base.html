@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{with .Title}}{{.}} · webb{{else}}webb reads the web for you, once or continuously{{end}}</title>
+{{- with .Summary}}
+<meta name="description" content="{{.}}">{{end}}
+{{- with .Address}}
+<link rel="canonical" href="{{.}}">{{end}}
+{{- block "alternate" .}}{{end}}
+<link rel="icon" type="image/svg+xml" href="{{.Root}}icon.svg">
+<link rel="preload" as="font" type="font/woff2" href="{{.Root}}literata.woff2" crossorigin>
+<link rel="stylesheet" href="{{.Root}}style.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="wide">
+<a class="name" href="{{.Root}}">webb</a>
+<nav aria-label="Main">
+<a href="{{.Root}}guide/"{{if eq .Part "guide"}} aria-current="true"{{end}}>Guide</a>
+<a href="{{.Root}}recipes/"{{if eq .Part "recipes"}} aria-current="true"{{end}}>Recipes</a>
+<a href="{{.Root}}install/"{{if eq .Part "install"}} aria-current="true"{{end}}>Install</a>
+<a href="{{.Root}}mcp/"{{if eq .Part "mcp"}} aria-current="true"{{end}}>MCP</a>
+<a href="{{.Root}}api/"{{if eq .Part "api"}} aria-current="true"{{end}}>API</a>
+<a href="{{.Root}}design/"{{if eq .Part "design"}} aria-current="true"{{end}}>Design</a>
+<a href="https://github.com/gotry-io/webb">GitHub</a>
+</nav>
+</header>
+{{block "main" .}}{{end}}
+</body>
+</html>
+
+{{- define "contents"}}{{if gt (len .Sections) 2}}
+<nav class="contents" aria-label="On this page">
+<details>
+<summary>On this page</summary>
+{{template "sections" .Sections}}
+</details>
+</nav>{{end}}{{end}}
+
+{{- define "sections"}}<ul>
+{{- range .}}
+<li><a href="#{{.ID}}">{{.Title}}</a>{{with .Sections}}{{template "sections" .}}{{end}}</li>
+{{- end}}
+</ul>{{end}}
+
+{{- define "here"}} <a class="here" href="#{{.}}" aria-label="Link to this"></a>{{end}}

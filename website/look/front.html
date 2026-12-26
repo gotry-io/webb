@@ -1,0 +1,155 @@
+{{define "alternate"}}
+<link rel="alternate" type="text/markdown" href="{{.Root}}llms.txt">{{end}}
+
+{{define "main"}}<main id="content" class="wide front">
+<h1>webb reads the web for you, once or continuously</h1>
+<div class="lead">
+<p>It turns pages and whole sites into clean Markdown, watches them for you, and tells you what changed. One program, on your own machine.</p>
+<div>
+<pre class="command" tabindex="0"><code class="language-bash">go install <span>github.com/gotry-io/webb/cmd/webb@latest</span>
+</code></pre>
+<p>In development; there is no release yet. <a href="{{.Root}}guide/">The guide</a> goes from here to a message on your phone.</p>
+</div>
+</div>
+
+<div class="tape">
+<div class="about">
+<h2>Half an hour with one page</h2>
+<p>Recorded on 26 December 2026, on a page made for it. Every line is a minute, and every mark at the edge of the strip is a reading.</p>
+<div class="pens" aria-hidden="true"><span><b>Price</b> €0 to €80</span> <span><b>People looking</b> 0 to 40</span></div>
+</div>
+{{- /* A picture is a minute, 100 high. The price is drawn 0.525 to the right of 5 for each euro,
+the people looking 1.08 to the right of 56 for each above three, and a reading at the edge. */}}
+<div class="paper" aria-hidden="true">
+<div style="--row:2" data-time="12:03"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="tick" d="M0 2H3"/></svg></div>
+<div style="--row:3" data-time="12:04"><svg viewBox="0 0 100 100" preserveAspectRatio="none"></svg></div>
+<div style="--row:4" data-time="12:05"><svg viewBox="0 0 100 100" preserveAspectRatio="none"></svg></div>
+<div style="--row:5" data-time="12:06"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="noise" d="M67.9 98L68.2 100"/><path class="price" d="M38.6 98L38.6 100"/><path class="tick" d="M0 98H3"/></svg></div>
+<div style="--row:6" data-time="12:07"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="noise" d="M68.2 0L76.5 52M76.5 52L73.5 100"/><path class="price" d="M38.6 0L38.6 52M38.6 52L38.6 100"/><path class="tick" d="M0 52H3"/></svg></div>
+<div style="--row:7" data-time="12:08"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="noise" d="M73.5 0L70.1 53M70.1 53L79.8 100"/><path class="price" d="M38.6 0L38.6 53M38.6 53L38.6 100"/><path class="tick" d="M0 53H3"/></svg></div>
+<div style="--row:8" data-time="12:09"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="noise" d="M79.8 0L90.6 52M90.6 52L88.0 100"/><path class="price" d="M38.6 0L38.6 52M38.6 52L38.6 100"/><path class="tick" d="M0 52H3"/></svg></div>
+<div style="--row:9" data-time="12:10"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="noise" d="M88.0 0L85.2 52M85.2 52L80.0 100"/><path class="price" d="M38.6 0L38.6 52M38.6 52L38.6 100"/><path class="tick" d="M0 52H3"/></svg></div>
+<div style="--row:10" data-time="12:11"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="noise" d="M80.0 0L74.4 53M74.4 53L69.8 100"/><path class="price" d="M38.6 0L38.6 53M38.6 53L38.6 100"/><path class="tick" d="M0 53H3"/></svg></div>
+<div style="--row:11" data-time="12:12"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="noise" d="M69.8 0L64.6 52M64.6 52L65.7 100"/><path class="price" d="M38.6 0L38.6 52M38.6 52L38.6 100"/><path class="tick" d="M0 52H3"/></svg></div>
+<div style="--row:12" data-time="12:13"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="noise" d="M65.7 0L66.8 52M66.8 52L76.2 100"/><path class="price" d="M38.6 0L38.6 52M38.6 52L38.6 100"/><path class="tick" d="M0 52H3"/></svg></div>
+<div style="--row:13" data-time="12:14"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="noise" d="M76.2 0L86.3 52"/><path class="price" d="M38.6 0L38.6 52"/><path class="tick" d="M0 52H3"/></svg></div>
+<div style="--row:14" data-time="12:15"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="tick" d="M0 52H3"/></svg></div>
+<div style="--row:15" data-time="12:16"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="tick" d="M0 52H3"/></svg></div>
+<div style="--row:16" data-time="12:17"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="tick" d="M0 53H3"/></svg></div>
+<div style="--row:17" data-time="12:18"><svg viewBox="0 0 100 100" preserveAspectRatio="none"></svg></div>
+<div style="--row:18" data-time="12:19"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="noise" d="M85.2 52L74.7 100"/><path class="price" d="M38.6 52L38.6 100"/><path class="tick" d="M0 52H3"/></svg></div>
+<div style="--row:19" data-time="12:20"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="noise" d="M74.7 0L63.6 52M63.6 52L69.8 100"/><path class="price" d="M38.6 0L38.6 52M38.6 52L38.6 100"/><path class="tick" d="M0 52H3"/></svg></div>
+<div style="--row:20" data-time="12:21"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="noise" d="M69.8 0L76.5 52M76.5 52L71.3 100"/><path class="price" d="M38.6 0L38.6 52M38.6 52L38.6 100"/><path class="tick" d="M0 52H3"/></svg></div>
+<div style="--row:21" data-time="12:22"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="noise" d="M71.3 0L65.7 52M65.7 52L68.3 100"/><path class="price" d="M38.6 0L38.6 52M38.6 52L38.6 100"/><path class="tick" d="M0 52H3"/></svg></div>
+<div style="--row:22" data-time="12:23"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="noise" d="M68.3 0L71.1 52M71.1 52L78.5 100"/><path class="price" d="M38.6 0L38.6 52M38.6 52L38.6 100"/><path class="price odd" d="M5.0 52H38.6"/><path class="tick" d="M0 52H3"/></svg></div>
+<div style="--row:23" data-time="12:24"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="noise" d="M78.5 0L86.3 52M86.3 52L88.9 100"/><path class="price" d="M38.6 0L38.6 52M38.6 52L38.6 100"/><path class="tick" d="M0 52H3"/></svg></div>
+<div style="--row:24" data-time="12:25"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="noise" d="M88.9 0L91.7 52M91.7 52L77.0 100"/><path class="price" d="M38.6 0L38.6 52M38.6 52L38.6 100"/><path class="tick" d="M0 52H3"/></svg></div>
+<div style="--row:25" data-time="12:26"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="noise" d="M77.0 0L61.4 52M61.4 52L61.9 100"/><path class="price" d="M38.6 0L38.6 52M38.6 52L38.6 100"/><path class="tick" d="M0 52H3"/></svg></div>
+<div style="--row:26" data-time="12:27"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="noise" d="M61.9 0L62.5 52M62.5 52L60.4 100"/><path class="price" d="M38.6 0L38.6 52M38.6 52L38.6 100"/><path class="tick" d="M0 52H3"/></svg></div>
+<div style="--row:27" data-time="12:28"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="noise" d="M60.4 0L58.2 52M58.2 52L62.3 100"/><path class="price" d="M38.6 0L38.6 52"/><path class="price new" d="M38.6 52H30.7M30.7 52L30.7 100"/><path class="tick" d="M0 52H3"/></svg></div>
+<div style="--row:28" data-time="12:29"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="noise" d="M62.3 0L66.8 52M66.8 52L68.9 100"/><path class="price new" d="M30.7 0L30.7 52M30.7 52L30.7 100"/><path class="tick" d="M0 52H3"/></svg></div>
+<div style="--row:29" data-time="12:30"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="noise" d="M68.9 0L71.1 52M71.1 52L80.5 100"/><path class="price new" d="M30.7 0L30.7 52M30.7 52L30.7 100"/><path class="tick" d="M0 52H3"/></svg></div>
+<div style="--row:30" data-time="12:31"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="noise" d="M80.5 0L90.6 52M90.6 52L78.1 100"/><path class="price new" d="M30.7 0L30.7 52M30.7 52L30.7 100"/><path class="tick" d="M0 52H3"/></svg></div>
+<div style="--row:31" data-time="12:32"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="noise" d="M78.1 0L64.6 52"/><path class="price new" d="M30.7 0L30.7 52"/><path class="tick" d="M0 52H3"/></svg></div>
+<i style="grid-row:13/span 6;--from:0.52;--to:0.48"></i>
+</div>
+
+<section style="grid-row:2/span 4;--at:0.00">
+<h3>Read it once</h3>
+<pre class="command" tabindex="0"><code class="language-bash">webb scrape https://example.com/lamp
+</code></pre>
+<pre class="output" tabindex="0"><code class="language-text"># Desk lamp Arc
+
+€64.00
+
+In stock
+
+Bends where you need the light. 7 W, 2700 K.
+
+6 people are looking at this lamp.
+</code></pre>
+</section>
+
+<section style="grid-row:6/span 3;--at:0.00">
+<h3>Or have it read again and again</h3>
+<pre class="command" tabindex="0"><code class="language-bash">webb monitor add lamp https://example.com/lamp <span>--schedule "every 1m"</span> <span>--notify phone</span>
+</code></pre>
+<p>From here on your server, <code>webb serve</code>, reads the page every minute. <code>phone</code> is the place it writes to: ntfy, email, Slack, Telegram, Discord, or a program of yours.</p>
+</section>
+
+<section style="grid-row:9/span 5;--at:0.52">
+<h3>Nothing to tell</h3>
+<p>How many people look at the lamp is another number each time. At 12:07 webb read the page twice in a row, and what those two readings did not agree on is left out from then on.</p>
+</section>
+
+<section style="grid-row:14/span 2;--at:0.52">
+<h3>The site refuses</h3>
+<p>An error page is not content, and a refusal is not “nothing changed”. What the page said in the hatched time is not known. webb does not get around it, and comes back later.</p>
+</section>
+
+<section style="grid-row:16/span 2;--at:0.53">
+<h3>After three times, you hear of it</h3>
+<p class="slip"><b>lamp: Desk lamp Arc cannot be read</b><br>
+https://example.com/lamp · 26 Dec 2026, 12:17 UTC<br>
+example.com refused the request: status 403</p>
+</section>
+
+<section style="grid-row:18/span 4;--at:0.52">
+<h3>And when it is over</h3>
+<p class="slip"><b>lamp: Desk lamp Arc can be read again</b><br>
+https://example.com/lamp · 26 Dec 2026, 12:19 UTC</p>
+</section>
+
+<section style="grid-row:22/span 5;--at:0.52">
+<h3>€0.00, for one reading</h3>
+<p>A page that differs is read again at once, and now it says €64.00. A glitch, so nobody is told.</p>
+</section>
+
+<section style="grid-row:27/span 4;--at:0.52">
+<h3>The price falls</h3>
+<p>Both readings say so, and that is a change.</p>
+<p class="slip"><b>lamp: Desk lamp Arc changed</b><br>
+https://example.com/lamp · 26 Dec 2026, 12:28 UTC<br>
+Desk lamp Arc<br>
+<del>- €64.00</del><br>
+<ins>+ €49.00</ins><br>
+In stock<br>
+Bends where you need the light. 7 W, 2700 K.</p>
+</section>
+
+<section style="grid-row:31/span 1;--at:0.52">
+<p class="sum">26 checks, three messages.</p>
+</section>
+</div>
+
+<div class="rest">
+<section>
+<h2>Not only pages</h2>
+<p>With <code>--output</code>, <code>webb crawl</code> writes a whole site into a folder, a Markdown file for each page. PDF, Word, Excel and PowerPoint files, CSV and feeds become Markdown as well. A page with scripts is read in your Chrome or Chromium too, and you get the fuller of the two answers.</p>
+</section>
+<section>
+<h2>Only the value you need</h2>
+<pre class="command" tabindex="0"><code class="language-bash">webb scrape https://example.com/lamp <span>--fields price=.price</span>
+</code></pre>
+<pre class="output" tabindex="0"><code class="language-json">{"price":"€49.00"}
+</code></pre>
+</section>
+<section>
+<h2>For programs and assistants</h2>
+<p><code>webb serve</code> gives all of it <a href="{{.Root}}api/">over HTTP</a>, with the options of the command line. <code>webb mcp</code> gives it to <a href="{{.Root}}mcp/">an AI assistant</a>.</p>
+</section>
+<section>
+<h2>Go on</h2>
+<ul>
+<li><a href="{{.Root}}guide/">Guide</a>: from nothing to a message when a page changes</li>
+<li><a href="{{.Root}}recipes/">Recipes</a>: prices, releases, logins, a search index, webhooks</li>
+<li><a href="{{.Root}}install/">Install</a>: as a service, in a container</li>
+<li><a href="{{.Root}}design/">Design</a>: how it works, and why</li>
+</ul>
+</section>
+</div>
+</main>
+<footer class="wide">
+<span>Apache-2.0. A <a href="https://gotry.io">GoTry</a> project.</span>
+<span>webb has <a href="{{.Root}}architecture/#security">no telemetry</a>, and neither has this page.</span>
+</footer>{{end}}
