@@ -133,6 +133,30 @@ func TestABackup(t *testing.T) {
 	}
 }
 
+func TestDestinations(t *testing.T) {
+	to := newDestinations()
+	for _, address := range []string{"gotifys://example.com/hush", "matrixs://hush@example.com/#room", "matrixs://hush@example.com/#other", "apprises://example.com/hush", "https://example.com/hush", "hush", "https://hooks.slack.com/services/hush"} {
+		to.add(address, "of a watch")
+	}
+	want := []string{
+		"WEBB_NOTIFY_GOTIFY: gotify://gotify.example.com/token, with the token of an application there. It was gotifys://…, of a watch.",
+		"WEBB_NOTIFY_MATRIXS: apprise://apprise.example.com/matrixs, an Apprise server that has the old address under the key matrixs. It was matrixs://…, of a watch.",
+		"WEBB_NOTIFY_MATRIXS_2: apprise://apprise.example.com/matrixs_2, an Apprise server that has the old address under the key matrixs_2. It was matrixs://…, of a watch.",
+		"WEBB_NOTIFY_APPRISE: apprise://apprise.example.com/key, an Apprise server and the key it has for where to send. It was apprises://…, of a watch.",
+		"WEBB_NOTIFY_OTHER: webb has no such destination. Put another behind this name, or take it out of the monitors. It was https://…, of a watch.",
+		"WEBB_NOTIFY_OTHER_2: webb has no such destination. Put another behind this name, or take it out of the monitors. It was an address without a kind, of a watch.",
+		"WEBB_NOTIFY_SLACK: https://hooks.slack.com/services/…, the address of a Slack webhook. It was https://…, of a watch.",
+		"An Apprise server is a program that you run beside webb, and that writes to the services changedetection.io did. It takes the old addresses as they are: https://github.com/gotry-io/webb/blob/main/docs/recipes/watching.md#to-any-other-service",
+	}
+	if got := to.about(); !slices.Equal(got, want) {
+		t.Errorf("%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	// Who needs none does not read of it.
+	if to = newDestinations(); to.add("gotify://example.com/hush", "of a watch") != "gotify" || len(to.about()) != 1 {
+		t.Errorf("%s", to.about())
+	}
+}
+
 func TestADirectoryIsReadAsItsBackupIs(t *testing.T) {
 	dir := t.TempDir()
 	for name, text := range everything() {

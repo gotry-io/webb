@@ -144,6 +144,19 @@ func TestAPictureInNtfy(t *testing.T) {
 	}
 }
 
+func TestAPictureByWayOfApprise(t *testing.T) {
+	s, sent := taker(t, 200)
+	send(t, at(t, services["apprise"]).instead(s), withPicture(changed))
+	g := (*sent)[0]
+	want := url.Values{"title": {changed.title()}, "type": {"info"}, "format": {"text"}, "tag": {"phone"}, "body": {"https://example.com/pricing · 1 Dec 2026, 10:00 CET\n- $20 <b>\n+ $25 @someone"}}
+	if g.path != "/notify/s3cret-key" || g.fields.Encode() != want.Encode() || g.header.Get("Accept") != "application/json" {
+		t.Errorf("sent to %s: %v, want %v", g.path, g.fields, want)
+	}
+	if g.files["attach"] != "screenshot.png image/png "+string(drawing.Data) {
+		t.Errorf("its file is %q", g.files["attach"])
+	}
+}
+
 func TestAPictureInAnEmail(t *testing.T) {
 	s := newMailServer(t, &mailServer{tls: true})
 	if r := s.send(t, "smtps://"+withLogin, withPicture(changed)); outcome(r) != delivered {

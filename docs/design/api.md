@@ -359,7 +359,7 @@ Writing a name again puts another login in its place, and monitors that name it 
 {"destinations": [{"name": "phone", "kind": "ntfy"}, {"name": "team", "kind": "slack"}]}
 ```
 
-- `kind` is `webhook`, `slack`, `discord`, `telegram`, `ntfy` or `email`. Of the address nothing is shown.
+- `kind` is `webhook`, `slack`, `discord`, `telegram`, `ntfy`, `gotify`, `apprise` or `email`. Of the address nothing is shown.
 - `POST /v1/destinations/{name}/test` sends a [test message](notifications.md#which-there-are-and-whether-they-work) and answers with nothing (204) once it was taken. Otherwise it fails as `undelivered`, with the reason.
 
 ## Errors

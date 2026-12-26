@@ -1,6 +1,7 @@
 package changedetection
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"slices"
@@ -35,11 +36,15 @@ var (
 	mail    = kind{"email", "smtps://user:password@smtp.example.com/?to=…, the mail server and who receives the message"}
 	chat    = kind{"telegram", "telegram://token@chat, of the bot and the chat"}
 	push    = kind{"ntfy", "ntfy://ntfy.sh/topic"}
+	gotify  = kind{"gotify", "gotify://gotify.example.com/token, with the token of an application there"}
+	apprise = kind{"apprise", "apprise://apprise.example.com/key, an Apprise server and the key it has for where to send"}
+	// byApprise are the services that an Apprise server writes to in webb's place.
+	byApprise = kind{"", "apprise://apprise.example.com/%[1]s, an Apprise server that has the old address under the key %[1]s"}
 )
 
 // kinds are those of the addresses that Apprise has, by their scheme.
 var kinds = map[string]kind{
-	"slack": slack, "discord": discord, "tgram": chat, "telegram": chat, "ntfy": push, "ntfys": push, "mailto": mail, "mailtos": mail,
+	"slack": slack, "discord": discord, "tgram": chat, "telegram": chat, "ntfy": push, "ntfys": push, "gotify": gotify, "gotifys": gotify, "apprise": apprise, "apprises": apprise, "mailto": mail, "mailtos": mail,
 	"json": webhook, "jsons": webhook, "xml": webhook, "xmls": webhook, "form": webhook, "forms": webhook,
 	"get": webhook, "gets": webhook, "post": webhook, "posts": webhook, "put": webhook, "puts": webhook, "delete": webhook, "deletes": webhook,
 }
@@ -70,12 +75,10 @@ func (t *destinations) add(address, origin string) string {
 		to.kind = kinds[strings.ToLower(found[1]+found[2])]
 	}
 	name := to.kind.name
-	if name == "" {
-		name = to.scheme
+	if name == "" && to.scheme != "" && to.scheme != "http" && to.scheme != "https" {
+		to.kind, name = byApprise, to.scheme
 	}
-	if name == "" || name == "http" || name == "https" {
-		name = "other"
-	}
+	name = cmp.Or(name, "other")
 	t.alike[name]++
 	to.name = name
 	if n := t.alike[name]; n > 1 {
@@ -100,6 +103,7 @@ func (t *destinations) names() []string {
 // about says what to put behind each name.
 func (t *destinations) about() []string {
 	var out []string
+	bridged := false
 	for i := range t.all {
 		d := &t.all[i]
 		was := d.scheme + "://…"
@@ -110,11 +114,18 @@ func (t *destinations) about() []string {
 		if more := len(d.origins) - 3; more > 0 {
 			from += fmt.Sprintf(" and %d more", more)
 		}
-		if d.kind.name == "" {
-			out = append(out, fmt.Sprintf("%s: webb has no such destination. Put another behind this name, or take it out of the monitors. It was %s, %s.", d.variable(), was, from))
-			continue
+		is := "webb has no such destination. Put another behind this name, or take it out of the monitors"
+		switch d.kind {
+		case kind{}:
+		case byApprise:
+			is, bridged = fmt.Sprintf(d.kind.is, d.name), true
+		default:
+			is = d.kind.is
 		}
-		out = append(out, fmt.Sprintf("%s: %s. It was %s, %s.", d.variable(), d.kind.is, was, from))
+		out = append(out, fmt.Sprintf("%s: %s. It was %s, %s.", d.variable(), is, was, from))
+	}
+	if bridged {
+		out = append(out, "An Apprise server is a program that you run beside webb, and that writes to the services changedetection.io did. It takes the old addresses as they are: https://github.com/gotry-io/webb/blob/main/docs/recipes/watching.md#to-any-other-service")
 	}
 	return out
 }

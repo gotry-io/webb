@@ -2627,7 +2627,7 @@
         "description": "Where a monitor can send what changed",
         "properties": {
           "name": {"type": "string", "description": "The name that `notify` gives"},
-          "kind": {"type": "string", "enum": ["webhook", "slack", "discord", "telegram", "ntfy", "email"], "description": "What it is"}
+          "kind": {"type": "string", "enum": ["webhook", "slack", "discord", "telegram", "ntfy", "gotify", "apprise", "email"], "description": "What it is"}
         },
         "required": ["name", "kind"]
       },

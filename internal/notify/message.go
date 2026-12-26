@@ -146,6 +146,20 @@ func (m Message) leads() string {
 	}
 }
 
+// mood is what sign or color an Apprise server gives a message.
+func (m Message) mood() string {
+	all := func(kind string) bool {
+		return len(m.Changes) > 0 && !slices.ContainsFunc(m.Changes, func(c Change) bool { return c.Kind != kind })
+	}
+	switch {
+	case all("failed"):
+		return "failure"
+	case all("recovered"):
+		return "success"
+	}
+	return "info"
+}
+
 const (
 	maxTitle = 200
 	maxLine  = 1000 // of a condition with its values, or of what an entry says

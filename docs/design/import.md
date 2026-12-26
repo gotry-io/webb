@@ -217,8 +217,12 @@ changedetection.io sends through [Apprise](https://github.com/caronc/apprise), w
 
 ```yaml
 # WEBB_NOTIFY_DISCORD: https://discord.com/api/webhooks/…, the address of a Discord webhook. It was discord://…, of the main settings.
-# WEBB_NOTIFY_GOTIFY: webb has no such destination. Put another behind this name, or take it out of the monitors. It was gotify://…, of the group Shops.
+# WEBB_NOTIFY_MATRIXS: apprise://apprise.example.com/matrixs, an Apprise server that has the old address under the key matrixs. It was matrixs://…, of the group Shops.
 ```
+
+For the services webb has no kind of its own for, the way that loses least is the one they had: an [Apprise server](notifications.md#any-other-service) takes the old addresses as they are, so nobody has to look for a token again. Each gets a key of its own there, the name webb gives it. [How to set one up](../recipes/watching.md#to-any-other-service) is a link in the top of the file.
+
+An address without a kind, or a plain `https://` one of a service webb does not know, is no Apprise address either. There the line says that webb has no such destination, and what to do.
 
 A name the server does not have is refused, so no monitor loses its destination without a word.
 

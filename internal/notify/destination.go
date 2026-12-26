@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/mail"
 	"net/url"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -24,6 +25,8 @@ const (
 	discord  = "discord"
 	telegram = "telegram"
 	ntfy     = "ntfy"
+	gotify   = "gotify"
+	apprise  = "apprise" // a server that hands messages on to other services
 	email    = "email"
 )
 
@@ -49,7 +52,9 @@ type Destination struct {
 	key   []byte        // what a webhook is signed with
 	chat  string        // Telegram's
 	topic string        // ntfy's
-	login *url.Userinfo // of ntfy or the mail server, nil for none
+	token string        // Gotify's, of an application there
+	tag   string        // which of an Apprise server's services are told, empty for those without one
+	login *url.Userinfo // of ntfy, an Apprise server or the mail server, nil for none
 	host  string        // the mail server's, and
 	port  string        // its port
 	tls   bool          // from the start of the connection
@@ -61,12 +66,12 @@ type Destination struct {
 // change at a time, in order. Any other is a person's, who gets one message a check.
 func (d Destination) Program() bool { return d.kind == webhook }
 
-// Kind is what it is: webhook, slack, discord, telegram, ntfy or email.
+// Kind is what it is: webhook, slack, discord, telegram, ntfy, gotify, apprise or email.
 func (d Destination) Kind() string { return d.kind }
 
-// Shows reports whether it can show a picture. Slack's webhooks take none but by an address
-// that anyone can open.
-func (d Destination) Shows() bool { return d.kind != webhook && d.kind != slack }
+// Shows reports whether it can show a picture. Slack's webhooks and Gotify take none but by
+// an address that anyone can open.
+func (d Destination) Shows() bool { return d.kind != webhook && d.kind != slack && d.kind != gotify }
 
 // ID tells the destination from every other, for as long as it is the same one: that of a
 // name is the name's, whichever address is behind it, and that of an address stays when
@@ -182,20 +187,23 @@ func wrong(format string, args ...any) error {
 // What each kind is written as. A mistake is answered with it, and never with a part of
 // what was given.
 const (
-	anyForm = "a destination is a name the server has, or an address that begins with https://, telegram://, ntfy://, smtps:// or smtp://; those of Slack and Discord are given as these give them"
+	anyForm = "a destination is a name the server has, or an address that begins with https://, telegram://, ntfy://, gotify://, apprise://, smtps:// or smtp://; those of Slack and Discord are given as these give them"
 
 	webhookForm  = `a webhook is written https://example.com/hook#whsec_…, where whsec_ and 24 to 64 random bytes in base64 are the secret it is signed with; "openssl rand -base64 32" makes some`
 	slackForm    = "a Slack address is that of an incoming webhook, https://hooks.slack.com/services/…"
 	discordForm  = "a Discord address is that of a webhook, https://discord.com/api/webhooks/…"
 	telegramForm = "a Telegram chat is written telegram://<the bot's token>@<chat>, the chat as its number or as a public channel's name"
 	ntfyForm     = "an ntfy topic is written ntfy://ntfy.sh/<topic>, or with a login ntfy://<user>:<password>@ntfy.example.com/<topic>"
+	gotifyForm   = "an application of a Gotify server is written gotify://gotify.example.com/<token>, with its token; gotify+http:// is for a server without TLS"
+	appriseForm  = "an Apprise server is written apprise://apprise.example.com/<key>, or with a tag and a login apprise://<user>:<password>@apprise.example.com/<key>?tag=<tag>; without a key it sends where its own environment says; apprise+http:// is for a server without TLS"
 	emailForm    = "email is written smtps://<user>:<password>@smtp.example.com/?from=webb@example.com&to=me@example.com"
 )
 
-// byScheme are the forms by how an address begins, "slack" and "discord" being guesses.
+// byScheme are the forms by how an address begins, those that no address has being guesses.
 var byScheme = map[string]string{
 	"http": webhookForm, "https": webhookForm, "slack": slackForm, "discord": discordForm, "telegram": telegramForm,
-	"ntfy": ntfyForm, "ntfy+http": ntfyForm, "smtp": emailForm, "smtps": emailForm,
+	"ntfy": ntfyForm, "ntfy+http": ntfyForm, "gotify": gotifyForm, "gotify+http": gotifyForm, "gotifys": gotifyForm,
+	"apprise": appriseForm, "apprise+http": appriseForm, "apprises": appriseForm, "smtp": emailForm, "smtps": emailForm,
 }
 
 // parse reads an address. Its mistakes show nothing of it.
@@ -219,6 +227,10 @@ func parse(text string) (Destination, error) {
 		return parseTelegram(u)
 	case "ntfy", "ntfy+http":
 		return parseNtfy(u)
+	case "gotify", "gotify+http":
+		return parseGotify(u)
+	case "apprise", "apprise+http":
+		return parseApprise(u)
 	case "smtp", "smtps":
 		return parseEmail(u)
 	}
@@ -233,6 +245,15 @@ func parse(text string) (Destination, error) {
 func site(scheme, host string) (*url.URL, bool) {
 	u, err := address.Parse(scheme + "://" + host + "/")
 	return u, err == nil
+}
+
+// hosted is where a service runs that its user may run: with TLS, unless the scheme ends in
+// +http.
+func hosted(u *url.URL) (*url.URL, bool) {
+	if strings.HasSuffix(u.Scheme, "+http") {
+		return site("http", u.Host)
+	}
+	return site("https", u.Host)
 }
 
 // secrets orders texts to hide, leaving out what is too short to be told from other text.
@@ -320,11 +341,7 @@ func parseTelegram(u *url.URL) (Destination, error) {
 var topicName = regexp.MustCompile(`^[\w-]{1,64}$`)
 
 func parseNtfy(u *url.URL) (Destination, error) {
-	scheme := "https"
-	if u.Scheme == "ntfy+http" {
-		scheme = "http"
-	}
-	host, ok := site(scheme, u.Host)
+	host, ok := hosted(u)
 	topic := strings.Trim(u.Path, "/")
 	if !ok || !topicName.MatchString(topic) || u.RawQuery != "" || u.Fragment != "" {
 		return Destination{}, errors.New(ntfyForm)
@@ -332,6 +349,39 @@ func parseNtfy(u *url.URL) (Destination, error) {
 	password, _ := u.User.Password()
 	return Destination{
 		kind: ntfy, url: host, topic: topic, login: u.User, who: "ntfy " + host.String() + topic, hide: secrets(topic, password),
+		shown: u.Scheme + "://" + host.Host + "/" + hidden,
+	}, nil
+}
+
+var (
+	appToken = regexp.MustCompile(`^[\w.-]+$`)
+	storeKey = regexp.MustCompile(`^[\w-]{0,128}$`)
+)
+
+func parseGotify(u *url.URL) (Destination, error) {
+	host, ok := hosted(u)
+	below, token := path.Split(u.Path) // it may stand below a path of its host
+	if !ok || !appToken.MatchString(token) || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return Destination{}, errors.New(gotifyForm)
+	}
+	return Destination{
+		kind: gotify, url: host.JoinPath(below, "message"), token: token, who: "gotify " + host.String() + u.Path, hide: secrets(token),
+		shown: u.Scheme + "://" + host.Host + "/" + hidden,
+	}, nil
+}
+
+func parseApprise(u *url.URL) (Destination, error) {
+	host, ok := hosted(u)
+	key := strings.TrimPrefix(u.Path, "/")
+	query, err := url.ParseQuery(u.RawQuery)
+	tag := query.Get("tag")
+	query.Del("tag")
+	if !ok || err != nil || !storeKey.MatchString(key) || tag != "" && key == "" || len(query) > 0 || u.Fragment != "" {
+		return Destination{}, errors.New(appriseForm)
+	}
+	password, _ := u.User.Password()
+	return Destination{
+		kind: apprise, url: host.JoinPath("notify/" + key), tag: tag, login: u.User, who: "apprise " + host.String() + key + " " + tag, hide: secrets(key, password),
 		shown: u.Scheme + "://" + host.Host + "/" + hidden,
 	}, nil
 }

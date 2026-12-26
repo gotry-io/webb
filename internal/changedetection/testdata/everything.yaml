@@ -6,7 +6,7 @@
 #
 # Messages go to these names, whose addresses the server reads from its environment:
 # WEBB_NOTIFY_SLACK: https://hooks.slack.com/services/…, the address of a Slack webhook. It was slack://…, of the group Shops.
-# WEBB_NOTIFY_GOTIFY: webb has no such destination. Put another behind this name, or take it out of the monitors. It was gotify://…, of a watch.
+# WEBB_NOTIFY_GOTIFY: gotify://gotify.example.com/token, with the token of an application there. It was gotify://…, of a watch.
 # WEBB_NOTIFY_DISCORD: https://discord.com/api/webhooks/…, the address of a Discord webhook. It was discord://…, of the main settings.
 # WEBB_NOTIFY_EMAIL: smtps://user:password@smtp.example.com/?to=…, the mail server and who receives the message. It was mailtos://…, of the main settings.
 #

@@ -188,7 +188,7 @@ The page looks different in one place:
 
 - `--full-page` in the place of `--include` watches the whole page. Leave out what is not of interest with `--exclude .testimonials`.
 - What comes in above something does not make all below it look different, and a carousel or an advertisement that is another one each time [is left out](../design/screenshots.md#what-does-not-count).
-- ntfy, Telegram, Discord and email take the picture ([where it stands](../design/notifications.md#pictures)). `webb changes users --screenshots pictures` writes those of all changes into the directory `pictures`.
+- ntfy, Telegram, Discord, email and many services behind Apprise take the picture ([where it stands](../design/notifications.md#pictures)). `webb changes users --screenshots pictures` writes those of all changes into the directory `pictures`.
 
 ## Fewer messages
 
@@ -202,6 +202,43 @@ webb monitor add pricing https://example.com/pricing --include .plans \
 - `--include` takes some elements and `--exclude` leaves some out. `--fields` compares single values and nothing around them.
 - What both readings of a page do not agree on, and "3 hours ago" that becomes "4 hours ago", is [left out already](../design/monitoring.md#what-does-not-count). `webb monitor show pricing --pages` lists what was.
 - `--schedule "every 15m from 8:00 to 18:00 on weekdays"` keeps the messages to these hours.
+
+## To any other service
+
+webb writes to ntfy, Gotify, Telegram, Discord, Slack and email itself. [Apprise](https://github.com/caronc/apprise) knows more than 200 others, such as Matrix, Microsoft Teams, Mattermost or Pushover, and its server hands on what webb sends it. With [Docker Compose](../install.md#container), put it beside webb in `compose.yaml`:
+
+```yaml
+services:
+  webb:
+    command: [serve, --listen, 0.0.0.0:9322, --data, /data, --allow-host, apprise]
+    # and what else is there
+  apprise:
+    image: caronc/apprise:2.4
+    restart: unless-stopped
+    environment:
+      APPRISE_STATELESS_URLS: ${APPRISE_STATELESS_URLS:?where to send, as Apprise writes it}
+      APPRISE_STATEFUL_MODE: disabled
+      APPRISE_WORKER_COUNT: 1
+```
+
+The address of the service, in the form [Apprise has for it](https://github.com/caronc/apprise#supported-notifications), and the name webb is to know it by go into `.env`:
+
+```bash
+APPRISE_STATELESS_URLS='matrixs://<access token>@matrix.example.com/#house'
+WEBB_NOTIFY_HOUSE=apprise+http://apprise:8000
+```
+
+```bash
+docker compose up --detach --wait
+docker compose exec webb webb destination test house
+```
+
+```text
+sent  house
+```
+
+- `--allow-host apprise` lets webb reach a host of your own network, which it [does not do by itself](../adr/0006-addresses-it-may-reach.md).
+- **Several services** can stand one after the other with a comma between them. All of them are asked again when one of them fails, so those that matter have a server of their own, or a key: without `APPRISE_STATEFUL_MODE`, and with a volume at `/config`, the page `/cfg` of the Apprise server keeps addresses under keys, and `apprise+http://apprise:8000/house` sends to those of the key `house`. [How the two work together](../design/notifications.md#any-other-service).
 
 ## Changes in a spreadsheet
 

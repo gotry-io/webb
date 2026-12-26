@@ -15,7 +15,7 @@ webb mcp                                                # all of it for an AI as
 - **Reads the whole page.** A page with scripts is read twice, with a plain request and in your Chrome or Chromium, and you get the fuller answer. Many pages look finished without their scripts and are not.
 - **Reads documents as well.** PDF, Word, Excel and PowerPoint files, CSV and feeds become Markdown like any page.
 - **Says when it could not read.** A refusal, a challenge page or an error is a failure with a name, never passed off as content.
-- **Tells of changes, not of noise.** A page that differs is read a second time, and only what both readings say is told: to a webhook, by email, or to Slack, Telegram, Discord or ntfy.
+- **Tells of changes, not of noise.** A page that differs is read a second time, and only what both readings say is told: to a webhook, by email, or to Slack, Telegram, Discord, ntfy, Gotify and, by way of Apprise, any other service.
 - **Polite by default.** webb names itself, follows `robots.txt` when it crawls, spaces its requests and keeps `Retry-After`.
 - **The same in a terminal and in a program.** The command line and the [HTTP API](docs/design/api.md) take the same options under the same names.
 - **Yours.** One executable without a database server, a queue or an account. It sends nothing to anyone but the sites it reads, and the destinations and the [language model](#ask-a-language-model) you name.
@@ -125,7 +125,7 @@ with an address of your own in place of `https://example.com/pricing`, shows onc
   + $25 a month
 ```
 
-`phone` is a name for a place that the server knows, such as `WEBB_NOTIFY_PHONE=ntfy://ntfy.sh/my-topic` in its environment. `webb destination test phone` sends a message there, to see that it arrives. Email, Slack, Telegram, Discord and signed webhooks are [named the same way](docs/design/notifications.md#destinations).
+`phone` is a name for a place that the server knows, such as `WEBB_NOTIFY_PHONE=ntfy://ntfy.sh/my-topic` in its environment. `webb destination test phone` sends a message there, to see that it arrives. Email, Slack, Telegram, Discord, Gotify, signed webhooks and [any service Apprise knows](docs/recipes/watching.md#to-any-other-service) are [named the same way](docs/design/notifications.md#destinations).
 
 | To | Add |
 |---|---|

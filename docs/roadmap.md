@@ -31,11 +31,11 @@ Done when everything the command line reads can be read over the API, and a craw
 - [x] Changes confirmed by a second read, with differences by line and by field, and new entries of a list
 - [x] What a page must hold to count as read, for pages that load in parts
 - [x] Signed webhooks in order, retried for three days; changes also readable in order over the API
-- [x] Messages by email, Slack, Telegram, Discord and ntfy, holding the change itself
+- [x] Messages by email, Slack, Telegram, Discord, ntfy and Gotify, holding the change itself
 - [x] A message when a monitor cannot read its page, and when it can again
 - [x] Monitors as [files](design/cli.md#monitors-in-a-file), applied with one command; commands to write and check them, and to read what changed
 - [ ] Entries of a list that changed or left it, and those that come to meet a condition
-- [ ] Any other service by way of an [Apprise](https://github.com/caronc/apprise-api) server
+- [x] Any other service by way of an [Apprise server](design/notifications.md#any-other-service)
 - [ ] A feed of what changed, and a message when a crawl has ended
 - [x] [A copy](design/cli.md#a-copy-of-its-data) of the data directory while the server runs
 

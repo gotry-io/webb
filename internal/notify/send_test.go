@@ -69,6 +69,8 @@ var services = map[string]string{
 	"discord":  "https://discord.com/api/webhooks/123/s3cret?thread_id=5",
 	"telegram": "telegram://" + bot + "@-1001234567890",
 	"ntfy":     "ntfy://me:s3cret@ntfy.sh/s3cret-topic",
+	"gotify":   "gotify://gotify.example.com/below/s3cret.token",
+	"apprise":  "apprise://me:s3cret@apprise.example.com/s3cret-key?tag=phone",
 }
 
 // hostile is what a page could say to be more than text.
@@ -247,6 +249,74 @@ func TestNtfy(t *testing.T) {
 	}
 }
 
+func TestGotify(t *testing.T) {
+	s, g := server(t, 200, `{"id":1}`)
+	to := at(t, services["gotify"]).instead(s)
+	send(t, to, changed)
+	want := `{"extras":{"client::notification":{"click":{"url":"https://example.com/pricing"}}},"message":"https://example.com/pricing · 1 Dec 2026, 10:00 CET\n- $20 <b>\n+ $25 @someone","priority":5,"title":"pricing: Plans ` + hostile + ` changed"}`
+	if g.path != "/below/message" || g.query != "" || g.header.Get("X-Gotify-Key") != "s3cret.token" || string(g.body) != want {
+		t.Errorf("sent to %s with %v\n%s, want\n%s", g.path, g.header, g.body, want)
+	}
+	send(t, to, several())
+	if g.json["extras"] != nil {
+		t.Errorf("several changes lead to %v", g.json["extras"])
+	}
+	send(t, to, long(1))
+	if n := utf16Len(g.json["message"].(string)); n > plainLimit || n < plainLimit*9/10 {
+		t.Errorf("a long message has %d characters", n)
+	}
+}
+
+func TestApprise(t *testing.T) {
+	s, g := server(t, 200, `{"error":null,"details":[]}`)
+	to := at(t, services["apprise"]).instead(s)
+	send(t, to, changed)
+	want := `{"body":"https://example.com/pricing · 1 Dec 2026, 10:00 CET\n- $20 <b>\n+ $25 @someone","format":"text","tag":"phone","title":"pricing: Plans ` + hostile + ` changed","type":"info"}`
+	if g.path != "/notify/s3cret-key" || g.query != "" || string(g.body) != want {
+		t.Errorf("sent to %s\n%s, want\n%s", g.path, g.body, want)
+	}
+	if g.header.Get("Authorization") != "Basic bWU6czNjcmV0" || g.header.Get("Accept") != "application/json" {
+		t.Errorf("sent with %v", g.header)
+	}
+	send(t, to, long(1))
+	if n := utf16Len(g.json["body"].(string)); n > plainLimit || n < plainLimit*9/10 {
+		t.Errorf("a long message has %d characters", n)
+	}
+	// Without a key, to the services the server names itself.
+	send(t, at(t, "apprise+http://apprise:8000").instead(s), several())
+	if g.path != "/notify/" || g.header.Get("Authorization") != "" || g.json["tag"] != nil {
+		t.Errorf("sent to %s with %v: %s", g.path, g.header, g.body)
+	}
+	for kinds, want := range map[string]string{"changed": "info", "failed": "failure", "failed failed": "failure", "failed changed": "info", "recovered": "success", "unclear": "info"} {
+		var m Message
+		for kind := range strings.FieldsSeq(kinds) {
+			m.Changes = append(m.Changes, Change{ID: 1, Kind: kind})
+		}
+		if send(t, to, m); g.json["type"] != want {
+			t.Errorf("%s: the type is %v, want %s", kinds, g.json["type"], want)
+		}
+	}
+}
+
+// Its answer names what went wrong and not with which service, so all of them are asked
+// again.
+func TestAppriseCouldNotTellAService(t *testing.T) {
+	to := at(t, services["apprise"])
+	for answer, want := range map[string]string{
+		`{"error":"One or more notification could not be sent","details":[["INFO","2026-12-01 09:00:00,000","Sent Matrix notification."],["WARNING","2026-12-01 09:00:00,000","Failed to send Gotify notification: s3cret-key, error=500."]]}`: "One or more notification could not be sent: Failed to send Gotify notification: …, error=500.",
+		`{"error":"One or more notification could not be sent","details":[]}`: "One or more notification could not be sent: no service was asked; without ?tag= those are left out that have a tag",
+	} {
+		s, _ := server(t, 424, answer)
+		if r := result(t, sender().Send(t.Context(), to.instead(s), changed)); outcome(r) != later || r.Reason != "127.0.0.1 answered with status 424: "+want {
+			t.Errorf("%+v, want %q", r, want)
+		}
+	}
+	s, _ := server(t, 404, `{"error": "There was no configuration found"}`)
+	if r := result(t, sender().Send(t.Context(), to.instead(s), changed)); outcome(r) != final || !strings.HasSuffix(r.Reason, "404: There was no configuration found") {
+		t.Errorf("a key it does not have: %+v", r)
+	}
+}
+
 // A test says that it is one, wherever it goes.
 func TestATest(t *testing.T) {
 	s, g := server(t, 200, "ok")
@@ -255,6 +325,8 @@ func TestATest(t *testing.T) {
 		"discord":  `"description":"This is a test\\. What the monitors of this server find is sent here\\."`,
 		"telegram": `"text":"<b>webb: a test message</b>\nThis is a test. What the monitors of this server find is sent here."`,
 		"ntfy":     `{"message":"This is a test. What the monitors of this server find is sent here.","title":"webb: a test message","topic":"s3cret-topic"}`,
+		"gotify":   `{"message":"This is a test. What the monitors of this server find is sent here.","priority":5,"title":"webb: a test message"}`,
+		"apprise":  `{"body":"This is a test. What the monitors of this server find is sent here.","format":"text","tag":"phone","title":"webb: a test message","type":"info"}`,
 	} {
 		if send(t, at(t, services[name]).instead(s), Test(now)); !strings.Contains(string(g.body), want) {
 			t.Errorf("%s: sent %s, want %s", name, g.body, want)
@@ -333,6 +405,7 @@ func TestReasonsAreTheServicesOwnWithoutSecrets(t *testing.T) {
 		{"discord", `{"message": "Unknown Webhook 123/s3cret", "code": 10015}`, "status 400: Unknown Webhook 123/…"},
 		{"telegram", `{"ok":false,"error_code":400,"description":"Bad Request: chat not found for ` + bot + `"}`, "status 400: Bad Request: chat not found for …"},
 		{"ntfy", `{"code":40301,"http":403,"error":"forbidden: s3cret-topic\nby me:s3cret"}`, "status 400: forbidden: … by me:…"},
+		{"gotify", `{"error":"Unauthorized","errorCode":401,"errorDescription":"s3cret.token is no valid token"}`, "status 400: Unauthorized: … is no valid token"},
 		{"ntfy", `{"error":"` + strings.Repeat("a", 5000) + `"}`, "aaa…"},
 	} {
 		s, _ := server(t, 400, c.answer)

@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/textproto"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -32,6 +33,8 @@ const (
 	answerTime = 10 * time.Second
 	// pictureTime is the same when it is sent a picture first.
 	pictureTime = 30 * time.Second
+	// appriseTime is the same for an Apprise server, which answers when its services have.
+	appriseTime = time.Minute
 	// mailTime is how long the whole exchange with a mail server may take.
 	mailTime = time.Minute
 	// maxAsked is the longest pause a destination gets by asking for it.
@@ -40,6 +43,10 @@ const (
 	maxReason = 300
 )
 
+// gotifyPriority is one at which Gotify's app gives a sound. That of an application is 0
+// unless its user says otherwise, at which the app shows no notice.
+const gotifyPriority = 5
+
 // The most each destination takes.
 const (
 	slackLimit    = 4000 // characters, where Slack begins to break a message up
@@ -47,6 +54,7 @@ const (
 	captionLimit  = 1024 // characters of a photo's, in Telegram
 	discordLimit  = 4096 // characters of an embed
 	ntfyLimit     = 4096 // bytes, beyond which the message becomes a file
+	plainLimit    = 4000 // characters, which most services take that an Apprise server knows
 	emailLimit    = 100_000
 	webhookLimit  = 100_000 // bytes, what common servers take of a body
 )
@@ -137,14 +145,19 @@ func (s *Sender) post(ctx context.Context, to Destination, m Message) *Error {
 		p.Header.Set("webhook-timestamp", strconv.FormatInt(now.Unix(), 10))
 		p.Header.Set("webhook-signature", sign(to.key, id, now, p.Body))
 	}
-	if to.kind == ntfy && to.login != nil {
+	if to.login != nil {
 		password, _ := to.login.Password()
 		p.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(to.login.Username()+":"+password)))
 	}
 	ctx, cancel := context.WithTimeout(ctx, turnTime)
 	defer cancel()
-	if p.Timeout = answerTime; m.Picture != nil {
+	switch {
+	case to.kind == apprise:
+		p.Timeout = appriseTime
+	case m.Picture != nil:
 		p.Timeout = pictureTime
+	default:
+		p.Timeout = answerTime
 	}
 	resp, err := s.client.Post(ctx, p)
 	if resp == nil {
@@ -188,7 +201,8 @@ func (d Destination) judge(resp *fetch.Response, asked error) *Error {
 		failed.Final = status == http.StatusGone
 		return failed
 	}
-	failed.Final = status < 500 && status != http.StatusRequestTimeout && status != http.StatusTooEarly && status != http.StatusTooManyRequests
+	failed.Final = status < 500 && status != http.StatusRequestTimeout && status != http.StatusTooEarly && status != http.StatusTooManyRequests &&
+		!(d.kind == apprise && status == http.StatusFailedDependency) // a service behind it did not take the message
 	said, wait := explained(resp.Body)
 	if said != "" {
 		failed.Reason += ": " + said
@@ -203,15 +217,28 @@ func (d Destination) judge(resp *fetch.Response, asked error) *Error {
 // them uses, and how long to wait, which Telegram says there alone.
 func explained(body []byte) (said string, wait time.Duration) {
 	var answer struct {
-		Description string `json:"description"` // Telegram
-		Message     string `json:"message"`     // Discord
-		Error       string `json:"error"`       // ntfy
+		Description string      `json:"description"`      // Telegram
+		Message     string      `json:"message"`          // Discord
+		Error       string      `json:"error"`            // ntfy, Gotify and Apprise
+		More        string      `json:"errorDescription"` // Gotify
+		Details     *[][]string `json:"details"`          // Apprise: what it did, each with a level, a time and a text
 		Parameters  struct {
 			RetryAfter int `json:"retry_after"`
 		} `json:"parameters"`
 	}
 	if json.Unmarshal(body, &answer) == nil {
-		return answer.Description + answer.Message + answer.Error, time.Duration(min(answer.Parameters.RetryAfter, 7*24*3600)) * time.Second
+		all := []string{answer.Description, answer.Message, answer.Error, answer.More}
+		if answer.Details != nil && len(*answer.Details) == 0 {
+			all = append(all, "no service was asked; without ?tag= those are left out that have a tag")
+		} else if answer.Details != nil {
+			for _, d := range *answer.Details {
+				if len(d) == 3 && (d[0] == "WARNING" || d[0] == "ERROR") {
+					all = append(all, d[2])
+				}
+			}
+		}
+		all = slices.DeleteFunc(all, func(s string) bool { return s == "" })
+		return strings.Join(all, ": "), time.Duration(min(answer.Parameters.RetryAfter, 7*24*3600)) * time.Second
 	}
 	// Slack answers with a word, such as invalid_payload.
 	if text := string(body); len(text) < 100 && !strings.ContainsAny(text, "<\n") {
@@ -267,6 +294,35 @@ func (d Destination) request(m Message) (fetch.Post, error) {
 			return p, err
 		}
 		return form(&to, "files[0]", m.Picture, [][2]string{{"payload_json", string(p.Body)}})
+	case gotify:
+		message := map[string]any{"title": m.title(), "message": write(m.body(characters(asPlain), plainLimit), asPlain), "priority": gotifyPriority}
+		if to := m.leads(); to != "" {
+			message["extras"] = map[string]any{"client::notification": map[string]any{"click": map[string]any{"url": to}}}
+		}
+		p, err := encode(d.url, message)
+		p.Header.Set("X-Gotify-Key", d.token)
+		return p, err
+	case apprise:
+		fields := [][2]string{{"title", m.title()}, {"body", write(m.body(characters(asPlain), plainLimit), asPlain)}, {"format", "text"}, {"type", m.mood()}}
+		if d.tag != "" {
+			fields = append(fields, [2]string{"tag", d.tag})
+		}
+		var p fetch.Post
+		var err error
+		if m.Picture != nil {
+			p, err = form(d.url, "attach", m.Picture, fields)
+		} else {
+			message := map[string]string{}
+			for _, f := range fields {
+				message[f[0]] = f[1]
+			}
+			p, err = encode(d.url, message)
+		}
+		if err != nil {
+			return p, err
+		}
+		p.Header.Set("Accept", "application/json") // or it may tell what it did as a page
+		return p, err
 	}
 	message := map[string]any{"topic": d.topic, "title": m.title()}
 	if to := m.leads(); to != "" {

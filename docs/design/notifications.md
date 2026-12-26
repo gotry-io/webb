@@ -1,6 +1,6 @@
 # Notifications
 
-What a [monitor](monitoring.md) found is sent to the destinations in its `notify`: to a program as a signed webhook, to a person as a message by email, Slack, Telegram, Discord or ntfy. This says how a destination is named, what is sent there, and what becomes of an attempt.
+What a [monitor](monitoring.md) found is sent to the destinations in its `notify`: to a program as a signed webhook, to a person as a message by email, Slack, Telegram, Discord, ntfy or Gotify, or by way of an [Apprise server](#any-other-service) through any other service. This says how a destination is named, what is sent there, and what becomes of an attempt.
 
 ## Destinations
 
@@ -13,6 +13,8 @@ A destination is one text, the same on the command line, in a file and in the AP
 | Discord | that of a webhook, as Discord gives it: `https://discord.com/api/webhooks/…` |
 | Telegram | `telegram://<the bot's token>@<chat>`; the chat is its number, as in `-1001234567890`, or a public channel's name |
 | ntfy | `ntfy://ntfy.sh/<topic>`, or with a login `ntfy://<user>:<password>@…` or `ntfy://:<access token>@…`; `ntfy+http://` for a server without TLS |
+| Gotify | `gotify://gotify.example.com/<token>`, with the token of an application there; `gotify+http://` for a server without TLS |
+| [any other service](#any-other-service), by way of an Apprise server | `apprise://apprise.example.com/<key>`, where they are needed with `?tag=<tag>` and a login, as in `apprise://<user>:<password>@…`; `apprise+http://` for a server without TLS |
 | email | `smtps://<user>:<password>@smtp.example.com/?from=webb@example.com&to=me@example.com` |
 
 - Slack's and Discord's are known by their host, so what was copied there is pasted here.
@@ -20,6 +22,25 @@ A destination is one text, the same on the command line, in a file and in the AP
 - **Email:** `smtps` speaks TLS from the start, at port 465 unless another is given, and `smtp` turns to it once connected, at port 587. A password is sent over TLS only. Without a login, as for a relay on the same network, `smtp` uses TLS if the server offers it and takes its certificate as it is, since the server might as well offer none. `from` may be left out when the user name is an email address. `to` holds one address or several with commas; a message goes to all of them or, when the server refuses one, to none.
 - A monitor has at most 20 destinations, and none twice.
 - A destination stays the same one, with [what it is still to be told](#what-is-still-to-be-told), when another address is put behind its name, or when only the password, token or signing secret in its address changes.
+
+### Any other service
+
+[Apprise](https://github.com/caronc/apprise) knows how to write to more than 200 services: Matrix, Microsoft Teams, Mattermost, Pushover, Signal, Home Assistant. Its [API server](https://github.com/caronc/apprise-api) is a small program that its user runs, [beside webb for example](../recipes/watching.md#to-any-other-service). webb hands it a message, and it hands that on.
+
+- **Where it goes** is said on that server. `apprise://apprise.example.com` alone sends to the services in its environment, `APPRISE_STATELESS_URLS`. With a key, `apprise://apprise.example.com/family` sends to those it holds under it, and `?tag=phone` chooses among these, in the words Apprise has for it. Without a tag it leaves out the services that have one.
+- **One service behind each destination** is best. Apprise answers when it has asked all of them, and says only that one did not take the message. It is then [tried again](#an-attempt), and comes once more to those that did.
+- **webb writes text,** and says so. Apprise brings it into the form of each service, and escapes there what the form would take for more. A message has at most 4,000 characters, which most services take. For one that takes less, such as Pushover with 1,024, its address on the Apprise server says `?overflow=split`; without it, Apprise sends the whole and the service refuses it.
+- **`type`,** by which Apprise chooses a sign or a color, is `failure` when pages cannot be read, `success` when they can be again, and `info` for the rest.
+- **The host has to be [allowed](#the-way-out)** when it stands in a private network, as with `--allow-host apprise`. webb then reads its pages, too, for whoever may ask webb. An Apprise server that holds keys shows what is behind them, unless it has a login (`APPRISE_AUTH_REQUIRED`) or hides it (`APPRISE_CONFIG_LOCK`). One that only has its environment, with `APPRISE_STATEFUL_MODE=disabled`, shows nothing.
+
+**Which have a kind of their own,** from their documentation in December 2026, Apprise API 2.4 and Gotify 3.2 also tried:
+
+| | What it takes | |
+|---|---|---|
+| Gotify | A title, a text and an address to open, as ntfy | A kind of its own. It takes a few lines here. An Apprise server for it alone takes 330 MB of disk and 180 MB of memory, and webb at rest less than 50 |
+| Matrix | An access token of a user who has joined the room, a number for each message, HTML, and in an encrypted room the encryption | By way of Apprise |
+| Mattermost, Rocket.Chat | The `text` and `attachments` of Slack's webhooks, but not the blocks webb writes to Slack, so only the title would come. In `text` each has a Markdown of its own, and nothing in their addresses says that they are no program's webhook | By way of Apprise |
+| Microsoft Teams | Cards, for a workflow that its user sets up | By way of Apprise |
 
 ### Secrets
 
@@ -104,6 +125,8 @@ When it could not judge a change, a line says why: `Not read by a language model
 | Telegram | HTML | 4,096 characters |
 | Discord | Markdown, below the title in an embed | 4,096 characters |
 | ntfy | plain text; a click opens the page when there is one change, and the entry when that is one new entry | 4,096 bytes |
+| Gotify | plain text, with the same click; its priority is 5, at which the app gives a sound. An application there has 0 unless its user says otherwise, and with that no notice is shown | 4,000 characters |
+| Apprise | [plain text](#any-other-service) | 4,000 characters |
 | Email | plain text and HTML, one beside the other | 100,000 characters each |
 
 A message that is longer is cut, with `… (shortened)` where something is missing. The longest differences are cut first, at the end of a line, so that every change is told of as long as there is room. A title has at most 200 characters.
@@ -113,7 +136,7 @@ A message that is longer is cut, with `… (shortened)` where something is missi
 - Slack's rich text says of each piece what it is, so nothing in it is parsed. Its older format, `mrkdwn`, has no way to write a `*` or a `_` that is only itself.
 - For Telegram and email, `<`, `>`, `&` and quotes are escaped. Telegram takes `@name` for a mention by itself, so a character that is not seen stands behind such an `@`.
 - For Discord every ASCII punctuation mark is escaped, and `allowed_mentions` allows none.
-- For ntfy, title and address are fields of a JSON object and not headers, and Markdown is off.
+- For ntfy, Gotify and Apprise, title and address are fields of a JSON object and not headers, and the text is said to be plain.
 - In email, the title is on one line and encoded as a header demands.
 - Links lead to `http` and `https` addresses only, and control characters are left out.
 
@@ -129,9 +152,10 @@ When a page [looks different](screenshots.md), the message holds a picture of it
 | Telegram | A photo, with the message as its caption | 1,024 characters |
 | Discord | In the embed, below the text | as above |
 | ntfy | An attachment, which the app shows below the text | 4,096 bytes with title and click, and fewer in other scripts than Latin, since they stand in the request's address |
+| Apprise | An attachment, for the services that take one | as above |
 
 - **One picture a message,** of the first of its changes that looks different. Where a message tells of several, that one says `The picture shows this page.` The others have theirs [over the API](api.md#changes).
-- **Slack's webhooks take no picture** but by an address that anyone can open, which webb has none of. There, and in a program's webhook, the difference lists the places that differ.
+- **Slack's webhooks and Gotify take no picture** but by an address that anyone can open, which webb has none of. There, and in a program's webhook, the difference lists the places that differ.
 - **No message is lost for its picture.** One that a destination refuses for good, as an ntfy server does that keeps no files, is sent once more without it at once. When three attempts have failed, the next ones go without it.
 
 ## Webhooks
@@ -157,12 +181,12 @@ Asymmetric signatures and signing with two secrets at once, which the standard a
 
 ## An attempt
 
-A host has 10 seconds to answer, or 30 when it is sent a [picture](#pictures), and a mail server a minute for the whole exchange. Then the message is delivered, is to be tried again, or has failed:
+A host has 10 seconds to answer, or 30 when it is sent a [picture](#pictures). An Apprise server, which answers when its services have, gets a minute, and a mail server that for the whole exchange. Then the message is delivered, is to be tried again, or has failed:
 
 | | When |
 |---|---|
 | Delivered | 2xx, or the mail server took the message |
-| Again later | No answer, 408, 425, 429 or 5xx; from a webhook any status but 2xx and 410; from a mail server a 4xx code |
+| Again later | No answer, 408, 425, 429 or 5xx; from a webhook any status but 2xx and 410; from Apprise 424, with which it says that a service did not take the message; from a mail server a 4xx code |
 | Failed | 410; from a service any other 3xx or 4xx; from a mail server a 5xx code; an address webb may not reach |
 
 - A webhook is tried again after answers such as 404, since its receiver may be a program that is being set up. A chat that says 404 stays gone, and Discord blocks who keeps asking.

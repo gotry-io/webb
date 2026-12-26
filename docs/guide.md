@@ -112,7 +112,7 @@ webb serve
 … msg="webb listens" address=http://127.0.0.1:9322 …
 ```
 
-Then open `https://ntfy.sh/my-webb-7c1f` in a browser, or subscribe to the topic in ntfy's app. `phone` is now the name of a place to send to. [Email, Slack, Telegram, Discord and your own programs](design/notifications.md#destinations) are named the same way.
+Then open `https://ntfy.sh/my-webb-7c1f` in a browser, or subscribe to the topic in ntfy's app. `phone` is now the name of a place to send to. [Email, Slack, Telegram, Discord, Gotify and your own programs](design/notifications.md#destinations) are named the same way, and [any other service](recipes/watching.md#to-any-other-service) is reached by way of Apprise.
 
 With a VPN client such as Surge or Clash on your machine, the server may refuse every page as `address_not_allowed`. [Two ways lead on](install.md#behind-a-tunnel); the shorter is to start it with `webb serve --allow-private`.
 

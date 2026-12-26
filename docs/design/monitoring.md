@@ -257,7 +257,7 @@ Compared in December 2026, from their documentation: changedetection.io has an o
 
 ## Telling a person
 
-By email, Slack, Telegram, Discord or ntfy. One check sends one [message](notifications.md#messages), however many pages changed. It holds the pages, the time and the differences themselves, shortened when long.
+By email, Slack, Telegram, Discord, ntfy or Gotify, or by way of Apprise through [any other service](notifications.md#any-other-service). One check sends one [message](notifications.md#messages), however many pages changed. It holds the pages, the time and the differences themselves, shortened when long.
 
 A monitor also says, once, that a page cannot be read any more, with the reason, and that it can be read again. So it does when a condition [cannot be judged](#numbers).
 
