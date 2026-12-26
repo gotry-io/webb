@@ -152,6 +152,9 @@ func TestRedirects(t *testing.T) {
 		case "/file":
 			w.Header().Set("Location", "file:///etc/passwd")
 			w.WriteHeader(http.StatusFound)
+		case "/steers":
+			w.Header().Set("Location", "/check\u009b?to=\u009b2J&said='ü'")
+			w.WriteHeader(http.StatusFound)
 		}
 	})
 	c, _ := client()
@@ -165,6 +168,10 @@ func TestRedirects(t *testing.T) {
 	}
 	if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL+"/file")}); !failure.Is(err, failure.HTTPError) {
 		t.Errorf("a redirect to a file: %v", err)
+	}
+	resp, err = c.Get(t.Context(), Request{URL: at(t, s.URL+"/steers")})
+	if err != nil || resp.URL != s.URL+"/check%C2%9B?to=%C2%9B2J&said=%27%C3%BC%27" {
+		t.Errorf("a redirect that would steer a terminal: %v, %v", resp, err)
 	}
 	resp, err = c.Get(t.Context(), Request{URL: at(t, s.URL+"/away"), Header: header})
 	if err != nil || resp.URL != elsewhere+"/" {

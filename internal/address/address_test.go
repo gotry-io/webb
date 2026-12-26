@@ -13,13 +13,15 @@ import (
 
 func TestParse(t *testing.T) {
 	for raw, want := range map[string]string{
-		"example.com":                       "https://example.com",
-		"  http://Example.COM./a?b#c ":      "http://example.com/a?b#c",
-		"https://example.com:443/a":         "https://example.com/a",
-		"http://example.com:8080":           "http://example.com:8080",
-		"https://bücher.example/":           "https://xn--bcher-kva.example/",
-		"http://[2606:2800:220:1::1]:80/":   "http://[2606:2800:220:1::1]/",
-		"http://[2606:2800:220:1::1]:8080/": "http://[2606:2800:220:1::1]:8080/",
+		"example.com":                                     "https://example.com",
+		"  http://Example.COM./a?b#c ":                    "http://example.com/a?b#c",
+		"https://example.com:443/a":                       "https://example.com/a",
+		"http://example.com:8080":                         "http://example.com:8080",
+		"https://bücher.example/":                         "https://xn--bcher-kva.example/",
+		"https://example.com/ü\u009b?a=ü\u009b\u202e\xff": "https://example.com/%C3%BC%C2%9B?a=%C3%BC%C2%9B%E2%80%AE%FF",
+		"https://example.com/?a=b c%20&d='<\"e\">'+/?:@":  "https://example.com/?a=b%20c%20&d=%27%3C%22e%22%3E%27+/?:@",
+		"http://[2606:2800:220:1::1]:80/":                 "http://[2606:2800:220:1::1]/",
+		"http://[2606:2800:220:1::1]:8080/":               "http://[2606:2800:220:1::1]:8080/",
 	} {
 		u, err := Parse(raw)
 		if err != nil {

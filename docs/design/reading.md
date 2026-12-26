@@ -91,7 +91,7 @@ What webb makes of a page holds only characters a text needs: the Markdown, the 
 |---|---|
 | Tabs, line breaks | stay. A carriage return is a line break |
 | Vertical tab, form feed, next line (U+0085) | become a space |
-| The other control characters: U+0000 to U+001F, U+007F to U+009F | are dropped. In an address they are written as `%1B`, and it leads where it led |
+| The other control characters: U+0000 to U+001F, U+007F to U+009F | are dropped. In an address they are written as `%1B`, and it leads where it led. So is all that has no place in one, as browsers write it |
 | Overrides of the direction: U+202D, U+202E | are dropped. They show a text in another order than it has, so that `gnp.exe` is read as `exe.png` |
 | Marks, embeddings and isolates of the direction | stay. Texts in Arabic and Hebrew need them beside numbers and Latin words, and each letter keeps its own direction |
 | Soft hyphens, joiners, spaces of no width | stay. Many scripts and emoji are written with them. A [monitor](monitoring.md) compares without them |

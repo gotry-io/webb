@@ -6,6 +6,7 @@ package address
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"net/url"
@@ -66,7 +67,7 @@ type Guard struct {
 }
 
 // Parse reads an address as a person or a program writes it: https is understood when
-// there is no scheme. The host comes back in the one form requests name it by.
+// there is no scheme. It comes back in the one form that requests name it by.
 func Parse(raw string) (*url.URL, error) {
 	text := strings.TrimSpace(raw)
 	if !strings.Contains(text, "://") {
@@ -87,7 +88,23 @@ func Parse(raw string) (*url.URL, error) {
 		return nil, failure.New(failure.InvalidRequest, "%q is not a host's name", failure.Said(u.Hostname()))
 	}
 	setHost(u, host)
+	u.RawQuery = query(u.RawQuery)
 	return u, nil
+}
+
+// query is an address's query as browsers write it, each byte with its percent code that
+// has no place in one (https://url.spec.whatwg.org/#special-query-percent-encode-set).
+// net/url writes every other part of an address so, and a query as it came.
+func query(raw string) string {
+	var b strings.Builder
+	for _, c := range []byte(raw) {
+		if c <= ' ' || c >= 0x7f || strings.IndexByte("\"'<>", c) >= 0 {
+			fmt.Fprintf(&b, "%%%02X", c)
+		} else {
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
 }
 
 // ascii is a host in lower case, without the root's dot, an international name encoded.
