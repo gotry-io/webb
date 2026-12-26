@@ -215,9 +215,6 @@ func (d *draft) exclude(css string) {
 	}
 }
 
-// slashed is a regular expression where changedetection.io takes a text or one.
-var slashed = regexp.MustCompile(`(?i)^/(.*?)/([a-z]*)$`)
-
 // ignore takes out lines by what they say. An element that says it and holds no other is
 // a line or a part of one, unless its text keeps its line breaks.
 func (d *draft) ignore() {

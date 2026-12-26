@@ -92,6 +92,6 @@ monitors:
     - discord
     - email
     notify_when:
-    - availability matches 'in stock|pre-sale'
+    - availability has '/in stock|pre-sale/'
     - price falls by 5%
     - price rises by 5%

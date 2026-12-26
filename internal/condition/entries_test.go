@@ -303,7 +303,7 @@ func TestHowManyEntriesMeetIt(t *testing.T) {
 
 // A text that is too long to look through in time is told of, and not taken for the same.
 func TestEntriesWithoutTime(t *testing.T) {
-	s := shelved(t, "lamp $10, a; desk $20, a", "stock matches 'b$'")
+	s := shelved(t, "lamp $10, a; desk $20, a", "stock has '/b$/'")
 	late, cancel := context.WithCancel(t.Context())
 	cancel()
 	s.held.Awaited = s.conditions.Awaited(late, s.memory)

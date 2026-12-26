@@ -6,9 +6,9 @@ import (
 	"github.com/gotry-io/webb/internal/extract"
 )
 
-// available is what an availability says of a product that changedetection.io takes to be
-// in stock.
-const available = "'in stock|pre-sale'"
+// available is what an availability has of a product that changedetection.io takes to be in
+// stock.
+const available = "'/in stock|pre-sale/'"
 
 // stock follows the price of a product, and whether it can be had.
 func (d *draft) stock() {
@@ -44,7 +44,7 @@ func (d *draft) stock() {
 	follows, stock := by.is("follow_price_changes", false), by.text("in_stock_processing")
 	switch stock {
 	case "in_stock_only", "all_changes":
-		d.NotifyWhen = append(d.NotifyWhen, "availability matches "+available)
+		d.NotifyWhen = append(d.NotifyWhen, "availability has "+available)
 		if stock == "all_changes" {
 			d.NotifyWhen = append(d.NotifyWhen, "availability lacks 'in stock' and availability lacks 'pre-sale'")
 		}

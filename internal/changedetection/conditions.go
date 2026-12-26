@@ -8,6 +8,7 @@ import (
 
 	"github.com/gotry-io/webb/internal/condition"
 	"github.com/gotry-io/webb/internal/extract"
+	"github.com/gotry-io/webb/internal/pattern"
 )
 
 // A clause is a part of a condition. Texts that must not be there are absent.
@@ -56,24 +57,25 @@ func (d *draft) conditions() {
 	if len(triggers) > 0 {
 		var one []clause
 		for _, text := range triggers {
+			what, ok := lookedFor(text)
+			if !ok {
+				tells("it cannot look for %s", quoted(text))
+				return
+			}
 			for _, name := range about {
-				c, ok := found(name, text)
-				if !ok {
-					tells("it cannot look for %s", quoted(text))
-					return
-				}
-				one = append(one, c)
+				one = append(one, clause{name + " has " + inQuotes(what), false})
 			}
 		}
 		any = append(any, one)
 	}
 	for _, text := range blockers {
-		if slashed.MatchString(text) {
-			tells("it has no condition for what does not match %s", quoted(text))
+		what, ok := lookedFor(text)
+		if !ok {
+			tells("it cannot look for %s", quoted(text))
 			return
 		}
 		for _, name := range about {
-			all = append(all, clause{name + " lacks " + inQuotes(text), true})
+			all = append(all, clause{name + " lacks " + inQuotes(what), true})
 		}
 	}
 	if len(rules) > 0 {
@@ -154,24 +156,42 @@ func (d *draft) known() condition.Names {
 	return n
 }
 
-// found is a text, or a regular expression between slashes, that is to be there.
-func found(name, text string) (clause, bool) {
+// slashed is a regular expression where changedetection.io takes a text or one.
+var slashed = regexp.MustCompile(`(?i)^/(.*?)/([a-z]*)$`)
+
+// lookedFor is a text, or a regular expression between slashes, as webb looks for the same.
+// changedetection.io looks for either in any case.
+func lookedFor(text string) (string, bool) {
 	parts := slashed.FindStringSubmatch(text)
 	if parts == nil {
-		return clause{name + " has " + inQuotes(text), false}, true
+		return literally(text, true)
 	}
-	expression, flags := parts[1], strings.ToLower(parts[2])
-	if flags == "" || flags == "i" {
-		expression = "(?i)" + expression
-	} else if flags != "u" {
-		return clause{}, false // it looks beyond a line
+	switch strings.ToLower(parts[2]) {
+	case "", "i":
+		return expression(parts[1], true)
+	case "u":
+		return expression(parts[1], false)
 	}
-	return clause{name + " matches " + inQuotes(expression), false}, compiles(expression)
+	return "", false // it looks beyond a line
 }
 
-func compiles(expression string) bool {
-	_, err := regexp.Compile(expression)
-	return err == nil && !strings.Contains(expression, `\n`)
+// expression is a regular expression as webb looks for it, if it can.
+func expression(text string, anyCase bool) (string, bool) {
+	text = "/" + text + "/"
+	if anyCase {
+		text += "i"
+	}
+	_, err := pattern.Parse(text)
+	return text, err == nil && pattern.IsExpression(text) && !strings.Contains(text, `\n`)
+}
+
+// literally is what has webb look for a text as it stands, also one that looks like an
+// expression.
+func literally(text string, anyCase bool) (string, bool) {
+	if _, err := pattern.Parse(text); anyCase && err == nil && !pattern.IsExpression(text) {
+		return text, true
+	}
+	return expression(regexp.QuoteMeta(text), anyCase)
 }
 
 // inQuotes is a text as a condition has it.
@@ -208,14 +228,18 @@ func (d *draft) rule(rule options, about []string) (clause, bool) {
 		if len(about) != 1 {
 			return clause{}, false
 		}
-		switch operator {
-		case "in":
-			return clause{about[0] + " matches " + inQuotes(regexp.QuoteMeta(value)), false}, true
-		case "!in":
-			return clause{about[0] + " lacks " + inQuotes(value), true}, true
-		case "contains_regex":
-			return clause{about[0] + " matches " + inQuotes("(?i)"+value), false}, compiles("(?i)" + value)
+		operator, absent := strings.CutPrefix(operator, "!")
+		verb, what, ok := " has ", "", false
+		if absent {
+			verb = " lacks "
 		}
+		switch operator {
+		case "in": // which minds capital letters
+			what, ok = literally(value, false)
+		case "contains_regex":
+			what, ok = expression(value, true)
+		}
+		return clause{about[0] + verb + inQuotes(what), absent}, ok
 	case "extracted_number":
 		limit, ok := number(value)
 		if !ok {

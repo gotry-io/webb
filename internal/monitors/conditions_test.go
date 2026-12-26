@@ -137,14 +137,14 @@ func TestConditionsOnEntries(t *testing.T) {
 		return map[string]string{"/a": out}
 	}
 	b := newBench(t, list("Go 1.26"))
-	b.put("m", `{"urls": ["@/a"], "schedule": "every 1h", "notify": ["`+hook+`", "`+chat+`"], "notify_when": ["title matches '^Go '"], "page": {"entries": {"selector": "a", "key": "url", "fields": {"url": {"attribute": "href"}, "title": {}}}}}`)
+	b.put("m", `{"urls": ["@/a"], "schedule": "every 1h", "notify": ["`+hook+`", "`+chat+`"], "notify_when": ["title has '/^Go /'"], "page": {"entries": {"selector": "a", "key": "url", "fields": {"url": {"attribute": "href"}, "title": {}}}}}`)
 	b.want("the first check", b.comes("m"), "new /a*")
 	b.show(list("Rust 2", "Zig 1", "Go 1.26"))
 	b.want("none of them", b.comes("m"), "(changed /a)")
 	b.show(list("Rust 3", "Zig 2", "Go 1.27", "Rust 2", "Zig 1", "Go 1.26"))
 	b.want("one of them", b.comes("m"), "changed /a")
 	b.tells()
-	b.want("in these words", b.reads(), "title matches '^Go '\n+ Go 1.27 at "+b.site+"/Go-1.27\nand 2 other entries that meet no condition")
+	b.want("in these words", b.reads(), "title has '/^Go /'\n+ Go 1.27 at "+b.site+"/Go-1.27\nand 2 other entries that meet no condition")
 	all, _ := b.store.Changes(t.Context(), "m", 0, 1<<20)
 	if d := string(all[2].Difference); strings.Count(d, `"held_back":true`) != 2 || strings.Index(d, "Go 1.27") > strings.Index(d, "Rust 3") {
 		t.Errorf("a program gets %s", d)

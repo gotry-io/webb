@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"maps"
 	"math/big"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/number"
+	"github.com/gotry-io/webb/internal/pattern"
 )
 
 // The limits of a monitor's conditions.
@@ -66,14 +66,13 @@ const (
 	above   verb = "above"
 	has     verb = "has"
 	lacks   verb = "lacks"
-	matches verb = "matches"
 	changes verb = "changes"
 	appears verb = "appears"
 	leaves  verb = "leaves"
 )
 
 var (
-	ofValues = []verb{falls, rises, below, above, has, lacks, matches, changes}
+	ofValues = []verb{falls, rises, below, above, has, lacks, changes}
 	ofLists  = []verb{appears, leaves, changes}
 )
 
@@ -102,10 +101,9 @@ type statement struct {
 	said    bool // it is one of Said
 	price   bool // and of Prices
 
-	number *big.Rat // the limit, or by how much, nil for any
-	share  bool     // of the number before
-	text   string   // in lower case
-	expr   *regexp.Regexp
+	number *big.Rat         // the limit, or by how much, nil for any
+	share  bool             // of the number before
+	what   *pattern.Pattern // that is looked for
 }
 
 // moves says whether a statement compares a number with one from before.
@@ -271,21 +269,16 @@ func (s *statement) by(words []word) (rest []word, why string) {
 	return rest, ""
 }
 
-// words reads what a text has to hold.
+// words reads what is looked for.
 func (s *statement) words(words []word) (rest []word, why string) {
 	if len(words) == 0 || !words[0].quoted {
 		return nil, "the text behind " + string(s.verb) + " stands in quotation marks, as in 'In stock'"
 	}
-	text := words[0].text
-	if s.text = strings.ToLower(oneLine(text)); s.text == "" {
-		return nil, "the text is empty"
+	what, err := pattern.Parse(words[0].text)
+	if err != nil {
+		return nil, "the text behind " + string(s.verb) + ": " + err.Error()
 	}
-	if s.verb == matches {
-		var err error
-		if s.expr, err = regexp.Compile(text); err != nil {
-			return nil, strconv.Quote(text) + " is no regular expression: " + strings.TrimPrefix(err.Error(), "error parsing regexp: ")
-		}
-	}
+	s.what = what
 	return words[1:], ""
 }
 

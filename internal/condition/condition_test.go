@@ -23,8 +23,8 @@ func parse(t *testing.T, names Names, texts ...string) Conditions {
 func TestWhatAConditionIs(t *testing.T) {
 	for _, text := range []string{
 		"price falls", "price rises", "price falls by 5%", "price falls by 5 %", "price rises by 10", "price falls by 0.5%", "price below 500", "price above -499.90",
-		"PRICE below 1", "price BELOW 1", "  price   below  500  ", `stock has "In stock"`, "stock has 'In stock'", "stock lacks 'Sold out'", "stock matches '^In stock$'",
-		"'old price' falls", "page has 'recall'", "page matches '(?i)recall'", "price below 500 and stock has 'In stock' and page lacks ' and '", "stock has 'Editor''s choice'",
+		"PRICE below 1", "price BELOW 1", "  price   below  500  ", `stock has "In stock"`, "stock has 'In stock'", "stock lacks 'Sold out'", "stock has '/^In stock$/'",
+		"'old price' falls", "page has 'recall'", "page lacks '/recall|gone/i'", "price below 500 and stock has 'In stock' and page lacks ' and '", "stock has 'Editor''s choice'",
 	} {
 		names := shop
 		if strings.HasPrefix(text, "PRICE") {
@@ -54,7 +54,7 @@ func TestWhatAConditionIs(t *testing.T) {
 		"Price falls":                      `there is no "Price"`,
 		"old price falls":                  `there is no "old"`,
 		"price":                            "what is asked of price",
-		"price drops":                      `"drops" is none of falls, rises, below, above, has, lacks, matches and changes`,
+		"price drops":                      `"drops" is none of falls, rises, below, above, has, lacks and changes`,
 		"price is below 500":               `"is" is none of`,
 		"price below":                      "write a number behind below, as in 499.90",
 		"price below €500":                 `"€500" is no number here: write it as in 499.90`,
@@ -72,12 +72,13 @@ func TestWhatAConditionIs(t *testing.T) {
 		"price below 500 or stock has 'a'": `write them as two`,
 		"stock has In stock":               "the text behind has stands in quotation marks, as in 'In stock'",
 		"stock has":                        "the text behind has stands in quotation marks",
-		"stock has ''":                     "the text is empty",
-		"stock has '  '":                   "the text is empty",
+		"stock has ''":                     "the text behind has: it is empty",
+		"stock has '  '":                   "it is empty",
+		`stock has '^v2\.'`:                "it looks like a pattern, which stands between slashes",
 		"stock has 'In stock":              "a quotation mark is not closed",
 		"stock has 'a'b":                   "is not understood",
-		"stock matches '('":                "is no regular expression",
-		"stock matches '" + strings.Repeat("a", 1000) + "'": "1,000 characters",
+		"stock has '/(/'":                  "the text behind has: /(/ is no regular expression",
+		"stock has '" + strings.Repeat("a", 1000) + "'": "1,000 characters",
 		"page below 5":      "a number is taken from a field",
 		"page falls":        "a number is taken from a field",
 		"page changes":      "is told without a condition",

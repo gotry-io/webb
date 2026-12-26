@@ -127,11 +127,11 @@ func TestFallsAndRises(t *testing.T) {
 }
 
 func TestTexts(t *testing.T) {
-	w := watching(t, shop, "stock has 'in  stock'", "stock lacks 'sold out'", `stock matches '^Only \d+ left$'`)
+	w := watching(t, shop, "stock has 'in  stock'", "stock lacks 'sold out'", `stock has '/^Only \d+ left$/'`)
 	w.says(fields("stock=Sold out"))
 	w.says(fields("stock=In Stock"), "stock has 'in  stock': Sold out → In Stock", "stock lacks 'sold out': Sold out → In Stock")
 	w.says(fields("stock=In stock, 3 left"))
-	w.says(fields("stock=Only 3 left"), `stock matches '^Only \d+ left$': In stock, 3 left → Only 3 left`)
+	w.says(fields("stock=Only 3 left"), `stock has '/^Only \d+ left$/': In stock, 3 left → Only 3 left`)
 	w.says(fields("stock=Only 2 left"))
 	w.says(fields("stock=SOLD OUT"))
 	w.says(fields("stock="), "stock lacks 'sold out': SOLD OUT → nothing")
@@ -145,10 +145,10 @@ func TestTexts(t *testing.T) {
 
 func TestThePage(t *testing.T) {
 	page := func(text string) compare.Content { return compare.Content{Markdown: text} }
-	w := watching(t, shop, "page has 'Recall of model 5*'", "page lacks 'free'", `page matches '^Version \d'`)
+	w := watching(t, shop, "page has 'Recall of model 5*'", "page lacks 'free'", `page has '/^Version \d/'`)
 	w.says(page("# News\n\nAll is [free](https://example.com/recall-of-model-5)"))
 	w.says(page("# News\n\n- **Recall** of [model](https://example.com/a_\\(b\\)) 5\\*\n\nAll is free"), "page has 'Recall of model 5*'")
-	w.says(page("## Version 2\n\n- **Recall** of model 5\\*\n- More"), "page lacks 'free'", `page matches '^Version \d'`)
+	w.says(page("## Version 2\n\n- **Recall** of model 5\\*\n- More"), "page lacks 'free'", `page has '/^Version \d/'`)
 }
 
 func TestWhatMustBeSoTogether(t *testing.T) {
@@ -225,8 +225,8 @@ func TestNewEntries(t *testing.T) {
 		}
 		return c
 	}
-	w := watching(t, blog, "title has 'lamp' and price below 20", "title matches '^Go'")
-	j := w.says(posts("A lamp for $15", "A lamp for $25", "A chair for $10", "Go 1.27", "A lamp for free"), "title has 'lamp' and price below 20: there is no number in “free”", "title matches '^Go'")
+	w := watching(t, blog, "title has 'lamp' and price below 20", "title has '/^Go/'")
+	j := w.says(posts("A lamp for $15", "A lamp for $25", "A chair for $10", "Go 1.27", "A lamp for free"), "title has 'lamp' and price below 20: there is no number in “free”", "title has '/^Go/'")
 	if !slices.Equal(j.Wanted, []bool{true, false, false, true, true}) || !j.Told || j.Unclear != nil || j.Findings[0].Unclear == "" {
 		t.Errorf("%+v", j)
 	}

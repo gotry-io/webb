@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"io"
 	"math/big"
 	"slices"
 	"strconv"
@@ -320,7 +319,7 @@ func (s *statement) of(ctx context.Context, v jsontext.Value, page *side, mark j
 			lines = []string{textOf(v)}
 		}
 		found := slices.ContainsFunc(lines, func(line string) bool {
-			return ctx.Err() != nil || s.in(ctx, line)
+			return ctx.Err() != nil || s.what.In(ctx, line)
 		})
 		if ctx.Err() != nil {
 			return unclear, "there is too much of it to look through in the time a page has"
@@ -357,35 +356,6 @@ func (s *statement) of(ctx context.Context, v jsontext.Value, page *side, mark j
 		least.Quo(least, big.NewRat(100, 1))
 	}
 	return whether(by.Sign() > 0 && by.Cmp(least) >= 0)
-}
-
-// longLine is a line that an expression is looked for in with an eye on the time.
-const longLine = 10_000
-
-// in says whether a line holds the text or matches the expression.
-func (s *statement) in(ctx context.Context, line string) bool {
-	switch {
-	case s.expr == nil:
-		return strings.Contains(strings.ToLower(line), s.text)
-	case len(line) <= longLine:
-		return s.expr.MatchString(line)
-	}
-	return s.expr.MatchReader(&timed{Reader: strings.NewReader(line), ctx: ctx})
-}
-
-// A timed text ends when its time does: an expression of 20 characters can take a fifth of
-// a second for 10 KB.
-type timed struct {
-	*strings.Reader
-	ctx  context.Context
-	read int
-}
-
-func (t *timed) ReadRune() (rune, int, error) {
-	if t.read++; t.read%256 == 0 && t.ctx.Err() != nil {
-		return 0, 0, io.EOF
-	}
-	return t.Reader.ReadRune()
 }
 
 // numberOf is the number a value holds, nil when it holds none or the statement is not
