@@ -321,6 +321,88 @@ func TestAWaitThatOutlastsTheRequestEndsIt(t *testing.T) {
 	})
 }
 
+// Whoever gives up leaves the line: those behind move up, and a line that is given up as a
+// whole, as that of a crawl that was cancelled, holds nobody up.
+func TestATurnThatIsGivenUpIsTheNextOnes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ts := &turns{clock: clock.System{}, spacing: time.Second, hosts: map[string]*turn{}}
+		began := time.Now()
+		took := make(chan time.Duration, 1)
+		ask := func(ctx context.Context) {
+			if err := ts.wait(ctx, "example.com"); err != nil {
+				t.Error(err)
+			}
+			took <- time.Since(began)
+		}
+		ask(t.Context())
+		if at := <-took; at != 0 {
+			t.Errorf("the first has its turn after %v", at)
+		}
+
+		many, giveUp := context.WithCancel(t.Context())
+		var gone sync.WaitGroup
+		for range 400 {
+			gone.Go(func() {
+				if err := ts.wait(many, "example.com"); err != nil && !errors.Is(err, context.Canceled) {
+					t.Error(err)
+				}
+			})
+		}
+		synctest.Wait()
+		go ask(t.Context())
+		time.Sleep(2500 * time.Millisecond)
+		giveUp()
+		gone.Wait()
+		if at := time.Since(began); at != 2500*time.Millisecond {
+			t.Errorf("they were gone after %v", at)
+		}
+		if at := <-took; at != 3*time.Second {
+			t.Errorf("the one behind them has its turn after %v, want 3s", at)
+		}
+		for range 400 { // whose request is over takes no turn either
+			if err := ts.wait(many, "example.com"); !errors.Is(err, context.Canceled) {
+				t.Error(err)
+			}
+		}
+		ask(t.Context())
+		if at := <-took; at != 4*time.Second {
+			t.Errorf("the next has its turn after %v, want 4s", at)
+		}
+	})
+}
+
+// A host that asks to be left alone is, by those too that waited for their turn by then.
+func TestAHoldIsForThoseWhoWaitToo(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ts := &turns{clock: clock.System{}, spacing: time.Second, hosts: map[string]*turn{}}
+		began := time.Now()
+		if err := ts.wait(t.Context(), "example.com"); err != nil {
+			t.Fatal(err)
+		}
+		type end struct {
+			after time.Duration
+			err   error
+		}
+		ends := make([]chan end, 4)
+		for i, most := range []time.Duration{10 * time.Second, 10 * time.Second, time.Hour, time.Hour} {
+			ends[i] = make(chan end, 1)
+			go func() {
+				ctx, cancel := context.WithTimeout(t.Context(), most)
+				defer cancel()
+				err := ts.wait(ctx, "example.com")
+				ends[i] <- end{time.Since(began), err}
+			}()
+			synctest.Wait()
+		}
+		ts.hold("example.com", &Response{Status: http.StatusTooManyRequests, Header: http.Header{"Retry-After": {"60"}}})
+		for i, want := range []end{{time.Second, heldUntil("example.com", began.Add(time.Minute))}, {0, heldUntil("example.com", began.Add(time.Minute))}, {time.Minute, nil}, {time.Minute + time.Second, nil}} {
+			if e := <-ends[i]; e.after != want.after || fmt.Sprint(e.err) != fmt.Sprint(want.err) {
+				t.Errorf("the one at %d: %v after %v, want %v after %v", i, e.err, e.after, want.err, want.after)
+			}
+		}
+	})
+}
+
 func TestAConnectionThatFailsIsTriedOnceMore(t *testing.T) {
 	var asked atomic.Int32
 	s := serve(t, func(w http.ResponseWriter, r *http.Request) {

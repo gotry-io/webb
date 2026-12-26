@@ -1,8 +1,10 @@
 package fetch
 
 import (
+	"cmp"
 	"context"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,9 +23,27 @@ type turns struct {
 	hosts map[string]*turn
 }
 
-// A turn is a host's: when it may be asked next, and until when it asked to be left alone.
+// A turn is a host's: when it may be asked next, until when it asked to be left alone, and
+// who waits for it.
 type turn struct {
 	next, held time.Time
+	line       []chan struct{} // each is told when it is the first, and when the host is held
+}
+
+// free is when the first in line may ask the host.
+func (h *turn) free() time.Time {
+	if h.held.After(h.next) {
+		return h.held
+	}
+	return h.next
+}
+
+// tell has one in line look again, now or once it gets to it.
+func tell(waits chan struct{}) {
+	select {
+	case waits <- struct{}{}:
+	default:
+	}
 }
 
 // maxHold is the longest a host is left alone for asking so.
@@ -38,7 +58,7 @@ func (t *turns) of(host string) *turn {
 		if len(t.hosts) >= maxHosts {
 			now := t.clock.Now()
 			for name, other := range t.hosts {
-				if !other.next.After(now) && !other.held.After(now) {
+				if len(other.line) == 0 && !other.free().After(now) {
 					delete(t.hosts, name)
 				}
 			}
@@ -49,39 +69,71 @@ func (t *turns) of(host string) *turn {
 	return h
 }
 
-// wait takes the host's next turn and waits for it. A wait that would outlast the
-// request ends it at once.
+// wait waits in line for the host's turn and takes it. A wait that would outlast the request
+// ends it at once. One that ends before its turn has none: the others move up.
 func (t *turns) wait(ctx context.Context, host string) error {
-	left := maxHold + time.Hour
-	if deadline, ends := ctx.Deadline(); ends {
-		left = deadline.Sub(clock.System{}.Now()) // the clock that contexts go by
-	}
+	me := make(chan struct{}, 1)
 	t.mu.Lock()
 	h, now := t.of(host), t.clock.Now()
-	if held := h.held; held.Sub(now) > left {
+	until := max(h.free().Sub(now), 0) + time.Duration(len(h.line))*t.spacing
+	if held := h.held; held.Sub(now) > left(ctx) {
 		t.mu.Unlock()
 		return heldUntil(host, held)
 	}
-	at := now
-	for _, other := range []time.Time{h.next, h.held} {
-		if other.After(at) {
-			at = other
-		}
-	}
 	// The turn after the last request is no crowd: whose time ends before it is told so then.
-	if at.Sub(now) > max(left, t.spacing) {
+	if until > max(left(ctx), t.spacing) {
 		t.mu.Unlock()
 		return failure.New(failure.Timeout, "%s is asked by too many requests at once", host)
 	}
-	h.next = at.Add(t.spacing)
+	h.line = append(h.line, me)
 	t.mu.Unlock()
-	if err := t.clock.Sleep(ctx, at.Sub(now)); err != nil {
-		if ended := ended(ctx, host); ended != nil {
-			return ended
+	defer t.leave(h, me)
+
+	for {
+		t.mu.Lock()
+		now, first, free, held := t.clock.Now(), h.line[0] == me, h.free(), h.held
+		if first && !free.After(now) && ctx.Err() == nil {
+			h.next = now.Add(t.spacing)
+			t.mu.Unlock()
+			return nil
 		}
-		return err
+		t.mu.Unlock()
+		if held.Sub(now) > left(ctx) {
+			return heldUntil(host, held)
+		}
+		var err error
+		if first {
+			err = t.clock.Sleep(ctx, free.Sub(now))
+		} else {
+			select {
+			case <-me:
+			case <-ctx.Done():
+				err = ctx.Err()
+			}
+		}
+		if err != nil {
+			return cmp.Or(ended(ctx, host), err)
+		}
 	}
-	return nil
+}
+
+// left is how much time a request has, by the clock that contexts go by.
+func left(ctx context.Context) time.Duration {
+	if deadline, ends := ctx.Deadline(); ends {
+		return deadline.Sub(clock.System{}.Now())
+	}
+	return maxHold + time.Hour
+}
+
+// leave takes one out of the line, and tells the first of those that are left in it.
+func (t *turns) leave(h *turn, me chan struct{}) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	at := slices.Index(h.line, me)
+	h.line = slices.Delete(h.line, at, at+1)
+	if at == 0 && len(h.line) > 0 {
+		tell(h.line[0])
+	}
 }
 
 // hold leaves a host alone that answered 429, or 503 with a time to come back, until
@@ -104,6 +156,9 @@ func (t *turns) hold(host string, r *Response) error {
 	t.mu.Lock()
 	if h := t.of(host); until.After(h.held) {
 		h.held = until
+		for _, waits := range h.line {
+			tell(waits)
+		}
 	}
 	t.mu.Unlock()
 	f := heldUntil(host, until)
