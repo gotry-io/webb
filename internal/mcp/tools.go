@@ -427,9 +427,10 @@ func (p *pages) next(ctx context.Context, tell func(string)) error {
 		if s.read == nil {
 			return nil
 		}
+		p.left--
 		switch r := s.read; {
 		case failure.Is(r.Err, failure.Robots):
-			p.disallowed++ // and was not among those found
+			p.disallowed++
 			return nil
 		case r.Err != nil:
 			p.failed++
@@ -450,7 +451,6 @@ func (p *pages) next(ctx context.Context, tell func(string)) error {
 			}
 			p.add(from, "page", words(&r.Page.Document))
 		}
-		p.left--
 		if !s.read.Silent {
 			tell(count(p.read+p.failed, "page", "pages") + " read")
 		}

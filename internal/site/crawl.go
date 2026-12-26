@@ -40,7 +40,8 @@ type Result struct {
 type Log interface {
 	// Found are targets to be read that no page led to, in the order they will be.
 	Found(targets []Target) error
-	// Read is a target that was read, and what came of it.
+	// Read is a target that was found, and what came of it: robots when its host asks not
+	// to read it.
 	Read(r Result) error
 }
 
@@ -182,7 +183,7 @@ type crawl struct {
 	start  *url.URL // nil when the pages were listed, and links are not followed
 	hosts  []string // the hosts of the start page, without www
 	log    Log
-	robots map[string]*Robots
+	robots map[string]*Robots // by host and port, nil while it is asked for them
 	seen   map[string]bool
 	queue  []Target
 	pages  int
@@ -319,13 +320,11 @@ func (r *crawl) begin(ctx context.Context) error {
 	if page != nil {
 		r.moved(page.FinalURL)
 	}
-	fresh, again := r.fresh(ctx, listed)
-	if again != nil {
-		return again
-	}
-	if len(fresh) > 0 {
-		r.queue = append(r.queue, fresh...)
+	if fresh := r.fresh(listed); len(fresh) > 0 {
 		if err := r.log.Found(fresh); err != nil {
+			return err
+		}
+		if err := r.wait(ctx, fresh); err != nil {
 			return err
 		}
 	}
@@ -348,15 +347,23 @@ func (r *crawl) sitemaps() []string {
 	return []string{r.start.Scheme + "://" + r.start.Host + "/sitemap.xml"}
 }
 
+// A reading is what came of a target, and of the robots.txt of its host when that was
+// asked for first.
+type reading struct {
+	Result
+	host   string
+	robots *Robots
+}
+
 // run reads what is waiting, and what is found on the way, up to the limit.
 func (r *crawl) run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	if _, compares := r.log.(Rereader); !compares {
 		r.Page.Sites = scrape.NewSites()
 	}
-	results := make(chan Result)
-	var reading sync.WaitGroup
-	defer reading.Wait()
+	results := make(chan reading)
+	var readers sync.WaitGroup
+	defer readers.Wait()
 	defer cancel()
 	underWay := 0
 	for {
@@ -367,15 +374,33 @@ func (r *crawl) run(ctx context.Context) error {
 			if t, ready, ok = r.next(); !ok {
 				break
 			}
-			underWay++
+			if refused, err := r.refused(t); err != nil {
+				return err
+			} else if refused {
+				continue
+			}
 			o := r.Page
 			o.Found = r.start != nil && t.URL != r.start.String()
-			if u, err := address.Parse(t.URL); err == nil && r.start != nil && (u.Scheme != r.start.Scheme || bare(u.Host) != bare(r.start.Host)) {
-				o.Headers = nil // they may be secret, and are for the site as the user named it
+			var ask *url.URL // whose host has not been asked yet what may be read
+			if u, err := address.Parse(t.URL); err == nil && r.start != nil {
+				if _, known := r.robots[u.Host]; !known && !r.IgnoreRobots {
+					ask, r.robots[u.Host] = u, nil
+				}
+				if u.Scheme != r.start.Scheme || bare(u.Host) != bare(r.start.Host) {
+					o.Headers = nil // they may be secret, and are for the site as the user named it
+				}
 			}
-			reading.Go(func() {
-				result := Result{Target: t}
-				result.Page, result.Err = r.Read(ctx, t.URL, o)
+			r.begun[host(t.URL)] = r.Client.Clock().Now()
+			underWay++
+			readers.Go(func() {
+				result := reading{Result: Result{Target: t}}
+				if ask != nil {
+					result.host, result.robots = ask.Host, r.ask(ctx, ask)
+					result.Err = result.robots.refuses(ask)
+				}
+				if result.Err == nil {
+					result.Page, result.Err = r.Read(ctx, t.URL, o)
+				}
 				select {
 				case results <- result:
 				case <-ctx.Done():
@@ -400,7 +425,11 @@ func (r *crawl) run(ctx context.Context) error {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			if err := r.took(ctx, result); err != nil {
+			if result.robots != nil {
+				r.robots[result.host] = result.robots
+				r.begun[host(result.URL)] = r.Client.Clock().Now() // it was asked for them first
+			}
+			if err := r.took(ctx, result.Result); err != nil {
 				return err
 			}
 		case <-ctx.Done():
@@ -419,62 +448,35 @@ func (r *crawl) more(ctx context.Context) (bool, error) {
 	if err != nil || len(targets) == 0 {
 		return false, err
 	}
-	r.anew, r.queue = true, nil
-	for _, t := range targets {
-		if u, err := address.Parse(t.URL); err == nil && r.start != nil {
-			if err := r.allowed(ctx, u); failure.Is(err, failure.Robots) {
-				if err := log.Read(Result{Target: t, Err: err}); err != nil {
-					return false, err
-				}
-				continue
-			} else if err != nil {
-				return false, err
-			}
-		}
-		r.queue = append(r.queue, t)
-	}
+	r.anew, r.queue = true, targets
 	return true, nil
 }
 
-// allowed returns the failure of a page that the robots.txt of its host asks not to read.
-func (r *crawl) allowed(ctx context.Context, u *url.URL) error {
-	if r.IgnoreRobots {
-		return nil
+// ask reads what the robots.txt of another host than the crawl's own allows. The crawl
+// does not wait for one that asks to be left alone.
+func (r *crawl) ask(ctx context.Context, u *url.URL) *Robots {
+	robots, err := robotsOf(ctx, u, r.get)
+	if err != nil {
+		return &Robots{unknown: unknown(u, err)}
 	}
-	robots, known := r.robots[u.Host]
-	if !known {
-		// The crawl's own site does not wait for another that asks to be left alone.
-		var err error
-		if robots, err = robotsOf(ctx, u, r.get); ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if err != nil {
-			robots = &Robots{unknown: unknown(u, err)}
-		}
-		r.robots[u.Host] = robots
-	}
-	if robots.unknown != nil {
-		return robots.unknown
-	}
-	if !robots.Allows(u) {
-		return failure.New(failure.Robots, "the robots.txt of %s asks not to read this page", u.Host)
-	}
-	return nil
+	return robots
 }
 
 // next takes the first page that waits and whose host may be asked. Without one, it says
-// when there will be, or the zero time when nothing waits.
+// when there will be, or the zero time when that is not known or nothing waits.
 func (r *crawl) next() (t Target, ready time.Time, ok bool) {
 	now := r.Client.Clock().Now()
 	for i, t := range r.queue {
-		at := r.ready(t.URL)
+		at, ok := r.ready(t.URL)
+		if !ok {
+			continue
+		}
 		if !at.After(now) {
 			if i == 0 {
 				r.queue = r.queue[1:]
 			} else {
 				r.queue = slices.Delete(r.queue, i, i+1)
 			}
-			r.begun[host(t.URL)] = now
 			return t, time.Time{}, true
 		}
 		if ready.IsZero() || at.Before(ready) {
@@ -485,20 +487,24 @@ func (r *crawl) next() (t Target, ready time.Time, ok bool) {
 }
 
 // ready is when a page may be begun: the delay after the last one of its host, or when the
-// host is not to be left alone any more.
-func (r *crawl) ready(text string) time.Time {
+// host is not to be left alone any more. It is not known while the host is asked for its
+// robots.txt.
+func (r *crawl) ready(text string) (at time.Time, known bool) {
 	u, err := address.Parse(text)
 	if err != nil {
-		return time.Time{}
+		return time.Time{}, true
 	}
-	at := r.begun[u.Hostname()]
+	if robots, asked := r.robots[u.Host]; asked && robots == nil {
+		return time.Time{}, false
+	}
+	at = r.begun[u.Hostname()]
 	if !at.IsZero() {
 		at = at.Add(max(r.Delay, r.asks(u.Host)))
 	}
 	if p := r.pauses[u.Hostname()]; p != nil && p.until.After(at) {
-		return p.until
+		return p.until, true
 	}
-	return at
+	return at, true
 }
 
 func host(text string) string {
@@ -588,12 +594,11 @@ func (r *crawl) took(ctx context.Context, result Result) error {
 	if !result.Silent {
 		r.pages++
 	}
-	var err error
-	if result.Found, err = r.fresh(ctx, r.links(result)); err != nil {
+	result.Found = r.fresh(r.links(result))
+	if err := r.keep(result); err != nil {
 		return err
 	}
-	r.queue = append(r.queue, result.Found...)
-	return r.keep(result)
+	return r.wait(ctx, result.Found)
 }
 
 // keep has the log take a result. A page of which the model said nothing is one that
@@ -619,8 +624,8 @@ func (r *crawl) links(result Result) (out []Target) {
 	return out
 }
 
-// fresh are the targets that belong to the crawl, are new to it and may be read.
-func (r *crawl) fresh(ctx context.Context, targets []Target) (fresh []Target, err error) {
+// fresh are the targets that belong to the crawl and are new to it.
+func (r *crawl) fresh(targets []Target) (fresh []Target) {
 	for _, t := range targets {
 		u, err := address.Parse(t.URL)
 		if err != nil {
@@ -630,23 +635,42 @@ func (r *crawl) fresh(ctx context.Context, targets []Target) (fresh []Target, er
 		if !r.belongs(u) || r.Page.Session != "" && session.LogsOut(u) {
 			continue
 		}
-		if key := Key(u, r.IgnoreQuery); r.seen[key] || len(r.seen) >= maxSitemapped+r.Limit {
-			continue
-		}
-		err = r.allowed(ctx, u)
-		if err != nil && !failure.Is(err, failure.Robots) {
-			return nil, err
-		}
-		r.mark(u.String())
-		if err != nil {
-			if err := r.log.Read(Result{Target: t, Err: err}); err != nil {
-				return nil, err
-			}
+		if len(r.seen) >= maxSitemapped+r.Limit || !r.mark(u.String()) {
 			continue
 		}
 		fresh = append(fresh, Target{URL: u.String(), Depth: t.Depth})
 	}
-	return fresh, nil
+	return fresh
+}
+
+// wait queues targets that were found, but for those of which it is known that they may
+// not be read.
+func (r *crawl) wait(ctx context.Context, targets []Target) error {
+	for _, t := range targets {
+		if ctx.Err() != nil {
+			return ctx.Err() // the rules of a host may be many
+		}
+		if refused, err := r.refused(t); err != nil {
+			return err
+		} else if !refused {
+			r.queue = append(r.queue, t)
+		}
+	}
+	return nil
+}
+
+// refused reports whether the robots.txt of a target's host is known to ask not to read
+// it, and has the log take that.
+func (r *crawl) refused(t Target) (bool, error) {
+	u, err := address.Parse(t.URL)
+	if err != nil {
+		return false, nil
+	}
+	why := r.robots[u.Host].refuses(u)
+	if why == nil {
+		return false, nil
+	}
+	return true, r.log.Read(Result{Target: t, Err: why})
 }
 
 func (r *crawl) external(u *url.URL) bool {

@@ -1,0 +1,55 @@
+package site
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// A page can name any number of other hosts. Their robots.txt are asked for as their
+// pages' turn comes, so the limit holds for them too, and beside the crawl's other pages.
+func TestACrawlAsksNoMoreHostsThanItReadsPages(t *testing.T) {
+	var asked atomic.Int64
+	release := make(chan struct{})
+	var others []string
+	for range 12 {
+		s := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			asked.Add(1)
+			select {
+			case <-release:
+			case <-r.Context().Done():
+			}
+		}))
+		t.Cleanup(s.Close)
+		others = append(others, s.URL+"/a", s.URL+"/b")
+	}
+	f := newFake(t, map[string]string{"/robots.txt": "404", "/": links(append(others, "/last")...), "/last": links()})
+	time.AfterFunc(200*time.Millisecond, func() { close(release) })
+	read, _, err := run(t, f, "/", func(o *Options) { o.ExternalLinks, o.Limit, o.Concurrency = true, 4, 4 })
+	if err != nil || len(read) != 1 || asked.Load() != 3*2 {
+		t.Errorf("read %v, asked other hosts %d times, %v; want robots.txt and a page of each of 3", read, asked.Load(), err)
+	}
+}
+
+// A long robots.txt takes a while to be held against many addresses, and a crawl that is
+// ended does not finish that first.
+func TestACrawlEndsAmongTheRulesOfASite(t *testing.T) {
+	f := newFake(t, map[string]string{
+		"/robots.txt": "User-agent: *\nDisallow: /private", "/": links(),
+		"/sitemap.xml": "<urlset><url><loc>@/private/a</loc></url><url><loc>@/private/b</loc></url></urlset>",
+	})
+	o := Defaults()
+	if err := o.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := crawler()
+	ctx, cancel := context.WithCancel(t.Context())
+	m := &memory{stop: func(Result) error { cancel(); return nil }}
+	if err := c.Crawl(ctx, parse(t, f.URL), o, nil, m); !errors.Is(err, context.Canceled) || len(m.results) != 1 {
+		t.Errorf("%v after %d pages, want canceled after the first", err, len(m.results))
+	}
+}

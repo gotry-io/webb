@@ -254,14 +254,12 @@ func (p *printer) Found(pages []site.Target) error {
 }
 
 func (p *printer) Read(r site.Result) error {
-	p.left += len(r.Found)
-	if failure.Is(r.Err, failure.Robots) {
+	p.left += len(r.Found) - 1
+	switch {
+	case failure.Is(r.Err, failure.Robots):
 		// What a site asks to be left alone is no failure of the crawl.
 		p.tell(r.URL, r.Err)
 		return nil
-	}
-	p.left--
-	switch {
 	case r.Err != nil:
 		p.failed, p.last = p.failed+1, r.Err
 		p.tell(r.URL, r.Err)

@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/gotry-io/webb/internal/failure"
 )
 
 // maxRobots is how much of a robots.txt is read, the least RFC 9309 asks for.
@@ -126,6 +128,20 @@ func (r *Robots) Allows(u *url.URL) bool {
 		}
 	}
 	return allowed
+}
+
+// refuses returns the failure of an address the rules ask not to read. Without rules there
+// is none.
+func (r *Robots) refuses(u *url.URL) error {
+	switch {
+	case r == nil:
+		return nil
+	case r.unknown != nil:
+		return r.unknown
+	case !r.Allows(u):
+		return failure.New(failure.Robots, "the robots.txt of %s asks not to read this page", u.Host)
+	}
+	return nil
 }
 
 // matches reports whether a pattern begins a path: * stands for any characters, and $ at

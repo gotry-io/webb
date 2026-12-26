@@ -39,7 +39,7 @@ A page whose redirect ends on a page already read is not counted again, and neit
 
 ## robots.txt
 
-- It is read once per host for a crawl, with webb's identity. The group for `webb` is used, or else the one for `*`, as RFC 9309 describes.
+- It is read once per host for a crawl, with webb's identity. The one of another host than the site's is read when the turn of the first page there comes, and that page counts for the `limit` whatever the answer is: a crawl asks no more hosts than it may read pages, however many a site names. The group for `webb` is used, or else the one for `*`, as RFC 9309 describes.
 - When it does not exist, everything is allowed. When the server fails to answer for it, no page of that host is read, and each fails with `robots` and what went wrong: the site may well have said no. Of the site itself, that is the crawl's failure. For another one that asks to be left alone, the crawl does not wait.
 - `Crawl-delay` is kept up to 30 seconds, as a `delay` and before each sitemap.
 - `ignore_robots` turns it off. It is for sites the user is responsible for.
