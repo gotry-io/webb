@@ -79,6 +79,7 @@ var forms = map[string]form{
 	"Crawl":          {standing{}, false},
 	"UnreadPage":     {lost{}, false},
 	"Monitor":        {watching{}, false},
+	"MonitorTrial":   {trial{}, false},
 	"MonitorPage":    {watched{}, false},
 	"Check":          {checked{}, false},
 	"Change":         {change{}, false},
@@ -107,6 +108,7 @@ func mapRequest() mapOf       { return mapOf{MapOptions: site.MapDefaults()} }
 // kept are the types of what the store holds as JSON.
 var kept = map[string]reflect.Type{
 	"watching.Definition": reflect.TypeFor[monitors.Definition](),
+	"trial.Definition":    reflect.TypeFor[monitors.Definition](),
 	"watched.SetAside":    reflect.TypeFor[[]compare.Aside](),
 	"change.Conditions":   reflect.TypeFor[[]condition.Finding](),
 	"change.Difference":   reflect.TypeFor[compare.Difference](),
@@ -286,6 +288,7 @@ var sets = map[string][][2]string{
 	"SiteOptions.sitemap":   {{"../site", "Include"}},
 	"Crawl.state":           {{"../store", "Running"}},
 	"Monitor.state":         {{".", "active"}},
+	"Outcome":               {{"../monitors", "Created"}},
 	"PageStatus":            {{"../store", "Same"}},
 	"Change.kind":           {{"../store", "PageNew"}},
 	"Line.op":               {{"../compare", "Kept"}},

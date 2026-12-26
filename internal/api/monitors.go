@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/monitors"
 	"github.com/gotry-io/webb/internal/store"
 	"github.com/gotry-io/webb/internal/wire"
 )
@@ -68,6 +69,16 @@ type watching struct {
 	CreatedAt   time.Time      `json:"created_at"`
 	CheckedAt   time.Time      `json:"checked_at,omitzero"`
 	NextCheckAt time.Time      `json:"next_check_at,omitzero"`
+
+	Outcome monitors.Outcome `json:"outcome,omitzero"` // of writing it
+}
+
+// A trial is a monitor that was not written: how it would be shown, and what writing it
+// would do.
+type trial struct {
+	Name       string           `json:"name"`
+	Definition jsontext.Value   `json:",embed"`
+	Outcome    monitors.Outcome `json:"outcome"`
 }
 
 // An undelivered is a destination that could not be told.
@@ -100,10 +111,10 @@ func (s *Server) watchingOf(r *http.Request, m *store.Monitor) (*watching, error
 }
 
 func (s *Server) monitor(w http.ResponseWriter, r *http.Request) error {
-	return s.showMonitor(w, r, http.StatusOK)
+	return s.showMonitor(w, r, http.StatusOK, "")
 }
 
-func (s *Server) showMonitor(w http.ResponseWriter, r *http.Request, status int) error {
+func (s *Server) showMonitor(w http.ResponseWriter, r *http.Request, status int, outcome monitors.Outcome) error {
 	m, err := s.named(r)
 	if err != nil {
 		return err
@@ -112,6 +123,7 @@ func (s *Server) showMonitor(w http.ResponseWriter, r *http.Request, status int)
 	if err != nil {
 		return err
 	}
+	out.Outcome = outcome
 	return answer(w, status, out)
 }
 
@@ -121,15 +133,33 @@ func (s *Server) putMonitor(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	name := r.PathValue("name")
-	created, err := s.Monitors.Put(r.Context(), name, text)
+	outcome, err := s.Monitors.Put(r.Context(), name, text)
 	if err != nil {
 		return err
 	}
-	if !created {
-		return s.monitor(w, r)
+	status := http.StatusOK
+	if outcome == monitors.Created {
+		w.Header().Set("Location", "/v1/monitors/"+name)
+		status = http.StatusCreated
 	}
-	w.Header().Set("Location", "/v1/monitors/"+name)
-	return s.showMonitor(w, r, http.StatusCreated)
+	return s.showMonitor(w, r, status, outcome)
+}
+
+func (s *Server) tryMonitor(w http.ResponseWriter, r *http.Request) error {
+	text, err := body(w, r)
+	if err != nil {
+		return err
+	}
+	name := r.PathValue("name")
+	outcome, err := s.Monitors.Try(r.Context(), name, text)
+	if err != nil {
+		return err
+	}
+	shown, err := s.Monitors.Show(text)
+	if err != nil {
+		return err
+	}
+	return answer(w, http.StatusOK, trial{name, shown, outcome})
 }
 
 type monitorList struct {

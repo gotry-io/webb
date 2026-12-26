@@ -503,6 +503,7 @@ func TestTheExamplesWork(t *testing.T) {
 	do("POST /v1/scrape", "")
 	do("POST /v1/map", "")
 	const name = "pricing"
+	do("POST /v1/monitors/{name}/try", name)
 	do("PUT /v1/monitors/{name}", name)
 	until(t, s.URL+"/v1/monitors/"+name, func(m object) bool { return m["checked_at"] != nil && m["state"] == "active" })
 	do("GET /v1/monitors", "")

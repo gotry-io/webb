@@ -495,7 +495,8 @@
                       "state": "checking",
                       "pages": 0, "failing": 0,
                       "created_at": "2026-11-20T10:12:00Z",
-                      "next_check_at": "2026-11-20T10:12:00Z"
+                      "next_check_at": "2026-11-20T10:12:00Z",
+                      "outcome": "created"
                     }
                   }
                 }
@@ -635,6 +636,61 @@
           "401": {"$ref": "#/components/responses/Unauthorized"},
           "403": {"$ref": "#/components/responses/Forbidden"},
           "404": {"$ref": "#/components/responses/UnknownMonitor"},
+          "500": {"$ref": "#/components/responses/Internal"}
+        }
+      }
+    },
+    "/v1/monitors/{name}/try": {
+      "post": {
+        "operationId": "tryMonitor",
+        "tags": ["Monitors"],
+        "summary": "Try a monitor without writing it",
+        "description": "Checks a monitor as writing it does, and writes nothing. The answer says what writing it would do.",
+        "parameters": [{"$ref": "#/components/parameters/MonitorName"}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/MonitorRequest", "unevaluatedProperties": false},
+              "examples": {
+                "pages": {
+                  "summary": "A part of a page, every half an hour",
+                  "value": {
+                    "urls": ["https://example.com/pricing"],
+                    "page": {"include": [".plans"]},
+                    "schedule": "every 30m",
+                    "notify": ["team"]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The monitor can be written",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/MonitorTrial"},
+                "examples": {
+                  "changed": {
+                    "summary": "Another schedule for a monitor that is there",
+                    "value": {
+                      "name": "pricing",
+                      "urls": ["https://example.com/pricing"],
+                      "page": {"include": [".plans"]},
+                      "schedule": "every 30m",
+                      "notify": ["team"],
+                      "outcome": "changed"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/InvalidRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
           "500": {"$ref": "#/components/responses/Internal"}
         }
       }
@@ -1708,11 +1764,31 @@
               },
               "created_at": {"type": "string", "format": "date-time"},
               "checked_at": {"type": "string", "format": "date-time", "description": "When its last check ended"},
-              "next_check_at": {"type": "string", "format": "date-time", "description": "When it is due next, unless it is paused"}
+              "next_check_at": {"type": "string", "format": "date-time", "description": "When it is due next, unless it is paused"},
+              "outcome": {"$ref": "#/components/schemas/Outcome", "description": "What writing it did, in the answer to that"}
             },
             "required": ["name", "state", "pages", "failing", "created_at"]
           }
         ]
+      },
+      "MonitorTrial": {
+        "description": "A monitor that was not written, as it would be shown",
+        "allOf": [
+          {"$ref": "#/components/schemas/MonitorRequest"},
+          {
+            "type": "object",
+            "properties": {
+              "name": {"type": "string"},
+              "outcome": {"$ref": "#/components/schemas/Outcome"}
+            },
+            "required": ["name", "outcome"]
+          }
+        ]
+      },
+      "Outcome": {
+        "type": "string",
+        "enum": ["created", "changed", "unchanged"],
+        "description": "What writing a monitor does: it makes one, it changes the one that is there, or that one says the same already"
       },
       "Undelivered": {
         "type": "object",

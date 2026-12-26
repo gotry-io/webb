@@ -218,6 +218,43 @@ func TestAChangeThatIsHeldBack(t *testing.T) {
 	t.Error("the change that meets the condition was not sent")
 }
 
+func TestWhatWritingAMonitorDoes(t *testing.T) {
+	s, p := server(t, ""), newPage(t, "one")
+	at := s.URL + "/v1/monitors/plans"
+	definition := func(header, rest string) string {
+		return fmt.Sprintf(`{"urls": ["%s/"], "page": {"headers": {"X-Key": "%s"}}, %s}`, p.URL, header, rest)
+	}
+	const often, seldom = `"schedule": "every 1h", "notify": ["team"]`, `"schedule": "every 720h", "notify": ["team"]`
+	if status, body := ask(t, "POST", at+"/try", definition("hush", often)); status != http.StatusOK || body["outcome"] != "created" || body["schedule"] != "every 1h" || body["name"] != "plans" || strings.Contains(fmt.Sprint(body), "hush") {
+		t.Errorf("tried: %d %v", status, body)
+	}
+	if status, body := ask(t, "GET", at, ""); status != http.StatusNotFound {
+		t.Fatalf("trying it wrote it: %d %v", status, body)
+	}
+	if status, body := ask(t, "PUT", at, definition("hush", often)); status != http.StatusCreated || body["outcome"] != "created" || body["state"] == nil {
+		t.Errorf("%d %v", status, body)
+	}
+	for name, test := range map[string]struct{ header, rest, outcome string }{
+		"the same":                   {"hush", often, "unchanged"},
+		"the same, in another order": {"hush", `"notify": ["team"],  "schedule": "every 1h"`, "unchanged"},
+		"another option":             {"hush", seldom, "changed"},
+		"another secret":             {"tush", often, "changed"},
+	} {
+		if status, body := ask(t, "POST", at+"/try", definition(test.header, test.rest)); status != http.StatusOK || body["outcome"] != test.outcome || body["state"] != nil {
+			t.Errorf("%s: %d %v", name, status, body)
+		}
+	}
+	if status, body := ask(t, "PUT", at, definition("hush", seldom)); status != http.StatusOK || body["outcome"] != "changed" || body["schedule"] != "every 720h" {
+		t.Errorf("%d %v", status, body)
+	}
+	if status, body := ask(t, "PUT", at, definition("hush", seldom)); status != http.StatusOK || body["outcome"] != "unchanged" {
+		t.Errorf("%d %v", status, body)
+	}
+	if _, body := ask(t, "GET", at, ""); body["schedule"] != "every 720h" || body["outcome"] != nil {
+		t.Errorf("%v", body)
+	}
+}
+
 func TestADestinationThatCannotBeTold(t *testing.T) {
 	s, p := server(t, ""), newPage(t, "one")
 	at := s.URL + "/v1/monitors/plans"
@@ -240,6 +277,8 @@ func TestWhatMonitorsRefuse(t *testing.T) {
 		code               string
 	}{
 		"no schedule":              {"PUT", "/monitors/a", `{"urls": ["https://example.com/"]}`, 400, "invalid_request"},
+		"a trial without schedule": {"POST", "/monitors/a/try", `{"urls": ["https://example.com/"]}`, 400, "invalid_request"},
+		"a trial with a mark":      {"POST", "/monitors/a/try", `{"urls": ["https://example.com/"], "schedule": "every 1h", "page": {"headers": {"X-Key": "…"}}}`, 400, "invalid_request"},
 		"a name of another kind":   {"PUT", "/monitors/a%20b", `{"urls": ["https://example.com/"], "schedule": "every 1h"}`, 400, "invalid_request"},
 		"an unknown destination":   {"PUT", "/monitors/a", `{"urls": ["https://example.com/"], "schedule": "every 1h", "notify": ["none"]}`, 400, "invalid_request"},
 		"a private destination":    {"PUT", "/monitors/a", `{"urls": ["https://example.com/"], "schedule": "every 1h", "notify": ["http://10.0.0.1/#` + secret + `"]}`, 400, "address_not_allowed"},

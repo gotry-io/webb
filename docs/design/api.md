@@ -23,6 +23,7 @@ One API for everything webb does, designed for it ([ADR 0004](../adr/0004-one-ap
 | Cancel it | `POST /v1/crawls/{id}/cancel` |
 | Write, see or delete a monitor | `PUT`, `GET` and `DELETE /v1/monitors/{name}` |
 | List the monitors | `GET /v1/monitors` |
+| Try a monitor without writing it | `POST /v1/monitors/{name}/try` |
 | Check now, pause, resume | `POST /v1/monitors/{name}/check`, `/pause` and `/resume` |
 | See what a monitor holds of its pages | `GET /v1/monitors/{name}/pages` |
 | See its checks | `GET /v1/monitors/{name}/checks` |
@@ -239,6 +240,10 @@ The answer, and that of `GET`, is the monitor as it was written, without the val
 - `undelivered` lists the destinations that could not be told the last time, each with `to`, the `error`, and `next_try_at`.
 
 The names of headers are shown with `…` for their values, and so is what [actions](actions.md) type, and destinations [without their secrets](notifications.md#secrets). A definition that holds this mark is refused, so that one that was shown is not written back without its secrets.
+
+The answer to a `PUT` also says its `outcome`: `created`, `changed`, or `unchanged` when the monitor says the same already, in whatever order.
+
+`POST /v1/monitors/{name}/try` takes what `PUT` takes, checks it as strictly and writes nothing. It answers with the name, the definition as it would be shown, and the `outcome` that writing it would have.
 
 `POST /v1/monitors/{name}/check` has it checked now, with the pages that wait after failures; `pause` ends a check under way and `resume` takes the schedule up again. All three answer with the monitor, and `DELETE` with nothing (204): its history is gone too.
 

@@ -3,7 +3,6 @@
 package monitors
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"log/slog"
@@ -93,18 +92,34 @@ func (r *Runner) due(ctx context.Context, most int) ([]job, error) {
 	return jobs, err
 }
 
-// Put writes a monitor whole. One that is there keeps what it holds. It is checked at
-// once when it is to read something else than before. created says whether it is new.
-func (r *Runner) Put(ctx context.Context, name string, text []byte) (created bool, err error) {
+// An Outcome is what writing a monitor does.
+type Outcome string
+
+const (
+	Created   Outcome = "created"
+	Changed   Outcome = "changed"
+	Unchanged Outcome = "unchanged" // it says the same already
+)
+
+// A writing is a monitor that can be written.
+type writing struct {
+	*Definition
+	text         []byte
+	destinations []string
+	outcome      Outcome // as the store stands now
+}
+
+// prepare checks all of a monitor that is to be written.
+func (r *Runner) prepare(ctx context.Context, name string, text []byte) (*writing, error) {
 	if err := named(name); err != nil {
-		return false, err
+		return nil, err
 	}
 	d, err := read(text)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	if err := unhidden(text); err != nil {
-		return false, err
+		return nil, err
 	}
 	err = d.allowed(func(at string) error {
 		u, err := address.Parse(at)
@@ -114,43 +129,65 @@ func (r *Runner) Put(ctx context.Context, name string, text []byte) (created boo
 		return r.crawler.Client.Allowed(u)
 	})
 	if err != nil {
-		return false, err
+		return nil, err
 	}
+	w := &writing{Definition: d, outcome: Created}
 	to, err := r.named.Read(d.Notify)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	var destinations []string
 	for _, to := range to {
 		if err := r.sender.Allowed(to); err != nil {
-			return false, err
+			return nil, err
 		}
-		destinations = append(destinations, to.ID())
+		w.destinations = append(w.destinations, to.ID())
 	}
-	definition, err := compact(text)
-	if err != nil {
-		return false, err
+	if w.text, err = compact(text); err != nil {
+		return nil, err
 	}
 	old, err := r.store.Monitor(ctx, name)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		return false, err
+		return nil, err
 	}
-	if old != nil && bytes.Equal(old.Definition, definition) {
-		return false, nil
+	if old != nil {
+		if w.outcome = Changed; same(old.Definition, w.text) {
+			w.outcome = Unchanged
+		}
+	}
+	return w, nil
+}
+
+// Try checks all that Put checks and writes nothing. It returns what Put would do.
+func (r *Runner) Try(ctx context.Context, name string, text []byte) (Outcome, error) {
+	w, err := r.prepare(ctx, name, text)
+	if err != nil {
+		return "", err
+	}
+	return w.outcome, nil
+}
+
+// Put writes a monitor whole. One that is there keeps what it holds. It is checked at
+// once when it is to read something else than before.
+func (r *Runner) Put(ctx context.Context, name string, text []byte) (Outcome, error) {
+	w, err := r.prepare(ctx, name, text)
+	if err != nil || w.outcome == Unchanged {
+		return Unchanged, err
 	}
 	err = r.checks.still(ctx, name, func() error {
 		now := r.clock.Now()
 		due, anew := now, true
 		if old, err := r.store.Monitor(ctx, name); err == nil && !old.Checked.IsZero() {
-			if before, err := read(old.Definition); err == nil && before.asks == d.asks {
-				due, anew = d.next(name, now, old.Failures, nil), false
+			if before, err := read(old.Definition); err == nil && before.asks == w.asks {
+				due, anew = w.next(name, now, old.Failures, nil), false
 			}
 		}
-		var err error
-		created, err = r.store.PutMonitor(ctx, name, definition, due, anew, destinations)
+		created, err := r.store.PutMonitor(ctx, name, w.text, due, anew, w.destinations)
+		if w.outcome = Changed; created {
+			w.outcome = Created
+		}
 		return err
 	})
-	return created, err
+	return w.outcome, err
 }
 
 // Delete deletes a monitor and all it holds.

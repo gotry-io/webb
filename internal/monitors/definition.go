@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"regexp"
 	"slices"
 	"time"
@@ -177,6 +178,12 @@ func named(name string) error {
 		return invalid("the name of a monitor is at most 100 letters, digits, -, _ and ., and begins with a letter or a digit")
 	}
 	return nil
+}
+
+// same reports whether two definitions say the same, in whatever order.
+func same(a, b json.RawMessage) bool {
+	x, y := jsontext.Value(bytes.Clone(a)), jsontext.Value(bytes.Clone(b))
+	return x.Canonicalize() == nil && y.Canonicalize() == nil && bytes.Equal(x, y)
 }
 
 // compact is a definition as it is stored: as it was written, without white space.
