@@ -10,7 +10,7 @@ import (
 
 // long is a message of so many changes, the first of which says more than fits anywhere.
 func long(n int) Message {
-	m := Message{Monitor: "pricing"}
+	m := Message{Store: "5f0c93ae", Monitor: "pricing"}
 	for i := range n {
 		c := Change{ID: int64(i + 1), URL: "https://example.com/", Title: "Page " + string(rune('A'+i)), Kind: "changed", At: now, Text: "+ short"}
 		if i == 0 {
@@ -56,7 +56,7 @@ E (https://example.com/e) can be read again · 1 Dec 2026, 08:59 UTC`
 	if got := write(m.body(bytes(asPlain), ntfyLimit), asPlain); got != want {
 		t.Errorf("%s\n\nwant\n\n%s", got, want)
 	}
-	if m.id() != "change-7-11" {
+	if m.id() != "change-5f0c93ae-7-11" {
 		t.Errorf("its identity is %s", m.id())
 	}
 }

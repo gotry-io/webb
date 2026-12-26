@@ -97,7 +97,7 @@ func TestAMonitor(t *testing.T) {
 	}
 	news := until(t, fmt.Sprintf("%s/v1/changes?monitor=plans&cursor=%s", s.URL, all["next_cursor"]), func(b object) bool { return len(list(b, "changes")) > 0 })
 	change := list(news, "changes")[0].(object)
-	if change["kind"] != "changed" || change["title"] != "Plans" || change["difference"] == nil || change["id"] != news["next_cursor"] || change["before"] != nil {
+	if change["kind"] != "changed" || change["title"] != "Plans" || change["difference"] == nil || !strings.HasSuffix(news["next_cursor"].(string), fmt.Sprint("-", change["id"])) || change["before"] != nil {
 		t.Errorf("%v", news)
 	}
 
@@ -192,7 +192,8 @@ func TestAChangeThatIsHeldBack(t *testing.T) {
 		all := list(body, "changes")
 		return all[len(all)-1].(object)
 	}
-	cursor = "1"
+	_, first := ask(t, "GET", s.URL+"/v1/changes", "")
+	cursor = first["next_cursor"].(string)
 	held := changes("$96")
 	result := list(held, "conditions")[0].(object)
 	if held["held_back"] != true || held["kind"] != "changed" || held["difference"] == nil || result["met"] != false || fmt.Sprint(result["values"]) != "[map[name:price new:$96 number:96 old:$100]]" {
@@ -248,6 +249,7 @@ func TestWhatMonitorsRefuse(t *testing.T) {
 		"a change that is none":    {"GET", "/changes/12", "", 404, "unknown_change"},
 		"a change without number":  {"GET", "/changes/x/original", "", 404, "unknown_change"},
 		"a cursor that is none":    {"GET", "/changes?cursor=x", "", 400, "invalid_request"},
+		"another server's cursor":  {"GET", "/changes?cursor=00000000-0", "", 400, "invalid_request"},
 		"an unknown parameter":     {"GET", "/changes?monitro=a", "", 400, "invalid_request"},
 		"a wait that is too long":  {"GET", "/changes?wait=2m", "", 400, "invalid_request"},
 		"a beginning and a cursor": {"GET", "/changes?cursor=1&last=2", "", 400, "invalid_request"},

@@ -179,7 +179,7 @@ func TestMail(t *testing.T) {
 		if date, err := m.Header.Date(); err != nil || !date.Equal(now) {
 			t.Errorf("%s: sent at %v, %v", name, date, err)
 		}
-		if m.Header.Get("Message-ID") != "<change-1024@example.com>" || m.Header.Get("Auto-Submitted") != "auto-generated" || m.Header.Get("Subject") != changed.title() {
+		if m.Header.Get("Message-ID") != "<change-5f0c93ae-1024@example.com>" || m.Header.Get("Auto-Submitted") != "auto-generated" || m.Header.Get("Subject") != changed.title() {
 			t.Errorf("%s: headers %v", name, m.Header)
 		}
 		text, html := parts(t, m)

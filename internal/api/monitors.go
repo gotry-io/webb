@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gotry-io/webb/internal/failure"
@@ -281,12 +282,30 @@ type changeList struct {
 	Next    string   `json:"next_cursor"`
 }
 
-func (s *Server) changes(w http.ResponseWriter, r *http.Request) error {
-	after, err := cursor(r)
-	if err != nil {
-		return err
+// place is where a cursor leads to among the changes. One of another data directory, or of
+// a later state of this one, would leave out changes without a word.
+func (s *Server) place(ctx context.Context, cursor string) (int64, error) {
+	store, number, _ := strings.Cut(cursor, "-")
+	at, err := strconv.ParseInt(number, 10, 64)
+	if err != nil || at < 0 {
+		return 0, noCursor(cursor)
 	}
+	newest, err := s.Store.Newest(ctx)
+	if err == nil && (store != s.Store.ID() || at > newest) {
+		err = failure.New(failure.InvalidRequest, "cursor: %q leads to changes this server never had, as one of another data directory does; begin again without it", cursor)
+	}
+	return at, err
+}
+
+func (s *Server) changes(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
+	var after int64
+	var err error
+	if text := q.Get("cursor"); text != "" {
+		if after, err = s.place(r.Context(), text); err != nil {
+			return err
+		}
+	}
 	monitor := q.Get("monitor")
 	if q.Has("monitor") {
 		if _, err := s.Store.Monitor(r.Context(), monitor); err != nil {
@@ -317,7 +336,7 @@ func (s *Server) changes(w http.ResponseWriter, r *http.Request) error {
 		out.Changes = append(out.Changes, changeOf(c))
 		after = c.ID
 	}
-	out.Next = strconv.FormatInt(after, 10)
+	out.Next = s.Store.ID() + "-" + strconv.FormatInt(after, 10)
 	return answer(w, http.StatusOK, out)
 }
 

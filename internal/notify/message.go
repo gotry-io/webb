@@ -22,6 +22,7 @@ import (
 // A Message is what a monitor has to tell: one change to a program, and those of a check,
 // at least one, to a person.
 type Message struct {
+	Store   string // the data directory whose numbers the changes have
 	Monitor string // its name
 	Changes []Change
 }
@@ -42,7 +43,7 @@ type Change struct {
 
 // id tells a message from every other, and is the same at each attempt.
 func (m Message) id() string {
-	id := "change-" + strconv.FormatInt(m.Changes[0].ID, 10)
+	id := "change-" + m.Store + "-" + strconv.FormatInt(m.Changes[0].ID, 10)
 	if last := m.Changes[len(m.Changes)-1]; len(m.Changes) > 1 {
 		id += "-" + strconv.FormatInt(last.ID, 10)
 	}

@@ -93,6 +93,11 @@ CREATE TABLE pages (
 	UNIQUE (monitor, key)
 ) STRICT;
 
+-- What this data directory is called, so that a change's number is not taken for one of
+-- another's.
+CREATE TABLE identity (id TEXT NOT NULL) STRICT;
+INSERT INTO identity VALUES (lower(hex(randomblob(4))));
+
 -- What monitors found, in the order they did. A number is never given twice.
 CREATE TABLE changes (
 	id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -145,6 +150,7 @@ type Store struct {
 	lock  *os.File
 	enc   *zstd.Encoder
 	dec   *zstd.Decoder
+	id    string
 }
 
 // Open opens a data directory, which is made when it is not there. One process has it
@@ -186,6 +192,9 @@ func (s *Store) open(dir string) error {
 		return err
 	}
 	s.reads.SetMaxOpenConns(max(4, runtime.NumCPU()))
+	if err := s.reads.QueryRow("SELECT id FROM identity").Scan(&s.id); err != nil {
+		return err
+	}
 	if s.enc, err = zstd.NewWriter(nil); err != nil {
 		return err
 	}
@@ -230,6 +239,9 @@ func (s *Store) migrate() error {
 	}
 	return nil
 }
+
+// ID tells the data directory from every other. The numbers of changes are its own.
+func (s *Store) ID() string { return s.id }
 
 // Close closes the data directory.
 func (s *Store) Close() error {

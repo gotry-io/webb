@@ -471,6 +471,15 @@ func (s *Store) Changes(ctx context.Context, monitor string, after int64, most i
 	return s.changes(ctx, most, "id > ? AND (?2 = '' OR monitor = ?2)", after, monitor)
 }
 
+// Newest is the number of the last change there was, 0 when there was none.
+func (s *Store) Newest(ctx context.Context) (id int64, err error) {
+	err = s.reads.QueryRowContext(ctx, "SELECT seq FROM sqlite_sequence WHERE name = 'changes'").Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return id, err
+}
+
 func (s *Store) changes(ctx context.Context, most int, where string, args ...any) ([]*Change, error) {
 	rows, err := s.reads.QueryContext(ctx, "SELECT "+changeColumns+" FROM changes WHERE "+where+" ORDER BY id", args...)
 	if err != nil {

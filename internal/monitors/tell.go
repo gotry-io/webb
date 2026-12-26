@@ -99,7 +99,7 @@ func (r *Runner) attempt(ctx context.Context, d *store.Destination) (last int64,
 	if err != nil || len(changes) == 0 {
 		return 0, err
 	}
-	message := notify.Message{Monitor: d.Monitor}
+	message := notify.Message{Store: r.store.ID(), Monitor: d.Monitor}
 	for _, c := range changes {
 		out := notify.Change{ID: c.ID, URL: c.URL, Title: c.Title, Kind: string(c.Kind), At: c.At.In(def.zone), Conditions: []byte(c.Conditions), Difference: []byte(c.Difference), Failure: c.Failure}
 		if !to.Program() {

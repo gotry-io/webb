@@ -733,7 +733,7 @@
         "operationId": "listChanges",
         "tags": ["Changes"],
         "summary": "Take the changes",
-        "description": "The changes of all monitors or of one, the oldest first, up to 10 MB in one answer. `next_cursor` is always there: a program keeps it and asks again with it later, and gets every change once, in order. A change is kept for as long as its monitor's `keep_days` says.",
+        "description": "The changes of all monitors or of one, the oldest first, up to 10 MB in one answer. `next_cursor` is always there: a program keeps it and asks again with it later, and gets every change once, in order. A cursor holds for the data directory it came from: one that leads to changes this server never had is refused. A change is kept for as long as its monitor's `keep_days` says.",
         "parameters": [
           {
             "name": "monitor", "in": "query",
@@ -798,7 +798,7 @@
                           "error": {"code": "refused", "message": "example.com refused the request: status 403", "status": 403}
                         }
                       ],
-                      "next_cursor": "1025"
+                      "next_cursor": "5f0c93ae-1025"
                     }
                   }
                 }
