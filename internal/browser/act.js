@@ -19,6 +19,9 @@
 		const by = e.id ? ` id="${e.id}"` : e.classList?.length ? ` class="${e.classList}"` : "";
 		return `<${e.localName}${by}>`.slice(0, 100);
 	};
+	// Whether one can write in an element. In a frame one cannot: its fields are another page's.
+	const written = (e) => e.isContentEditable || !e.readOnly && (e.localName === "textarea" ||
+		e.localName === "input" && !["button", "checkbox", "file", "hidden", "image", "radio", "reset", "submit"].includes(e.type));
 	const told = (e) => {
 		e.dispatchEvent(new Event("input", {bubbles: true, composed: true}));
 		e.dispatchEvent(new Event("change", {bubbles: true}));
@@ -53,8 +56,7 @@
 	}
 	case "fill": {
 		if (location.origin !== ask.on) return {why: "the page has just gone elsewhere"};
-		const typed = !["button", "checkbox", "file", "hidden", "image", "radio", "reset", "submit"].includes(e.type);
-		if (!e.isContentEditable && (e.readOnly || e.localName !== "textarea" && !(e.localName === "input" && typed))) return {why: "the element cannot be written in"};
+		if (!written(e)) return {why: "the element cannot be written in"};
 		if (e.localName === "input" && ["color", "date", "datetime-local", "month", "range", "time", "week"].includes(e.type)) {
 			// Their keys depend on the browser's language. The setter is the browser's own: some
 			// frameworks replace the element's, and take no note of what is set by that.
@@ -67,6 +69,12 @@
 		if (!e.getRootNode().activeElement?.contains(e)) return {why: "the element does not take what is typed"};
 		if (e.select) e.select(); else getSelection().selectAllChildren(e);
 		return {};
+	}
+	case "type": {
+		if (location.origin !== ask.on) return {why: "the page has just gone elsewhere"};
+		let field = document.activeElement;
+		while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement;
+		return field && written(field) ? {} : {why: "something else took the keyboard while it was typed"};
 	}
 	case "select": {
 		if (e.localName !== "select") return {why: "the element is no <select>; a list that a page draws itself is clicked"};

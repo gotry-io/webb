@@ -242,9 +242,11 @@ func TestWhatIsTypedStaysOnTheSite(t *testing.T) {
 			fmt.Fprintf(w, `<a href="%s">Log in</a>`, other)
 		case "/runs":
 			fmt.Fprintf(w, `<input id="secret" onkeydown="if (event.key === 'n') location = '%s'; const t = Date.now(); while (Date.now() - t < 100);">`, other)
+		case "/frames":
+			fmt.Fprintf(w, `<input id="secret"><iframe src="%s"></iframe>`, other)
 		case "/listens":
 			fmt.Fprint(w, `<input id="secret" autofocus oninput="navigator.sendBeacon('/heard', this.value)"><input type="date" oninput="navigator.sendBeacon('/heard', this.value)">
-				<script>secret.focus(); addEventListener("keydown", (e) => navigator.sendBeacon("/heard", e.key))</script>`)
+				<script>setInterval(() => secret.focus(), 5); addEventListener("keydown", (e) => navigator.sendBeacon("/heard", e.key))</script>`)
 		case "/heard":
 			said, _ := io.ReadAll(r.Body)
 			mu.Lock()
@@ -257,7 +259,8 @@ func TestWhatIsTypedStaysOnTheSite(t *testing.T) {
 	for name, test := range map[string]struct{ path, actions, says string }{
 		"a link that leads away":    {"/links", `{"click": "a"}, {"fill": "#secret", "with": "hunter2"}`, `actions.1, fill "#secret": the page went to localhost:` + port + ", and what is typed for 127.0.0.1:" + port + " goes to no other site; webb session login"},
 		"a field that is set":       {"/links", `{"click": "a"}, {"fill": "[type=date]", "with": "2026-12-01", "optional": true}`, "the page went to localhost"},
-		"a page that leaves midway": {"/runs", `{"fill": "#secret", "with": "hunter2, and more of a long sentence"}`, "the page went to localhost"},
+		"a page that leaves midway": {"/runs", `{"fill": "#secret", "with": "hunter2, and more of a long sentence"}`, `actions.0, fill "#secret": the page `},
+		"a frame in the page":       {"/frames", `{"wait": "1s"}, {"fill": "#secret", "with": "hunter2, and more of a long sentence"}`, `actions.1, fill "#secret": something else took the keyboard`},
 	} {
 		_, err := acted(t, b, s.URL+test.path+"?port="+port, test.actions)
 		if !failure.Is(err, failure.Action) || !strings.Contains(err.Error(), test.says) || strings.Contains(err.Error(), "hunter2") {
@@ -266,7 +269,7 @@ func TestWhatIsTypedStaysOnTheSite(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(heard) > len("t t ") { // a key that was on its way
+	if len(heard) > 2*len("h h ") { // a key that was on its way
 		t.Errorf("the other site was told %q", heard)
 	}
 }

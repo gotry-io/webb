@@ -107,12 +107,17 @@ func (p *page) do(a scrape.Action) error {
 	return p.did(quiet)
 }
 
-// enter types a text into the element that has the focus, for as long as the page is on the
-// site that the text is for.
+// enter types a text into the field that has the focus, for as long as that is one of this
+// page and the page is on the site that the text is for. A key goes to whatever has the
+// focus, and a frame of somebody else's can take it at any moment.
 func (p *page) enter(text string) error {
 	for _, r := range text {
-		if why := p.astray(p.showing().origin); why != "" {
-			return failure.New(failure.Action, "%s: %s", p.doing, why)
+		e, err := p.ask(ask{Do: "type"})
+		if err != nil {
+			return err
+		}
+		if e.Why != "" {
+			return failure.New(failure.Action, "%s: %s", p.doing, failure.Said(e.Why))
 		}
 		if err := chromedp.Do(p.ctx, chromedp.KeyEvent(string(r))); err != nil {
 			return err
@@ -202,7 +207,7 @@ func (p *page) scroll(a scrape.Action) error {
 
 // ask asks the page once, and err is why there is no page to ask any more.
 func (p *page) ask(q ask) (*element, error) {
-	if q.Do == "fill" {
+	if q.Do == "fill" || q.Do == "type" {
 		q.On = p.showing().origin
 		if why := p.astray(q.On); why != "" {
 			return &element{Why: why}, nil // it may be on its way back
