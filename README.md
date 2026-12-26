@@ -3,13 +3,13 @@
 > webb reads the web for you, once or continuously. It turns pages and whole sites into clean Markdown, watches them for you, and tells you what changed. One program, on your own machine.
 
 ```bash
-webb scrape https://example.com/pricing            # a page as Markdown
-webb crawl https://docs.example.com --output docs  # a site as a folder of Markdown files
-webb map https://example.com                       # every address of a site
-webb serve                                         # the same over HTTP, and pages watched for you:
-webb monitor add pricing https://example.com/pricing --schedule "every 30m" --notify phone
-webb changes                                       # what changed on them
-webb mcp                                           # all of it for an AI assistant
+webb scrape https://quotes.toscrape.com                 # a page as Markdown
+webb crawl https://quotes.toscrape.com --output quotes  # a site as a folder of Markdown files
+webb map https://quotes.toscrape.com                    # every address of a site
+webb serve                                              # the same over HTTP, and pages watched for you:
+webb monitor add quotes https://quotes.toscrape.com --schedule "every 30m" --notify phone
+webb changes                                            # what changed on them
+webb mcp                                                # all of it for an AI assistant
 ```
 
 - **Reads the whole page.** A page with scripts is read twice, with a plain request and in your Chrome or Chromium, and you get the fuller answer. Many pages look finished without their scripts and are not.
@@ -45,22 +45,23 @@ docker build --tag webb .
 
 ## Use
 
-The [guide](docs/guide.md) leads from here to a message on your phone when a page changes, and the [recipes](docs/recipes/README.md) are whole answers to tasks people have. In short:
+The [guide](docs/guide.md) leads from here to a message on your phone when a page changes, and the [recipes](docs/recipes/README.md) are whole answers to tasks people have. In short, with [pages made for practice](https://toscrape.com) that you can try it on:
 
 ### Read a page
 
 ```bash
-webb scrape https://example.com/pricing
+webb scrape https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html
 ```
 
 prints the page's main content as Markdown, without its header, navigation and footer. With selectors, it takes the values a program needs:
 
 ```bash
-webb scrape https://example.com/pricing --fields price=.price --fields buy=a.buy@href
+webb scrape https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html \
+  --fields price=.price_color --fields cover=".item.active img@src"
 ```
 
 ```json
-{"buy":"https://example.com/buy/pro","price":"$20"}
+{"cover":"https://books.toscrape.com/media/cache/fe/72/fe72f0532301ec28892ae79a629a293c.jpg","price":"£51.77"}
 ```
 
 | To | Add |
@@ -75,7 +76,7 @@ webb scrape https://example.com/pricing --fields price=.price --fields buy=a.buy
 ### Read a site
 
 ```bash
-webb crawl https://docs.example.com/guide --limit 500 --output guide
+webb crawl https://quotes.toscrape.com --limit 20 --output quotes
 ```
 
 reads what is below the start address, from the sitemap and from links, and writes one file per page. Without `--output` it prints one JSON object per page, [for a search index or a model](docs/recipes/reading.md#a-site-for-a-search-index-or-a-model).
@@ -89,17 +90,19 @@ webb serve
 listens on `http://127.0.0.1:9322`, answers this machine only, and takes what the command line does:
 
 ```bash
-curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing"}'
+curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://quotes.toscrape.com"}'
 ```
 
 ```json
-{"url": "https://example.com/pricing", "status": 200, "title": "Pricing", "markdown": "# Pricing\n\n…"}
+{"url": "https://quotes.toscrape.com", "status": 200, "title": "Quotes to Scrape", "markdown": "# [Quotes to Scrape](https://quotes.toscrape.com/)\n\n…"}
 ```
 
-[Everything the API has](docs/design/api.md), a [client in Python or TypeScript](docs/recipes/programs.md#a-client-in-python), and how to [run it as a service](docs/install.md#running-as-a-service). To reach it from other machines, give it a token:
+[Everything the API has](docs/design/api.md), a [client in Python or TypeScript](docs/recipes/programs.md#a-client-in-python), and how to [run it as a service](docs/install.md#running-as-a-service). To reach it from other machines, give it a token, which they then send with each request:
 
 ```bash
-WEBB_TOKEN=$(openssl rand -hex 32) webb serve --listen 0.0.0.0:9322
+export WEBB_TOKEN=$(openssl rand -hex 32)
+echo $WEBB_TOKEN
+webb serve --listen 0.0.0.0:9322
 ```
 
 ### Watch pages
@@ -110,6 +113,8 @@ A [server](#run-a-server) keeps reading what a monitor names, and tells what cha
 webb monitor add pricing https://example.com/pricing --schedule "every 30m" --notify phone
 webb changes
 ```
+
+with an address of your own in place of `https://example.com/pricing`, shows once it has changed:
 
 ```
 2026-12-01 09:30  pricing  changed  Plans and prices
@@ -125,9 +130,10 @@ webb changes
 | To | Add |
 |---|---|
 | watch a whole site, with its new and removed pages | `--site` |
-| compare only a value, or the posts, releases or jobs in a list | `--fields price=.price`, [`--entries`](docs/recipes/watching.md#a-new-job-offer-or-anything-else-in-a-list) |
+| compare only a value, by its CSS selector | `--fields price=.price` |
+| be told only of what you wait for | `--fields price=.price --notify-when "price falls by 5%"` ([conditions](docs/design/monitoring.md#conditions)) |
+| compare the posts, releases or jobs in a list | [`--entries`](docs/recipes/watching.md#a-new-job-offer-or-anything-else-in-a-list) |
 | compare what a page looks like, and be sent a picture of it | [`--formats screenshot`](docs/recipes/watching.md#a-chart-a-map-or-a-design-changes) |
-| be told only of what you wait for | `--notify-when "price falls by 5%"` ([conditions](docs/design/monitoring.md#conditions)) |
 | try it before it is written | `--dry-run` |
 
 A page that cannot be read is told of as that, never as a change. Monitors can be [kept in a file, in Git](docs/recipes/watching.md#monitors-in-a-file-kept-in-git), your watches in changedetection.io [become such a file](docs/recipes/watching.md#coming-from-changedetectionio), and a program can [follow the changes](docs/recipes/programs.md). For a server on another machine, `WEBB_SERVER` holds its address and `WEBB_TOKEN` its token. [How monitoring works](docs/design/monitoring.md).
@@ -146,7 +152,7 @@ webb needs none. With a key of your own, at Anthropic, at a provider with an API
 
 ```bash
 export WEBB_MODEL_URL=https://api.anthropic.com WEBB_MODEL=claude-opus-5-6 WEBB_MODEL_KEY=…
-webb scrape https://example.com/pricing --ask "The plans, with their monthly price in dollars"
+webb scrape https://quotes.toscrape.com --ask "Who is quoted here more than once?"
 webb monitor add pricing https://example.com/pricing --schedule "every 1h" --notify phone \
   --notify-about "a price or what a plan includes changes; not new customer quotes" --notify-summary
 ```

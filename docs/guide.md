@@ -114,6 +114,8 @@ webb serve
 
 Then open `https://ntfy.sh/my-webb-7c1f` in a browser, or subscribe to the topic in ntfy's app. `phone` is now the name of a place to send to. [Email, Slack, Telegram, Discord and your own programs](design/notifications.md#destinations) are named the same way.
 
+With a VPN client such as Surge or Clash on your machine, the server may refuse every page as `address_not_allowed`. [Two ways lead on](install.md#behind-a-tunnel); the shorter is to start it with `webb serve --allow-private`.
+
 The server answers this machine only. Leave it running, and open a second terminal. This sends a first message to `phone`:
 
 ```bash
@@ -166,22 +168,33 @@ That is enough of that one:
 webb monitor delete releases
 ```
 
-Now a page that matters to you:
+Now a price, of which you want to hear only when it falls:
 
 ```bash
-webb monitor add pricing https://example.com/pricing --schedule "every 30m" --notify phone
+webb monitor add attic https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html \
+  --fields price=.price_color --notify-when "price falls by 5%" --schedule "every 30m" --notify phone
 ```
 
-webb says at once when it cannot read the page. After that you hear of it when its text changes, with the lines from before and after. A page that differs is read a second time first, so that a passing glitch is not told as a change. When the page cannot be read three times in a row, you are told that too.
+```text
+created    attic
+  https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html  A Light in the Attic | Books to Scrape - Sandbox
+  price: £51.77
+  not so now: price falls by 5%: £51.77 (read as 51.77)
+attic: 1 page: 1 new
+```
+
+webb says at once what it took from the page, and how your condition stands on it. This book's price never moves, so put a page of your own in its place. Without `--fields` and `--notify-when` you hear of every change of its text, with the lines from before and after.
+
+A page that differs is read a second time first, so that a passing glitch is not told as a change. When the page cannot be read three times in a row, you are told that too. Checks of `every 30m` are spread over the half hour, so the first may come sooner.
 
 | To | Do |
 |---|---|
 | see your monitors | `webb monitor list` |
-| check one now | `webb monitor check pricing` |
-| see what changed | `webb changes pricing` |
-| watch a value and not the text | add `--fields price=.price` |
+| check one now | `webb monitor check attic` |
+| see what changed | `webb changes attic` |
+| see what a monitor would find, and write nothing | add `--dry-run` |
+| hear of more than a price | [other conditions](design/monitoring.md#conditions), such as `--notify-when "page has 'Sold out'"` |
 | watch what a page looks like | add `--formats screenshot` ([an example](recipes/watching.md#a-chart-a-map-or-a-design-changes)) |
-| hear only of what matters | add `--notify-when "price falls by 5%"` ([conditions](design/monitoring.md#conditions)) |
 | watch a whole site | add `--site` |
 | check at other times | `--schedule "weekdays at 9:00" --timezone Europe/Berlin` ([schedules](design/monitoring.md#schedules)) |
 
@@ -200,4 +213,3 @@ adds webb to Claude Code, and [other assistants](mcp.md) take as little. The ass
 - [Recipes](recipes/README.md): a price, new releases, a page behind a login, a site for a search index, a webhook, a client in Python or TypeScript
 - You watch pages with changedetection.io already: [bring them along](recipes/watching.md#coming-from-changedetectionio)
 - `webb help <command>` lists every option, and the [API's documentation](design/api.md) explains each
-- When every page is refused as `address_not_allowed`, there is a [VPN client in the way](install.md#behind-a-tunnel)

@@ -10,6 +10,10 @@ services:
     restart: unless-stopped
     environment:
       WEBB_TOKEN: ${WEBB_TOKEN:?make one with "openssl rand -hex 32" and put it into .env}
+    # Where changes are sent, the language model and the like stand in .env too.
+    env_file:
+      - path: .env
+        required: false
     ports:
       - 127.0.0.1:9322:9322
     volumes:

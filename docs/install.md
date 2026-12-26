@@ -1,6 +1,6 @@
 # Installing and running webb
 
-There is no release yet: until then, only [from source](#from-source) works.
+There is no release yet: until then, only [from source](#from-source) works. The files that are downloaded below, `compose.yaml`, `seccomp.json` and `webb.service`, are in the repository's folder `packaging`.
 
 | Way | For |
 |---|---|
@@ -52,7 +52,13 @@ curl http://127.0.0.1:9322/v1/scrape -H "Authorization: Bearer $WEBB_TOKEN" -d '
 | `mem_limit` | 2 GB are plenty for the two pages webb shows at a time, and the two PDFs it reads. Heavy pages, or more of them (`--browser-pages`), need more |
 | `tmpfs`, `read_only`, `cap_drop` | Chromium's working files are kept in memory, and the container can change nothing but its data |
 
-[Options of the server](design/cli.md#the-server) go into `command`, after those the image has itself:
+The commands are in the image as well, and find the token there:
+
+```bash
+docker compose exec webb webb monitor list
+```
+
+[Options of the server](design/cli.md#the-server) go into `command`, after those the image has itself, and what the server reads from its environment [into `.env`](#what-the-server-reads-from-its-environment):
 
 ```yaml
     command: [serve, --listen, 0.0.0.0:9322, --data, /data, --allow-host, wiki.example.com]
@@ -117,7 +123,7 @@ docker build --tag webb .
 With `webb` in `/usr/local/bin`:
 
 ```bash
-curl -fsSL https://github.com/gotry-io/webb/releases/latest/download/webb.service | sudo tee /etc/systemd/system/webb.service
+sudo curl -fsSL -o /etc/systemd/system/webb.service https://github.com/gotry-io/webb/releases/latest/download/webb.service
 sudo systemctl enable --now webb
 ```
 
@@ -139,7 +145,7 @@ sudo systemctl restart webb
 
 ### launchd
 
-On macOS, for the user who is logged in, with `webb` in `~/.local/bin`. Save as `~/Library/LaunchAgents/io.gotry.webb.plist`:
+On macOS, for the user who is logged in, with `webb` in `~/.local/bin`; `go install` puts it into `~/go/bin`. Save as `~/Library/LaunchAgents/io.gotry.webb.plist`:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -154,6 +160,11 @@ On macOS, for the user who is logged in, with `webb` in `~/.local/bin`. Save as 
 		<string>-c</string>
 		<string>exec "$HOME/.local/bin/webb" serve 2>> "$HOME/Library/Logs/webb.log"</string>
 	</array>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>WEBB_NOTIFY_PHONE</key>
+		<string>ntfy://ntfy.sh/my-topic</string>
+	</dict>
 	<key>RunAtLoad</key>
 	<true/>
 	<key>KeepAlive</key>
@@ -168,7 +179,33 @@ On macOS, for the user who is logged in, with `webb` in `~/.local/bin`. Save as 
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.gotry.webb.plist
 ```
 
-`launchctl bootout gui/$(id -u)/io.gotry.webb` stops it.
+`launchctl bootout gui/$(id -u)/io.gotry.webb` stops it, as is needed for a change of this file to count.
+
+### What the server reads from its environment
+
+Its token, the [places changes are sent to](design/notifications.md#destinations), such as `WEBB_NOTIFY_PHONE`, and the [language model](design/language-models.md#naming-a-model) are variables. A service does not see those of your terminal:
+
+| Service | Where they go | To have a change count |
+|---|---|---|
+| Docker Compose | `.env` beside `compose.yaml`, a `NAME=value` a line, with `'…'` around a value that has a `$` | `docker compose up --detach --wait` |
+| systemd | `/etc/webb.env`, a `NAME=value` a line; make it as [above](#systemd), so that only root reads it | `sudo systemctl restart webb` |
+| launchd | `EnvironmentVariables` in the file above | `launchctl bootout …`, and `bootstrap` again |
+
+`webb destination list` then names the places, and `webb destination test phone` sends a message to one.
+
+### Taking monitors along
+
+A service has [data of its own](#backing-up), and begins without the monitors of a server that you ran in a terminal. While that one still runs, write them into a file:
+
+```bash
+webb monitor show $(webb monitor list | awk 'NR > 1 {print $1}') > monitors.yaml
+```
+
+Then stop it, start the service and hand them over:
+
+```bash
+webb monitor apply monitors.yaml
+```
 
 ## Updating
 
