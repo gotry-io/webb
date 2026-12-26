@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"sync"
 
@@ -24,27 +25,30 @@ import (
 
 const (
 	pdfsAtOnce = 2
-	pdfMemory  = 512 << 20 / 65536 // in WebAssembly's pages
-	pdfPages   = 5000              // of one document
-	pdfLetters = 1_000_000         // of one page, which take 200 bytes each and more
+	pdfMemory  = 256 << 20 // for one document, in bytes
+	pdfPages   = 5000      // of one document
+	pdfLetters = 500_000   // of one page, which take 200 bytes each and more
 )
 
 // An engine is PDFium, loaded for the first PDF.
 type engine struct {
-	mu   sync.Mutex
-	pool pdfium.Pool
-	stop context.CancelFunc
+	mu    sync.Mutex
+	pool  pdfium.Pool
+	stop  context.CancelFunc
+	turns chan struct{} // holds one for each document that is being read
+	next  *room         // for the instance being made
 }
 
-func (e *engine) load() (pdfium.Pool, error) {
+func (e *engine) load() (pdfium.Pool, chan struct{}, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.pool != nil {
-		return e.pool, nil
+		return e.pool, e.turns, nil
 	}
 	ctx, stop := context.WithCancel(context.Background())
+	memory := experimental.MemoryAllocatorFunc(func(_, _ uint64) experimental.LinearMemory { return e.next })
 	pool, err := webassembly.Init(webassembly.Config{
-		Context:  experimental.WithCompilationWorkers(ctx, runtime.GOMAXPROCS(0)),
+		Context:  experimental.WithMemoryAllocator(experimental.WithCompilationWorkers(ctx, runtime.GOMAXPROCS(0)), memory),
 		MaxTotal: pdfsAtOnce,
 		// What a document could make PDFium do stays in its memory: it has no files.
 		FSConfig: wazero.NewFSConfig(),
@@ -52,34 +56,63 @@ func (e *engine) load() (pdfium.Pool, error) {
 		Stderr:   io.Discard,
 		RuntimeConfig: wazero.NewRuntimeConfig().
 			WithCoreFeatures(api.CoreFeaturesV2 | experimental.CoreFeaturesExceptionHandling).
-			WithMemoryLimitPages(pdfMemory).
 			WithCloseOnContextDone(true),
 	})
 	if err != nil {
 		stop()
-		return nil, err
+		return nil, nil, err
 	}
-	e.pool, e.stop = pool, stop
-	return pool, nil
+	// Compiling PDFium leaves hundreds of megabytes behind, which would stand beside
+	// what the first documents take.
+	debug.FreeOSMemory()
+	e.pool, e.stop, e.turns = pool, stop, make(chan struct{}, pdfsAtOnce)
+	return e.pool, e.turns, nil
 }
 
-func (e *engine) close() {
+// instance is a new instance of PDFium, whose memory is the room. The pool makes it here
+// and now, as whoever asks for one has a turn.
+func (e *engine) instance(ctx context.Context, pool pdfium.Pool, memory *room) (pdfium.Pdfium, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.pool != nil {
-		e.pool.Close()
-		e.stop()
-		e.pool = nil
+	e.next = memory
+	return pool.GetInstanceWithContext(ctx)
+}
+
+// close ends the documents that are being read, and then PDFium: its memory is in use
+// until they have ended.
+func (e *engine) close() {
+	e.mu.Lock()
+	pool, stop, turns := e.pool, e.stop, e.turns
+	e.pool = nil
+	e.mu.Unlock()
+	if pool == nil {
+		return
 	}
+	stop()
+	for range pdfsAtOnce {
+		turns <- struct{}{}
+	}
+	pool.Close()
 }
 
 // read turns a PDF into a page, up to as many of its pages as most says unless that is 0.
 func (e *engine) read(ctx context.Context, body []byte, most int, p *page) error {
-	pool, err := e.load()
+	pool, turns, err := e.load()
 	if err != nil {
 		return err
 	}
-	f, err := pool.GetInstanceWithContext(ctx)
+	select {
+	case turns <- struct{}{}:
+		defer func() { <-turns }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	memory, err := newRoom(pdfMemory)
+	if err != nil {
+		return err
+	}
+	defer memory.release()
+	f, err := e.instance(ctx, pool, memory)
 	if err != nil {
 		return err
 	}
@@ -100,7 +133,12 @@ func (e *engine) read(ctx context.Context, body []byte, most int, p *page) error
 			f.Close()
 		}
 	}()
-	return readPDF(ctx, f, body, most, p)
+	err = readPDF(ctx, f, body, most, p)
+	if memory.short {
+		// PDFium has ended, or gone on without what it had no room for.
+		return failure.New(failure.TooLarge, "the PDF document needs more than %d MB of memory to be read", pdfMemory>>20)
+	}
+	return err
 }
 
 func readPDF(ctx context.Context, f pdfium.Pdfium, body []byte, most int, p *page) error {

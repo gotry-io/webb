@@ -65,7 +65,7 @@ func TestDocumentsThatAskForMuch(t *testing.T) {
 		"ppt/s":                           `<sld><cSld><spTree><sp><txBody><p><r><t>` + r("a", 10_000) + `</t></r></p></txBody></sp></spTree></cSld></sld>`,
 	}
 	var small strings.Builder
-	for i := range 350 {
+	for i := range 200 {
 		small.WriteString(say("R", 0.2, 10, float64(20+2*i), r("ab ", 1000)))
 	}
 	const row, jsonFeed = `<row><c t="s"><v>0</v></c></row>`, `{"version":"https://jsonfeed.org/version/1","items":`
@@ -92,7 +92,7 @@ func TestDocumentsThatAskForMuch(t *testing.T) {
 		{"a JSON feed of too many entries", []byte(jsonFeed + "[" + r("{},", maxPlaces) + "{}]}"), "more than 100000"},
 		{"a JSON feed of too many authors", []byte(jsonFeed + `[{"authors":[` + r("{},", maxPlaces) + "{}]}]}"), "more than 100000"},
 		{"a PDF that says it has a million pages", bytes.Replace(pdfOf("", "", say("R", 11, 72, 700, "a")), []byte("/Count 1/"), []byte("/Count 1000000/"), 1), "has 1000000 pages"},
-		{"a page of too many letters", pdfOf("", "", small.String()), "1000000 letters"},
+		{"a page of too many letters", pdfOf("", "", small.String()), "500000 letters"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			start := time.Now()

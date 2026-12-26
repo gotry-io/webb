@@ -49,7 +49,7 @@ curl http://127.0.0.1:9322/v1/scrape -H "Authorization: Bearer $WEBB_TOKEN" -d '
 | `ports` | This machine only. For others, put a proxy that speaks HTTPS before it: the token is sent with each request |
 | `data` | The volume that holds everything webb keeps. A directory in its place must belong to user 10001 |
 | `seccomp.json` | Lets Chromium set up [its sandbox](#the-sandbox) |
-| `mem_limit` | 2 GB are plenty for the two pages webb shows at a time. Heavy pages, or more of them (`--browser-pages`), need more |
+| `mem_limit` | 2 GB are plenty for the two pages webb shows at a time, and the two PDFs it reads. Heavy pages, or more of them (`--browser-pages`), need more |
 | `tmpfs`, `read_only`, `cap_drop` | Chromium's working files are kept in memory, and the container can change nothing but its data |
 
 [Options of the server](design/cli.md#the-server) go into `command`, after those the image has itself:

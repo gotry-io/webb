@@ -38,14 +38,31 @@ Documents are parsed within limits, and one that goes over fails as `too_large`,
 | Elements, texts and attributes of a part | 2 million, 200 in one another |
 | Entries of a feed, authors of one | 100,000 |
 | Fields of a CSV file | 5 million |
-| Letters of one page of a PDF | 1 million |
+| Letters of one page of a PDF | 500,000 |
+| Memory PDFium takes for a PDF | [256 MB](#the-memory-of-a-pdf) |
 | Cells of a row, characters of a number format | 16,384 and 255, as in Excel |
 | Text of a cell | 256 KB. Excel allows 32,767 characters |
 | Sheets of a workbook, number formats | 10,000 each |
 
 The library for Excel files takes most parts of a workbook apart whole, and knows neither the time nor how much it builds. So webb goes through a workbook once before the library does, and sees that what it does in one piece is small. A text that many cells share is kept once and put into the page where it is shown, since the library would copy it for each of them.
 
-A PDF is read by PDFium, the library Chromium uses, compiled to WebAssembly and run inside webb by a runtime that gives it memory and nothing else: no file, no network and no environment. Each document gets an instance of its own with at most 512 MB, which ends when the page's time is up. Loading PDFium takes about a second on several cores, so it is loaded for the first PDF and kept: it holds about 60 MB from then on.
+A PDF is read by PDFium, the library Chromium uses, compiled to WebAssembly and run inside webb by a runtime that gives it memory and nothing else: no file, no network and no environment. Each document gets an instance of its own, which ends when the page's time is up. Loading PDFium takes about a second on several cores, so it is loaded for the first PDF and kept: it holds about 60 MB from then on. For that second it takes up to 500 MB, which webb gives back to the system at once.
+
+### The memory of a PDF
+
+A PDF of 17 KB can have PDFium ask for gigabytes. What people read needs far less:
+
+| | Size | Memory |
+|---|---|---|
+| A paper of 15 pages | 2 MB | 18 MB, the least there is |
+| A scanned book of 568 pages | 25 MB | 44 MB |
+| A database's manual of 3,120 pages | 16 MB | 53 MB |
+| A language's specification of 2,134 pages | 8 MB | 88 MB |
+| A topographic map | 20 MB | 89 MB |
+
+- **A document has 256 MB**, nearly three times what the largest of these took. One that needs more is `too_large`, also where PDFium would go on without a text it had no room for.
+- **Two are read at a time.** The others wait for their turn, as long as their page has time. Two that take all they can, and what webb makes of their letters, stay below 1 GB together. That leaves Chromium its part of the 2 GB in [compose.yaml](../../packaging/compose.yaml).
+- **The memory is reserved from the system at its full size**, which fills it only as far as it is used. It never moves, and is given back as soon as the document is read. The runtime's own memory is copied to a larger place each time it grows, and the old places wait for Go's garbage collector: a document that takes 512 MB then needs 2 GB.
 
 ## Why PDFium
 
