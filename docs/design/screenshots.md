@@ -35,6 +35,7 @@ The same page has to give the same picture, to the pixel. So for each screenshot
 - **The page is asked for less motion** (`prefers-reduced-motion`) before it loads.
 - **It is passed through** for `full_page` and `include`, window by window down to its end and back, since much is loaded or faded in once it is scrolled to. Images that wait for that (`loading="lazy"`) are told to load at once.
 - **Fonts, images and videos** have up to 3 seconds more to be ready. Videos stand at their beginning. Images and fonts that are missing even then are counted in the page's `warning`.
+- **Images are drawn** by the processor, also where there is a graphics chip, which makes large ones smaller in another way each time, and none is left out while it is unpacked.
 - **Animations and transitions** are at their end, and those without an end at their beginning. The text cursor is not shown.
 
 What a script moves by itself, such as a carousel, stands where it stands. Comparing takes [care](#what-does-not-count) of it.
@@ -55,7 +56,7 @@ A line at the top of a page moves everything below it, and compared pixel by pix
 
 A pixel does when its color is another one by more than half of what sets things off from each other around it, and by more than 8 of 255 in red, green or blue, which nobody sees. So light gray print on white is judged by its own contrast, and a `5` is told from a `6` in the smallest print. Less is enough where all that is around it became darker or lighter: a text in another color. One that is drawn half a pixel further is as dark as it was, and looks the same.
 
-A photograph is harder. Chromium makes it smaller in one of several ways, depending on what it drew before, and then has other pixels each time that nobody can tell from the first. There, where nothing around a pixel is of one color, none next to it may have had its color either, and the place as a whole has to be darker or lighter.
+A photograph is harder. A site may send it made smaller or packed in another way, and then it has other pixels that nobody can tell from the first. There, where nothing around a pixel is of one color, none next to it may have had its color either, and the place as a whole has to be darker or lighter.
 
 Pixels that differ make **areas**: rectangles, with what is less than about 50 pixels apart in one.
 

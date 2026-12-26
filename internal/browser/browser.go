@@ -260,6 +260,10 @@ func (b *Browser) options() []chromedp.ExecAllocatorOption {
 		chromedp.Flag("webrtc-ip-handling-policy", "disable_non_proxied_udp"),
 		chromedp.Flag("force-webrtc-ip-handling-policy", "disable_non_proxied_udp"),
 		chromedp.Flag("disable-features", strings.Join(unwanted, ",")),
+		// A large image could be missing in a screenshot while it is unpacked, and be made
+		// smaller in another way each time, as the memory of a graphics chip allows.
+		chromedp.Flag("disable-checker-imaging", true),
+		chromedp.Flag("disable-gpu-rasterization", true),
 	}
 	if b.o.NoSandbox {
 		options = append(options, chromedp.NoSandbox)

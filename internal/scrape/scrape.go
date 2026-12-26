@@ -52,6 +52,7 @@ type Page struct {
 	Keys     []string // what tells each of the entries from the others, in their order
 	Original []byte   // the response as it was served, or as Chromium rendered it
 	Whole    bool     // its main content is all but its frame
+	Picture  *Picture // nil when none was asked for
 
 	// Missing is why Chromium could not add what the page's scripts do, nil when it could
 	// or when there is none.
@@ -69,8 +70,8 @@ type View struct {
 
 // A Rendering is a page as Chromium shows it.
 type Rendering struct {
-	fetch.Response        // the page's document, its body as rendered
-	Image          []byte // a PNG
+	fetch.Response          // the page's document, its body as rendered
+	Picture        *Picture // nil when none was asked for
 
 	// Hosts of the same domain that the page wanted data from and the session does not
 	// name, so that it was a stranger there, and those that let no stranger in.
@@ -79,6 +80,22 @@ type Rendering struct {
 	// Unfinished are the actions that ended at their number where the page went on, each
 	// with what that means.
 	Unfinished []string
+}
+
+// A Picture is what a page looks like.
+type Picture struct {
+	PNG     []byte
+	Lines   []Line // what it says
+	Warning string // what is not in it
+}
+
+// A Line is a text of a page and where in the picture it is.
+type Line struct {
+	Text   string `json:"text"`
+	X      int    `json:"x"`
+	Y      int    `json:"y"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
 }
 
 // A Browser shows pages in Chromium. A page that could not be shown is a failure.
@@ -275,7 +292,7 @@ func (r *Reader) look(ctx context.Context, u *url.URL, o Options, within time.Du
 	if err != nil {
 		return nil, held{}, err
 	}
-	page, h, err := r.document(ctx, &shown.Response, shown.Image, o)
+	page, h, err := r.document(ctx, &shown.Response, shown.Picture, o)
 	if page != nil {
 		for _, text := range shown.Unfinished {
 			page.warn(text)
@@ -314,7 +331,7 @@ func (p *Page) warn(text string) {
 }
 
 // document makes the formats of a response, and takes the values from it.
-func (r *Reader) document(ctx context.Context, resp *fetch.Response, image []byte, o Options) (*Page, held, error) {
+func (r *Reader) document(ctx context.Context, resp *fetch.Response, picture *Picture, o Options) (*Page, held, error) {
 	ctx, end := r.large.Begin(ctx)
 	defer end()
 	body, contentType, pages, warning := resp.Body, resp.Type, 0, ""
@@ -380,8 +397,12 @@ func (r *Reader) document(ctx context.Context, resp *fetch.Response, image []byt
 	if o.wants(Links) {
 		page.Links = append([]string{}, c.Links...)
 	}
-	if o.wants(Screenshot) {
-		page.Screenshot = "data:image/png;base64," + base64.StdEncoding.EncodeToString(image)
+	if picture != nil {
+		page.Picture = picture
+		page.Screenshot = "data:image/png;base64," + base64.StdEncoding.EncodeToString(picture.PNG)
+		if picture.Warning != "" {
+			page.warn(picture.Warning)
+		}
 	}
 	if o.extraction != nil {
 		got, err := o.extraction.Of(ctx, extract.Response{Body: resp.Body, Type: resp.Type}, extract.Response{Body: body, Type: contentType, Err: unmade}, resp.URL)

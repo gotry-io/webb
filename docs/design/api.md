@@ -116,14 +116,14 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
 | `ask` | | A question about the page for [your language model](language-models.md#a-page-once): in words, or an object with a `prompt`, a JSON `schema` of the answer, or both |
 | `summary` | `false` | Have your language model summarize the page |
 | `content` | `"main"` | The page's [main content](reading.md#main-content), or `"all"` of it |
-| `include`, `exclude` | | CSS selectors of the elements to take, and of those to leave out |
+| `include`, `exclude` | | CSS selectors of the elements to take, and of those to leave out, also of a [screenshot](screenshots.md#taking-one) |
 | `browser` | `"auto"` | Whether to read [in Chromium](reading.md#two-ways-to-read): as the page needs it, `"always"` or `"never"` |
 | `actions` | | In Chromium, what to do before the page is read: [click, fill, select, press, scroll and wait](actions.md), one after the other |
 | `wait_for` | | In Chromium, wait for an element that matches this selector |
 | `wait` | `"0s"` | In Chromium, wait this long once the page is ready, up to `"1m"` and less than `timeout` |
 | `mobile` | `false` | In Chromium, show the page as a phone does |
 | `viewport` | | The size of Chromium's window, as in `{"width": 1280, "height": 800}` |
-| `full_page` | `false` | Take the screenshot of the whole page and not of the window |
+| `full_page` | `false` | Take the [screenshot](screenshots.md#taking-one) of the whole page, up to 20,000 pixels high, and not of the window |
 | `inline_images` | `false` | Keep in the Markdown the images whose data the page itself holds |
 | `pdf_pages` | `0`: all | Read only so many pages of a PDF, from the first |
 | `headers` | | Headers to send with the page's request |

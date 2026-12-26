@@ -189,7 +189,7 @@ func TestShow(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			image, err := png.DecodeConfig(bytes.NewReader(got.Image))
+			image, err := png.DecodeConfig(bytes.NewReader(got.Picture.PNG))
 			if err != nil || image.Width != 900 || image.Height != height {
 				t.Errorf("full page %v: %+v, %v; want 900 by %d", full, image, err, height)
 			}

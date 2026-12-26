@@ -189,6 +189,19 @@ func (o *Options) Compile() error {
 	if o.selection, err = content.Select(o.Content == Main, o.Include, o.Exclude); err != nil {
 		return err
 	}
+	if o.wants(Screenshot) {
+		// The browser looks for these, too.
+		for _, s := range o.Include {
+			if err := known("include", s); err != nil {
+				return err
+			}
+		}
+		for _, s := range o.Exclude {
+			if err := known("exclude", s); err != nil {
+				return err
+			}
+		}
+	}
 	return known("wait_for", o.WaitFor)
 }
 

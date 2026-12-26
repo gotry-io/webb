@@ -57,7 +57,11 @@ func (s *stub) Show(ctx context.Context, v View) (*Rendering, error) {
 	if s.err != nil {
 		return nil, s.err
 	}
-	return &Rendering{Response: fetch.Response{URL: v.URL.String(), Status: 200, Type: "text/html; charset=utf-8", Body: []byte(s.page)}, Image: []byte("png"), Unfinished: s.short}, nil
+	out := &Rendering{Response: fetch.Response{URL: v.URL.String(), Status: 200, Type: "text/html; charset=utf-8", Body: []byte(s.page)}, Unfinished: s.short}
+	if v.Image {
+		out.Picture = &Picture{PNG: []byte("png"), Warning: "the screenshot is cut"}
+	}
+	return out, nil
 }
 
 const shell = `<div id="root"></div><script src="/app.js"></script>`
@@ -501,6 +505,26 @@ func TestWithoutABrowser(t *testing.T) {
 	}
 	if _, err := read(t, nil, s.URL+"/page", func(o *Options) { o.Formats = []string{Screenshot} }); !failure.Is(err, failure.Browser) {
 		t.Errorf("a screenshot: %v", err)
+	}
+}
+
+func TestAScreenshot(t *testing.T) {
+	b, u := &stub{page: "<p>Text</p>"}, origin(t).URL+"/page"
+	got, err := read(t, b, u, func(o *Options) { o.Formats = []string{Screenshot} })
+	if err != nil || got.Screenshot != "data:image/png;base64,cG5n" || got.Markdown != "" || got.Warning != "the screenshot is cut" {
+		t.Errorf("%+v, %v", got, err)
+	}
+	for option, selector := range map[string]string{"include": "p:contains('Text')", "exclude": "p["} {
+		o := Defaults()
+		o.Formats = []string{Screenshot}
+		if option == "include" {
+			o.Include = []string{selector}
+		} else {
+			o.Exclude = []string{selector}
+		}
+		if err := o.Compile(); !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), option) {
+			t.Errorf("%s %s: %v", option, selector, err)
+		}
 	}
 }
 

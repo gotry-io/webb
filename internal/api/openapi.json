@@ -1562,13 +1562,13 @@
           "include": {
             "type": "array",
             "items": {"type": "string"},
-            "description": "CSS selectors of the elements to take, in place of the main content. Together with `exclude` at most 100",
+            "description": "CSS selectors of the elements to take, in place of the main content, also in a screenshot. Together with `exclude` at most 100",
             "examples": [[".plans"]]
           },
           "exclude": {
             "type": "array",
             "items": {"type": "string"},
-            "description": "CSS selectors of the elements to leave out",
+            "description": "CSS selectors of the elements to leave out, also of a screenshot",
             "examples": [[".banner"]]
           },
           "fields": {
@@ -1628,7 +1628,7 @@
           "full_page": {
             "type": "boolean",
             "default": false,
-            "description": "Take the screenshot of the whole page and not of the window"
+            "description": "Take the [screenshot](https://github.com/gotry-io/webb/blob/main/docs/design/screenshots.md#taking-one) of the whole page, up to 20,000 pixels high, and not of the window"
           },
           "inline_images": {
             "type": "boolean",

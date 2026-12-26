@@ -150,7 +150,8 @@ func (p *page) failed() error {
 }
 
 // evaluate asks the page something. When it is known to have failed, that is the answer:
-// Chromium is putting a page of its own in its place, of which nothing is asked.
+// Chromium is putting a page of its own in its place, of which nothing is asked. A promise is
+// waited for.
 func evaluate[T any](p *page, expression string) (T, error) {
 	var none T
 	if err := p.failed(); err != nil {
@@ -173,7 +174,9 @@ func run[T any](ctx context.Context, expression string) (out T, err error) {
 		if err != nil {
 			return out, err
 		}
-		out, err = chromedp.Run(ctx, chromedp.Evaluate[T](expression, func(p *runtime.EvaluateParams) { p.ContextID = beside.ExecutionContextID }))
+		out, err = chromedp.Run(ctx, chromedp.Evaluate[T](expression, func(p *runtime.EvaluateParams) {
+			p.ContextID, p.AwaitPromise = beside.ExecutionContextID, new(true)
+		}))
 		// It is gone when another document took the page's place in the meantime.
 		if err == nil || !strings.Contains(err.Error(), "Cannot find context") {
 			return out, err
@@ -227,6 +230,11 @@ func (p *page) prepare(agent string) error {
 	}
 	if _, err := chromedp.Call(p.ctx, network.Enable, network.EnableParams{}); err != nil {
 		return err
+	}
+	if p.Image {
+		if err := p.still(); err != nil {
+			return err
+		}
 	}
 	var patterns []*devfetch.RequestPattern
 	if !p.Image {
@@ -518,26 +526,7 @@ func (p *page) capture() (*scrape.Rendering, error) {
 		return nil, failure.New(failure.TooLarge, "the page's HTML is larger than %d MB", content.MaxHTML>>20).WithStatus(out.Status)
 	}
 	if p.Image {
-		out.Image, err = p.picture()
+		out.Picture, err = p.picture()
 	}
 	return out, err
-}
-
-// picture is a PNG of the window, or of the whole page.
-func (p *page) picture() ([]byte, error) {
-	shot := devpage.CaptureScreenshotParams{Format: devpage.CaptureScreenshotFormatPng}
-	if p.Options.FullPage {
-		size, err := evaluate[struct{ Width, Height float64 }](p,
-			`({Width: document.documentElement.scrollWidth, Height: document.documentElement.scrollHeight})`)
-		if err != nil {
-			return nil, err
-		}
-		shot.CaptureBeyondViewport = new(true)
-		shot.Clip = &devpage.Viewport{Width: min(size.Width, widest), Height: min(size.Height, tallest), Scale: 1}
-	}
-	got, err := chromedp.Call(p.ctx, devpage.CaptureScreenshot, shot)
-	if err != nil {
-		return nil, err
-	}
-	return got.Data, nil
 }

@@ -56,7 +56,7 @@ When Chromium fails, and the plain answer holds what was asked for, that is give
 - A page that leads on by itself, by a script or a refresh, is read where it ends. When it ends nowhere, that is its failure and not a page: `address_not_allowed` for an address webb may not reach, `network` for one that cannot be opened or a page that is cut short, `browser` for `about:blank` or a page that a script made up under an address of its own (`blob:`). One that leaves for a download or a mail is read as it was.
 - A page that fails on the way is the failure it is at once, whatever was being done. One whose scripts take everything out of it has 3 seconds to put something in its place; then it is `empty`.
 - When the browser gives a page up, as it does when the machine is short of memory, the page fails with `browser` at once. A browser that has ended, or answers nothing when a page's time is over, is replaced: the next page is shown in a new one.
-- Images, fonts and media are loaded only for a screenshot.
+- Images, fonts and media are loaded only for a screenshot, for which the page is also made to [hold still](screenshots.md#a-picture-that-holds-still).
 - Two pages are open at a time, or as many as `--browser-pages` says.
 
 ## Main content
@@ -79,7 +79,7 @@ The rule reads what the page itself declares. It does not score text, so the sam
 | `html` | The content as HTML, without scripts and styles, with absolute links |
 | `raw` | The page as it was sent, or as Chromium rendered it |
 | `links` | The addresses the content links to, each once, in order |
-| `screenshot` | A PNG of the window, or of the whole page with `full_page`: its first 7,680 pixels across and 20,000 down |
+| `screenshot` | A PNG of the window, of the whole page with `full_page`, or of the elements in `include` ([screenshots.md](screenshots.md#taking-one)) |
 
 A response that is Markdown or plain text is its own Markdown. JSON and XML become a fenced block. PDF and Office documents, CSV files and feeds become pages ([documents.md](documents.md)).
 

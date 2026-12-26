@@ -314,7 +314,7 @@ func (c *Comparison) span(s, ya, yb int) (of [2]uint8) {
 // darker or lighter than before, so that a text in another color is told: one that is drawn
 // half a pixel further is as dark as it was.
 //
-// A photograph that was made smaller in another way has such pixels by chance. There, none
+// A photograph that was made smaller, or packed, in another way has such pixels by chance. There, none
 // next to it may have had about its color, and the place as a whole has to be darker or
 // lighter.
 func (c *Comparison) differ(x int) bool {

@@ -232,6 +232,7 @@ chromium --headless --remote-debugging-port=9222 --user-data-dir=/tmp/browser \
 	--disable-component-update \
 	--webrtc-ip-handling-policy=disable_non_proxied_udp \
 	--force-webrtc-ip-handling-policy=disable_non_proxied_udp \
+	--disable-checker-imaging --disable-gpu-rasterization \
 	--disable-features=Translate,PreconnectToSearch,AimEnabled,AutofillServerCommunication,OptimizationHints,WebRtcHideLocalIpsWithMdns,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable
 ```
 
@@ -242,8 +243,9 @@ chromium --headless --remote-debugging-port=9222 --user-data-dir=/tmp/browser \
 | `host-resolver-rules` | A page can have it look up a name that webb never sees. The address to leave out is webb's own, as the browser reaches it |
 | the two for WebRTC, one for Chrome and one for a headless shell, and `WebRtcHideLocalIpsWithMdns` | A page can send UDP to any address the browser can reach, a private one among them, and ask the local network for a name |
 | `HttpsUpgrades`, `HttpsFirstBalancedModeAutoEnable` | Chrome asks for `https` in place of `http`, and a public site that does not speak it fails with `network` and `ERR_BLOCKED_BY_CLIENT` |
+| `disable-checker-imaging` and `disable-gpu-rasterization` | A large image may be missing in a [screenshot](design/screenshots.md#a-picture-that-holds-still), and looks a little different in each, which a monitor of screenshots may take for a change |
 
-Google's `chrome-headless-shell` and Debian's `chromium-headless-shell`, which is in the image, ask nothing of Google and leave `http` as it is. They need `host-resolver-rules` and the option for WebRTC.
+Google's `chrome-headless-shell` and Debian's `chromium-headless-shell`, which is in the image, ask nothing of Google and leave `http` as it is. They need `host-resolver-rules`, the option for WebRTC and those for images.
 
 Every page webb opens there names webb. For the windows a page opens itself, its service workers and its shared workers to do so too, start the browser with `--user-agent` as well: its own, which `navigator.userAgent` tells, and `webb/` with the version behind it.
 

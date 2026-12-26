@@ -97,7 +97,7 @@ func TestAPictureIsBounded(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 			continue
 		}
-		if image, err := png.DecodeConfig(bytes.NewReader(got.Image)); err != nil || image.Width != widest || image.Height != tallest {
+		if image, err := png.DecodeConfig(bytes.NewReader(got.Picture.PNG)); err != nil || image.Width != widest || image.Height != tallest {
 			t.Errorf("%s: %+v, %v", name, image, err)
 		}
 	}

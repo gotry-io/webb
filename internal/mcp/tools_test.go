@@ -138,7 +138,7 @@ type screen []byte
 func (s screen) Turn(context.Context) (func(), error) { return func() {}, nil }
 
 func (s screen) Show(_ context.Context, v scrape.View) (*scrape.Rendering, error) {
-	return &scrape.Rendering{Response: fetch.Response{URL: v.URL.String(), Status: 200, Type: "text/html", Body: []byte("<p>One</p>")}, Image: s}, nil
+	return &scrape.Rendering{Response: fetch.Response{URL: v.URL.String(), Status: 200, Type: "text/html", Body: []byte("<p>One</p>")}, Picture: &scrape.Picture{PNG: s}}, nil
 }
 
 func TestScreenshot(t *testing.T) {
