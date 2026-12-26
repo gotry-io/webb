@@ -1,0 +1,197 @@
+// Package monitors checks pages again and again, on a schedule, keeps what changed, and
+// tells it (docs/design/monitoring.md).
+package monitors
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+
+	"github.com/gotry-io/webb/internal/address"
+	"github.com/gotry-io/webb/internal/clock"
+	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/notify"
+	"github.com/gotry-io/webb/internal/site"
+	"github.com/gotry-io/webb/internal/store"
+)
+
+// maxChecks are made at a time.
+const maxChecks = 10
+
+// ErrPaused is returned when a monitor that is to be checked is paused.
+var ErrPaused = errors.New("the monitor is paused; resume it to have it checked")
+
+// A Runner checks the monitors when they are due, and tells what they found.
+type Runner struct {
+	store   *store.Store
+	crawler site.Crawler
+	named   notify.Named
+	sender  Sender
+	log     *slog.Logger
+	clock   clock.Clock
+
+	stop   context.CancelFunc
+	checks *queue
+	news   *queue
+	found  bell // rings with each change
+}
+
+// Start returns a Runner that checks the monitors of a store. named are the destinations
+// a monitor can name.
+func Start(s *store.Store, c site.Crawler, named notify.Named, to Sender, log *slog.Logger) *Runner {
+	r := newRunner(s, c, named, to, log)
+	r.checks.busy.Go(r.checks.run)
+	r.news.busy.Go(r.news.run)
+	return r
+}
+
+func newRunner(s *store.Store, c site.Crawler, named notify.Named, to Sender, log *slog.Logger) *Runner {
+	r := &Runner{store: s, crawler: c, named: named, sender: to, log: log, clock: c.Client.Clock()}
+	ctx, stop := context.WithCancel(context.Background())
+	r.stop = stop
+	r.checks = newQueue(ctx, r.clock, log, maxChecks, r.due)
+	r.news = newQueue(ctx, r.clock, log, maxTelling, r.untold)
+	return r
+}
+
+// Close stops the checks under way, which are made again when a Runner is started on the
+// same store.
+func (r *Runner) Close() {
+	r.stop()
+	r.checks.busy.Wait()
+	r.news.busy.Wait()
+}
+
+// due are the monitors that are not paused, the one that is due first at the front.
+func (r *Runner) due(ctx context.Context, most int) ([]job, error) {
+	monitors, err := r.store.Scheduled(ctx, most)
+	var jobs []job
+	for _, m := range monitors {
+		jobs = append(jobs, job{m.Name, m.Due, func(ctx context.Context) { r.check(ctx, m) }})
+	}
+	return jobs, err
+}
+
+// Put writes a monitor whole. One that is there keeps what it holds. It is checked at
+// once when it is to read something else than before. created says whether it is new.
+func (r *Runner) Put(ctx context.Context, name string, text []byte) (created bool, err error) {
+	if err := named(name); err != nil {
+		return false, err
+	}
+	d, err := read(text)
+	if err != nil {
+		return false, err
+	}
+	err = d.allowed(func(at string) error {
+		u, err := address.Parse(at)
+		if err != nil {
+			return err
+		}
+		return r.crawler.Client.Allowed(u)
+	})
+	if err != nil {
+		return false, err
+	}
+	to, err := r.named.Read(d.Notify)
+	if err != nil {
+		return false, err
+	}
+	var destinations []string
+	for _, to := range to {
+		if err := r.sender.Allowed(to); err != nil {
+			return false, err
+		}
+		destinations = append(destinations, to.ID())
+	}
+	definition, err := compact(text)
+	if err != nil {
+		return false, err
+	}
+	old, err := r.store.Monitor(ctx, name)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return false, err
+	}
+	if old != nil && bytes.Equal(old.Definition, definition) {
+		return false, nil
+	}
+	err = r.checks.still(ctx, name, func() error {
+		now := r.clock.Now()
+		due, anew := now, true
+		if old, err := r.store.Monitor(ctx, name); err == nil && !old.Checked.IsZero() {
+			if before, err := read(old.Definition); err == nil && before.asks == d.asks {
+				due, anew = d.next(name, now, old.Failures, nil), false
+			}
+		}
+		var err error
+		created, err = r.store.PutMonitor(ctx, name, definition, due, anew, destinations)
+		return err
+	})
+	return created, err
+}
+
+// Delete deletes a monitor and all it holds.
+func (r *Runner) Delete(ctx context.Context, name string) error {
+	return r.checks.still(ctx, name, func() error { return r.store.DeleteMonitor(ctx, name) })
+}
+
+// Pause has a monitor not checked until it is resumed.
+func (r *Runner) Pause(ctx context.Context, name string) error {
+	return r.checks.still(ctx, name, func() error { return r.store.Pause(ctx, name, true) })
+}
+
+// Resume has a paused monitor checked again, at once when it was due meanwhile.
+func (r *Runner) Resume(ctx context.Context, name string) error {
+	defer r.checks.look()
+	return r.store.Pause(ctx, name, false)
+}
+
+// Check has a monitor checked now, the pages that wait after failures too. One that is
+// being checked already goes on.
+func (r *Runner) Check(ctx context.Context, name string) error {
+	m, err := r.store.Monitor(ctx, name)
+	switch {
+	case err != nil:
+		return err
+	case m.Paused:
+		return ErrPaused
+	case r.Checking(name):
+		return nil
+	}
+	defer r.checks.look()
+	return r.store.Hurry(ctx, name)
+}
+
+// Checking reports whether a monitor is being checked.
+func (r *Runner) Checking(name string) bool { return r.checks.runs(name) }
+
+// check makes one check of a monitor, and keeps what it came to unless it was
+// interrupted.
+func (r *Runner) check(ctx context.Context, m *store.Monitor) {
+	log := r.log.With("monitor", m.Name)
+	c := &check{Runner: r, ctx: ctx, monitor: m, started: r.clock.Now(), counts: map[store.Status]int{}, seen: map[string]bool{}, second: map[string]bool{}, direct: map[string]bool{}}
+	err := c.run()
+	if ctx.Err() != nil {
+		return
+	}
+	if err != nil && failure.Of(err) == nil {
+		log.Error("the check failed", "error", err)
+		err = failure.New(failure.Internal, "webb failed; its log says why")
+	}
+	if err := c.end(failure.Of(err)); err != nil {
+		if ctx.Err() == nil {
+			log.Error("storing the check failed", "error", err)
+			r.clock.Sleep(ctx, aPause)
+		}
+		return
+	}
+	r.news.look()
+	log = log.With("took", r.clock.Now().Sub(c.started))
+	for status, n := range c.counts {
+		log = log.With(string(status), n)
+	}
+	if err != nil {
+		log = log.With("code", failure.Of(err).Code)
+	}
+	log.Info("monitor checked")
+}

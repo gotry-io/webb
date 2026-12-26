@@ -1,0 +1,134 @@
+package monitors
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"regexp"
+	"time"
+
+	"github.com/gotry-io/webb/internal/address"
+	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/schedule"
+	"github.com/gotry-io/webb/internal/scrape"
+	"github.com/gotry-io/webb/internal/site"
+	"github.com/gotry-io/webb/internal/wire"
+)
+
+const (
+	defaultKeepDays = 30
+	maxKeepDays     = 3650
+)
+
+func invalid(format string, args ...any) error {
+	return failure.New(failure.InvalidRequest, format, args...)
+}
+
+// A Definition is a monitor as its user writes it: the pages, as a crawl asks for them,
+// and when they are checked. Its JSON is the API's (docs/design/api.md, Monitoring).
+type Definition struct {
+	site.Request
+	Schedule string   `json:"schedule"`
+	Timezone string   `json:"timezone"`
+	Notify   []string `json:"notify"`
+	KeepDays int      `json:"keep_days"`
+
+	times *schedule.Schedule
+	zone  *time.Location
+	asks  string // a digest of the request
+}
+
+// read reads a definition and checks it whole, but for its destinations, which the
+// server's environment may hold.
+func read(text []byte) (*Definition, error) {
+	d := &Definition{Request: site.NewRequest(), KeepDays: defaultKeepDays}
+	if err := wire.Read(text, d); err != nil {
+		return nil, err
+	}
+	if err := d.Request.Compile(); err != nil {
+		return nil, err
+	}
+	for _, f := range d.Page.Formats {
+		if f != scrape.Markdown {
+			return nil, invalid("page.formats: a monitor compares markdown, fields and entries, and has no use for %s", f)
+		}
+	}
+	if d.KeepDays < 1 || d.KeepDays > maxKeepDays {
+		return nil, invalid("keep_days: %d is not between 1 and %d", d.KeepDays, maxKeepDays)
+	}
+	var err error
+	if d.times, err = schedule.Parse(d.Schedule, d.Timezone); err != nil {
+		return nil, err
+	}
+	if d.zone, err = time.LoadLocation(d.Timezone); err != nil {
+		return nil, err
+	}
+	d.asks, err = digest(d.Request)
+	return d, err
+}
+
+// allowed checks that all addresses are some and may be reached.
+func (d *Definition) allowed(may func(at string) error) error {
+	for _, t := range d.pages() {
+		if err := may(t.URL); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// pages are those named: the start page of a site, or the list.
+func (d *Definition) pages() []site.Target {
+	if d.Start != nil {
+		return []site.Target{{URL: d.Start.String()}}
+	}
+	return d.Targets()
+}
+
+// of is a page's key: what all addresses of it have in common on a site, and the address
+// itself in a list.
+func (d *Definition) of(at string) string {
+	if d.Start == nil {
+		return at
+	}
+	u, err := address.Parse(at)
+	if err != nil {
+		return at
+	}
+	return site.Key(u, d.IgnoreQuery)
+}
+
+// next is when the monitor, or one of its pages, is due after so many failures in a row.
+func (d *Definition) next(name string, after time.Time, failures int, why *failure.Error) time.Time {
+	due := d.times.Next(name, after, failures)
+	if why != nil && why.RetryAt.After(due) {
+		return why.RetryAt
+	}
+	return due
+}
+
+func digest(v any) (string, error) {
+	text, err := wire.Write(v)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(text)
+	return hex.EncodeToString(sum[:16]), nil
+}
+
+var names = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
+
+func named(name string) error {
+	if !names.MatchString(name) {
+		return invalid("the name of a monitor is at most 100 letters, digits, -, _ and ., and begins with a letter or a digit")
+	}
+	return nil
+}
+
+// compact is a definition as it is stored: as it was written, without white space.
+func compact(text []byte) (json.RawMessage, error) {
+	var b bytes.Buffer
+	err := json.Compact(&b, text)
+	return b.Bytes(), err
+}

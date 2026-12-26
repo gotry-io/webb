@@ -1,0 +1,51 @@
+package monitors
+
+import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+
+	"github.com/gotry-io/webb/internal/compare"
+	"github.com/gotry-io/webb/internal/scrape"
+	"github.com/gotry-io/webb/internal/store"
+)
+
+// said is what a page says, in the form it is compared in.
+func said(page *scrape.Page) compare.Content {
+	c := compare.Content{At: page.ReadAt, Markdown: page.Markdown, Fields: page.Fields}
+	if page.Entries != nil {
+		c.Entries = make([]compare.Entry, len(page.Entries))
+	}
+	for i, fields := range page.Entries {
+		c.Entries[i] = compare.Entry{Key: page.Keys[i], Fields: fields}
+	}
+	return c
+}
+
+// compared compares what a page says with what is held of it. before is what it said when
+// it was read for the first time in this check, nil when it was not.
+func compared(p *store.Watched, before jsontext.Value, now compare.Content) (compare.Result, error) {
+	var held compare.Held
+	if err := json.Unmarshal(p.Held, &held); err != nil {
+		return compare.Result{}, err
+	}
+	if before == nil {
+		return compare.Check(held, now), nil
+	}
+	var first compare.Content
+	if err := json.Unmarshal(before, &first); err != nil {
+		return compare.Result{}, err
+	}
+	return compare.Confirm(held, first, now), nil
+}
+
+// content is what a page said, of what is held of it.
+func content(held []byte) ([]byte, error) {
+	var h compare.Held
+	if err := json.Unmarshal(held, &h); err != nil {
+		return nil, err
+	}
+	return written(h.Content)
+}
+
+// written is JSON that is stored, and shown as it is: the same for the same value.
+func written(v any) (jsontext.Value, error) { return json.Marshal(v, json.Deterministic(true)) }

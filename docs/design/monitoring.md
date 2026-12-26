@@ -46,9 +46,13 @@ A monitor reads pages on a schedule and tells what changed. What it reads is ask
 - **Fields**, when there are rules for them: each [value](extraction.md#fields) on its own, so a price is compared as a price and nothing around it matters.
 - **Entries**, when there is a rule for them: the [keys](extraction.md#entries) of a list, such as posts, releases or a sitemap's addresses. A change is an entry whose key the monitor has not held before, and it carries the new entries. One that leaves the list, or says something else under the same key, is no change.
 
+With rules, what they give is compared and nothing else, unless `formats` names `markdown` beside them. A monitor takes no other format: what a page looked like at a change is there as [the response itself](#history).
+
 A rule that finds nothing is an `error`, not a change.
 
 A page is compared with what it said when it was last told of, or read for the first time, and not with the last read. So a change that comes in small steps is not lost.
+
+A page is read the same way on every check. One with scripts is read [both ways](reading.md#two-ways-to-read) each time, where a crawl would learn to leave Chromium out: what the scripts add would seem to go and to come back. When Chromium fails, the plain answer can still show that the page says the same. If it differs, the page is an `error`. For pages known to be whole without their scripts, `"browser": "never"` is faster.
 
 ### What does not count
 
@@ -145,5 +149,5 @@ What a page said is stored with each change, as the response the site served and
 - Ten monitors are checked at a time, and one never twice at once. Their pages are read under the same bound as those of [crawls](crawling.md#on-a-server).
 - Second reads, and those of pages that were not found, are part of the check's crawl: they keep its spacing, its headers and what it knows of `robots.txt`.
 - What a check finds is stored page by page, a page's state together with what changed. A check that the server's end interrupted is made again at the next start, and finds only what was not stored.
-- When the options that say how a page is read change, its next read is held without a change being told. When those change that say which pages belong to a site, the pages that no longer do are forgotten.
+- When the options that say how a page is read change, or a browser is there that was not, its next read is held without a change being told. When those change that say which pages belong to a site, the pages that no longer do are forgotten.
 - For each destination the server keeps [the last change it was told of](notifications.md#what-is-still-to-be-told).

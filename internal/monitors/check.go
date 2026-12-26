@@ -1,0 +1,407 @@
+package monitors
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/gotry-io/webb/internal/address"
+	"github.com/gotry-io/webb/internal/compare"
+	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/scrape"
+	"github.com/gotry-io/webb/internal/site"
+	"github.com/gotry-io/webb/internal/store"
+)
+
+// patience is how many failures in a row are told.
+const patience = 3
+
+// A check is one reading of a monitor's pages. It is the log of the crawl that reads
+// them.
+type check struct {
+	*Runner
+	ctx     context.Context
+	monitor *store.Monitor
+	def     *Definition
+	way     string // a digest of how a page is read
+	started time.Time
+	counts  map[store.Status]int
+
+	pages   int       // that were read, or failed
+	left    int       // that the limit left out
+	soonest time.Time // when the first of its pages may be read again
+	start   *site.Result
+
+	seen   map[string]bool // the keys of the pages that were read
+	looked bool            // the pages found were all read
+	again  []site.Target   // pages that differ, to be read again
+	second map[string]bool // the keys of those that are being read again
+	direct map[string]bool // the keys of those that are read though they were not found
+}
+
+func (c *check) list() bool { return c.def.Start == nil }
+
+func (c *check) run() (err error) {
+	// What a page breaks ends with its check.
+	defer func() {
+		if p := recover(); p != nil {
+			err = failure.New(failure.Internal, "webb failed on this monitor: %v", p)
+		}
+	}()
+	if c.def, err = read(c.monitor.Definition); err != nil {
+		return err
+	}
+	c.way, err = digest(struct {
+		Page    scrape.Options
+		Browser bool
+	}{c.def.Page, c.crawler.Reader.Browses()})
+	if err != nil {
+		return err
+	}
+	if !c.list() {
+		return c.crawler.Crawl(c.ctx, c.def.Start, c.def.Options, nil, c)
+	}
+	pages, err := c.ready(c.def.Targets())
+	if err != nil {
+		return err
+	}
+	return c.crawler.List(c.ctx, pages, c.def.Reading, c)
+}
+
+// each goes through the pages the monitor holds, without what they said.
+func (c *check) each(do func(p *store.Watched)) error {
+	for after := int64(0); ; {
+		pages, next, err := c.store.Watched(c.ctx, c.monitor.Name, after, 1000)
+		if err != nil || len(pages) == 0 {
+			return err
+		}
+		for _, p := range pages {
+			do(p)
+		}
+		after = next
+	}
+}
+
+// ready are the listed pages that do not wait after failures. The monitor forgets those
+// that are listed no more.
+func (c *check) ready(pages []site.Target) ([]site.Target, error) {
+	var keys []string
+	for _, t := range pages {
+		keys = append(keys, t.URL)
+	}
+	if err := c.store.Forget(c.ctx, c.monitor.Name, keys); err != nil {
+		return nil, err
+	}
+	waits := map[string]bool{}
+	err := c.each(func(p *store.Watched) {
+		if p.Due.After(c.started) {
+			waits[p.Key] = true
+			c.await(p.Due)
+		}
+	})
+	return slices.DeleteFunc(pages, func(t site.Target) bool { return waits[t.URL] }), err
+}
+
+// await takes note of when a page may be read again, the zero time for whenever.
+func (c *check) await(due time.Time) {
+	if c.pages == 0 || due.Before(c.soonest) {
+		c.soonest = due
+	}
+	c.pages++
+}
+
+// Found is told of the pages to be read.
+func (c *check) Found([]site.Target) error { return nil }
+
+// Read takes what came of a page.
+func (c *check) Read(r site.Result) error {
+	if r.Silent {
+		return nil
+	}
+	if r.Err != nil && !c.looked && !c.list() && r.URL == c.def.Start.String() {
+		// It is the site's failure when there is nothing else to read.
+		c.start = &r
+		return nil
+	}
+	return c.took(r)
+}
+
+// Again returns the pages that are to be read again: those that differ from what the
+// monitor holds, and those it holds of a site and that were not found.
+func (c *check) Again(left int) ([]site.Target, error) {
+	if !c.looked {
+		c.looked, c.left = true, left
+		if c.start != nil {
+			if err := c.took(*c.start); err != nil {
+				return nil, err
+			}
+		}
+		if !c.list() {
+			if err := c.unseen(); err != nil {
+				return nil, err
+			}
+		}
+	}
+	again := c.again
+	c.again = nil
+	return again, nil
+}
+
+// unseen has the pages read that the site's crawl did not find, up to its limit, and
+// forgets those of which that says nothing.
+func (c *check) unseen() error {
+	if c.left > 0 && c.monitor.Settled {
+		return nil // they may be among those left out
+	}
+	var keep []string
+	var unseen []*store.Watched
+	err := c.each(func(p *store.Watched) {
+		if c.seen[p.Key] {
+			keep = append(keep, p.Key)
+		} else if c.monitor.Settled && p.Status != store.Removed && !p.Read.IsZero() {
+			unseen = append(unseen, p)
+		}
+	})
+	if err != nil {
+		return err
+	}
+	slices.Reverse(unseen) // the newest first
+	for _, p := range unseen[:min(len(unseen), max(c.def.Limit-c.pages-len(c.again), 0))] {
+		keep = append(keep, p.Key)
+		c.direct[p.Key] = true
+		c.again = append(c.again, site.Target{URL: p.URL})
+	}
+	return c.store.Forget(c.ctx, c.monitor.Name, keep)
+}
+
+// watched is what the monitor holds of a page, nil when that is nothing.
+func (c *check) watched(key string) (*store.Watched, error) {
+	p, err := c.store.WatchedPage(c.ctx, c.monitor.Name, key)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
+	}
+	return p, err
+}
+
+// page finds what the monitor holds of the page a result is of.
+func (c *check) page(r *site.Result) (*store.Watched, error) {
+	key := c.def.of(r.URL)
+	if r.Page != nil && !c.list() {
+		final := c.def.of(r.Page.FinalURL)
+		switch {
+		case final == key:
+		case c.direct[key]:
+			if c.seen[final] {
+				r.Page, r.Err = nil, failure.New(failure.NotFound, "the page leads to %s now", r.Page.FinalURL)
+			}
+		default:
+			c.seen[final] = true
+			if p, err := c.watched(final); p != nil || err != nil {
+				return p, err
+			}
+		}
+	}
+	p, err := c.watched(key)
+	if p == nil && err == nil {
+		p = &store.Watched{Key: key, URL: r.URL, First: c.list() || !c.monitor.Settled}
+	}
+	return p, err
+}
+
+// took compares what came of a page with what the monitor holds of it.
+func (c *check) took(r site.Result) error {
+	p, err := c.page(&r)
+	if err != nil {
+		return err
+	}
+	c.seen[p.Key] = true
+	before := p.Doubt
+	if p.Doubt = nil; !c.second[p.Key] {
+		before = nil
+	}
+	if r.Err != nil {
+		return c.failed(p, r.Err)
+	}
+	now := said(r.Page)
+	if p.Held == nil || p.Options != c.way {
+		if r.Page.Missing != nil {
+			return c.failed(p, r.Page.Missing)
+		}
+		return c.holds(p, r.Page, compare.Result{Held: compare.Hold(now)})
+	}
+	result, err := compared(p, before, now)
+	if err != nil {
+		return err
+	}
+	if r.Page.Missing != nil && (result.Verdict != compare.Same || result.Aside != nil) {
+		return c.failed(p, r.Page.Missing)
+	}
+	if result.Verdict != compare.Unsure {
+		return c.holds(p, r.Page, result)
+	}
+	if p.Doubt, err = written(now); err != nil {
+		return err
+	}
+	c.second[p.Key] = true
+	c.again = append(c.again, r.Target)
+	return c.store.Watch(c.ctx, c.monitor.Name, p)
+}
+
+// keep stores what the monitor holds of a page, and what happened to it.
+func (c *check) keep(p *store.Watched, changes []*store.Change) error {
+	if err := c.store.Watch(c.ctx, c.monitor.Name, p, changes...); err != nil {
+		return err
+	}
+	if len(changes) > 0 {
+		c.found.ring()
+	}
+	return nil
+}
+
+// told reports whether it was told that a page is gone or cannot be read.
+func (c *check) told(p *store.Watched) bool {
+	return (p.Held != nil || c.list()) && (p.Status == store.Removed || p.Failures >= patience)
+}
+
+// holds keeps a page that was read, and what happened to it.
+func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) error {
+	held, err := written(r.Held)
+	if err != nil {
+		return err
+	}
+	var changes []*store.Change
+	if c.told(p) {
+		changes = append(changes, &store.Change{URL: p.URL, At: page.ReadAt, Kind: store.PageRecovered, Title: page.Title})
+	}
+	p.Status = store.Same
+	if p.Held == nil || r.Difference != nil {
+		change := &store.Change{URL: p.URL, At: page.ReadAt, Kind: store.PageNew, First: p.First, Title: page.Title, Original: page.Original, Type: page.ContentType}
+		p.Status = store.New
+		if change.After, err = written(r.Held.Content); err != nil {
+			return err
+		}
+		if p.Held != nil {
+			p.Status, p.Changed, change.Kind, change.First = store.Changed, page.ReadAt, store.PageChanged, false
+			if change.Before, err = content(p.Held); err != nil {
+				return err
+			}
+			if change.Difference, err = written(r.Difference); err != nil {
+				return err
+			}
+		}
+		changes = append(changes, change)
+	}
+	p.Aside = nil
+	if len(r.Aside) > 0 {
+		if p.Aside, err = written(r.Aside); err != nil {
+			return err
+		}
+	}
+	p.Title, p.Options, p.Held, p.Read = page.Title, c.way, held, page.ReadAt
+	p.Failures, p.Failure, p.Due = 0, nil, time.Time{}
+	c.counts[p.Status]++
+	c.await(p.Due)
+	return c.keep(p, changes)
+}
+
+// offline reports whether a page could not be read because this machine is offline, which
+// says nothing of the page, and adds it to the reason.
+func (c *check) offline(at string, why *failure.Error) bool {
+	root := why // that of a robots.txt that could not be read is what kept it from being
+	for f := failure.Of(root.Err); f != nil; f = failure.Of(root.Err) {
+		root = f
+	}
+	u, err := address.Parse(at)
+	if root.Code != failure.Network || err != nil || c.crawler.Client.Online(c.ctx, u) {
+		return false
+	}
+	why.Message += "; neither do the sites that answered last, so this machine seems to be offline"
+	return true
+}
+
+// failed keeps that a page could not be read. What it said stays.
+func (c *check) failed(p *store.Watched, err error) error {
+	why := failure.Of(err)
+	switch {
+	case why == nil:
+		return err
+	case why.Code == failure.Robots && p.Held == nil && !c.list():
+		return nil // a page that is not to be read is none of the monitor's
+	}
+	now := c.clock.Now()
+	gone := why.Code == failure.NotFound && p.Failure != nil && p.Failure.Code == failure.NotFound
+	counts := !c.offline(p.URL, why)
+	if counts {
+		p.Failures++
+	}
+	var changes []*store.Change
+	was := p.Status
+	if was != store.Removed {
+		p.Status = store.CouldNot
+	}
+	switch {
+	case was == store.Removed && c.list():
+	case p.Held != nil && gone:
+		p.Status, p.Changed = store.Removed, now
+		before, err := content(p.Held)
+		if err != nil {
+			return err
+		}
+		changes = append(changes, &store.Change{URL: p.URL, At: now, Kind: store.PageRemoved, Title: p.Title, Failure: why, Before: before})
+		if !c.list() {
+			p.Held, p.First = nil, false // a page that comes back to a site is a new one
+		}
+	case counts && p.Failures == patience && (p.Held != nil || c.list()):
+		changes = append(changes, &store.Change{URL: p.URL, At: now, Kind: store.PageFailed, Title: p.Title, Failure: why})
+	}
+	p.Failure = why
+	if c.list() {
+		p.Due = time.Time{}
+		if p.Failures >= patience || !why.RetryAt.IsZero() {
+			p.Due = c.def.next(c.monitor.Name, now, p.Failures, why)
+		}
+	}
+	c.counts[p.Status]++
+	c.await(p.Due)
+	return c.keep(p, changes)
+}
+
+// end keeps what the check came to, and says when the next one is due. why is the
+// failure of the site as a whole.
+func (c *check) end(why *failure.Error) error {
+	m, now := c.monitor, c.clock.Now()
+	came := &store.Check{Started: c.started, Ended: now, Counts: c.counts, Left: c.left, Failure: why}
+	if c.def == nil {
+		// Its definition was written by another version, which knows more.
+		m.Due = now.Add(24 * time.Hour)
+		return c.store.EndCheck(c.ctx, m, came)
+	}
+	var changes []*store.Change
+	tell := func(kind store.Kind) {
+		changes = append(changes, &store.Change{URL: c.def.URL, At: now, Kind: kind, Failure: why})
+	}
+	switch {
+	case why != nil && c.offline(c.def.URL, why):
+	case why != nil:
+		if m.Failures++; m.Failures == patience {
+			tell(store.PageFailed)
+		}
+	default:
+		if m.Failures >= patience {
+			tell(store.PageRecovered)
+		}
+		m.Failures, m.Settled = 0, c.left == 0
+	}
+	m.Due = c.def.next(m.Name, now, m.Failures, why)
+	if c.list() && c.soonest.After(m.Due) {
+		m.Due = c.soonest
+	}
+	if err := c.store.EndCheck(c.ctx, m, came, changes...); err != nil {
+		return err
+	}
+	if len(changes) > 0 {
+		c.found.ring()
+	}
+	return c.store.ExpireChanges(c.ctx, m.Name, now.AddDate(0, 0, -c.def.KeepDays))
+}
