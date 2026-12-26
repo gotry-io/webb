@@ -157,14 +157,8 @@ func write(w io.Writer, d scrape.Document, parts []string) error {
 func crawlSite(ctx context.Context, c *call) error {
 	page, reach := c.page(), c.reach()
 	o := site.Defaults()
-	c.choice(&o.Choice)
-	f := c.flags
-	f.IntVar(&o.Limit, "limit", o.Limit, "read at most this `number` of pages")
-	f.IntVar(&o.MaxDepth, "max-depth", o.MaxDepth, "follow links this `number` of steps from the start; -1 for any")
-	f.BoolVar(&o.IgnoreRobots, "ignore-robots", false, "do not follow robots.txt, on a site you are responsible for")
-	f.DurationVar(&o.Delay, "delay", 0, "wait this `time` between pages")
-	f.IntVar(&o.Concurrency, "concurrency", o.Concurrency, "read this `number` of pages at a time")
-	output := f.String("output", "", "write a file for each page to this `directory`, and print its name")
+	c.crawling(&o)
+	output := c.flags.String("output", "", "write a file for each page to this `directory`, and print its name")
 	args, err := c.parse(1, 1)
 	if err != nil {
 		return err

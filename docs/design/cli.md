@@ -31,8 +31,7 @@ The first three read by themselves. Monitors live on a [server](#the-server), wh
 - `webb crawl` prints one JSON object per line as pages are read. With `--output <directory>` it writes a file per page instead, in folders that follow the addresses: Markdown, or what `webb scrape` would print. It then prints the name of each file once it is written.
 - `webb map` prints one address per line.
 - When a limit leaves pages or addresses out, a line on standard error says how many.
-- `webb monitor list`, `show` and `webb changes` print for people. With `--json` they print the API's JSON, one object a line: a monitor, a page, a check or a change.
-- Text that comes from a page is printed without control characters, so that a page cannot steer the terminal.
+- `webb monitor list`, `show` and `webb changes` print for people: times are those of the machine's own time zone, and what a page said stands without control characters, so that a page cannot steer the terminal. With `--json` they print the API's JSON, one object a line: a monitor, a page, a check or a change.
 
 ## Monitors
 
@@ -53,10 +52,11 @@ Comparable tools, from their documentation in December 2026:
 
 They agree on the thing first and then what is done to it, and on nearly the same words. webb takes these, with the API's names where it has some: `check`, `pause`, `resume`.
 
-- **`add`** watches the pages named, or with `--site` the site at an address, as `webb crawl` reads it. It takes the [options](#options) of a crawl, and `--schedule`, which it needs, `--timezone`, `--notify` and `--keep-days`. Only what was given is written. A name that is taken is refused, because writing a monitor replaces it whole; `--replace` says that this is meant.
+- **`add`** watches the pages named, or with `--site` the site at an address, as `webb crawl` reads it. It takes the [options](#options) of a crawl, and `--schedule`, which it needs, `--timezone`, `--notify`, `--notify-when` and `--keep-days`. What is as by default is not written. A name that is taken is refused, with what would change, because writing a monitor replaces it whole; `--replace` says that this is meant. It returns at once, and the first check goes on.
+- **`add --dry-run`** writes nothing. It says what writing would do and, when there are [conditions](monitoring.md#conditions), what they make of the page as it is, with the numbers they take from it.
 - **`list`** has a line for each: its state, how many pages it holds, when it was checked and will be, and what is wrong.
-- **`show`** prints a monitor as it stands [in a file](#monitors-in-a-file), with how it is doing as comments, so that `webb monitor show pricing > monitors.yaml` begins a file. What may be secret is `…` in it. `--pages` lists its pages, with why one could not be read and what [differed and was not told](monitoring.md#what-is-compared), and `--checks` its last checks.
-- **`check`** waits until the check has ended and says what it found. The exit status is 1 when something could not be read. Ending the command does not end the check.
+- **`show`** prints a monitor as it stands [in a file](#monitors-in-a-file), with how it is doing as comments, so that `webb monitor show pricing > monitors.yaml` begins a file. The values of headers, what actions type and what is secret in a destination are `…` in it. A comment then names the options to be filled in, and a file that still holds the mark is refused. `--pages` lists its pages, with why one could not be read and what [differed and was not told](monitoring.md#what-is-compared), and `--checks` its last checks.
+- **`check`** waits until the check has ended, one that is under way if there is one. It shows what changed, as `webb changes` does, and says how many pages it read. The exit status is 1 when something could not be read. Ending the command does not end the check.
 - **`delete`** asks nothing: it was told the names.
 
 There is no command that changes one option of a monitor. What is told of it is written whole, on one line or in a file, so it stands somewhere to be read.
@@ -73,17 +73,30 @@ $ webb changes pricing
 
 `webb changes` shows the newest 20, the last one at the end, of all monitors or of one. A difference is shown up to 4,000 characters, and `--json` gives it whole. Pages of a monitor's first check are counted on one line, since nothing changed on them.
 
-- `--last 50` shows more of them.
-- `--follow` goes on with what comes, until it is stopped.
-- `--cursor 1024` begins after the change with this `id`, and gives all that came since. The name is the API's.
+A monitor with [conditions](monitoring.md#conditions) shows what became of each, and a change that met none is marked as held back:
 
-A program that reads along keeps the `id` of the last change it has worked through, and begins after it the next time. It gets every change once, in order:
-
-```bash
-webb changes --follow --json --cursor "$(cat last)" | while read -r change; do … done
+```
+2026-12-01 10:00  laptop  changed, held back  Example Laptop
+  https://example.com/laptop
+  not met: price falls by 5%: $1,299.00 → $1,249.00, read as 1249
+  price: $1,259.00 → $1,249.00
 ```
 
-While it follows, a server that does not answer is asked again until it does, and a line on standard error says so.
+- `--last 50` shows more of them.
+- `--follow` goes on with what comes, until it is stopped.
+- `--cursor` begins after a change, and gives all that came since.
+
+A program that reads along keeps the `cursor` of the last change it has worked through, and begins after it the next time. It gets every change once, in order, whatever came between:
+
+```bash
+webb changes --follow --json --cursor "$(cat last)" | while read -r change; do
+  … && jq -r .cursor <<< "$change" > last
+done
+```
+
+A cursor is a text that only the server reads. One of another data directory is refused, since nobody could say what was missed.
+
+While it follows, a server that does not answer is asked again until it does, and a line on standard error says so. One that did not answer at first is an error: the address may be wrong.
 
 ### Monitors in a file
 
@@ -112,14 +125,14 @@ created    docs
 changed    pricing: schedule (every 1h, now every 30m)
 unchanged  terms
 
-Not in the file, and left as they are: old-page
+In none of the files, and left as they are: old-page
 ```
 
 Under each name stands what the [API](api.md#monitoring) takes, under the same names, and read as strictly.
 
 - **Nothing is written unless everything can be.** The server first checks every monitor of the files, as `--dry-run` has it do, and only when it would take them all is one written. A mistake names the file, the line and the monitor: `monitors.yaml:8: pricing: schedule: …`.
 - **A monitor that is in no file stays,** and is named at the end. `--delete-others` deletes these, with their history. Several files are applied in one command, so that a server's monitors can be spread over them and still be compared as one: `webb monitor apply monitors/*.yaml`.
-- `--dry-run` says what would be written and deleted, and does neither. What may be secret is not shown; that it changed is said.
+- `--dry-run` says what would be written and deleted, and does neither. What may be secret is not shown; that it changed is said. Of a monitor with conditions that would be written it also says what they make of its first page, as `webb monitor add --dry-run` does.
 - A monitor that says the same is not touched. One that is paused stays paused.
 - A file without monitors is a mistake, and so is a name that comes twice.
 
@@ -135,7 +148,7 @@ Under each name stands what the [API](api.md#monitoring) takes, under the same n
 
 YAML's traps are closed by reading strictly: every option knows what it takes, an option without a value, which is what `include: #price` says, is a mistake, and so is a second document or a key that comes twice.
 
-There are no shared defaults. A destination has [a name](notifications.md#secrets) already, so its address changes in one place, and the rest is seldom the same. Who has many alike uses what YAML has: an anchor (`&usual`) on one monitor, and `<<: *usual` in the others.
+There are no shared defaults. A destination has [a name](notifications.md#secrets) already, so its address changes in one place, and the rest is seldom the same. Who has many alike uses what YAML has: an anchor (`&usual`) on one monitor, and `<<: *usual` in the others. What a monitor says itself then replaces what it takes from there, `page` as a whole.
 
 YAML is read by [go.yaml.in/yaml](https://github.com/yaml/go-yaml) (MIT and Apache-2.0, no dependencies of its own, kept by the YAML organization). The standard library has no reader for it, and this one says the line of each value.
 
@@ -179,7 +192,7 @@ Options have the API's names, defaults and [meaning](api.md), in the form of the
 - `scrape`: those of a page, and `--json`, `--output`.
 - `crawl`: those of a page and of which addresses belong, and `--limit`, `--max-depth`, `--ignore-robots`, `--delay`, `--concurrency`, `--output`.
 - `map`: those of which addresses belong, and `--search`, `--limit`, `--timeout`, `--json`.
-- `monitor add`: those of a page and of `crawl` but `--output`, and `--site`, `--schedule`, `--timezone`, `--notify`, `--keep-days`, `--replace`.
+- `monitor add`: those of a page and of `crawl` but `--output`, and `--site`, `--schedule`, `--timezone`, `--notify`, `--notify-when`, `--keep-days`, `--replace`, `--dry-run`. `--notify` and `--notify-when` are repeated for several, since commas belong to what they take.
 - `monitor show`: `--pages`, `--checks`, `--json`; `monitor list`: `--json`.
 - `monitor apply`: `--dry-run`, `--delete-others`.
 - `changes`: `--last`, `--cursor`, `--follow`, `--json`.
@@ -207,5 +220,4 @@ webb scrape https://example.com/shop --actions click=.show-all --actions scroll=
 webb scrape https://example.com/shop --actions '{"fill": "[name=q]", "with": "desk lamp"}' --actions press=Enter
 ```
 
-`WEBB_TOKEN`, `WEBB_PROXY`, `WEBB_BROWSER_PATH` and `WEBB_BROWSER_URL` can be set in the environment. The token is read from there only, since a command line can be seen by other users of the machine.
 `WEBB_TOKEN`, `WEBB_SERVER`, `WEBB_PROXY`, `WEBB_BROWSER_PATH` and `WEBB_BROWSER_URL` can be set in the environment. `NO_COLOR` keeps differences without color in a terminal. The token is read from there only, since a command line can be seen by other users of the machine.

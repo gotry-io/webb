@@ -1,0 +1,596 @@
+package main
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"github.com/gotry-io/webb/internal/client"
+	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/file"
+	"github.com/gotry-io/webb/internal/monitors"
+	"github.com/gotry-io/webb/internal/wire"
+)
+
+// server adds the option of which server is asked, and returns what makes its client once
+// it is parsed.
+func (c *call) server() func() (*client.Client, error) {
+	at := c.flags.String("server", cmp.Or(c.env("WEBB_SERVER"), client.Default), "ask the webb server at this `address`")
+	return func() (*client.Client, error) {
+		return client.New(client.Options{Server: *at, Token: c.env("WEBB_TOKEN"), Version: release()})
+	}
+}
+
+// advice says what may help after a server's failure.
+func advice(err error) string {
+	if _, ok := errors.AsType[*client.Unreachable](err); ok {
+		return `Start one with "webb serve", or name yours with --server or WEBB_SERVER.`
+	}
+	if failure.Is(err, client.Unauthorized) {
+		return "The server's token is read from WEBB_TOKEN."
+	}
+	return ""
+}
+
+// forEach does something with each monitor that is named, and goes on after one it could
+// not be done with.
+func (c *call) forEach(ctx context.Context, names []string, do func(name string) error) error {
+	wrong := false
+	for _, name := range names {
+		err := do(name)
+		switch code := failure.Of(err); {
+		case err == nil:
+		case errors.Is(err, errReported):
+			wrong = true
+		case code == nil || code.Code == client.Unauthorized:
+			return err
+		default:
+			c.tell(name, err)
+			wrong = true
+		}
+	}
+	if wrong {
+		return errReported
+	}
+	return nil
+}
+
+// named has a command that takes names of monitors, and no options but the server, do
+// something with each.
+func (c *call) named(ctx context.Context, do func(s *client.Client, name string) error) error {
+	connect := c.server()
+	names, err := c.parse(1, 1000)
+	if err != nil {
+		return err
+	}
+	s, err := connect()
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	return c.forEach(ctx, names, func(name string) error { return do(s, name) })
+}
+
+func addMonitor(ctx context.Context, c *call) error {
+	d := monitors.Defaults()
+	page, connect := c.page(), c.server()
+	c.crawling(&d.Options)
+	f := c.flags
+	ofSite := f.Bool("site", false, "watch the site at the address, as webb crawl reads it")
+	f.StringVar(&d.Schedule, "schedule", "", "check at these `times`: \"every 30m\", \"daily at 9:00\", or a cron expression")
+	f.StringVar(&d.Timezone, "timezone", d.Timezone, "the time `zone` of the schedule's times of day, such as Europe/Berlin")
+	f.Var((*repeated)(&d.Notify), "notify", "send changes to this `destination`, by the name the server has for it, or an address; may be repeated")
+	f.Var((*repeated)(&d.NotifyWhen), "notify-when", "send only changes that meet a `condition`, such as \"price falls by 5%\"; may be repeated, and one is enough")
+	f.IntVar(&d.KeepDays, "keep-days", d.KeepDays, "keep the history for this `number` of days")
+	replace := f.Bool("replace", false, "write it even if there is another monitor of this name")
+	dry := f.Bool("dry-run", false, "say what would be written, and what the conditions make of the page now")
+	args, err := c.parse(2, 1000)
+	if err != nil {
+		return err
+	}
+	if d.Page, err = page(); err != nil {
+		return err
+	}
+	if !c.given("formats") {
+		d.Page.Formats = nil // they follow from the other options
+	}
+	name := args[0]
+	switch {
+	case d.Schedule == "":
+		return usageError{`monitor add needs --schedule, such as --schedule "every 30m"`}
+	case *ofSite && len(args) > 2:
+		return usageError{"--site takes the address of one site"}
+	case *ofSite:
+		d.URL = args[1]
+	default:
+		d.URLs = args[1:]
+	}
+	definition, err := given(d, monitors.Defaults())
+	if err != nil {
+		return err
+	}
+	s, err := connect()
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	m, err := s.Try(ctx, name, definition, *dry && d.NotifyWhen != nil)
+	if err != nil {
+		return err
+	}
+	var old *client.Monitor
+	if m.Outcome == client.Changed {
+		if old, err = s.Monitor(ctx, name); err != nil {
+			return err
+		}
+		if !*replace {
+			c.tell(name, fmt.Errorf("there is a monitor of this name, and writing this one replaces it whole. --replace says that this is meant. What changes: %s", differences(old.Definition, m.Definition)))
+			return errReported
+		}
+	}
+	if !*dry {
+		if m, err = s.Write(ctx, name, definition); err != nil {
+			return err
+		}
+	}
+	if err := c.wrote(m, old); err != nil {
+		return err
+	}
+	if m.Outcome == client.Created && !*dry {
+		fmt.Fprintf(c.err, "Its first check is under way: \"webb monitor check %s\" waits for it and says what was found.\n", name)
+	}
+	return nil
+}
+
+// given is what a value says that another does not, as JSON in its order: of a monitor
+// that is written, the options that are not as by default.
+func given(v, base any) (jsontext.Value, error) {
+	text, err := wire.Write(v)
+	if err != nil {
+		return nil, err
+	}
+	other, err := wire.Write(base)
+	if err != nil {
+		return nil, err
+	}
+	return without(text, other)
+}
+
+// without is an object without the members that are the same in another.
+func without(object, other jsontext.Value) (jsontext.Value, error) {
+	var same map[string]jsontext.Value
+	if err := json.Unmarshal(other, &same); err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	from, to := jsontext.NewDecoder(bytes.NewReader(object)), jsontext.NewEncoder(&out)
+	if _, err := from.ReadToken(); err != nil {
+		return nil, err
+	}
+	if err := to.WriteToken(jsontext.BeginObject); err != nil {
+		return nil, err
+	}
+	for from.PeekKind() == '"' {
+		name, err := from.ReadToken()
+		if err != nil {
+			return nil, err
+		}
+		key := name.String()
+		value, err := from.ReadValue()
+		if err != nil {
+			return nil, err
+		}
+		if bytes.Equal(value, same[key]) {
+			continue
+		}
+		if value.Kind() == '{' && same[key].Kind() == '{' {
+			if value, err = without(value.Clone(), same[key]); err != nil {
+				return nil, err
+			}
+		}
+		if err := errors.Join(to.WriteToken(jsontext.String(key)), to.WriteValue(value)); err != nil {
+			return nil, err
+		}
+	}
+	if err := to.WriteToken(jsontext.EndObject); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSpace(out.Bytes()), nil
+}
+
+// wrote says what writing a monitor did, or would do, and what a trial read, which fails
+// when it could not. old is the monitor as it was, nil when there was none.
+func (c *call) wrote(m, old *client.Monitor) error {
+	line := fmt.Sprintf("%-9s  %s", m.Outcome, m.Name)
+	if m.Outcome == client.Changed && old != nil {
+		line += ": " + differences(old.Definition, m.Definition)
+	}
+	fmt.Fprintln(c.out, line)
+	r := m.Reading
+	if r == nil {
+		return nil
+	}
+	if r.Error != nil {
+		c.tell(oneLine(r.URL), errors.New(oneLine(r.Error.Error())))
+		return errReported
+	}
+	fmt.Fprintf(c.out, "  %s\n", strings.TrimSpace(oneLine(r.URL)+"  "+oneLine(r.Title)))
+	for _, f := range r.Conditions {
+		fmt.Fprintf(c.out, "  %s\n", judged(f, "so already", "not so now"))
+	}
+	return nil
+}
+
+// differences says which options of a monitor change, and how, as far as they are shown.
+func differences(old, now jsontext.Value) string {
+	var out []string
+	var compare func(within string, old, now jsontext.Value)
+	compare = func(within string, old, now jsontext.Value) {
+		var before, after map[string]jsontext.Value
+		if json.Unmarshal(old, &before) != nil || json.Unmarshal(now, &after) != nil {
+			return
+		}
+		names := map[string]bool{}
+		for _, options := range []map[string]jsontext.Value{before, after} {
+			for name := range options {
+				names[name] = true
+			}
+		}
+		for _, name := range sorted(names) {
+			was, is := before[name], after[name]
+			switch {
+			case bytes.Equal(canonical(was), canonical(is)):
+			case was == nil && is.Kind() == '{' && name == "page":
+				compare(name+".", jsontext.Value("{}"), is)
+			case was == nil:
+				out = append(out, fmt.Sprintf("%s (now %s)", within+name, short(is)))
+			case is == nil && was.Kind() == '{' && name == "page":
+				compare(name+".", was, jsontext.Value("{}"))
+			case is == nil:
+				out = append(out, fmt.Sprintf("%s (no longer %s)", within+name, short(was)))
+			case was.Kind() == '{' && is.Kind() == '{' && name == "page":
+				compare(name+".", was, is)
+			default:
+				out = append(out, fmt.Sprintf("%s (%s, now %s)", within+name, short(was), short(is)))
+			}
+		}
+	}
+	compare("", old, now)
+	if out == nil {
+		return "a value that is not shown"
+	}
+	return strings.Join(out, ", ")
+}
+
+func canonical(v jsontext.Value) jsontext.Value {
+	v = v.Clone()
+	if v != nil {
+		v.Canonicalize() // what it cannot read stays as it is
+	}
+	return v
+}
+
+// short is an option's value on a line: a text as it is, a list with commas, and the rest
+// as JSON.
+func short(v jsontext.Value) string {
+	const most = 60
+	text := string(v)
+	var one string
+	var several []string
+	if json.Unmarshal(v, &one) == nil {
+		text = one
+	} else if json.Unmarshal(v, &several) == nil && len(several) > 0 {
+		text = strings.Join(several, ", ")
+	}
+	if text = oneLine(text); len([]rune(text)) > most {
+		text = string([]rune(text)[:most]) + "…"
+	}
+	return text
+}
+
+func listMonitors(ctx context.Context, c *call) error {
+	connect := c.server()
+	asJSON := c.flags.Bool("json", false, "print the API's JSON, a monitor a line")
+	if _, err := c.parse(0, 0); err != nil {
+		return err
+	}
+	s, err := connect()
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	all, err := s.Monitors(ctx)
+	if err != nil {
+		return err
+	}
+	if *asJSON {
+		for _, m := range all {
+			fmt.Fprintf(c.out, "%s\n", m.Raw)
+		}
+		return nil
+	}
+	if len(all) == 0 {
+		fmt.Fprintln(c.err, `There are no monitors. "webb monitor add" makes one.`)
+		return nil
+	}
+	t := c.table("NAME", "STATE", "PAGES", "CHECKED", "NEXT", "")
+	for _, m := range all {
+		t.line(m.Name, m.State, fmt.Sprint(m.Pages), at(m.CheckedAt), at(m.NextCheckAt), strings.Join(troubles(&m), "; "))
+	}
+	return t.Flush()
+}
+
+// troubles are what is wrong with a monitor, on a line each.
+func troubles(m *client.Monitor) (out []string) {
+	if m.Error != nil {
+		out = append(out, oneLine(m.Error.Error()))
+	}
+	if m.Failing > 0 {
+		out = append(out, count(m.Failing, "page")+" could not be read")
+	}
+	for _, u := range m.Undelivered {
+		line := oneLine(u.To) + " could not be told: " + oneLine(u.Error)
+		if !u.NextTryAt.IsZero() {
+			line += ", next try " + at(u.NextTryAt)
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+func showMonitors(ctx context.Context, c *call) error {
+	connect := c.server()
+	pages := c.flags.Bool("pages", false, "list the pages they hold")
+	checks := c.flags.Bool("checks", false, "list their last checks")
+	asJSON := c.flags.Bool("json", false, "print the API's JSON, an object a line")
+	names, err := c.parse(1, 1000)
+	if err != nil {
+		return err
+	}
+	s, err := connect()
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	var shown []file.Shown
+	hidden := false
+	err = c.forEach(ctx, names, func(name string) error {
+		if (*pages || *checks) && !*asJSON && len(names) > 1 {
+			fmt.Fprintln(c.out, name)
+		}
+		if *pages {
+			if err := c.showPages(ctx, s, name, *asJSON); err != nil {
+				return err
+			}
+		}
+		if *checks {
+			if err := c.showChecks(ctx, s, name, *asJSON); err != nil {
+				return err
+			}
+		}
+		if *pages || *checks {
+			return nil
+		}
+		m, err := s.Monitor(ctx, name)
+		if err != nil {
+			return err
+		}
+		if *asJSON {
+			fmt.Fprintf(c.out, "%s\n", m.Raw)
+			return nil
+		}
+		about := []string{standing(m)}
+		about = append(about, troubles(m)...)
+		if missing := hides(m.Definition); missing != "" {
+			about, hidden = append(about, missing), true
+		}
+		shown = append(shown, file.Shown{Name: m.Name, Definition: m.Definition, About: about})
+		return nil
+	})
+	if len(shown) > 0 {
+		var top []string
+		if hidden {
+			top = []string{"… stands for what webb does not show. A file with it cannot be applied:", "write the values in its place first."}
+		}
+		if wrong := file.Write(c.out, top, shown); wrong != nil {
+			return wrong
+		}
+	}
+	return err
+}
+
+// standing is how a monitor is doing, on one line.
+func standing(m *client.Monitor) string {
+	out := m.State + ", " + count(m.Pages, "page")
+	if !m.CheckedAt.IsZero() {
+		out += ", checked " + at(m.CheckedAt)
+	}
+	if !m.NextCheckAt.IsZero() {
+		out += ", next " + at(m.NextCheckAt)
+	}
+	return out
+}
+
+// hides says which options of a definition stand without what the server does not show: a
+// value, or a part of a destination's address.
+func hides(definition jsontext.Value) string {
+	const mark = "…"
+	var out []string
+	from := jsontext.NewDecoder(bytes.NewReader(definition))
+	for {
+		token, err := from.ReadToken()
+		if err != nil {
+			break
+		}
+		at := string(from.StackPointer())
+		if token.Kind() == '"' && (token.String() == mark || strings.HasPrefix(at, "/notify/") && strings.Contains(token.String(), mark)) {
+			out = append(out, strings.ReplaceAll(at[1:], "/", "."))
+		}
+	}
+	if out == nil {
+		return ""
+	}
+	return "to be filled in: " + strings.Join(out, ", ")
+}
+
+func (c *call) showPages(ctx context.Context, s *client.Client, name string, asJSON bool) error {
+	pages, err := s.Pages(ctx, name)
+	if err != nil {
+		return err
+	}
+	for _, p := range pages {
+		if asJSON {
+			fmt.Fprintf(c.out, "%s\n", p.Raw)
+			continue
+		}
+		fmt.Fprintf(c.out, "%-7s  %-16s  %s\n", p.Status, at(p.ReadAt), strings.TrimSpace(oneLine(p.URL)+"  "+oneLine(p.Title)))
+		if !p.ChangedAt.IsZero() {
+			fmt.Fprintf(c.out, "         changed %s\n", at(p.ChangedAt))
+		}
+		if p.Error != nil {
+			fmt.Fprintf(c.out, "         %s\n", oneLine(p.Error.Error()))
+		}
+		for _, aside := range p.SetAside {
+			fmt.Fprintf(c.out, "         differs and is not told (%s):\n", aside.Reason)
+			for _, line := range aside.Lines {
+				fmt.Fprintf(c.out, "           %s %s\n", marks[line.Op], oneLine(line.Text))
+			}
+			if aside.Cut > 0 {
+				fmt.Fprintf(c.out, "           … and %s\n", count(aside.Cut, "more line"))
+			}
+		}
+	}
+	return nil
+}
+
+func (c *call) showChecks(ctx context.Context, s *client.Client, name string, asJSON bool) error {
+	checks, err := s.Checks(ctx, name)
+	if err != nil {
+		return err
+	}
+	for _, k := range checks {
+		if asJSON {
+			fmt.Fprintf(c.out, "%s\n", k.Raw)
+			continue
+		}
+		fmt.Fprintf(c.out, "%s  %s, took %s\n", at(k.EndedAt), found(&k), wire.Duration(k.EndedAt.Sub(k.StartedAt).Round(100*time.Millisecond)))
+	}
+	return nil
+}
+
+// found is what a check came to, on one line.
+func found(k *client.Check) string {
+	total := 0
+	var counts []string
+	for _, status := range []struct{ name, words string }{{"same", "same"}, {"changed", "changed"}, {"new", "new"}, {"removed", "removed"}, {"error", "could not be read"}} {
+		if n := k.Pages[status.name]; n > 0 {
+			total += n
+			counts = append(counts, fmt.Sprintf("%d %s", n, status.words))
+		}
+	}
+	out := count(total, "page")
+	if counts != nil {
+		out += ": " + strings.Join(counts, ", ")
+	}
+	if k.Left > 0 {
+		out += fmt.Sprintf(", and %d more than its limit", k.Left)
+	}
+	if k.Error != nil {
+		out += "; " + oneLine(k.Error.Error())
+	}
+	return out
+}
+
+func checkMonitors(ctx context.Context, c *call) error {
+	return c.named(ctx, func(s *client.Client, name string) error {
+		k, changes, err := s.Check(ctx, name)
+		if err != nil {
+			return err
+		}
+		c.showAll(changes)
+		fmt.Fprintf(c.out, "%s: %s\n", name, found(k))
+		if k.Error == nil && k.Pages["error"] == 0 {
+			return nil
+		}
+		pages, err := s.Pages(ctx, name)
+		if err != nil {
+			return err
+		}
+		for _, p := range pages {
+			if p.Error != nil && p.Status == "error" {
+				c.tell(oneLine(p.URL), errors.New(oneLine(p.Error.Error())))
+			}
+		}
+		return errReported
+	})
+}
+
+func pauseMonitors(ctx context.Context, c *call) error {
+	return c.named(ctx, func(s *client.Client, name string) error {
+		_, err := s.Pause(ctx, name)
+		if err == nil {
+			fmt.Fprintf(c.out, "paused   %s\n", name)
+		}
+		return err
+	})
+}
+
+func resumeMonitors(ctx context.Context, c *call) error {
+	return c.named(ctx, func(s *client.Client, name string) error {
+		m, err := s.Resume(ctx, name)
+		if err == nil {
+			fmt.Fprintf(c.out, "resumed  %s: next check %s\n", name, at(m.NextCheckAt))
+		}
+		return err
+	})
+}
+
+func deleteMonitors(ctx context.Context, c *call) error {
+	return c.named(ctx, func(s *client.Client, name string) error {
+		err := s.Delete(ctx, name)
+		if err == nil {
+			fmt.Fprintf(c.out, "deleted  %s\n", name)
+		}
+		return err
+	})
+}
+
+// A table is written in columns.
+type table struct{ *tabwriter.Writer }
+
+func (c *call) table(names ...string) table {
+	t := table{tabwriter.NewWriter(c.out, 0, 0, 2, ' ', 0)}
+	t.line(names...)
+	return t
+}
+
+func (t table) line(cells ...string) {
+	for len(cells) > 0 && cells[len(cells)-1] == "" {
+		cells = cells[:len(cells)-1]
+	}
+	fmt.Fprintln(t, strings.Join(cells, "\t"))
+}
+
+func sorted[V any](m map[string]V) []string {
+	var out []string
+	for name := range m {
+		out = append(out, name)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func count(n int, what string) string {
+	if n != 1 {
+		what += "s"
+	}
+	return fmt.Sprintf("%d %s", n, what)
+}

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -28,7 +29,7 @@ const (
 
 // A command is one of webb's commands.
 type command struct {
-	name    string
+	name    string // one word, or two
 	args    string
 	summary string
 	run     func(ctx context.Context, c *call) error
@@ -38,6 +39,14 @@ var commands = []command{
 	{"scrape", "<url>...", "Read pages", scrapePages},
 	{"crawl", "<url>", "Read a site", crawlSite},
 	{"map", "<url>", "List a site's addresses", mapSite},
+	{"monitor add", "<name> <url>...", "Watch pages, or a site", addMonitor},
+	{"monitor list", "", "List the monitors", listMonitors},
+	{"monitor show", "<name>...", "Show monitors, their pages or their checks", showMonitors},
+	{"monitor check", "<name>...", "Check now, and say what was found", checkMonitors},
+	{"monitor pause", "<name>...", "Stop checking for a while", pauseMonitors},
+	{"monitor resume", "<name>...", "Check on schedule again", resumeMonitors},
+	{"monitor delete", "<name>...", "Delete monitors with all they hold", deleteMonitors},
+	{"changes", "[<name>]", "Show what changed, and follow it", showChanges},
 	{"serve", "", "Run the server", serve},
 	{"mcp", "", "Give an AI assistant webb as a tool", answerAssistant},
 	{"version", "", "Print the version", func(_ context.Context, c *call) error {
@@ -83,23 +92,24 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, out, errs io.Writer, environ []string) int {
-	if len(args) == 0 {
-		usage(errs)
-		return mistaken
+	help := false
+	asks := []string{"help", "--help", "-h"}
+	if len(args) > 0 && slices.Contains(asks, args[0]) {
+		help, args = true, args[1:]
 	}
-	name := args[0]
-	if name == "help" || name == "--help" || name == "-h" {
-		if len(args) == 1 {
-			usage(out)
-			return done
-		}
-		name, args = args[1], []string{args[1], "--help"}
-	}
+	var group []command // those that begin with the first word
 	for _, cmd := range commands {
-		if cmd.name != name {
+		words := strings.Fields(cmd.name)
+		if len(args) > 0 && args[0] == words[0] {
+			group = append(group, cmd)
+		}
+		if len(args) < len(words) || !slices.Equal(args[:len(words)], words) {
 			continue
 		}
-		c := &call{command: cmd, args: args[1:], out: out, err: errs, environ: environ, flags: flag.NewFlagSet(name, flag.ContinueOnError)}
+		c := &call{command: cmd, args: args[len(words):], out: out, err: errs, environ: environ, flags: flag.NewFlagSet(cmd.name, flag.ContinueOnError)}
+		if help {
+			c.args = []string{"--help"}
+		}
 		c.flags.SetOutput(io.Discard)
 		err := cmd.run(ctx, c)
 		switch wrong, _ := errors.AsType[usageError](err); {
@@ -111,25 +121,43 @@ func run(ctx context.Context, args []string, out, errs io.Writer, environ []stri
 		case errors.Is(err, errReported):
 			return failed
 		case wrong.message != "":
-			fmt.Fprintf(errs, "webb: %s\nRun \"webb help %s\" for its options.\n", wrong.message, name)
+			fmt.Fprintf(errs, "webb: %s\nRun \"webb help %s\" for its options.\n", wrong.message, cmd.name)
 			return mistaken
 		case failure.Is(err, failure.InvalidRequest):
 			fmt.Fprintf(errs, "webb: %s\n", failure.Of(err).Message)
 			return mistaken
 		default:
 			fmt.Fprintf(errs, "webb: %v\n", err)
+			if tip := advice(err); tip != "" {
+				fmt.Fprintln(errs, tip)
+			}
 			return failed
 		}
 	}
-	fmt.Fprintf(errs, "webb: there is no command %q\n", name)
-	usage(errs)
+	if len(args) == 2 && group != nil && slices.Contains(asks, args[1]) {
+		help, args = true, args[:1]
+	}
+	switch {
+	case help && (len(args) == 0 || len(args) == 1 && group != nil):
+		usage(out, group)
+		return done
+	case len(args) == 1 && group != nil:
+		fmt.Fprintf(errs, "webb: %s needs one of these commands\n", args[0])
+	case len(args) > 0:
+		fmt.Fprintf(errs, "webb: there is no command %q\n", strings.Join(args[:min(len(args), 1+min(len(group), 1))], " "))
+	}
+	usage(errs, group)
 	return mistaken
 }
 
-func usage(w io.Writer) {
-	fmt.Fprint(w, "webb reads web pages.\n\n")
-	for _, c := range commands {
-		fmt.Fprintf(w, "  webb %-20s %s\n", strings.TrimSpace(c.name+" "+c.args), c.summary)
+// usage lists commands, all of them when there is no group.
+func usage(w io.Writer, group []command) {
+	if group == nil {
+		fmt.Fprint(w, "webb reads web pages.\n\n")
+		group = commands
+	}
+	for _, c := range group {
+		fmt.Fprintf(w, "  webb %-29s %s\n", strings.TrimSpace(c.name+" "+c.args), c.summary)
 	}
 	fmt.Fprint(w, "\nRun \"webb help <command>\" for a command's options.\n")
 }

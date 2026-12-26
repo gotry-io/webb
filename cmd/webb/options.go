@@ -230,6 +230,17 @@ func (c *call) page() func() (scrape.Options, error) {
 	}
 }
 
+// crawling adds the options of reading a site, but for those of a page.
+func (c *call) crawling(o *site.Options) {
+	c.choice(&o.Choice)
+	f := c.flags
+	f.IntVar(&o.Limit, "limit", o.Limit, "read at most this `number` of pages")
+	f.IntVar(&o.MaxDepth, "max-depth", o.MaxDepth, "follow links this `number` of steps from the start; -1 for any")
+	f.BoolVar(&o.IgnoreRobots, "ignore-robots", false, "do not follow robots.txt, on a site you are responsible for")
+	f.DurationVar(&o.Delay, "delay", 0, "wait this `time` between pages")
+	f.IntVar(&o.Concurrency, "concurrency", o.Concurrency, "read this `number` of pages at a time")
+}
+
 // choice adds the options of which addresses belong to a site.
 func (c *call) choice(o *site.Choice) {
 	f := c.flags

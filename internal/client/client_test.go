@@ -28,7 +28,10 @@ func connect(t *testing.T, server, token string) *Client {
 func TestAMonitor(t *testing.T) {
 	c, p, ctx := connect(t, apitest.Server(t, apitest.Token), apitest.Token), apitest.NewSite(t, "one"), t.Context()
 	definition := []byte(fmt.Sprintf(`{"urls": ["%s/", "%[1]s/missing"], "schedule": "every 720h", "notify": ["team"], "notify_when": ["page has 'three'"]}`, p.URL))
-	if m, err := c.Try(ctx, "plans", definition); err != nil || m.Outcome != Created || m.Name != "plans" {
+	if m, err := c.Try(ctx, "plans", definition, false); err != nil || m.Outcome != Created || m.Name != "plans" {
+		t.Fatalf("%+v, %v", m, err)
+	}
+	if m, err := c.Try(ctx, "plans", definition, true); err != nil || m.Reading == nil || m.Reading.Title != "Plans" || len(m.Reading.Conditions) != 1 {
 		t.Fatalf("%+v, %v", m, err)
 	}
 	if all, err := c.Monitors(ctx); err != nil || len(all) != 0 {
@@ -38,12 +41,12 @@ func TestAMonitor(t *testing.T) {
 	if err != nil || m.Outcome != Created || !strings.Contains(string(m.Definition), `"schedule":"every 720h"`) || strings.Contains(string(m.Definition), "state") {
 		t.Fatalf("%+v, %v", m, err)
 	}
-	first, err := c.Wait(ctx, "plans", time.Time{})
-	if err != nil || first.Pages["new"] != 1 || first.Pages["error"] != 1 || !strings.Contains(string(first.Raw), `"started_at"`) {
+	first, found, err := c.Wait(ctx, "plans", time.Time{}, "")
+	if err != nil || len(found) != 1 || !found[0].First || first.Pages["new"] != 1 || first.Pages["error"] != 1 || !strings.Contains(string(first.Raw), `"started_at"`) {
 		t.Fatalf("%+v, %v", first, err)
 	}
 	p.Write("two")
-	if k, err := c.Check(ctx, "plans"); err != nil || k.Pages["changed"] != 1 || !k.StartedAt.After(first.StartedAt) {
+	if k, found, err := c.Check(ctx, "plans"); err != nil || len(found) != 1 || found[0].First || k.Pages["changed"] != 1 || !k.StartedAt.After(first.StartedAt) {
 		t.Fatalf("%+v, %v", k, err)
 	}
 	pages, err := c.Pages(ctx, "plans")
@@ -70,10 +73,10 @@ func TestAMonitor(t *testing.T) {
 	if m, err := c.Pause(ctx, "plans"); err != nil || m.State != Paused {
 		t.Errorf("%+v, %v", m, err)
 	}
-	if _, err := c.Check(ctx, "plans"); !failure.Is(err, Paused) {
+	if _, _, err := c.Check(ctx, "plans"); !failure.Is(err, Paused) {
 		t.Errorf("checking a monitor that is paused: %v", err)
 	}
-	if _, err := c.Wait(ctx, "plans", time.Now().Add(time.Hour)); !failure.Is(err, Paused) {
+	if _, _, err := c.Wait(ctx, "plans", time.Now().Add(time.Hour), ""); !failure.Is(err, Paused) {
 		t.Errorf("waiting for one that is paused: %v", err)
 	}
 	if m, err := c.Resume(ctx, "plans"); err != nil || m.State == Paused {

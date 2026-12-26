@@ -24,6 +24,8 @@ const Default = "http://127.0.0.1:9322"
 
 const (
 	patience = 30 * time.Second // for an answer
+	// longest is how long a page may take at most, by its timeout.
+	longest = 5 * time.Minute
 	// An answer of the API holds up to 10 MB, and one item more.
 	maxAnswer = 64 << 20
 	// The server is its user's own, and is not spaced as a site is.
@@ -158,9 +160,13 @@ func (c *Client) Monitors(ctx context.Context) ([]Monitor, error) {
 }
 
 // one asks for something that is answered with a monitor.
-func (c *Client) one(ctx context.Context, method, path string, body []byte) (*Monitor, error) {
+func (c *Client) one(ctx context.Context, method, path string, query url.Values, body []byte) (*Monitor, error) {
 	var raw jsontext.Value
-	if err := c.ask(ctx, method, path, nil, body, 0, &raw); err != nil {
+	wait := time.Duration(0)
+	if query.Has("read") {
+		wait = longest
+	}
+	if err := c.ask(ctx, method, path, query, body, wait, &raw); err != nil {
 		return nil, err
 	}
 	m := &Monitor{Raw: raw}
@@ -172,18 +178,22 @@ func (c *Client) one(ctx context.Context, method, path string, body []byte) (*Mo
 
 // Monitor is the one of a name.
 func (c *Client) Monitor(ctx context.Context, name string) (*Monitor, error) {
-	return c.one(ctx, http.MethodGet, at(name), nil)
+	return c.one(ctx, http.MethodGet, at(name), nil, nil)
 }
 
 // Write writes a monitor whole, and says in its Outcome what that did.
 func (c *Client) Write(ctx context.Context, name string, definition []byte) (*Monitor, error) {
-	return c.one(ctx, http.MethodPut, at(name), definition)
+	return c.one(ctx, http.MethodPut, at(name), nil, definition)
 }
 
 // Try writes nothing, and returns the name, the definition and the outcome that writing
-// it would have.
-func (c *Client) Try(ctx context.Context, name string, definition []byte) (*Monitor, error) {
-	return c.one(ctx, http.MethodPost, at(name, "try"), definition)
+// it would have. If read is set, it also has the first page read.
+func (c *Client) Try(ctx context.Context, name string, definition []byte, read bool) (*Monitor, error) {
+	var query url.Values
+	if read {
+		query = url.Values{"read": {"true"}}
+	}
+	return c.one(ctx, http.MethodPost, at(name, "try"), query, definition)
 }
 
 // Delete deletes a monitor with all it holds.
@@ -193,29 +203,49 @@ func (c *Client) Delete(ctx context.Context, name string) error {
 
 // Pause has a monitor not checked until it is resumed.
 func (c *Client) Pause(ctx context.Context, name string) (*Monitor, error) {
-	return c.one(ctx, http.MethodPost, at(name, "pause"), nil)
+	return c.one(ctx, http.MethodPost, at(name, "pause"), nil, nil)
 }
 
 // Resume has a paused monitor checked on its schedule again.
 func (c *Client) Resume(ctx context.Context, name string) (*Monitor, error) {
-	return c.one(ctx, http.MethodPost, at(name, "resume"), nil)
+	return c.one(ctx, http.MethodPost, at(name, "resume"), nil, nil)
 }
 
-// Check has a monitor checked now, and waits for what the check comes to. The end of ctx
-// ends the waiting, and not the check.
-func (c *Client) Check(ctx context.Context, name string) (*Check, error) {
+// Check has a monitor checked now, and waits for what the check comes to and finds. The
+// end of ctx ends the waiting, and not the check.
+func (c *Client) Check(ctx context.Context, name string) (*Check, []Change, error) {
 	m, err := c.Monitor(ctx, name)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if _, err := c.one(ctx, http.MethodPost, at(name, "check"), nil); err != nil {
-		return nil, err
+	since, err := c.Newest(ctx)
+	if err != nil {
+		return nil, nil, err
 	}
-	return c.Wait(ctx, name, m.CheckedAt)
+	if _, err := c.one(ctx, http.MethodPost, at(name, "check"), nil, nil); err != nil {
+		return nil, nil, err
+	}
+	return c.Wait(ctx, name, m.CheckedAt, since)
 }
 
-// Wait waits for a check of a monitor that ends after a time.
-func (c *Client) Wait(ctx context.Context, name string, after time.Time) (*Check, error) {
+// Wait waits for a check of a monitor that ends after a time, and returns it with the
+// changes after a cursor.
+func (c *Client) Wait(ctx context.Context, name string, after time.Time, since string) (*Check, []Change, error) {
+	check, err := c.wait(ctx, name, after)
+	if err != nil {
+		return nil, nil, err
+	}
+	var found []Change
+	for q := (Query{Monitor: name, Cursor: since}); ; {
+		some, next, err := c.Changes(ctx, q)
+		if found = append(found, some...); err != nil || len(some) == 0 {
+			return check, found, err
+		}
+		q.Cursor = next
+	}
+}
+
+func (c *Client) wait(ctx context.Context, name string, after time.Time) (*Check, error) {
 	for pause := 100 * time.Millisecond; ; pause = min(2*pause, 2*time.Second) {
 		m, err := c.Monitor(ctx, name)
 		switch {
@@ -253,6 +283,12 @@ type Query struct {
 	Cursor  string
 	Last    int           // begin with so many, 0 for all
 	Wait    time.Duration // for one to come when there is none
+}
+
+// Newest is the cursor after the newest change there is.
+func (c *Client) Newest(ctx context.Context) (string, error) {
+	_, cursor, err := c.Changes(ctx, Query{Last: 1})
+	return cursor, err
 }
 
 // Changes are some of those asked for, the oldest first, and the cursor of what comes

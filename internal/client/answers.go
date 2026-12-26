@@ -16,6 +16,12 @@ import (
 // check one.
 const Paused = "paused"
 
+// The codes of other failures that are of no page.
+const (
+	Unauthorized   failure.Code = "unauthorized"
+	UnknownMonitor failure.Code = "unknown_monitor"
+)
+
 // What writing a monitor does.
 const (
 	Created   = "created"
@@ -35,9 +41,18 @@ type Monitor struct {
 	CreatedAt   time.Time      `json:"created_at"`
 	CheckedAt   time.Time      `json:"checked_at"`
 	NextCheckAt time.Time      `json:"next_check_at"`
-	Outcome     string         `json:"outcome"`
+	Outcome     string         `json:"outcome"` // of writing it
+	Reading     *Reading       `json:"reading"` // of a trial that read
 
 	Raw jsontext.Value `json:"-"`
+}
+
+// A Reading is what a monitor would find on its first page now.
+type Reading struct {
+	URL        string              `json:"url"`
+	Title      string              `json:"title"`
+	Conditions []condition.Finding `json:"conditions"`
+	Error      *failure.Error      `json:"error"`
 }
 
 // An Undelivered is a destination that could not be told the last time.
