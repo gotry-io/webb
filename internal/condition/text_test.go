@@ -1,6 +1,7 @@
 package condition
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -39,19 +40,47 @@ func TestALineAsAReaderSeesIt(t *testing.T) {
 func TestCodeIsShownAsItIs(t *testing.T) {
 	page := &side{Content: compare.Content{Markdown: "Run *this*\n\n````sh\n# comment *x*  <y>\n```\n| pipe\n````\n\n*done*"}}
 	want := []string{"Run this", "# comment *x* <y>", "```", "| pipe", "done"}
-	if got := page.text(); !slices.Equal(got, want) {
+	if got := page.text(t.Context()); !slices.Equal(got, want) {
 		t.Errorf("it is shown as %q, want %q", got, want)
 	}
 }
 
-// A page may be one long line, of anything.
+// A page may be one long line, of anything, and so may a value.
 func TestALongLineTakesNoLongTime(t *testing.T) {
-	for _, part := range []string{"a", "&", "*", "`a", "~~", "[", "![", "\\", "<", "*a `` "} {
-		line := strings.Repeat(part, 500_000/len(part))
+	var ticks strings.Builder
+	for run := 1; ticks.Len() < 500_000; run++ {
+		ticks.WriteString(strings.Repeat("`", run) + " ")
+	}
+	lines := []string{ticks.String()}
+	for _, part := range []string{"a", "&", "*", "`a", "~~", "[", "![", "\\", "<", "*a `` ", "$", "1 000 ", "111 ", "1,111"} {
+		lines = append(lines, strings.Repeat(part, 500_000/len(part))+"1")
+	}
+	for _, line := range lines {
 		start := time.Now()
 		shown(line)
+		inText(line)
 		if took := time.Since(start); took > 10*time.Second {
-			t.Errorf("a line of %q takes %v", part, took)
+			t.Errorf("a line of %.10q takes %v", line, took)
+		}
+	}
+}
+
+// What there is no time to look through is unclear, and is never taken for what is not so.
+func TestAConditionEndsWithItsTime(t *testing.T) {
+	c := parse(t, shop, "page matches '(a?){1000}b'", "page lacks 'c'", "price below 5")
+	now := fields("$4")
+	for name, text := range map[string]string{"one line": strings.Repeat("a", 5<<20), "many lines": strings.Repeat(strings.Repeat("a", 1000)+"\n", 5<<10)} {
+		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+		now.Markdown = text
+		start := time.Now()
+		j := c.Judge(ctx, Reading{Now: now, Named: true})
+		cancel()
+		if took := time.Since(start); took > 10*time.Second {
+			t.Errorf("%s: it took %v", name, took)
+		}
+		const late = "there is too much of it to look through in the time a page has"
+		if f := j.Findings; len(f) != 3 || f[0].Met || f[0].Unclear != late || f[1].Met || f[1].Unclear != late || !f[2].Met {
+			t.Errorf("%s: %+v", name, f)
 		}
 	}
 }

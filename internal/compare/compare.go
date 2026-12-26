@@ -15,6 +15,10 @@ import (
 	"time"
 )
 
+// MaxMarkdown is how much Markdown may be compared, in bytes. In lines of a character it
+// takes 80 times as much while it is.
+const MaxMarkdown = 10 << 20
+
 // Content is what a page said, in the forms it is compared in: its Markdown, its fields
 // and its entries, each where it is asked for. Fields and entries for which there are
 // rules are not nil, even when they are empty.

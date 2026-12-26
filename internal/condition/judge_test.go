@@ -1,6 +1,7 @@
 package condition
 
 import (
+	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
@@ -28,7 +29,7 @@ func watching(t *testing.T, names Names, texts ...string) *watch {
 // and those that cannot be judged from now on, each on a line.
 func (w *watch) says(now compare.Content, want ...string) Judgment {
 	w.t.Helper()
-	j := w.conditions.Judge(Reading{Before: w.held, Now: now, New: now.Entries, Named: w.named, Memory: w.memory})
+	j := w.conditions.Judge(context.Background(), Reading{Before: w.held, Now: now, New: now.Entries, Named: w.named, Memory: w.memory})
 	var got []string
 	for _, f := range append(slices.DeleteFunc(slices.Clone(j.Findings), func(f Finding) bool { return !f.Met }), j.Unclear...) {
 		got = append(got, f.String())

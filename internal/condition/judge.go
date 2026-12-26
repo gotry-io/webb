@@ -1,8 +1,10 @@
 package condition
 
 import (
+	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"io"
 	"math/big"
 	"slices"
 	"strings"
@@ -93,8 +95,8 @@ func (c Conditions) Awaited() (a compare.Awaited) {
 	return a
 }
 
-// Judge says which conditions a reading meets.
-func (c Conditions) Judge(r Reading) Judgment {
+// Judge says which conditions a reading meets. Those it has no time for are unclear.
+func (c Conditions) Judge(ctx context.Context, r Reading) Judgment {
 	j := Judgment{Memory: Memory{}}
 	now := &side{Content: r.Now}
 	before := &side{}
@@ -106,13 +108,13 @@ func (c Conditions) Judge(r Reading) Judgment {
 			if j.Wanted == nil {
 				j.Wanted = make([]bool, len(r.New))
 			}
-			f := one.amongEntries(r.New, j.Wanted)
+			f := one.amongEntries(ctx, r.New, j.Wanted)
 			j.Findings = append(j.Findings, f)
 			j.Told = j.Told || f.Met || f.Unclear != ""
 			continue
 		}
 		was := r.Memory[one.text]
-		f, next := one.ofPage(before, now, r, was)
+		f, next := one.ofPage(ctx, before, now, r, was)
 		j.Findings = append(j.Findings, f)
 		j.Told = j.Told || f.Met
 		if next.Unclear && !was.Unclear {
@@ -127,10 +129,10 @@ func (c Conditions) Judge(r Reading) Judgment {
 
 // amongEntries looks for new entries that meet the condition. One that cannot be judged
 // is told of too.
-func (c *condition) amongEntries(entries []compare.Entry, wanted []bool) Finding {
+func (c *condition) amongEntries(ctx context.Context, entries []compare.Entry, wanted []bool) Finding {
 	f := Finding{Condition: c.text}
 	for i, e := range entries {
-		is, why := c.ask(func(_ int, s *statement) (answer, string) { return s.of(value(e.Fields, s.name), nil, nil) })
+		is, why := c.ask(func(_ int, s *statement) (answer, string) { return s.of(ctx, value(e.Fields, s.name), nil, nil) })
 		f.Met = f.Met || is == yes
 		if is == unclear && f.Unclear == "" {
 			f.Unclear = why
@@ -141,7 +143,7 @@ func (c *condition) amongEntries(entries []compare.Entry, wanted []bool) Finding
 }
 
 // ofPage judges what the page says now, and gives what is to be known of it next time.
-func (c *condition) ofPage(before, now *side, r Reading, was state) (Finding, state) {
+func (c *condition) ofPage(ctx context.Context, before, now *side, r Reading, was state) (Finding, state) {
 	marks := make([]jsontext.Value, len(c.all))
 	for i := range c.all {
 		s := &c.all[i]
@@ -160,12 +162,12 @@ func (c *condition) ofPage(before, now *side, r Reading, was state) (Finding, st
 		if v == nil && s.numeric() && (r.Named || was.Unclear || value(before.Fields, s.name) != nil) {
 			return unclear, "there is nothing where " + s.name + " was looked for"
 		}
-		return s.of(v, now, marks[i])
+		return s.of(ctx, v, now, marks[i])
 	})
 	met := is == yes
 	if met && r.Before != nil {
 		then, _ := c.ask(func(i int, s *statement) (answer, string) {
-			return s.of(value(before.Fields, s.name), before, marks[i])
+			return s.of(ctx, value(before.Fields, s.name), before, marks[i])
 		})
 		met = then != yes
 	}
@@ -235,7 +237,7 @@ func (c *condition) ask(of func(i int, s *statement) (answer, string)) (is answe
 
 // of says whether the statement is so of a value, nil for none, or of the text of a page.
 // mark is the value that a number moves from, nil when there is none.
-func (s *statement) of(v jsontext.Value, page *side, mark jsontext.Value) (answer, string) {
+func (s *statement) of(ctx context.Context, v jsontext.Value, page *side, mark jsontext.Value) (answer, string) {
 	so := func(is bool) (answer, string) {
 		if is {
 			return yes, ""
@@ -245,16 +247,16 @@ func (s *statement) of(v jsontext.Value, page *side, mark jsontext.Value) (answe
 	if !s.numeric() {
 		var lines []string
 		if s.name == "" {
-			lines = page.text()
+			lines = page.text(ctx)
 		} else if v != nil {
 			lines = []string{textOf(v)}
 		}
 		found := slices.ContainsFunc(lines, func(line string) bool {
-			if s.expr != nil {
-				return s.expr.MatchString(line)
-			}
-			return strings.Contains(strings.ToLower(line), s.text)
+			return ctx.Err() != nil || s.in(ctx, line)
 		})
+		if ctx.Err() != nil {
+			return unclear, "there is too much of it to look through in the time a page has"
+		}
 		return so(found != (s.verb == lacks))
 	}
 	if v == nil {
@@ -287,6 +289,35 @@ func (s *statement) of(v jsontext.Value, page *side, mark jsontext.Value) (answe
 		least.Quo(least, big.NewRat(100, 1))
 	}
 	return so(by.Sign() > 0 && by.Cmp(least) >= 0)
+}
+
+// longLine is a line that an expression is looked for in with an eye on the time.
+const longLine = 10_000
+
+// in says whether a line holds the text or matches the expression.
+func (s *statement) in(ctx context.Context, line string) bool {
+	switch {
+	case s.expr == nil:
+		return strings.Contains(strings.ToLower(line), s.text)
+	case len(line) <= longLine:
+		return s.expr.MatchString(line)
+	}
+	return s.expr.MatchReader(&timed{Reader: strings.NewReader(line), ctx: ctx})
+}
+
+// A timed text ends when its time does: an expression of 20 characters can take a fifth of
+// a second for 10 KB.
+type timed struct {
+	*strings.Reader
+	ctx  context.Context
+	read int
+}
+
+func (t *timed) ReadRune() (rune, int, error) {
+	if t.read++; t.read%256 == 0 && t.ctx.Err() != nil {
+		return 0, 0, io.EOF
+	}
+	return t.Reader.ReadRune()
 }
 
 // numberOf is the number a value holds, nil when it holds none or the statement is not

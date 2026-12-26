@@ -1,6 +1,7 @@
 package condition
 
 import (
+	"context"
 	"html"
 	"regexp"
 	"strings"
@@ -17,14 +18,17 @@ type side struct {
 	lines []string
 }
 
-// text is that of the page, line by line, as a reader sees it.
-func (s *side) text() []string {
+// text is that of the page, line by line, as a reader sees it, as far as there is time.
+func (s *side) text(ctx context.Context) []string {
 	if s.read {
 		return s.lines
 	}
 	s.read = true
 	fence := "" // that opened the block of code
 	for line := range strings.SplitSeq(s.Markdown, "\n") {
+		if ctx.Err() != nil {
+			break
+		}
 		bare := strings.TrimSpace(begin.ReplaceAllString(line, ""))
 		switch {
 		case fence != "" && strings.HasPrefix(bare, fence) && strings.Trim(bare, fence[:1]) == "":
@@ -64,6 +68,7 @@ func shown(line string) string {
 	var out strings.Builder
 	var open []int // the stars that opened what is emphasized
 	var struck bool
+	alone := len(line) + 1 // ticks that no others close, nor would more of them
 	last := ' '
 	for line != "" {
 		mark, run := line[0], 1
@@ -78,8 +83,13 @@ func shown(line string) string {
 			text, size = line[1:2], 2
 		case mark == '`':
 			text, size = line[:run], run
+			if run >= alone {
+				break
+			}
 			if code, _, closed := strings.Cut(line[run:], line[:run]); closed {
 				text, size = code, run+len(code)+run
+			} else {
+				alone = run
 			}
 		case mark == '*':
 			text, size = "", run

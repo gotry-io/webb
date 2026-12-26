@@ -16,6 +16,7 @@ import (
 
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/clock"
+	"github.com/gotry-io/webb/internal/compare"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/fetch"
 	"github.com/gotry-io/webb/internal/notify"
@@ -383,6 +384,18 @@ func TestAPageThatCannotBeRead(t *testing.T) {
 	b.comes("m")
 	if waited := b.now.Now().Sub(last); waited > 30*time.Minute {
 		t.Errorf("a page that can be read again is read after %s", waited)
+	}
+}
+
+// A page of 100 KB can become Markdown of more than is compared.
+func TestAPageThatIsTooLargeToCompare(t *testing.T) {
+	b := newBench(t, map[string]string{"/a": "one"})
+	b.put("m", `{"urls": ["@/a"], "schedule": "every 30m"}`)
+	b.want("the first check", b.comes("m"), "new /a*")
+	b.show(map[string]string{"/a": `<base href="https://example.com/` + strings.Repeat("a", 2000) + `/">` + strings.Repeat("<a href=b>c</a> ", compare.MaxMarkdown/2000)})
+	b.want("once", b.comes("m"), "")
+	if p, err := b.store.WatchedPage(t.Context(), "m", b.site+"/a"); err != nil || !strings.Contains(p.Failure.Message, "Markdown is larger than 10 MB") {
+		t.Errorf("%+v, %v", p.Failure, err)
 	}
 }
 

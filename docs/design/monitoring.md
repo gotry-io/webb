@@ -105,7 +105,7 @@ Pricing > Pro
   Unlimited projects
 ```
 
-The difference is a shortest one (Myers, 1986), as `diff` shows it, found with a bound on the work, so that a page of 10 MB takes seconds at most. Where two texts have too little in common for that, a stretch is told as replaced whole: more than needed, and never less.
+The difference is a shortest one (Myers, 1986), as `diff` shows it, found with a bound on the work, so that a page of 10 MB takes seconds, and at most a minute or so when it was made to take long. A page whose Markdown is larger is an `error`, `too_large`: it is read, but not compared. Where two texts have too little in common for that, a stretch is told as replaced whole: more than needed, and never less.
 
 ## Conditions
 
@@ -174,7 +174,7 @@ A number is taken from a value as people write it. `$1,299.00`, `1.299,00 €`, 
 - **There has to be one number.** Of several, the one beside a currency sign counts, as in `$20 for 12 months`, and one that is there twice is one.
 - **Anything else is no number:** `Contact us`, `$20 – $30`, and what is shortened, such as `1.2k` or `2 million`.
 
-A condition that needs a number and finds none cannot be judged, and webb says so: with a change of the kind `unclear`, whose `conditions` give the reason. It is told once, from the first check on, and again only after the condition could be judged in between. So it is when a value is not there any more. The number from before stays, and the next one is compared with it. Two cases are none:
+A condition that needs a number and finds none cannot be judged, and webb says so: with a change of the kind `unclear`, whose `conditions` give the reason. It is told once, from the first check on, and again only after the condition could be judged in between. So it is when a value is not there any more. The number from before stays, and the next one is compared with it. So it is too when a text is so long, and an expression so hard to look for, that the page's `timeout` ends before it is known: "not found" would be a guess. Two cases are none:
 
 - Another part of the condition is not so. `price below 500 and stock has 'In stock'` needs no price while the product is sold out.
 - A page of a site, or an entry, never had such a value. An entry whose value is there and is no number is told of with the others, since it may be one that was asked for.

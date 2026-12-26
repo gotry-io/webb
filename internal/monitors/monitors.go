@@ -185,7 +185,7 @@ func (r *Runner) Read(ctx context.Context, text []byte) (at, title string, says 
 		return at, "", nil, err
 	}
 	now := said(page)
-	return at, page.Title, d.when.Judge(condition.Reading{Now: now, New: now.Entries, Named: d.Start == nil}).Findings, nil
+	return at, page.Title, d.when.Judge(ctx, condition.Reading{Now: now, New: now.Entries, Named: d.Start == nil}).Findings, nil
 }
 
 // Put writes a monitor whole. One that is there keeps what it holds. It is checked at

@@ -244,6 +244,9 @@ func (c *check) took(r site.Result) error {
 	if r.Err != nil {
 		return c.failed(p, r.Err)
 	}
+	if len(r.Page.Markdown) > compare.MaxMarkdown {
+		return c.failed(p, failure.New(failure.TooLarge, "the page's Markdown is larger than %d MB, and is not compared", compare.MaxMarkdown>>20))
+	}
 	now := said(r.Page)
 	if p.Held != nil && p.Asked == c.asked && p.Made != c.made {
 		if err := c.remake(p); err != nil {
@@ -397,7 +400,12 @@ func (c *check) judge(p *store.Watched, before *compare.Content, r *compare.Resu
 			return condition.Judgment{}, err
 		}
 	}
-	judged := c.def.when.Judge(reading)
+	ctx, cancel := context.WithTimeout(c.ctx, c.def.Page.Timeout)
+	defer cancel()
+	judged := c.def.when.Judge(ctx, reading)
+	if err := c.ctx.Err(); err != nil {
+		return judged, err
+	}
 	if judged.Wanted != nil {
 		r.Want(judged.Wanted)
 	}

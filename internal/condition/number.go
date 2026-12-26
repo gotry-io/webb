@@ -136,19 +136,21 @@ func digit(r rune) bool { return r >= '0' && r <= '9' }
 // signed takes the minus off what stands before a number, on either side of a currency. A
 // line between two words or numbers is none.
 func signed(before string) (string, bool) {
+	if rest, minus := minused(before); minus {
+		return rest, true
+	}
+	currency := func(r rune) bool { return unicode.Is(unicode.Sc, r) }
+	_, minus := minused(strings.TrimRightFunc(before, currency))
+	return before, minus
+}
+
+func minused(before string) (string, bool) {
 	rest, sign := strings.CutSuffix(before, "-")
 	if !sign {
-		if rest, sign = strings.CutSuffix(before, "−"); !sign {
-			if last, size := utf8.DecodeLastRuneInString(before); unicode.Is(unicode.Sc, last) {
-				if _, sign = signed(before[:len(before)-size]); sign {
-					return before, true
-				}
-			}
-			return before, false
-		}
+		rest, sign = strings.CutSuffix(before, "−")
 	}
 	last, _ := utf8.DecodeLastRuneInString(rest)
-	if rest == "" || unicode.IsSpace(last) || last == '(' || unicode.Is(unicode.Sc, last) {
+	if sign && (rest == "" || unicode.IsSpace(last) || last == '(' || unicode.Is(unicode.Sc, last)) {
 		return rest, true
 	}
 	return before, false
@@ -172,6 +174,7 @@ func grouped(text string) (groups []string, signs []rune, end int) {
 	}
 	groups = []string{run(0)}
 	end = len(groups[0])
+	spaced := true // there is no sign but white space
 	for {
 		sign, size := utf8.DecodeRuneInString(text[end:])
 		next := run(min(end+size, len(text)))
@@ -184,13 +187,13 @@ func grouped(text string) (groups []string, signs []rune, end int) {
 		case sign == ' ' || sign == '\u00a0' || sign == '\u2009' || sign == '\u202f':
 			// It is between two numbers as well, and groups thousands only.
 			sign = ' '
-			if len(next) != 3 || len(groups[0]) > 3 || slices.ContainsFunc(signs, func(s rune) bool { return s != ' ' }) {
+			if len(next) != 3 || len(groups[0]) > 3 || !spaced {
 				return groups, signs, end
 			}
 		default:
 			return groups, signs, end
 		}
-		groups, signs = append(groups, next), append(signs, sign)
+		groups, signs, spaced = append(groups, next), append(signs, sign), spaced && sign == ' '
 		end += size + len(next)
 	}
 }
