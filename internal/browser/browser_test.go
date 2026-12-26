@@ -401,6 +401,31 @@ func TestAPageThatNeverSettles(t *testing.T) {
 	}
 }
 
+// Whoever asked for a page may be gone while the browser starts for it. The next one gets a
+// browser all the same.
+func TestAStartThatNobodyWaitsFor(t *testing.T) {
+	t.Parallel()
+	b := local(t, &address.Guard{Private: true})
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	taken := make(chan error, 1)
+	go func() {
+		_, _, err := b.take(gone)
+		taken <- err
+	}()
+	select {
+	case err := <-taken:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("a start for nobody: %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("a start for nobody never ends")
+	}
+	if got, err := b.Show(t.Context(), view(t, written(t, "<p>Text"), scrape.Defaults())); err != nil || !strings.Contains(string(got.Body), "Text") {
+		t.Errorf("the next page: %v", err)
+	}
+}
+
 func TestABrowserReachesOnlyWhatWebbMay(t *testing.T) {
 	t.Parallel()
 	inside := newSite(t)

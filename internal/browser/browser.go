@@ -271,7 +271,8 @@ func (b *Browser) options() []chromedp.ExecAllocatorOption {
 func (b *Browser) run(ctx context.Context, open func() (context.Context, context.CancelFunc)) (agent, version string, err error) {
 	limited, cancel := context.WithTimeout(ctx, b.most)
 	defer cancel()
-	running, stop := open()
+	running, end := open()
+	stop := sync.OnceFunc(end) // chromedp waits forever in a second call when no process ran
 	started := context.AfterFunc(limited, stop)
 	agent, err = chromedp.Run(running, chromedp.Evaluate[string]("navigator.userAgent"))
 	if err == nil {
