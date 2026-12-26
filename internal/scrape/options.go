@@ -163,7 +163,7 @@ func (o *Options) Compile() error {
 	case o.Formats == nil && o.extraction == nil:
 		o.Formats = []string{Markdown}
 	case o.Formats == nil && (o.Content != Main || len(o.Include)+len(o.Exclude) > 0 || o.InlineImages):
-		return invalid("content, include, exclude and inline_images: these are for formats, and none is named; fields and entries look at the whole page")
+		return invalid("content, include, exclude and inline_images: these are for formats, and none is named; product, fields and entries look at the whole page")
 	case o.Formats != nil && len(o.Formats) == 0:
 		return invalid("formats: name at least one of %s", strings.Join(formats, ", "))
 	}

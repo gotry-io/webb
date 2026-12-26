@@ -30,6 +30,7 @@ type stub struct {
 	busy  time.Duration // how long it shows other pages first
 	slow  time.Duration // how long it takes for one
 	short []string      // what it says was left undone
+	adds  string        // what its scripts write behind the address
 	shown int
 	open  int
 }
@@ -57,7 +58,7 @@ func (s *stub) Show(ctx context.Context, v View) (*Rendering, error) {
 	if s.err != nil {
 		return nil, s.err
 	}
-	out := &Rendering{Response: fetch.Response{URL: v.URL.String(), Status: 200, Type: "text/html; charset=utf-8", Body: []byte(s.page)}, Unfinished: s.short}
+	out := &Rendering{Response: fetch.Response{URL: v.URL.String() + s.adds, Status: 200, Type: "text/html; charset=utf-8", Body: []byte(s.page)}, Unfinished: s.short}
 	if v.Image {
 		out.Picture = &Picture{PNG: []byte("png"), Warning: "the screenshot is cut"}
 	}
@@ -272,14 +273,15 @@ func TestWhatACrawlLearns(t *testing.T) {
 // A page whose text is about the same both ways can still hold another value.
 func TestWhatACrawlLearnsOfValues(t *testing.T) {
 	text := "<p>" + strings.Repeat("What a plan costs. ", 40) + "</p>"
-	at := served(t, "text/html", text+`<b>$0</b><script src="/app.js"></script>`)
+	at := served(t, "text/html", text+`<b>$0</b><script src="/app.js"></script>`+lamp("0"))
 	for options, want := range map[string]int{
 		`{"fields": {"text": "p"}}`:  5,
 		`{"fields": {"price": "b"}}`: 8,
 		`{"fields": {"price": {"selector": "b", "required": true}, "text": "p"}, "formats": ["markdown"]}`: 8,
 		`{"entries": {"selector": "b", "fields": {"price": {}}}}`:                                          8,
+		`{"product": true}`: 8,
 	} {
-		b := &stub{page: text + "<b>$20</b>"}
+		b := &stub{page: text + "<b>$20</b>" + lamp("20")}
 		r := reader(b)
 		learned := NewSites()
 		for range 8 {
@@ -295,6 +297,11 @@ func TestWhatACrawlLearnsOfValues(t *testing.T) {
 			t.Errorf("%s: %d of 8 pages were shown, want %d", options, b.shown, want)
 		}
 	}
+}
+
+// lamp is what a page says of its product for machines.
+func lamp(price string) string {
+	return `<script type="application/ld+json">{"@type": "Product", "name": "Arc", "offers": {"price": ` + price + `, "priceCurrency": "EUR"}}</script>`
 }
 
 // rules sets the options of a request, of which the page has these fields or entries.
@@ -330,7 +337,9 @@ func TestFieldsAndEntries(t *testing.T) {
 		"of a sitemap that is packed": {"application/gzip", packed.String(), `{"entries": {}}`, `"entries":[{"url":"https://example.com/a"}]}`, "https://example.com/a"},
 		"none, which may be":          {"text/html", page, `{"entries": {"selector": "ol", "fields": {"a": {}}, "allow_empty": true}}`, `"entries":[]}`, ""},
 		"with a key they share":       {"text/html", page, `{"entries": {"selector": "li", "key": "a", "fields": {"a": {"selector": "a", "attribute": "href"}, "b": ".price"}}, "formats": ["links"]}`, `"entries":[{"a":"@/a","b":null},{"a":"@/b","b":null}]}`, "@/a @/b"},
-		"that share a key":            {"text/html", page, `{"entries": {"selector": "li, li a", "fields": {"a": {}}}}`, `"entries":[{"a":"A"},{"a":"A"},{"a":"B"},{"a":"B"}],"warning":"2 of the 4 entries have the key of another"}`, "A A B B"},
+		"of a product": {"text/html", page + lamp(`"1.299"`), `{"product": true, "formats": ["links"], "include": ["h1"]}`,
+			`"links":[],"product":{"name":"Arc","price":1.299,"currency":"EUR"},"warning":"the price is written as “1.299” and read as 1.299, though it may be 1299"}`, ""},
+		"that share a key": {"text/html", page, `{"entries": {"selector": "li, li a", "fields": {"a": {}}}}`, `"entries":[{"a":"A"},{"a":"A"},{"a":"B"},{"a":"B"}],"warning":"2 of the 4 entries have the key of another"}`, "A A B B"},
 	} {
 		at := served(t, c.contentType, c.body)
 		got, err := read(t, nil, at, rules(t, c.options))
@@ -351,6 +360,7 @@ func TestFieldsAndEntries(t *testing.T) {
 	}
 	for options, says := range map[string]string{
 		`{"fields": {"a": ".gone"}}`: "none of the fields matched anything",
+		`{"product": true}`:          "the page describes no product for machines",
 		`{"entries": {"selector": "ol", "fields": {"a": {}}}, "formats": ["markdown"]}`: "the list has no entries",
 	} {
 		if _, err := read(t, nil, served(t, "text/html", page), rules(t, options)); !failure.Is(err, failure.Empty) || !strings.Contains(err.Error(), says) || failure.Of(err).Status != 200 {
@@ -463,6 +473,9 @@ func TestWhichReadingGivesTheValues(t *testing.T) {
 		"none on a page Chromium cannot show":                {fields, long + script, &stub{err: no}, 1, "", "", failure.Browser},
 		"a page without scripts":                             {fields, "<p>1</p>", &stub{page: "<b>1</b>"}, 0, "", "", failure.Empty},
 		"a page that is not of the kind":                     {`{"fields": {"a": {"path": "a"}}}`, long + script, &stub{page: long}, 0, "", "", failure.UnsupportedType},
+		"a product that a script describes":                  {`{"product": true}`, long + script, &stub{page: lamp("20")}, 1, "20", "", ""},
+		"a product that only the plain page describes":       {`{"product": true}`, lamp("20") + script, &stub{page: long}, 1, "20", "may be missing", ""},
+		"a product of which a script says more":              {`{"product": true}`, long + lamp("null, \"availability\": \"SoldOut\"") + script, &stub{page: lamp("20")}, 1, "20", "", ""},
 		"a list that is longer in Chromium":                  {entries, long + list(4) + script, &stub{page: list(8)}, 1, "8", "", ""},
 		"a list that is longer without":                      {entries, list(8) + script, &stub{page: long + list(4)}, 1, "8", "", ""},
 		"a list that is about as long":                       {entries, long + list(9) + script, &stub{page: long + list(8)}, 1, "8", "", ""},
@@ -483,11 +496,38 @@ func TestWhichReadingGivesTheValues(t *testing.T) {
 			continue
 		}
 		text := strconv.Itoa(len(got.Entries))
+		if got.Product != nil {
+			text = fmt.Sprint(*got.Product.Price)
+		}
 		if got.Fields != nil {
 			text = strings.TrimSuffix(string(got.Fields["a"])+" "+string(got.Fields["c"]), " null")
 		}
 		if text != c.want || (got.Warning == "") != (c.warning == "") || !strings.Contains(got.Warning, c.warning) {
 			t.Errorf("%s: got %s with warning %q, want %s with %q", name, text, got.Warning, c.want, c.warning)
+		}
+	}
+}
+
+func TestAVariantThatNobodyAskedFor(t *testing.T) {
+	const page = `<script type="application/ld+json">{"@type": "Product", "name": "Arc", "offers": [
+		{"url": "?variant=1", "price": 10}, {"url": "?variant=2", "price": 12}]}</script>`
+	r, o, at := reader(&stub{page: page, adds: "?variant=2"}), Defaults(), served(t, "text/html", page)+"/lamp"
+	defer r.Close()
+	rules(t, `{"product": true, "browser": "always"}`)(&o)
+	if err := o.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.Read(t.Context(), at, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := r.Remake(t.Context(), at, &fetch.Response{URL: got.FinalURL, Status: 200, Type: "text/html", Body: got.Original}, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []*Page{got, again} {
+		if p.FinalURL != at+"?variant=2" || *p.Product.Price != 10 || p.Product.PriceTo == nil || *p.Product.PriceTo != 12 || p.Warning == "" {
+			t.Errorf("%s: %+v, with the warning %q; want the prices of both and a warning", p.FinalURL, p.Product, p.Warning)
 		}
 	}
 }

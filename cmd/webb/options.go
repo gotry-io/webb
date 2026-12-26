@@ -239,9 +239,9 @@ func (w window) Set(text string) error {
 	return nil
 }
 
-// rules reads the fields and entries of a command line. They become the JSON of a
+// rules reads what a command line says to take of a page. They become the JSON of a
 // request, so that both are understood, and refused, by the same code.
-func rules(fields []string, entries *string) (extract.Rules, error) {
+func rules(product bool, fields []string, entries *string) (extract.Rules, error) {
 	var r extract.Rules
 	request, named := map[string]any{}, map[string]any{}
 	for _, text := range fields {
@@ -259,6 +259,9 @@ func rules(fields []string, entries *string) (extract.Rules, error) {
 			named[name] = json.RawMessage(rule)
 		}
 		request["fields"] = named
+	}
+	if product {
+		request["product"] = true
 	}
 	if entries != nil {
 		if !json.Valid([]byte(*entries)) {
@@ -310,11 +313,13 @@ func actions(given []string) ([]scrape.Action, error) {
 func (c *call) page(more ...func(*scrape.Options) error) func() (scrape.Options, error) {
 	var formats, languages list
 	var headers, acts secret
+	var product bool
 	var fields repeated
 	var entries *string
 	o := scrape.Defaults()
 	f := c.flags
-	f.Var(&formats, "formats", "give these `formats`: markdown, html, raw, links or screenshot; several with commas (markdown, unless fields or entries are taken)")
+	f.Var(&formats, "formats", "give these `formats`: markdown, html, raw, links or screenshot; several with commas (markdown, unless a product, fields or entries are taken)")
+	f.BoolVar(&product, "product", false, "take the name, price, currency and availability of the page's product, as shops say them for machines")
 	f.Var(&fields, "fields", "take a value, `name=selector`: price=.price, link=a@href, or the API's JSON after the =; may be repeated")
 	f.Func("entries", "take a list by these `rules`, the API's JSON; {} takes what a feed or a sitemap lists", func(text string) error {
 		entries = &text
@@ -353,7 +358,7 @@ func (c *call) page(more ...func(*scrape.Options) error) func() (scrape.Options,
 			o.Headers[strings.TrimSpace(name)] = strings.TrimSpace(value)
 		}
 		var err error
-		if o.Rules, err = rules(fields, entries); err != nil {
+		if o.Rules, err = rules(product, fields, entries); err != nil {
 			return o, err
 		}
 		if o.Actions, err = actions(acts); err != nil {

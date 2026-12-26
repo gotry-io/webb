@@ -465,7 +465,8 @@ func TestTheExamplesWork(t *testing.T) {
 	chat := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	t.Cleanup(chat.Close)
 	d, s := described(t), serverWith(t, "", []string{"WEBB_NOTIFY_PHONE=" + strings.Replace(chat.URL, "http://", "ntfy+http://", 1) + "/topic"})
-	pages := newPage(t, `<b class="plans">one</b> <div class="post"><h2>Hello</h2> <a href="/hello">Read</a> <time datetime="2026-12-01">today</time></div>`)
+	pages := newPage(t, `<b class="plans">one</b> <div class="post"><h2>Hello</h2> <a href="/hello">Read</a> <time datetime="2026-12-01">today</time></div>
+		<script type="application/ld+json">{"@type": "Product", "name": "Desk lamp Arc", "offers": {"price": "64.00", "priceCurrency": "EUR", "availability": "https://schema.org/InStock"}}</script>`)
 	here := strings.NewReplacer("https://example.com", pages.URL, "https://docs.example.com", pages.URL)
 	done := map[string]bool{}
 	do := func(pattern string, names ...string) (last object) {

@@ -39,7 +39,7 @@ The first three read by themselves, and a [session](#a-login) is a file they tak
 ## Output
 
 - Results go to standard output, and everything else to standard error, so output can be piped.
-- `webb scrape` prints Markdown, or the one thing it was asked for instead: another format, the [`--fields`](extraction.md) as a line of JSON, the `--entries` as a line of JSON each, or what a [language model](language-models.md) made of the page, the answer to `--ask` as a line of JSON and the `--summary` as text. Asked for several, or with `--json`, it prints JSON as the API gives it. With `--output <file>` it writes that to a file, which stays as it is when no page can be read.
+- `webb scrape` prints Markdown, or the one thing it was asked for instead: another format, the [`--product`](products.md) or the [`--fields`](extraction.md) as a line of JSON, the `--entries` as a line of JSON each, or what a [language model](language-models.md) made of the page, the answer to `--ask` as a line of JSON and the `--summary` as text. Asked for several, or with `--json`, it prints JSON as the API gives it. With `--output <file>` it writes that to a file, which stays as it is when no page can be read.
 - `webb crawl` prints one JSON object per line as pages are read. With `--output <directory>` it writes a file per page instead, in folders that follow the addresses: Markdown, or what `webb scrape` would print. It then prints the name of each file once it is written.
 - `webb map` prints one address per line.
 - When a limit leaves pages or addresses out, a line on standard error says how many.
@@ -281,7 +281,7 @@ A mistake is said as it was typed, with what was probably meant when that is pla
 Options have the API's names, defaults and [meaning](api.md), in the form of the command line: `include_paths` is `--include-paths`. Lists are given by repeating the option, and lists of plain words with commas too: `--formats markdown,links`.
 
 - of a page: `--formats`, `--content main|all`, `--include`, `--exclude`, `--browser auto|always|never`, [`--actions`](actions.md), `--wait-for`, `--wait`, `--mobile`, `--viewport 1280x800`, `--full-page`, `--inline-images`, `--pdf-pages`, [`--headers "Name: value"`](#secrets), `--session`, `--languages`, `--insecure`, `--timeout`.
-- of a page's [values and entries](extraction.md): `--fields`, `--entries`.
+- of a page's [product](products.md), and its [values and entries](extraction.md): `--product`, `--fields`, `--entries`.
 - of what a [language model](language-models.md) makes of a page: `--ask`, `--summary`.
 - which addresses belong: `--scope path|host|domain`, `--external-links`, `--include-paths`, `--exclude-paths`, `--match-full-url`, `--sitemap include|only|skip`, `--ignore-query`.
 - `scrape`: those of a page, and `--json`, `--output`.

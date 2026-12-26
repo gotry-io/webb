@@ -27,7 +27,7 @@ In a crawl, a site whose last five pages held the same both ways, the text withi
 
 Chromium's is given, unless the plain one holds more of what was asked for. The first of these that tells them apart decides:
 
-1. how many of the `fields` hold something;
+1. how many of the `fields` hold something, and of the values of a [`product`](products.md);
 2. how many `entries` there are, when one has over a quarter more;
 3. the text of the content, when the plain answer has over a quarter more.
 

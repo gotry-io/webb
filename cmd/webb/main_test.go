@@ -42,6 +42,8 @@ func origin(t *testing.T) string {
 		switch r.URL.Path {
 		case "/":
 			fmt.Fprint(w, `<title>Home</title><main><h1>Home</h1><a href="/docs/a">A</a><a href="/docs/">Docs</a><a href="/missing">M</a><a href="/list?page=2">L</a></main>`)
+		case "/lamp":
+			fmt.Fprint(w, `<h1>Arc</h1><script type="application/ld+json">{"@type":"Product","name":"Arc","offers":{"price":"64.00","priceCurrency":"EUR"}}</script>`)
 		case "/long":
 			fmt.Fprintf(w, `<main><h1>Long</h1><a href="/%s">a</a></main>`, strings.Repeat("長", 50))
 		case "/docs/a", "/docs/", "/list", "/" + strings.Repeat("長", 50):
@@ -163,6 +165,13 @@ func TestScrapeOfValues(t *testing.T) {
 		if !strings.HasPrefix(out, `{"url":`) || !strings.Contains(out, `"fields":{"title":"Home"}`) || strings.Contains(out, "markdown") {
 			t.Errorf("%v: %q, want the API's JSON with the fields and no Markdown", args, out)
 		}
+	}
+	const arc = `{"name":"Arc","price":64,"currency":"EUR"}`
+	if out, errs, status := webb(t, "scrape", at+"/lamp", "--product"); out != arc+"\n" || errs != "" || status != done {
+		t.Errorf("a product: %q, %q, %d", out, errs, status)
+	}
+	if out, _, _ := webb(t, "scrape", at+"/lamp", "--product", "--fields", "title=h1"); !strings.HasSuffix(out, `"product":`+arc+`,"fields":{"title":"Arc"}}`+"\n") {
+		t.Errorf("a product beside fields: %q, want the API's JSON", out)
 	}
 	if out, _, _ := webb(t, "scrape", at+"/docs/a", at+"/docs/", "--fields", "title=h1"); out != "{\"title\":\"/docs/a\"}\n{\"title\":\"/docs/\"}\n" {
 		t.Errorf("of two pages: %q, want a line for each", out)

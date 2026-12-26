@@ -25,7 +25,8 @@ const (
 
 // Rules are the options of a page that say what to take of it. Their JSON is the API's.
 type Rules struct {
-	Fields map[string]Field `json:"fields,omitzero"`
+	Product bool             `json:"product"`
+	Fields  map[string]Field `json:"fields,omitzero"`
 	// An Entries without rules asks for a list that needs none, so that it is not the
 	// same as nil.
 	Entries *Entries `json:"entries,omitzero"`
@@ -100,6 +101,7 @@ func (Key) Takes() string { return "a field's name or a list of them" }
 
 // An Extraction is rules that were checked. It is safe for concurrent use.
 type Extraction struct {
+	product bool
 	fields  []field
 	json    bool // the fields are in a response that is JSON
 	entries *entries
@@ -133,10 +135,10 @@ const (
 
 // Compile checks rules whole. It returns nil for those that ask for nothing.
 func Compile(r Rules) (*Extraction, error) {
-	if r.Fields == nil && r.Entries == nil {
+	if !r.Product && r.Fields == nil && r.Entries == nil {
 		return nil, nil
 	}
-	x := &Extraction{}
+	x := &Extraction{product: r.Product}
 	var err error
 	if r.Fields != nil {
 		if x.fields, err = compile("fields", r.Fields, inPage); err != nil {

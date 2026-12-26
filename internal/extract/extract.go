@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -30,6 +31,8 @@ type Response struct {
 	Body []byte
 	Type string
 	Err  error // why a document was not turned into a page, nil when it was
+
+	Asked string // the address it answers, where that may be another than it came from
 }
 
 // Values are what fields hold, by name, each as JSON. One that holds nothing is null.
@@ -43,6 +46,7 @@ func (v Values) MarshalJSON() ([]byte, error) {
 
 // A Result is what rules gave. Its JSON is the API's.
 type Result struct {
+	Product *Product `json:"product,omitzero"`
 	Fields  Values   `json:"fields,omitzero"`
 	Entries []Values `json:"entries,omitzero"` // nil when they were not asked for
 	Keys    []string `json:"-"`                // what tells each entry from the others, in their order
@@ -56,6 +60,11 @@ type Result struct {
 func (x *Extraction) Of(ctx context.Context, sent, page Response, address string) (*Result, error) {
 	r := &reading{ctx: ctx, sent: sent, page: page, address: address}
 	out := &r.out
+	if x.product {
+		if err := r.product(); err != nil {
+			return nil, err
+		}
+	}
 	if x.fields != nil {
 		in, err := r.whole(x.json)
 		if err != nil {
@@ -82,9 +91,19 @@ func (x *Extraction) Of(ctx context.Context, sent, page Response, address string
 			}
 			out.Entries = []Values{}
 		}
-		out.Warning = repeated(out.Keys)
+		r.warn(repeated(out.Keys))
 	}
 	return out, nil
+}
+
+// warn adds what a reader should know, as far as there is anything.
+func (r *reading) warn(notes ...string) {
+	for _, note := range notes {
+		if note != "" && r.out.Warning != "" {
+			note = "; " + note
+		}
+		r.out.Warning += note
+	}
 }
 
 // repeated says how many keys stand for more than one entry.
@@ -110,6 +129,7 @@ type reading struct {
 	address    string
 
 	doc  *html.Node     // the page, once it was asked for
+	base *url.URL       // what its addresses are relative to
 	json jsontext.Value // the response, once it was asked for
 	size int            // of the values so far
 	out  Result
@@ -133,7 +153,7 @@ func (r *reading) whole(asJSON bool) (place, error) {
 	case !asJSON && r.page.Err != nil:
 		return place{}, r.page.Err
 	case !asJSON && r.doc == nil:
-		doc, _, err := content.Parse(content.NewBudget(r.ctx, content.MaxBuilt), r.page.Body, r.page.Type, r.address)
+		doc, base, err := content.Parse(content.NewBudget(r.ctx, content.MaxBuilt), r.page.Body, r.page.Type, r.address)
 		if err != nil {
 			return place{}, err
 		}
@@ -143,7 +163,7 @@ func (r *reading) whole(asJSON bool) (place, error) {
 				n.FirstChild, n.LastChild = nil, nil
 			}
 		}
-		r.doc = doc
+		r.doc, r.base = doc, base
 	}
 	if asJSON {
 		return place{json: r.json}, nil

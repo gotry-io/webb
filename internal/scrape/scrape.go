@@ -40,6 +40,7 @@ type Document struct {
 	Links      []string `json:"links,omitzero"` // empty and not nil when a page has none
 	Screenshot PNG      `json:"screenshot,omitempty"`
 
+	Product *extract.Product `json:"product,omitzero"`
 	Fields  extract.Values   `json:"fields,omitzero"`
 	Entries []extract.Values `json:"entries,omitzero"` // empty and not nil when there are none
 
@@ -172,15 +173,15 @@ func (r *Reader) Read(ctx context.Context, at string, o Options) (*Page, error) 
 }
 
 // Remake makes a page of a response that was kept, as reading it with these options would
-// have then.
-func (r *Reader) Remake(ctx context.Context, resp *fetch.Response, o Options) (page *Page, err error) {
+// have then. at is the address that was asked for.
+func (r *Reader) Remake(ctx context.Context, at string, resp *fetch.Response, o Options) (page *Page, err error) {
 	ctx, cancel := context.WithTimeout(ctx, o.Timeout)
 	defer cancel()
 	defer broken(&page, &err)
-	if page, _, err = r.document(ctx, resp, nil, o); err != nil {
+	if page, _, err = r.document(ctx, at, resp, nil, o); err != nil {
 		return nil, err
 	}
-	page.URL, page.ReadAt = resp.URL, resp.At
+	page.URL, page.ReadAt = at, resp.At
 	return page, nil
 }
 
@@ -191,7 +192,7 @@ func (r *Reader) File(ctx context.Context, name string, body []byte, o Options) 
 	defer cancel()
 	defer broken(&page, &err)
 	at := r.client.Clock().Now().UTC().Truncate(time.Millisecond)
-	page, h, err := r.document(ctx, &fetch.Response{Type: types[strings.ToLower(filepath.Ext(name))], Body: body, At: at}, nil, o)
+	page, h, err := r.document(ctx, "", &fetch.Response{Type: types[strings.ToLower(filepath.Ext(name))], Body: body, At: at}, nil, o)
 	if err != nil {
 		return nil, err
 	}
@@ -262,7 +263,7 @@ func (r *Reader) read(all context.Context, u *url.URL, o Options) (page *Page, e
 		}
 		return nil, err
 	}
-	page, plain, err := r.document(ctx, resp, nil, o)
+	page, plain, err := r.document(ctx, u.String(), resp, nil, o)
 	if page != nil && stores {
 		page.warn("the session has local storage for this page too, which only a browser can use, and " + noBrowser)
 	}
@@ -305,7 +306,7 @@ func (r *Reader) fuller(ctx context.Context, u *url.URL, page *Page, plain held,
 		return nil, err
 	}
 	o.Sites.compared(u.Hostname(), page != nil && alike(plain.Letters, seen.Letters) &&
-		reflect.DeepEqual(page.Fields, shown.Fields) && reflect.DeepEqual(page.Entries, shown.Entries))
+		reflect.DeepEqual(page.Product, shown.Product) && reflect.DeepEqual(page.Fields, shown.Fields) && reflect.DeepEqual(page.Entries, shown.Entries))
 	if useful && plain.over(seen) {
 		return page, nil
 	}
@@ -340,7 +341,7 @@ func (r *Reader) look(ctx context.Context, u *url.URL, o Options, within time.Du
 	if err != nil {
 		return nil, held{}, err
 	}
-	page, h, err := r.document(ctx, &shown.Response, shown.Picture, o)
+	page, h, err := r.document(ctx, u.String(), &shown.Response, shown.Picture, o)
 	if page != nil {
 		for _, text := range shown.Unfinished {
 			page.warn(text)
@@ -354,7 +355,7 @@ type held struct {
 	Scripts bool // scripts that may change the page
 	Shell   bool // scripts and next to no text
 	Letters int  // of the content's text
-	Fields  int  // that hold something
+	Fields  int  // that hold something, and a product's values
 	Entries int
 }
 
@@ -378,8 +379,9 @@ func (p *Page) warn(text string) {
 	p.Warning += text
 }
 
-// document makes the formats of a response, and takes the values from it.
-func (r *Reader) document(ctx context.Context, resp *fetch.Response, picture *Picture, o Options) (*Page, held, error) {
+// document makes the formats of a response, and takes the values from it. at is the address
+// that was asked for.
+func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, picture *Picture, o Options) (*Page, held, error) {
 	ctx, end := r.large.Begin(ctx)
 	defer end()
 	body, contentType, pages, warning := resp.Body, resp.Type, 0, ""
@@ -456,7 +458,7 @@ func (r *Reader) document(ctx context.Context, resp *fetch.Response, picture *Pi
 		}
 	}
 	if o.extraction != nil {
-		got, err := o.extraction.Of(ctx, extract.Response{Body: resp.Body, Type: resp.Type}, extract.Response{Body: body, Type: contentType, Err: unmade}, resp.URL)
+		got, err := o.extraction.Of(ctx, extract.Response{Body: resp.Body, Type: resp.Type, Asked: at}, extract.Response{Body: body, Type: contentType, Err: unmade}, resp.URL)
 		if f := failure.Of(err); f != nil {
 			f.Status = resp.Status
 			if f.Code != failure.Empty {
@@ -466,8 +468,8 @@ func (r *Reader) document(ctx context.Context, resp *fetch.Response, picture *Pi
 		if err != nil {
 			return nil, h, err
 		}
-		page.Fields, page.Entries, page.Keys = got.Fields, got.Entries, got.Keys
-		h.Fields, h.Entries = got.Fields.Held(), len(got.Entries)
+		page.Product, page.Fields, page.Entries, page.Keys = got.Product, got.Fields, got.Entries, got.Keys
+		h.Fields, h.Entries = got.Product.Values().Held()+got.Fields.Held(), len(got.Entries)
 		if got.Warning != "" {
 			page.warn(got.Warning)
 		}

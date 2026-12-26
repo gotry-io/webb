@@ -1,6 +1,6 @@
 # Values and entries
 
-A page's Markdown is for reading. A program often needs one price, or the list of posts, and a monitor needs to compare exactly that. Two [options of a page](api.md#reading-a-page), `fields` and `entries`, give them by rules, so the same page always gives the same answer. To describe in words what is wanted, and have a language model find it, there is [`ask`](language-models.md#a-page-once). What they give stands in the answer under the same name, beside the formats, or alone when `formats` is left out.
+A page's Markdown is for reading. A program often needs one price, or the list of posts, and a monitor needs to compare exactly that. Two [options of a page](api.md#reading-a-page), `fields` and `entries`, give them by rules, so the same page always gives the same answer. To describe in words what is wanted, and have a language model find it, there is [`ask`](language-models.md#a-page-once). For what a shop sells and what it costs, [`product`](products.md) needs no rule. What they give stands in the answer under the same name, beside the formats, or alone when `formats` is left out.
 
 Rules look at the whole page, as it was sent or as Chromium rendered it: a rule names its element itself, and a price may well stand in the page's head. `content`, `include` and `exclude` choose for the formats only, and are refused where no format is asked for. [Documents and feeds](documents.md) are looked at as the pages they become.
 
@@ -104,13 +104,13 @@ For a response that is JSON, whatever type the server names, `path` stands where
 
 ### JSON within a page
 
-Shops describe their products to search engines in JSON-LD, and many frameworks leave a page's data in it as JSON, often with more than the page shows. `selector` and `path` together lead there:
+Many frameworks leave a page's data in it as JSON, often with more than the page shows, and pages describe themselves to search engines in JSON-LD. `selector` and `path` together lead there:
 
 ```json
-{"price": {"selector": "script[type='application/ld+json']", "path": "offers.price"}}
+{"rating": {"selector": "script[type='application/ld+json']", "path": "aggregateRating.ratingValue"}}
 ```
 
-- The first element that matches, holds JSON and has something at `path` gives the value, so it does not matter which of a page's scripts describes the product. Where they are parts of one, the path is `@graph.*.offers.price`.
+- The first element that matches, holds JSON and has something at `path` gives the value, so it does not matter which of a page's scripts describes the product. Where they are parts of one, the path is `@graph.*.aggregateRating.ratingValue`. A price, its currency and whether a product can be had are in many forms there, and [`product`](products.md) knows them.
 - With `attribute`, the JSON is read from there: `{"selector": "#app", "attribute": "data-page", "path": "props.price"}`.
 - `entries` takes a `selector` and a `path` too, and its fields are then paths: `{"selector": "#__NEXT_DATA__", "path": "props.pageProps.posts", "fields": {"title": {"path": "title"}}}`.
 - A script that assigns its data to a variable is a program and not JSON. What it builds is on the page as Chromium renders it.

@@ -72,8 +72,8 @@ const Agent = "webb"
 // A Reader reads one page, as a scrape.Reader does.
 type Reader interface {
 	Read(ctx context.Context, at string, o scrape.Options) (*scrape.Page, error)
-	// Remake makes a page of a response that was kept.
-	Remake(ctx context.Context, resp *fetch.Response, o scrape.Options) (*scrape.Page, error)
+	// Remake makes a page of a response that was kept, to a request for this address.
+	Remake(ctx context.Context, at string, resp *fetch.Response, o scrape.Options) (*scrape.Page, error)
 	// Allows refuses options with a session that is not for the pages named.
 	Allows(ctx context.Context, o scrape.Options, pages ...string) error
 	// Browses reports whether it has a browser.

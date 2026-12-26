@@ -146,6 +146,7 @@ func writeJSON(w io.Writer, v any) error {
 
 // The parts of an answer that are no formats.
 const (
+	productPart = "product"
 	fieldsPart  = "fields"
 	entriesPart = "entries"
 	askPart     = "ask"
@@ -155,6 +156,9 @@ const (
 // asked names the parts of an answer that options ask for.
 func asked(o scrape.Options) []string {
 	parts := slices.Clone(o.Formats)
+	if o.Product {
+		parts = append(parts, productPart)
+	}
 	if o.Fields != nil {
 		parts = append(parts, fieldsPart)
 	}
@@ -177,6 +181,8 @@ func write(w io.Writer, d scrape.Document, parts []string) error {
 	}
 	text := d.Markdown
 	switch parts[0] {
+	case productPart:
+		return writeJSON(w, d.Product)
 	case fieldsPart:
 		return writeJSON(w, d.Fields)
 	case entriesPart:
@@ -350,7 +356,7 @@ func (p *printer) save(d scrape.Document) error {
 	if len(p.parts) == 1 {
 		extension = map[string]string{
 			scrape.Markdown: ".md", scrape.HTML: ".html", scrape.Raw: ".html", scrape.Links: ".txt", scrape.Screenshot: ".png",
-			fieldsPart: ".json", entriesPart: ".jsonl", askPart: ".json", summaryPart: ".txt",
+			productPart: ".json", fieldsPart: ".json", entriesPart: ".jsonl", askPart: ".json", summaryPart: ".txt",
 		}[p.parts[0]]
 	}
 	last := len(parts) - 1

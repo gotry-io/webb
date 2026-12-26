@@ -89,6 +89,17 @@ curl http://127.0.0.1:9322/v1/scrape -d '{
 }
 ```
 
+For a [shop's product](products.md) no rule is needed: `{"url": "https://shop.example.com/lamp", "product": true}` gives
+
+```json
+{
+  "url": "https://shop.example.com/lamp",
+  "status": 200,
+  "title": "Desk lamp Arc | Shop",
+  "product": {"name": "Desk lamp Arc", "price": 64, "currency": "EUR", "availability": "in stock"}
+}
+```
+
 With [a language model of yours](language-models.md), it answers a question about the page, and says under `model` who did:
 
 ```bash
@@ -112,7 +123,8 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
 | Option | Default | Meaning |
 |---|---|---|
 | `url` | | The page's address. `https` is understood when it names no scheme |
-| `formats` | `["markdown"]`, or none beside `fields`, `entries`, `ask` and `summary` | What to give of the page: `markdown`, `html`, `raw`, `links`, `screenshot` ([formats](reading.md#formats)) |
+| `formats` | `["markdown"]`, or none beside `product`, `fields`, `entries`, `ask` and `summary` | What to give of the page: `markdown`, `html`, `raw`, `links`, `screenshot` ([formats](reading.md#formats)) |
+| `product` | `false` | Take the name, price, currency and availability of [the page's product](products.md), as shops say them for machines |
 | `fields` | | Values to take from the page, each a name with [its rule](extraction.md#fields): `{"price": ".price", "buy": "a.buy@href"}` |
 | `entries` | | A list to take from the page: [what an entry is, and its fields](extraction.md#entries). `{}` takes what a feed, a sitemap or an `llms.txt` lists |
 | `ask` | | A question about the page for [your language model](language-models.md#a-page-once): in words, or an object with a `prompt`, a JSON `schema` of the answer, or both |
@@ -144,6 +156,7 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
 | `published`, `modified` | When the page says it was, in the page's own writing |
 | `pdf_pages` | How many pages of a PDF were read |
 | `markdown`, `html`, `raw`, `links`, `screenshot` | The formats asked for. A screenshot is a PNG as a `data:` address |
+| `product` | The page's [product](products.md): its `name`, `price`, `price_to`, `currency` and `availability`, as far as the page says them |
 | `fields` | The values asked for, by name. One that the page does not have is `null` |
 | `entries` | The list asked for, in the page's order, each entry with its fields |
 | `model` | What a language model made of the page: its `name`, the `answer` to `ask`, the `summary`, `cut` when it was given the beginning of the page only, and the `input_tokens` and `output_tokens` it used |

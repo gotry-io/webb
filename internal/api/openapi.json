@@ -50,6 +50,10 @@
                     "entries": {"selector": ".post", "key": "url", "fields": {"title": "h2", "url": "a@href"}}
                   }
                 },
+                "product": {
+                  "summary": "What a shop's page says of its product",
+                  "value": {"url": "https://example.com/lamp", "product": true}
+                },
                 "model": {
                   "summary": "A question for a language model",
                   "value": {
@@ -113,6 +117,18 @@
                         {"title": "What is new", "url": "https://example.com/blog/new"},
                         {"title": "Hello", "url": "https://example.com/blog/hello"}
                       ]
+                    }
+                  },
+                  "product": {
+                    "summary": "What a shop's page says of its product",
+                    "value": {
+                      "url": "https://example.com/lamp",
+                      "final_url": "https://example.com/lamp",
+                      "status": 200,
+                      "content_type": "text/html; charset=utf-8",
+                      "read_at": "2026-12-01T08:00:00Z",
+                      "title": "Desk lamp Arc | Shop",
+                      "product": {"name": "Desk lamp Arc", "price": 64, "currency": "EUR", "availability": "in stock"}
                     }
                   },
                   "model": {
@@ -1646,7 +1662,7 @@
             "type": "array",
             "items": {"type": "string", "enum": ["markdown", "html", "raw", "links", "screenshot"]},
             "minItems": 1,
-            "description": "What to give of the page: `markdown`, `html`, `raw`, `links`, `screenshot` ([formats](https://github.com/gotry-io/webb/blob/main/docs/design/reading.md#formats)). Without it `[\"markdown\"]`, or none beside `fields`, `entries`, `ask` and `summary`"
+            "description": "What to give of the page: `markdown`, `html`, `raw`, `links`, `screenshot` ([formats](https://github.com/gotry-io/webb/blob/main/docs/design/reading.md#formats)). Without it `[\"markdown\"]`, or none beside `product`, `fields`, `entries`, `ask` and `summary`"
           },
           "content": {
             "type": "string",
@@ -1665,6 +1681,11 @@
             "items": {"type": "string"},
             "description": "CSS selectors of the elements to leave out, also of a screenshot",
             "examples": [[".banner"]]
+          },
+          "product": {
+            "type": "boolean",
+            "default": false,
+            "description": "Take the name, price, currency and availability of [the page's product](https://github.com/gotry-io/webb/blob/main/docs/design/products.md), as shops say them for machines"
           },
           "fields": {
             "type": "object",
@@ -1942,6 +1963,10 @@
             "description": "The addresses the content links to, each once, in order"
           },
           "screenshot": {"type": "string", "description": "A PNG as a `data:` address"},
+          "product": {
+            "$ref": "#/components/schemas/Product",
+            "description": "The page's [product](https://github.com/gotry-io/webb/blob/main/docs/design/products.md): its `name`, `price`, `price_to`, `currency` and `availability`, as far as the page says them"
+          },
           "fields": {
             "type": "object",
             "additionalProperties": {"description": "A text, or any value when it is taken from JSON"},
@@ -1959,6 +1984,21 @@
           "warning": {"type": "string", "description": "What a reader should know, such as that a part may be missing"}
         },
         "required": ["url", "final_url", "status", "read_at"]
+      },
+      "Product": {
+        "type": "object",
+        "description": "What a page says of the product it is about. What it does not say is not there",
+        "properties": {
+          "name": {"type": "string"},
+          "price": {"type": "number", "description": "What it costs now. The lowest, when its [variants and offers](https://github.com/gotry-io/webb/blob/main/docs/design/products.md#variants-and-offers) cost different amounts"},
+          "price_to": {"type": "number", "description": "The highest then"},
+          "currency": {"type": "string", "description": "By the three letters of ISO 4217", "examples": ["EUR"]},
+          "availability": {
+            "type": "string",
+            "description": "One of [these words](https://github.com/gotry-io/webb/blob/main/docs/design/products.md#availability). What can be had now begins with `in stock`, and nothing else does",
+            "examples": ["in stock", "in stock, limited", "pre-order", "out of stock"]
+          }
+        }
       },
       "Answered": {
         "type": "object",

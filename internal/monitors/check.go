@@ -302,7 +302,7 @@ func (c *check) remake(p *store.Watched) error {
 	if err != nil {
 		return err
 	}
-	page, err := c.crawler.Reader.Remake(c.ctx, &fetch.Response{URL: from.Final, Type: from.Type, Body: from.Original, At: from.At}, c.def.Page)
+	page, err := c.crawler.Reader.Remake(c.ctx, from.URL, &fetch.Response{URL: from.Final, Type: from.Type, Body: from.Original, At: from.At}, c.def.Page)
 	if err != nil {
 		p.Asked = ""
 		return c.ctx.Err()
@@ -341,7 +341,7 @@ func (c *check) unread(judged []byte) (jsontext.Value, error) {
 func (c *check) whole(page *scrape.Page) error {
 	o := c.def.Page
 	o.Whole = true
-	all, err := c.crawler.Reader.Remake(c.ctx, &fetch.Response{URL: page.FinalURL, Status: page.Status, Type: page.ContentType, Body: page.Original, At: page.ReadAt}, o)
+	all, err := c.crawler.Reader.Remake(c.ctx, page.URL, &fetch.Response{URL: page.FinalURL, Status: page.Status, Type: page.ContentType, Body: page.Original, At: page.ReadAt}, o)
 	if err != nil {
 		return c.ctx.Err()
 	}
