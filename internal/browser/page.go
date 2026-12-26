@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/chromedp/cdproto/cdp"
+	"github.com/chromedp/cdproto/dom"
 	"github.com/chromedp/cdproto/emulation"
 	devfetch "github.com/chromedp/cdproto/fetch"
 	"github.com/chromedp/cdproto/inspector"
@@ -191,6 +192,10 @@ func answer(r *network.Response) *fetch.Response {
 func (p *page) prepare(agent string) error {
 	p.underWay, p.known, p.shown = map[network.RequestID]time.Time{}, map[cdp.LoaderID]*document{}, &document{}
 	if err := chromedp.Listen(p.ctx, p.listen); err != nil {
+		return err
+	}
+	// chromedp keeps a copy of the page's elements, for functions that webb does not use.
+	if _, err := chromedp.Call(p.ctx, dom.Disable, cdp.Empty{}); err != nil {
 		return err
 	}
 	window := desktop

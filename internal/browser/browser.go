@@ -197,7 +197,9 @@ var unwanted = []string{
 func (b *Browser) start(ctx context.Context) error {
 	if b.o.URL != "" {
 		agent, _, err := b.run(ctx, func() (context.Context, context.CancelFunc) {
-			return remote.NewAllocator(context.Background(), b.o.URL)
+			root, end := remote.NewAllocator(context.Background(), b.o.URL)
+			first, shut := chromedp.NewContext(root)
+			return first, func() { shut(); end() }
 		})
 		b.agent = b.named(agent)
 		return err
@@ -209,7 +211,7 @@ func (b *Browser) start(ctx context.Context) error {
 			options = append(options, chromedp.UserAgent(b.agent))
 		}
 		agent, version, err := b.run(ctx, func() (context.Context, context.CancelFunc) {
-			return chromedp.NewExecAllocator(context.Background(), options...)
+			return launch(context.Background(), options...)
 		})
 		switch {
 		case err != nil:
@@ -234,12 +236,14 @@ func (b *Browser) named(agent string) string {
 	return strings.Replace(agent, "HeadlessChrome/", "Chrome/", 1) + " " + product
 }
 
-// by gives a page a browser context of its own, whose way out is a gate.
+// by gives a page a browser context of its own, whose way out is a gate. What the page logs
+// is not told.
 func by(gate *fetch.Gate) chromedp.ContextOption {
-	return chromedp.WithNewBrowserContext(func(p *target.CreateBrowserContextParams) {
+	own := chromedp.WithNewBrowserContext(func(p *target.CreateBrowserContextParams) {
 		p.ProxyServer = gate.Address
 		p.ProxyBypassList = "<-loopback>" // or the browser would go to this machine directly
 	})
+	return func(c *chromedp.Context) { own(c); chromedp.WithRuntimeDisabled()(c) }
 }
 
 // options are those of the browser webb starts: it has no way out but the gates of its pages.
@@ -267,9 +271,7 @@ func (b *Browser) options() []chromedp.ExecAllocatorOption {
 func (b *Browser) run(ctx context.Context, open func() (context.Context, context.CancelFunc)) (agent, version string, err error) {
 	limited, cancel := context.WithTimeout(ctx, b.most)
 	defer cancel()
-	root, end := open()
-	running, shut := chromedp.NewContext(root)
-	stop := func() { shut(); end() }
+	running, stop := open()
 	started := context.AfterFunc(limited, stop)
 	agent, err = chromedp.Run(running, chromedp.Evaluate[string]("navigator.userAgent"))
 	if err == nil {

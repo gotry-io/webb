@@ -62,10 +62,8 @@ func (b *Browser) login(ctx context.Context, pages []*url.URL, wait func(context
 		chromedp.Flag("password-store", "basic"),
 		chromedp.Flag("use-mock-keychain", true),
 	}, b.options()...)
-	root, end := chromedp.NewExecAllocator(ctx, append(options, more...)...)
+	first, end := launch(ctx, append(options, more...)...)
 	defer end()
-	first, closeFirst := chromedp.NewContext(root)
-	defer closeFirst()
 	if _, err := chromedp.Run(first, chromedp.Evaluate[bool]("true")); err != nil {
 		return nil, notStarted(ctx, err)
 	}
