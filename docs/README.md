@@ -2,6 +2,8 @@
 
 | Document | Contents |
 |---|---|
+| [guide.md](guide.md) | The way in: from installing webb to a message when a page changes |
+| [recipes/](recipes/README.md) | Tasks people have, each complete: watching, reading, using webb from a program |
 | [vision.md](vision.md) | The problem, who webb is for, what sets it apart, scope and constraints |
 | [architecture.md](architecture.md) | How webb is built: its parts, how a page is read, storage, security, technology, packages |
 | [install.md](install.md) | Installing, running as a service, updating, backing up |

@@ -1,0 +1,186 @@
+# Guide
+
+webb reads web pages: once, when you ask for one, or again and again, to tell you what changed. It is one program that you run yourself, with no account.
+
+This leads from nothing to a message on your phone. The pages read here are public ones, most of them [made for practice](https://toscrape.com), so every command can be tried as it stands.
+
+1. [Install webb](#1-install-webb)
+2. [Read a page](#2-read-a-page)
+3. [Take values from a page](#3-take-values-from-a-page)
+4. [Read a site](#4-read-a-site)
+5. [Run a server](#5-run-a-server)
+6. [Be told when a page changes](#6-be-told-when-a-page-changes)
+7. [Give webb to an AI assistant](#7-give-webb-to-an-ai-assistant)
+
+## 1. Install webb
+
+With [Go](https://go.dev/dl/):
+
+```bash
+go install github.com/gotry-io/webb/cmd/webb@latest
+```
+
+If your terminal does not find `webb` afterwards, call it as `~/go/bin/webb`, or add that folder to your `PATH`. [Other ways to install it](install.md), Docker among them.
+
+Many pages are put together by scripts, and to read those webb uses the Chrome or Chromium on your machine. There is nothing to set up.
+
+## 2. Read a page
+
+```bash
+webb scrape https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html
+```
+
+```markdown
+…
+
+# A Light in the Attic
+
+£51.77
+
+In stock (22 available)
+
+…
+
+## Product Information
+
+| UPC | a897fe39b1053632 |
+|---|---|
+| Product Type | Books |
+| Price (excl. tax) | £51.77 |
+…
+```
+
+That is the page's main content as Markdown, without its header, navigation and footer. A PDF, a Word file or a spreadsheet is read the same way.
+
+A page that cannot be read is never passed off as one that was:
+
+```bash
+webb scrape https://books.toscrape.com/no-such-book
+```
+
+```text
+webb: https://books.toscrape.com/no-such-book: not_found: the page does not exist: status 404
+```
+
+The word after the address is one of a [short list](design/reading.md#failures), and the command ends with status 1, so a script can rely on both.
+
+## 3. Take values from a page
+
+A program seldom wants the text. It wants the price:
+
+```bash
+webb scrape https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html \
+  --fields title=h1 --fields price=.price_color --fields stock=.availability
+```
+
+```json
+{"price":"£51.77","stock":"In stock (22 available)","title":"A Light in the Attic"}
+```
+
+Each field is a name and a CSS selector. To find one, open the page in your browser, right-click the price and choose "Inspect". The browser shows `<p class="price_color">`, and `.price_color` is its selector. [All that a field can be](design/extraction.md#fields), such as a link's address or a value in the page's JSON.
+
+## 4. Read a site
+
+```bash
+webb crawl https://quotes.toscrape.com --limit 5 --output quotes
+```
+
+```text
+quotes/quotes.toscrape.com/index.md
+quotes/quotes.toscrape.com/tag/deep-thoughts/page/1/index.md
+quotes/quotes.toscrape.com/login.md
+quotes/quotes.toscrape.com/tag/change/page/1/index.md
+quotes/quotes.toscrape.com/author/Albert-Einstein/index.md
+webb: 5 pages read, 0 could not be
+webb: 42 more pages were found; --limit reads more
+```
+
+This writes a Markdown file for each page to the folder `quotes`. webb finds the pages in the site's sitemap and in its links, and keeps to its `robots.txt`. Without `--limit` it stops after 100. [How far a crawl goes](design/crawling.md#which-addresses-belong).
+
+## 5. Run a server
+
+The commands so far read once and forget. A server reads again and again, and answers programs.
+
+What it finds is to reach your phone, and the shortest way is [ntfy](https://ntfy.sh), which sends messages without an account. Make up a topic that nobody would guess, since whoever knows it can read along:
+
+```bash
+export WEBB_NOTIFY_PHONE=ntfy://ntfy.sh/my-webb-7c1f
+webb serve
+```
+
+```text
+… msg="webb listens" address=http://127.0.0.1:9322 …
+```
+
+Then open `https://ntfy.sh/my-webb-7c1f` in a browser, or subscribe to the topic in ntfy's app. `phone` is now the name of a place to send to. [Email, Slack, Telegram, Discord and your own programs](design/notifications.md#destinations) are named the same way.
+
+The server answers this machine only. Leave it running, and open a second terminal:
+
+```bash
+curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://quotes.toscrape.com/random"}'
+```
+
+This is the page as JSON. The options are those of the command line, under the same names: [everything the API has](design/api.md).
+
+## 6. Be told when a page changes
+
+To see it work at once, watch something that changes every minute, such as the list of new releases on PyPI:
+
+```bash
+webb monitor add releases https://pypi.org/rss/updates.xml \
+  --entries '{}' --schedule "every 1m" --notify phone
+```
+
+`--entries '{}'` has the feed compared entry by entry. The first check takes in what is there already and tells nobody. The next one that finds something new sends a message, usually within two minutes:
+
+```text
+releases: PyPI recent updates changed
+
+https://pypi.org/rss/updates.xml · 26 Dec 2026, 09:41 UTC
++ probeowl 0.3.2
+  description: Validate production data across databases and APIs, safely.
+  published: Sat, 26 Dec 2026 09:41:14 GMT
+  url: https://pypi.org/project/probeowl/0.3.2/
+…
+```
+
+That is enough of that one:
+
+```bash
+webb monitor delete releases
+```
+
+Now a page that matters to you:
+
+```bash
+webb monitor add pricing https://example.com/pricing --schedule "every 30m" --notify phone
+```
+
+You hear of it when its text changes, with the lines from before and after. A page that differs is read a second time first, so that a passing glitch is not told as a change. When the page cannot be read three times in a row, you are told that too.
+
+| To | Do |
+|---|---|
+| see your monitors | `webb monitor list` |
+| check one now, and see whether the page can be read | `webb monitor check pricing` |
+| see what changed | `webb changes pricing` |
+| watch a value and not the text | add `--fields price=.price` |
+| hear only of what matters | add `--notify-when "price falls by 5%"` ([conditions](design/monitoring.md#conditions)) |
+| watch a whole site | add `--site` |
+| check at other times | `--schedule "weekdays at 9:00" --timezone Europe/Berlin` ([schedules](design/monitoring.md#schedules)) |
+
+The server checks for as long as it runs. To have it start with your machine, [run it as a service](install.md#running-as-a-service).
+
+## 7. Give webb to an AI assistant
+
+```bash
+claude mcp add --scope user webb -- webb mcp
+```
+
+adds webb to Claude Code, and [other assistants](mcp.md) take as little. The assistant can then read any page you name, look for pages on a site, and read whole sites. With `--server http://127.0.0.1:9322` after `webb mcp`, it can also [watch pages](mcp.md#let-it-watch-pages) for you.
+
+## Where to go from here
+
+- [Recipes](recipes/README.md): a price, new releases, a page behind a login, a site for a search index, a webhook, a client in Python or TypeScript
+- You watch pages with changedetection.io already: [bring them along](recipes/watching.md#coming-from-changedetectionio)
+- `webb help <command>` lists every option, and the [API's documentation](design/api.md) explains each
+- When every page is refused as `address_not_allowed`, there is a [VPN client in the way](install.md#behind-a-tunnel)

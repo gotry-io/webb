@@ -1,0 +1,231 @@
+# Watch and be told
+
+These need a [server that runs](../guide.md#5-run-a-server) and knows a destination called `phone`.
+
+## A price falls, or a product is back
+
+Take the values first. When this prints what you see on the page, the rules are right:
+
+```bash
+webb scrape https://shop.example.com/lamp --fields price=.price --fields stock=.stock
+```
+
+```json
+{"price":"€64.00","stock":"In stock"}
+```
+
+Then watch them, and say when it matters:
+
+```bash
+webb monitor add lamp https://shop.example.com/lamp \
+  --fields price=.price --fields stock=.stock \
+  --schedule "every 1h" --notify phone \
+  --notify-when "price below 50 and stock has 'In stock'"
+```
+
+```text
+lamp: Desk lamp Arc changed
+
+https://shop.example.com/lamp · 26 Dec 2026, 09:44 UTC
+price below 50 and stock has 'In stock': price €59.00 → €49.00, stock In stock → In stock
+```
+
+- You are told when it comes to be so. With `--dry-run` nothing is written, and webb says whether it is so already and which number it takes for the price.
+- `price falls by 5%` counts from the highest price since you were last told, so many small steps count too. `stock has 'In stock'` alone tells when a product is back. [All conditions](../design/monitoring.md#conditions).
+- Nothing on the page to name the price by? Most shops describe their products to search engines, in JSON that often stays the same when the page is redesigned:
+
+  ```bash
+  webb scrape https://shop.example.com/lamp \
+    --fields 'price={"selector": "script[type=\"application/ld+json\"]", "path": "offers.price"}'
+  ```
+
+  ```json
+  {"price":"64.00"}
+  ```
+
+## A new release, post or video
+
+Where there is a feed, no rule is needed:
+
+```bash
+webb monitor add caddy https://github.com/caddyserver/caddy/releases.atom \
+  --entries '{}' --schedule "every 6h" --notify phone
+```
+
+| Of | The feed is |
+|---|---|
+| releases on GitHub | `https://github.com/<owner>/<repository>/releases.atom` |
+| releases on PyPI | `https://pypi.org/rss/project/<name>/releases.xml` |
+| a YouTube channel | `https://www.youtube.com/feeds/videos.xml?channel_id=<id>` |
+
+Many sites name their feed in the page's head, where only programs look:
+
+```bash
+webb scrape https://go.dev/blog/ --fields 'feed=link[type="application/atom+xml"]@href'
+```
+
+```json
+{"feed":"https://go.dev/blog/feed.atom"}
+```
+
+For RSS it is `application/rss+xml`.
+
+## A new job offer, or anything else in a list
+
+Without a feed, a rule says what an entry is, by which field one is known from another, and what to take of it. In a file, `monitors.yaml`, it is easier to read than on one line:
+
+```yaml
+monitors:
+  jobs:
+    urls: [https://example.com/jobs]
+    page:
+      entries:
+        selector: .job
+        key: url
+        fields:
+          title: a
+          place: .place
+          url: a@href
+    schedule: every 1h
+    notify: [phone]
+    notify_when: ["title has 'engineer'"]
+```
+
+```bash
+webb monitor apply monitors.yaml
+```
+
+Of two offers that came, one is about an engineer:
+
+```text
+jobs: Jobs changed
+
+https://example.com/jobs · 26 Dec 2026, 09:45 UTC
+title has 'engineer'
++ Frontend engineer
+  place: Hamburg
+  url: https://example.com/jobs/127
+  and 1 new entry that meets no condition
+```
+
+Leave `notify_when` out to be told of every new entry. An entry that disappears is not told of. Where that matters, watch the page's text, without `entries`.
+
+## Terms, a policy or documentation change
+
+```bash
+webb monitor add terms https://example.com/terms https://example.com/privacy \
+  --schedule "daily at 9:00" --timezone Europe/Berlin --notify phone
+```
+
+```text
+terms: Terms of service changed
+
+https://example.com/terms · 26 Dec 2026, 10:45 CET
+Terms of service > 3. Your data
+- We keep your data for 30 days after you cancel, and delete it then.
++ We keep your data for 90 days after you cancel, and delete it then.
+
+Terms of service > 4. Changes
+- We tell you of changes to these terms two weeks before.
++ We tell you of changes to these terms when we make them.
+```
+
+The date a page says it was updated does not count by itself. A PDF, such as a price list, is watched like any page, and a table in it is compared row by row.
+
+A whole site, with the pages that are new and those that are gone:
+
+```bash
+webb monitor add docs https://docs.example.com/guide --site --limit 500 \
+  --schedule "daily at 9:00" --timezone Europe/Berlin --notify phone
+```
+
+```text
+docs: 1 changed, 1 new
+
+Update (https://docs.example.com/guide/update) is new · 26 Dec 2026, 10:45 CET
+
+Backup (https://docs.example.com/guide/backup) changed · 26 Dec 2026, 10:45 CET
+Backup
+- Everything is in one directory. Copy it every night.
++ Everything is in one directory. Copy it every night, and once a week to another machine.
+```
+
+## Fewer messages
+
+A page that keeps changing in ways that do not matter to you, by a visitor counter for example, is cut down to what does:
+
+```bash
+webb monitor add pricing https://example.com/pricing --include .plans \
+  --schedule "every 30m" --notify phone
+```
+
+- `--include` takes some elements and `--exclude` leaves some out. `--fields` compares single values and nothing around them.
+- What both readings of a page do not agree on, and "3 hours ago" that becomes "4 hours ago", is [left out already](../design/monitoring.md#what-does-not-count). `webb monitor show pricing --pages` lists what was.
+- `--schedule "every 15m from 8:00 to 18:00 on weekdays"` keeps the messages to these hours.
+
+## Changes in a spreadsheet
+
+Every change is kept, for 30 days unless `--keep-days` says otherwise. [`jq`](https://jqlang.org) makes rows of them:
+
+```bash
+webb changes lamp --json --last 1000 |
+  jq -r '. as $c | .difference.fields[]? | [$c.at, $c.url, .name, .old, .new] | @csv' > changes.csv
+```
+
+```text
+"2026-12-26T09:44:13.77Z","https://shop.example.com/lamp","price","€64.00","€59.00"
+"2026-12-26T09:44:17.57Z","https://shop.example.com/lamp","price","€59.00","€49.00"
+```
+
+To add rows as changes come, [follow them](programs.md#follow-changes-without-a-webhook).
+
+## Monitors in a file, kept in Git
+
+Write what the server has to a file:
+
+```bash
+webb monitor show lamp terms docs > monitors.yaml
+```
+
+Change it, such as `every 1h` to `every 30m`, and see what that would do:
+
+```bash
+webb monitor apply monitors.yaml --dry-run
+```
+
+```text
+changed    lamp: schedule (every 1h, now every 30m)
+  https://shop.example.com/lamp  Desk lamp Arc
+  so already: price below 50 and stock has 'In stock': price €49.00, stock In stock, read as 49
+unchanged  terms
+unchanged  docs
+In none of the files, and left as they are: caddy, jobs, pricing
+```
+
+Without `--dry-run` it is done.
+
+A destination stands in the file by its name and not by its address, which is a secret. The values of headers are secrets too: they are shown as `…`, and a file that still holds this mark is refused. [More about files](../design/cli.md#monitors-in-a-file).
+
+## Coming from changedetection.io
+
+Make a backup there, under Backups, and download it. webb makes a file of monitors from it:
+
+```bash
+webb import changedetection backup.zip > monitors.yaml
+webb monitor apply monitors.yaml --dry-run
+```
+
+```yaml
+  # Terms of service
+  # trigger_text: webb tells when this comes to be so, and not at each change while it is so. If --dry-run says “so already”, take notify_when out to be told of every change
+  example.com-terms:
+    urls:
+    - https://example.com/terms
+    page:
+      content: all
+    schedule: every 3h
+    notify_when:
+    - page has '90 days'
+```
+
+Read the file before you apply it without `--dry-run`: a comment at each monitor says what came over differently, and what did not. Its top lists the [destinations](../design/notifications.md#destinations) your server needs, and secrets such as headers are left for you to fill in. [What becomes of each option](../design/import.md).

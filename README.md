@@ -194,6 +194,8 @@ The word after the address is one of a [short list](docs/design/reading.md#failu
 
 ## Documentation
 
+- [Guide](docs/guide.md): from nothing to a message when a page changes
+- [Recipes](docs/recipes/README.md): prices, releases, logins, a search index, webhooks, clients
 - [Vision](docs/vision.md): what webb is for, and what it is not
 - [Architecture](docs/architecture.md) and [design documents](docs/design/README.md)
 - [Decision records](docs/adr/README.md)

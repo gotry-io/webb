@@ -1,0 +1,30 @@
+# Recipes
+
+Tasks people have, each complete. Put your own addresses in place of `example.com`, and try a rule with `webb scrape` before a monitor uses it. New to webb: the [guide](../guide.md) comes first.
+
+**[Watch and be told](watching.md)**
+
+- [A price falls, or a product is back](watching.md#a-price-falls-or-a-product-is-back)
+- [A new release, post or video](watching.md#a-new-release-post-or-video)
+- [A new job offer, or anything else in a list](watching.md#a-new-job-offer-or-anything-else-in-a-list)
+- [Terms, a policy or documentation change](watching.md#terms-a-policy-or-documentation-change)
+- [Fewer messages](watching.md#fewer-messages)
+- [Changes in a spreadsheet](watching.md#changes-in-a-spreadsheet)
+- [Monitors in a file, kept in Git](watching.md#monitors-in-a-file-kept-in-git)
+- [Coming from changedetection.io](watching.md#coming-from-changedetectionio)
+
+**[Read](reading.md)**
+
+- [A site for a search index or a model](reading.md#a-site-for-a-search-index-or-a-model)
+- [A PDF, a spreadsheet or a Word file](reading.md#a-pdf-a-spreadsheet-or-a-word-file)
+- [A list as a table](reading.md#a-list-as-a-table)
+- [A page behind a login](reading.md#a-page-behind-a-login)
+- [A page that needs a click](reading.md#a-page-that-needs-a-click)
+- [A page in another language, or as a phone shows it](reading.md#a-page-in-another-language-or-as-a-phone-shows-it)
+- [When a site refuses](reading.md#when-a-site-refuses)
+
+**[Use webb from a program](programs.md)**
+
+- [Receive changes in Python or Node](programs.md#receive-changes)
+- [Follow changes without a webhook](programs.md#follow-changes-without-a-webhook)
+- [A client in Python](programs.md#a-client-in-python) or [in TypeScript](programs.md#a-client-in-typescript)
