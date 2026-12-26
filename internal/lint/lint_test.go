@@ -29,6 +29,9 @@ type boundary struct {
 var boundaries = []boundary{
 	{"time", []string{"Now", "Since", "Until", "Sleep", "After", "AfterFunc", "NewTimer", "NewTicker", "Tick"}, []string{"internal/clock"}, "tests control the time"},
 	{"net", []string{"Dial", "DialTimeout"}, nil, "connections are opened where their address is checked"},
+	{"net", []string{"Dialer"}, []string{"internal/address", "internal/fetch", "internal/browser"}, "connections are opened by internal/fetch, and the one to a browser by internal/browser"},
+	{"crypto/tls", []string{"Dial", "DialWithDialer", "Dialer"}, []string{"internal/fetch"}, "connections are opened by internal/fetch"},
+	{"net/http", []string{"Client", "DefaultClient", "Get", "Head", "Post", "PostForm", "Transport", "DefaultTransport"}, []string{"internal/fetch"}, "requests are made by internal/fetch"},
 	{"os", []string{"Getenv", "LookupEnv", "Environ"}, []string{"cmd/webb"}, "the environment is read in one place"},
 	{"database/sql", nil, []string{"internal/store"}, "only the store touches the database"},
 	{module + "internal/api", nil, []string{"cmd/webb"}, "the command puts the parts together"},

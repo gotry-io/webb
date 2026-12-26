@@ -77,7 +77,7 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/failure` | The failure codes and their meaning |
 | `internal/wire` | Requests as JSON: read strictly, with durations as text |
 | `internal/address` | Which addresses may be reached, and the one form each is written in |
-| `internal/fetch` | Every HTTP request: spacing, redirects, limits, and telling a refusal from a page |
+| `internal/fetch` | Every HTTP request, and every other connection: spacing, redirects, limits, and telling a refusal from a page |
 | `internal/browser` | Chromium: finding or connecting to it, loading a page, screenshots |
 | `internal/content` | Turning a response into Markdown, HTML, links and metadata |
 | `internal/document` | Turning PDF and Office documents, CSV files and feeds into HTML pages |
@@ -88,4 +88,4 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/crawls` | Crawls that run on a server: starting, going on after a restart, cancelling, expiring |
 | `internal/api` | The HTTP API |
 
-`internal/lint` checks the boundaries: only `internal/clock` reads the time, only `internal/fetch` makes requests, only `internal/store` opens the database, and only `cmd/webb` puts the parts together.
+`internal/lint` checks the boundaries: only `internal/clock` reads the time, only `internal/fetch` makes requests and opens connections, but for the one to a browser, only `internal/store` opens the database, and only `cmd/webb` puts the parts together.

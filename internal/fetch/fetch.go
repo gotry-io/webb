@@ -218,14 +218,14 @@ func (c *Client) send(ctx context.Context, u *url.URL, r Request, jar *cookiejar
 	}
 	resp, err := transport.RoundTrip(req)
 	if err != nil {
-		return nil, connection(ctx, u.Hostname(), err)
+		return nil, Broken(ctx, u.Hostname(), err)
 	}
 	defer resp.Body.Close()
 	jar.SetCookies(u, resp.Cookies())
 	out := &Response{URL: u.String(), Status: resp.StatusCode, Type: resp.Header.Get("Content-Type"), Header: resp.Header, At: c.clock.Now()}
 	out.Body, err = io.ReadAll(io.LimitReader(resp.Body, MaxBody+1))
 	if err != nil {
-		return nil, broken(ctx, u.Hostname(), out.Status, err)
+		return nil, cutShort(ctx, u.Hostname(), out.Status, err)
 	}
 	if len(out.Body) > MaxBody {
 		return nil, failure.New(failure.TooLarge, "%s sent more than %d MB", u.Hostname(), MaxBody>>20).WithStatus(out.Status)
@@ -260,9 +260,9 @@ func AcceptLanguage(languages []string) string {
 	return strings.Join(parts, ",")
 }
 
-// connection is why no answer came, in words that name the host and no address of this
-// machine's own.
-func connection(ctx context.Context, host string, err error) error {
+// Broken is why a connection to a host brought no answer, in words that name the host and
+// no address of this machine's own.
+func Broken(ctx context.Context, host string, err error) error {
 	if f := failure.Of(err); f != nil {
 		return f
 	}
@@ -287,8 +287,8 @@ func connection(ctx context.Context, host string, err error) error {
 	return failure.New(failure.Network, "%s gave no answer: %w", host, err)
 }
 
-// broken is why a body did not come whole.
-func broken(ctx context.Context, host string, status int, err error) error {
+// cutShort is why a body did not come whole.
+func cutShort(ctx context.Context, host string, status int, err error) error {
 	if f := ended(ctx, host); f != nil {
 		return f
 	}

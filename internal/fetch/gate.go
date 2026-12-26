@@ -28,13 +28,12 @@ import (
 type Gate struct {
 	Address string // what the browser is given as its proxy
 
-	guard    *address.Guard
-	upstream *url.URL // the user's proxy, nil for none
-	browser  netip.Addr
-	plain    *httputil.ReverseProxy
-	server   *http.Server
-	ctx      context.Context
-	cancel   context.CancelFunc
+	client  *Client
+	browser netip.Addr
+	plain   *httputil.ReverseProxy
+	server  *http.Server
+	ctx     context.Context
+	cancel  context.CancelFunc
 
 	mu      sync.Mutex
 	refused map[string]error // the hosts it refused, and why
@@ -47,11 +46,11 @@ func (c *Client) Gate(ctx context.Context, here, browser netip.Addr) (*Gate, err
 	if err != nil {
 		return nil, fmt.Errorf("opening the browser's way out: %w", err)
 	}
-	g := &Gate{Address: "http://" + l.Addr().String(), guard: c.guard, upstream: c.proxy, browser: browser.Unmap(), refused: map[string]error{}}
+	g := &Gate{Address: "http://" + l.Addr().String(), client: c, browser: browser.Unmap(), refused: map[string]error{}}
 	g.ctx, g.cancel = context.WithCancel(ctx)
 	g.plain = &httputil.ReverseProxy{
 		Rewrite:   func(r *httputil.ProxyRequest) { r.Out.Host = r.In.Host },
-		Transport: &http.Transport{DisableCompression: true, IdleConnTimeout: 30 * time.Second, DialContext: g.dial},
+		Transport: &http.Transport{DisableCompression: true, IdleConnTimeout: 30 * time.Second, DialContext: c.connect},
 		// A host that cannot be reached answers nothing: an answer of the gate's own
 		// would pass for the host's.
 		ErrorHandler: func(_ http.ResponseWriter, r *http.Request, err error) {
@@ -98,7 +97,7 @@ func (g *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	to, err := address.Parse(r.URL.String())
 	if err == nil {
-		err = g.guard.Check(to)
+		err = g.client.guard.Check(to)
 	}
 	if err != nil {
 		g.refuse(r.URL.Hostname(), err)
@@ -107,30 +106,15 @@ func (g *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	g.plain.ServeHTTP(w, r)
 }
 
-// dial connects to addr, itself or through the user's proxy.
-func (g *Gate) dial(ctx context.Context, network, addr string) (net.Conn, error) {
-	if g.upstream == nil {
-		return g.guard.Dial(ctx, network, addr)
-	}
-	host, _, err := net.SplitHostPort(addr)
-	if err != nil {
-		return nil, err
-	}
-	if err := g.guard.Resolves(ctx, host); err != nil {
-		return nil, err
-	}
-	return throughProxy(ctx, g.upstream, addr)
-}
-
 // tunnel connects the browser to addr: every https request and every WebSocket.
 func (g *Gate) tunnel(w http.ResponseWriter, addr string) {
 	host, _, err := net.SplitHostPort(addr)
 	if err == nil {
-		err = g.guard.Check(&url.URL{Scheme: "https", Host: addr})
+		err = g.client.guard.Check(&url.URL{Scheme: "https", Host: addr})
 	}
 	var out net.Conn
 	if err == nil {
-		out, err = g.dial(g.ctx, "tcp", addr)
+		out, err = g.client.connect(g.ctx, "tcp", addr)
 	}
 	if err != nil {
 		g.refuse(host, err)
@@ -205,9 +189,26 @@ func throughProxy(ctx context.Context, via *url.URL, addr string) (net.Conn, err
 		conn.Close()
 		return nil, fmt.Errorf("the proxy: %w", err)
 	}
-	if resp.StatusCode != http.StatusOK || reader.Buffered() > 0 {
+	if resp.StatusCode != http.StatusOK {
 		conn.Close()
 		return nil, errors.New("the proxy does not connect to " + addr + ": " + resp.Status)
 	}
+	if reader.Buffered() > 0 {
+		return begun{conn, reader}, nil
+	}
 	return conn, nil
+}
+
+// A begun connection is one whose host spoke first, as a mail server does, and was heard
+// along with the proxy's answer.
+type begun struct {
+	net.Conn
+	reader *bufio.Reader
+}
+
+func (c begun) Read(b []byte) (int, error) { return c.reader.Read(b) }
+
+func (c begun) CloseWrite() error {
+	closeWrite(c.Conn)
+	return nil
 }
