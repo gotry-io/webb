@@ -8,8 +8,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"sync"
-	"syscall"
 
 	"github.com/chromedp/chromedp"
 )
@@ -25,64 +23,35 @@ const (
 // launch is a browser of this machine as chromedp has it, which starts with the first use.
 // ended is how its process ended, once the browser is stopped.
 func launch(ctx context.Context, options ...chromedp.ExecAllocatorOption) (first context.Context, stop context.CancelFunc, ended func() string) {
-	r := &relay{}
-	root, end := chromedp.NewExecAllocator(ctx, append(options, chromedp.ModifyCmdFunc(r.join))...)
-	// The options of a browser are applied when its process runs.
-	first, shut := chromedp.NewContext(root, chromedp.WithBrowserOption(func(*chromedp.Browser) { r.close() }))
-	return first, func() { shut(); end(); r.close() }, func() string {
-		if r.cmd == nil || r.cmd.ProcessState == nil {
+	var browser *exec.Cmd
+	root, end := chromedp.NewExecAllocator(ctx, append(options, chromedp.ModifyCmdFunc(func(cmd *exec.Cmd) {
+		browser = cmd
+		endWithWebb(cmd)
+		relay(cmd)
+	}))...)
+	first, shut := chromedp.NewContext(root)
+	return first, func() { shut(); end() }, func() string {
+		if browser == nil || browser.ProcessState == nil {
 			return ""
 		}
-		return r.cmd.ProcessState.String()
+		return browser.ProcessState.String()
 	}
 }
 
-// A relay stands between a browser and chromedp, which takes in whatever it is told, and
-// passes on what is no more than webb has use for.
-type relay struct {
-	cmd  *exec.Cmd // the browser's
-	mu   sync.Mutex
-	in   *os.File // where the browser writes, which is open here until it has it
-	over bool     // it has it, or never will
-}
-
-func (r *relay) close() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.over = true
-	r.in.Close()
-}
-
-// join puts the relay in the place of the pipe that the browser is to write to, its file
-// descriptor 4. What is written there reaches the pipe through the relay.
-func (r *relay) join(cmd *exec.Cmd) {
-	endWithWebb(cmd)
-	r.cmd = cmd
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.over {
-		cmd.Err = context.Canceled
-		return
-	}
-	const out = 4 - 3 // among ExtraFiles
-	from, in, err := os.Pipe()
+// relay stands between a browser and chromedp, which takes in whatever it is told, and
+// passes on what is no more than webb has use for: what the browser writes to its file
+// descriptor 4 goes through a pipe of webb's before it reaches chromedp's.
+func relay(cmd *exec.Cmd) {
+	from, to, err := os.Pipe()
 	if err != nil {
 		cmd.Err = err
 		return
 	}
-	// chromedp closes its own once the browser runs.
-	syscall.ForkLock.RLock()
-	fd, err := syscall.Dup(int(cmd.ExtraFiles[out].Fd()))
-	if err == nil {
-		syscall.CloseOnExec(fd)
-	}
-	syscall.ForkLock.RUnlock()
-	if err != nil {
-		cmd.Err = errors.Join(err, from.Close(), in.Close())
-		return
-	}
-	r.in, cmd.ExtraFiles[out] = in, in
-	go pass(os.NewFile(uintptr(fd), "browser"), from)
+	// The files change places, so that chromedp closes the one the browser is given as it
+	// would its own: once the browser has it, or never will.
+	const out = 4 - 3 // among ExtraFiles
+	*to, *cmd.ExtraFiles[out] = *cmd.ExtraFiles[out], *to
+	go pass(to, from)
 }
 
 // pass passes on what a browser says until one side ends: the answers to what it was asked,

@@ -427,20 +427,22 @@ func TestABrowserThatEndsAsItStarts(t *testing.T) {
 func TestAStartThatNobodyWaitsFor(t *testing.T) {
 	t.Parallel()
 	b := local(t, &address.Guard{Private: true})
-	gone, cancel := context.WithCancel(t.Context())
-	cancel()
-	taken := make(chan error, 1)
-	go func() {
-		_, _, err := b.take(gone)
-		taken <- err
-	}()
-	select {
-	case err := <-taken:
-		if !errors.Is(err, context.Canceled) {
-			t.Errorf("a start for nobody: %v", err)
+	for _, after := range []time.Duration{0, time.Millisecond, 3 * time.Millisecond, 10 * time.Millisecond, 100 * time.Millisecond} {
+		gone, cancel := context.WithTimeout(t.Context(), after)
+		defer cancel()
+		taken := make(chan error, 1)
+		go func() {
+			_, _, err := b.take(gone)
+			taken <- err
+		}()
+		select {
+		case err := <-taken:
+			if !failure.Is(err, failure.Timeout) {
+				t.Errorf("a start given up after %v: %v", after, err)
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatalf("a start given up after %v never ends", after)
 		}
-	case <-time.After(20 * time.Second):
-		t.Fatal("a start for nobody never ends")
 	}
 	if got, err := b.Show(t.Context(), view(t, written(t, "<p>Text"), scrape.Defaults())); err != nil || !strings.Contains(string(got.Body), "Text") {
 		t.Errorf("the next page: %v", err)
