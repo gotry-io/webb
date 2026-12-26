@@ -1,0 +1,216 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+const secret = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
+
+// A page is a site of one page whose text a test writes, and which takes webhooks.
+type page struct {
+	*httptest.Server
+	mu    sync.Mutex
+	text  string
+	hooks []object
+}
+
+func newPage(t *testing.T, text string) *page {
+	p := &page{text: text}
+	p.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if r.Method == http.MethodPost {
+			var body object
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Error(err)
+			}
+			p.hooks = append(p.hooks, body)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprintf(w, "<title>Plans</title><main><p>%s</p><p>%s</p></main>", p.text, r.Header.Get("X-Key"))
+	}))
+	t.Cleanup(p.Close)
+	return p
+}
+
+func (p *page) write(text string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.text = text
+}
+
+// until asks until an answer is as it should be.
+func until(t *testing.T, at string, ok func(object) bool) object {
+	t.Helper()
+	var body object
+	for range 1000 {
+		if _, body = ask(t, "GET", at, ""); ok(body) {
+			return body
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("%s stays %v", at, body)
+	return nil
+}
+
+func list(body object, name string) []any {
+	l, _ := body[name].([]any)
+	return l
+}
+
+func TestAMonitor(t *testing.T) {
+	s, p := server(t, ""), newPage(t, "one")
+	at := s.URL + "/v1/monitors/plans"
+	definition := fmt.Sprintf(`{"urls": ["%s/"], "page": {"headers": {"X-Key": "hush"}}, "schedule": "every 720h", "notify": ["%s/hook#%s", "team"]}`, p.URL, p.URL, secret)
+	status, body := ask(t, "PUT", at, definition)
+	if status != http.StatusCreated || body["name"] != "plans" || body["schedule"] != "every 720h" {
+		t.Fatalf("%d %v", status, body)
+	}
+	if text := fmt.Sprint(body); strings.Contains(text, "hush") || strings.Contains(text, "MfKQ") || !strings.Contains(text, "X-Key:…") || !strings.Contains(text, "team") {
+		t.Errorf("a monitor is shown as %s", text)
+	}
+	if status, _ := ask(t, "PUT", at, definition); status != http.StatusOK {
+		t.Errorf("written again: %d", status)
+	}
+	checked := func(m object) bool { return m["checked_at"] != nil && m["state"] == "active" }
+	if body := until(t, at, checked); body["pages"] != 1.0 || body["failing"] != 0.0 || body["next_check_at"] == nil || body["error"] != nil {
+		t.Errorf("after its first check: %v", body)
+	}
+
+	_, all := ask(t, "GET", s.URL+"/v1/changes", "")
+	if first := list(all, "changes"); len(first) != 1 || first[0].(object)["kind"] != "new" || first[0].(object)["first"] != true {
+		t.Fatalf("%v", all)
+	}
+	p.write("two")
+	if status, body := ask(t, "POST", at+"/check", ""); status != http.StatusOK {
+		t.Fatalf("%d %v", status, body)
+	}
+	news := until(t, fmt.Sprintf("%s/v1/changes?monitor=plans&cursor=%s", s.URL, all["next_cursor"]), func(b object) bool { return len(list(b, "changes")) > 0 })
+	change := list(news, "changes")[0].(object)
+	if change["kind"] != "changed" || change["title"] != "Plans" || change["difference"] == nil || change["id"] != news["next_cursor"] || change["before"] != nil {
+		t.Errorf("%v", news)
+	}
+
+	// A program that is sent a change gets what one that reads it does.
+	var hooks []object
+	for range 1000 {
+		p.mu.Lock()
+		hooks = p.hooks
+		p.mu.Unlock()
+		if len(hooks) > 0 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if len(hooks) != 1 || hooks[0]["type"] != "page.changed" || !reflect.DeepEqual(hooks[0]["data"], any(change)) {
+		t.Errorf("sent %v, want %v", hooks, change)
+	}
+
+	one := s.URL + "/v1/changes/" + change["id"].(string)
+	if status, body := ask(t, "GET", one, ""); status != http.StatusOK || !strings.Contains(fmt.Sprint(body["before"]), "one") || !strings.Contains(fmt.Sprint(body["after"]), "two") {
+		t.Errorf("%d %v", status, body)
+	}
+	resp, err := http.Get(one + "/original")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	text, _ := io.ReadAll(resp.Body)
+	if h := resp.Header; !strings.Contains(string(text), "<p>two</p>") || h.Get("Content-Type") != "text/html" || h.Get("Content-Disposition") != "attachment" || !strings.Contains(h.Get("Content-Security-Policy"), "sandbox") {
+		t.Errorf("the original: %v %s", h, text)
+	}
+
+	if _, body := ask(t, "GET", at+"/pages", ""); len(list(body, "pages")) != 1 || list(body, "pages")[0].(object)["status"] != "changed" {
+		t.Errorf("%v", body)
+	}
+	if _, body := ask(t, "GET", at+"/checks", ""); len(list(body, "checks")) != 2 || list(body, "checks")[0].(object)["pages"].(object)["changed"] != 1.0 {
+		t.Errorf("%v", body)
+	}
+	if _, body := ask(t, "GET", s.URL+"/v1/changes?last=1", ""); len(list(body, "changes")) != 1 {
+		t.Errorf("the newest change: %v", body)
+	}
+	if _, body := ask(t, "GET", s.URL+"/v1/monitors", ""); len(list(body, "monitors")) != 1 || body["next_cursor"] != nil {
+		t.Errorf("%v", body)
+	}
+	if status, body := ask(t, "POST", at+"/pause", ""); status != http.StatusOK || body["state"] != "paused" || body["next_check_at"] != nil {
+		t.Errorf("%d %v", status, body)
+	}
+	if status, body := ask(t, "POST", at+"/check", ""); status != http.StatusConflict || why(body)["code"] != "paused" {
+		t.Errorf("%d %v", status, body)
+	}
+	if status, body := ask(t, "POST", at+"/resume", ""); status != http.StatusOK || body["state"] != "active" {
+		t.Errorf("%d %v", status, body)
+	}
+	last := fmt.Sprintf("%s/v1/changes?cursor=%s&wait=", s.URL, news["next_cursor"])
+	if _, body := ask(t, "GET", last+"10ms", ""); len(list(body, "changes")) != 0 || body["next_cursor"] != news["next_cursor"] {
+		t.Errorf("waiting for nothing: %v", body)
+	}
+	came := make(chan object, 1)
+	go func() {
+		_, body := ask(t, "GET", last+"1m", "")
+		came <- body
+	}()
+	p.write("three")
+	ask(t, "POST", at+"/check", "")
+	if body := <-came; len(list(body, "changes")) != 1 {
+		t.Errorf("waiting for a change: %v", body)
+	}
+	r, _ := http.NewRequestWithContext(t.Context(), http.MethodDelete, at, nil)
+	if resp, err := http.DefaultClient.Do(r); err != nil || resp.StatusCode != http.StatusNoContent {
+		t.Errorf("%v, %v", resp, err)
+	}
+	if status, body := ask(t, "GET", at, ""); status != http.StatusNotFound || why(body)["code"] != "unknown_monitor" {
+		t.Errorf("%d %v", status, body)
+	}
+}
+
+func TestADestinationThatCannotBeTold(t *testing.T) {
+	s, p := server(t, ""), newPage(t, "one")
+	at := s.URL + "/v1/monitors/plans"
+	// Its own server answers a webhook with something else than 2xx.
+	ask(t, "PUT", at, fmt.Sprintf(`{"urls": ["%s/"], "schedule": "every 720h", "notify": ["%s/none#%s"]}`, p.URL, s.URL, secret))
+	until(t, at, func(m object) bool { return m["checked_at"] != nil && m["state"] == "active" })
+	p.write("two")
+	ask(t, "POST", at+"/check", "")
+	body := until(t, at, func(m object) bool { return m["undelivered"] != nil })
+	if u := list(body, "undelivered")[0].(object); !strings.Contains(u["error"].(string), "403") && !strings.Contains(u["error"].(string), "404") || strings.Contains(u["to"].(string), "MfKQ") || u["next_try_at"] == nil {
+		t.Errorf("%v", u)
+	}
+}
+
+func TestWhatMonitorsRefuse(t *testing.T) {
+	s := server(t, "")
+	for name, test := range map[string]struct {
+		method, path, body string
+		status             int
+		code               string
+	}{
+		"no schedule":              {"PUT", "/monitors/a", `{"urls": ["https://example.com/"]}`, 400, "invalid_request"},
+		"a name of another kind":   {"PUT", "/monitors/a%20b", `{"urls": ["https://example.com/"], "schedule": "every 1h"}`, 400, "invalid_request"},
+		"an unknown destination":   {"PUT", "/monitors/a", `{"urls": ["https://example.com/"], "schedule": "every 1h", "notify": ["none"]}`, 400, "invalid_request"},
+		"a private destination":    {"PUT", "/monitors/a", `{"urls": ["https://example.com/"], "schedule": "every 1h", "notify": ["http://10.0.0.1/#` + secret + `"]}`, 400, "address_not_allowed"},
+		"a monitor that is none":   {"POST", "/monitors/a/check", "", 404, "unknown_monitor"},
+		"pages of none":            {"GET", "/monitors/a/pages", "", 404, "unknown_monitor"},
+		"changes of none":          {"GET", "/changes?monitor=a", "", 404, "unknown_monitor"},
+		"a change that is none":    {"GET", "/changes/12", "", 404, "unknown_change"},
+		"a change without number":  {"GET", "/changes/x/original", "", 404, "unknown_change"},
+		"a cursor that is none":    {"GET", "/changes?cursor=x", "", 400, "invalid_request"},
+		"an unknown parameter":     {"GET", "/changes?monitro=a", "", 400, "invalid_request"},
+		"a wait that is too long":  {"GET", "/changes?wait=2m", "", 400, "invalid_request"},
+		"a beginning and a cursor": {"GET", "/changes?cursor=1&last=2", "", 400, "invalid_request"},
+	} {
+		if status, body := ask(t, test.method, s.URL+"/v1"+test.path, test.body); status != test.status || why(body)["code"] != test.code {
+			t.Errorf("%s: %d %v", name, status, body)
+		}
+	}
+}

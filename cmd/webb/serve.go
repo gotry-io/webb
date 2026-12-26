@@ -15,6 +15,8 @@ import (
 	"github.com/gotry-io/webb/internal/api"
 	"github.com/gotry-io/webb/internal/clock"
 	"github.com/gotry-io/webb/internal/crawls"
+	"github.com/gotry-io/webb/internal/monitors"
+	"github.com/gotry-io/webb/internal/notify"
 	"github.com/gotry-io/webb/internal/site"
 	"github.com/gotry-io/webb/internal/store"
 )
@@ -55,6 +57,10 @@ func serve(ctx context.Context, c *call) error {
 			return err
 		}
 	}
+	named, err := notify.FromEnvironment(c.environ)
+	if err != nil {
+		return err
+	}
 	log := slog.New(slog.NewTextHandler(c.err, nil))
 
 	s, err := store.Open(*data, clock.System{})
@@ -75,7 +81,9 @@ func serve(ctx context.Context, c *call) error {
 	many := site.Crawler{Client: t.client, Reader: site.Bounded(t.reader, maxPages)}
 	runner := crawls.Start(s, many, log)
 	defer runner.Close()
-	answers := &api.Server{Crawler: crawler, Crawls: runner, Store: s, Token: token, Log: log}
+	watcher := monitors.Start(s, many, named, notify.New(t.client), log)
+	defer watcher.Close()
+	answers := &api.Server{Crawler: crawler, Crawls: runner, Monitors: watcher, Store: s, Token: token, Log: log}
 	server := &http.Server{
 		Handler:           answers.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
@@ -84,6 +92,7 @@ func serve(ctx context.Context, c *call) error {
 		IdleTimeout:       2 * time.Minute,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
+	server.RegisterOnShutdown(answers.Leave)
 	ended := make(chan error, 1)
 	go func() { ended <- server.Serve(listener) }()
 	log.Info("webb listens", "address", "http://"+listener.Addr().String(), "data", *data, "version", release())

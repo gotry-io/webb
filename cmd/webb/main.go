@@ -55,7 +55,17 @@ type call struct {
 	flags    *flag.FlagSet
 	args     []string
 	out, err io.Writer
-	env      func(string) string
+	environ  []string // as os.Environ gives it
+}
+
+// env is a variable of the environment, empty when it is not set.
+func (c *call) env(name string) string {
+	for _, entry := range c.environ {
+		if value, ok := strings.CutPrefix(entry, name+"="); ok {
+			return value
+		}
+	}
+	return ""
 }
 
 // A usageError is a command that was not understood.
@@ -69,10 +79,10 @@ var errReported = errors.New("reported")
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr, os.Getenv))
+	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr, os.Environ()))
 }
 
-func run(ctx context.Context, args []string, out, errs io.Writer, env func(string) string) int {
+func run(ctx context.Context, args []string, out, errs io.Writer, environ []string) int {
 	if len(args) == 0 {
 		usage(errs)
 		return mistaken
@@ -89,7 +99,7 @@ func run(ctx context.Context, args []string, out, errs io.Writer, env func(strin
 		if cmd.name != name {
 			continue
 		}
-		c := &call{command: cmd, args: args[1:], out: out, err: errs, env: env, flags: flag.NewFlagSet(name, flag.ContinueOnError)}
+		c := &call{command: cmd, args: args[1:], out: out, err: errs, environ: environ, flags: flag.NewFlagSet(name, flag.ContinueOnError)}
 		c.flags.SetOutput(io.Discard)
 		err := cmd.run(ctx, c)
 		switch wrong, _ := errors.AsType[usageError](err); {

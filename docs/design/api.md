@@ -268,6 +268,7 @@ The names of headers are shown with `…` for their values, and destinations [wi
 - `kind` is `new`, `changed`, `removed`, `failed` when a page cannot be read any more, or `recovered` when it can again. The pages of a monitor's first check are `new` with `"first": true`, and are not sent anywhere.
 - `difference` is [what changed](monitoring.md#what-is-compared), and `error` why a page cannot be read.
 - `next_cursor` is always there. A program keeps it and asks again with it later: it gets every change once, in order, and misses none that is still kept. `?last=20` starts with the newest 20.
+- `?wait=30s`, up to a minute, has the server answer when there is something new, or with an empty list when nothing came in that time.
 - `GET /v1/changes/{id}` adds the page's content `before` and `after`. `GET /v1/changes/{id}/original` is the response it was found in, as the site served it and with its type; it comes as a file to be saved, so that a browser does not run it as a page of the server's.
 
 ## Errors

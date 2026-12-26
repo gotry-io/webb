@@ -23,7 +23,7 @@ func assistant(t *testing.T, at string, args ...string) (answer, errs string) {
 	out, log := &record{}, &record{}
 	ended := make(chan int, 1)
 	go func() {
-		ended <- run(t.Context(), append([]string{"mcp"}, args...), out, log, func(string) string { return "" })
+		ended <- run(t.Context(), append([]string{"mcp"}, args...), out, log, nil)
 	}()
 	fmt.Fprintln(client, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}`)
 	fmt.Fprintf(client, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"scrape","arguments":{"url":%q}}}`+"\n", at)

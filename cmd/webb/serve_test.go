@@ -39,9 +39,9 @@ func serving(t *testing.T, token string, options ...string) (at string, log *rec
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	log, ended := &record{}, make(chan int, 1)
-	env := map[string]string{"WEBB_TOKEN": token, "XDG_DATA_HOME": t.TempDir()}
+	environ := []string{"WEBB_TOKEN=" + token, "XDG_DATA_HOME=" + t.TempDir(), "WEBB_NOTIFY_TEAM=ntfy://ntfy.example/topic"}
 	go func() {
-		ended <- run(ctx, append([]string{"serve", "--listen", "127.0.0.1:0"}, options...), io.Discard, log, func(name string) string { return env[name] })
+		ended <- run(ctx, append([]string{"serve", "--listen", "127.0.0.1:0"}, options...), io.Discard, log, environ)
 	}()
 	for range 1000 {
 		if found := listens.FindStringSubmatch(log.String()); found != nil {

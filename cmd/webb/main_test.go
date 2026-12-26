@@ -16,7 +16,7 @@ import (
 func webb(t *testing.T, args ...string) (out, errs string, status int) {
 	t.Helper()
 	var o, e bytes.Buffer
-	status = run(t.Context(), args, &o, &e, func(string) string { return "" })
+	status = run(t.Context(), args, &o, &e, nil)
 	return o.String(), e.String(), status
 }
 

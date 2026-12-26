@@ -2,6 +2,7 @@
 package api
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
@@ -9,10 +10,12 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -20,6 +23,7 @@ import (
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/crawls"
 	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/monitors"
 	"github.com/gotry-io/webb/internal/scrape"
 	"github.com/gotry-io/webb/internal/site"
 	"github.com/gotry-io/webb/internal/store"
@@ -35,52 +39,89 @@ const (
 
 // The codes of what is wrong with a request beside a page's failures.
 const (
-	unauthorized failure.Code = "unauthorized"
-	forbidden    failure.Code = "forbidden"
-	unknownRoute failure.Code = "unknown_route"
-	unknownCrawl failure.Code = "unknown_crawl"
-	ended        failure.Code = "ended"
-	busy         failure.Code = "busy"
+	unauthorized   failure.Code = "unauthorized"
+	forbidden      failure.Code = "forbidden"
+	unknownRoute   failure.Code = "unknown_route"
+	unknownCrawl   failure.Code = "unknown_crawl"
+	unknownMonitor failure.Code = "unknown_monitor"
+	unknownChange  failure.Code = "unknown_change"
+	ended          failure.Code = "ended"
+	paused         failure.Code = "paused"
+	busy           failure.Code = "busy"
 )
 
 // A Server answers the API.
 type Server struct {
-	Crawler site.Crawler
-	Crawls  *crawls.Runner
-	Store   *store.Store
-	Token   string // empty when the server is reached from this machine only
-	Log     *slog.Logger
+	Crawler  site.Crawler
+	Crawls   *crawls.Runner
+	Monitors *monitors.Runner
+	Store    *store.Store
+	Token    string // empty when the server is reached from this machine only
+	Log      *slog.Logger
 
 	slots chan struct{}
+	here  context.Context // ends when the server stops
+	leave context.CancelFunc
 }
+
+// Leave has the requests answered that wait for something to happen.
+func (s *Server) Leave() { s.leave() }
 
 // A route is one operation. An error it returns is answered.
 type route struct {
 	pattern string
 	answer  func(w http.ResponseWriter, r *http.Request) error
+	query   []string // the parameters it takes in its address
 }
 
 func (s *Server) routes() []route {
 	return []route{
-		{"POST /v1/scrape", s.scrape},
-		{"POST /v1/map", s.mapSite},
-		{"POST /v1/crawls", s.start},
-		{"GET /v1/crawls", s.list},
-		{"GET /v1/crawls/{id}", s.crawl},
-		{"GET /v1/crawls/{id}/pages", s.pages},
-		{"POST /v1/crawls/{id}/cancel", s.cancel},
+		{"POST /v1/scrape", s.scrape, nil},
+		{"POST /v1/map", s.mapSite, nil},
+		{"POST /v1/crawls", s.start, nil},
+		{"GET /v1/crawls", s.list, []string{"cursor"}},
+		{"GET /v1/crawls/{id}", s.crawl, nil},
+		{"GET /v1/crawls/{id}/pages", s.pages, []string{"cursor"}},
+		{"POST /v1/crawls/{id}/cancel", s.cancel, nil},
+		{"GET /v1/monitors", s.listMonitors, []string{"cursor"}},
+		{"PUT /v1/monitors/{name}", s.putMonitor, nil},
+		{"GET /v1/monitors/{name}", s.monitor, nil},
+		{"DELETE /v1/monitors/{name}", s.deleteMonitor, nil},
+		{"GET /v1/monitors/{name}/pages", s.monitorPages, []string{"cursor"}},
+		{"GET /v1/monitors/{name}/checks", s.monitorChecks, nil},
+		{"POST /v1/monitors/{name}/check", s.checkMonitor, nil},
+		{"POST /v1/monitors/{name}/pause", s.pauseMonitor, nil},
+		{"POST /v1/monitors/{name}/resume", s.resumeMonitor, nil},
+		{"GET /v1/changes", s.changes, []string{"monitor", "cursor", "last", "wait"}},
+		{"GET /v1/changes/{id}", s.change, nil},
+		{"GET /v1/changes/{id}/original", s.original, nil},
 	}
+}
+
+// takes refuses a parameter the route does not know.
+func (r route) takes(query url.Values) error {
+	for _, name := range slices.Sorted(maps.Keys(query)) {
+		if !slices.Contains(r.query, name) {
+			return failure.New(failure.InvalidRequest, "webb has no parameter %q in this address", name)
+		}
+	}
+	return nil
 }
 
 // Handler returns what answers the API's requests.
 func (s *Server) Handler() http.Handler {
 	s.slots = make(chan struct{}, maxAtOnce)
+	s.here, s.leave = context.WithCancel(context.Background())
 	mux := http.NewServeMux()
 	var has []string
 	for _, r := range s.routes() {
 		has = append(has, r.pattern)
 		mux.HandleFunc(r.pattern, func(w http.ResponseWriter, req *http.Request) {
-			if err := r.answer(w, req); err != nil {
+			err := r.takes(req.URL.Query())
+			if err == nil {
+				err = r.answer(w, req)
+			}
+			if err != nil {
 				s.fail(w, req, err)
 			}
 		})
@@ -158,16 +199,27 @@ func refuse(w http.ResponseWriter, status int, code failure.Code, message string
 	send(w, status, refusal{&failure.Error{Code: code, Message: message}})
 }
 
+// A missing is something a request names that is not there.
+type missing struct {
+	code failure.Code
+	what string
+}
+
+func (m missing) Error() string { return m.what }
+
 // fail answers a request with what went wrong.
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	f := failure.Of(err)
+	gone, absent := errors.AsType[missing](err)
 	switch {
 	case r.Context().Err() != nil:
 		// Nobody waits for the answer.
-	case errors.Is(err, store.ErrNotFound):
-		refuse(w, http.StatusNotFound, unknownCrawl, "there is no such crawl; one is kept for 24 hours after it ended")
+	case absent:
+		refuse(w, http.StatusNotFound, gone.code, gone.what)
 	case errors.Is(err, crawls.ErrEnded):
 		refuse(w, http.StatusConflict, ended, err.Error())
+	case errors.Is(err, monitors.ErrPaused):
+		refuse(w, http.StatusConflict, paused, err.Error())
 	case errors.Is(err, crawls.ErrTooMany), errors.Is(err, errBusy):
 		w.Header().Set("Retry-After", "10")
 		refuse(w, http.StatusTooManyRequests, busy, err.Error())
@@ -326,10 +378,14 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+func noCrawl(err error) error {
+	return none(err, unknownCrawl, "there is no such crawl; one is kept for 24 hours after it ended")
+}
+
 func (s *Server) crawl(w http.ResponseWriter, r *http.Request) error {
 	c, err := s.Store.Crawl(r.Context(), r.PathValue("id"))
 	if err != nil {
-		return err
+		return noCrawl(err)
 	}
 	send(w, http.StatusOK, standingOf(c))
 	return nil
@@ -386,7 +442,7 @@ func (s *Server) pages(w http.ResponseWriter, r *http.Request) error {
 	// The crawl is read before its pages: one that has ended has them all.
 	c, err := s.Store.Crawl(r.Context(), r.PathValue("id"))
 	if err != nil {
-		return err
+		return noCrawl(err)
 	}
 	read, next, more, err := s.Store.Pages(r.Context(), c.ID, after, maxAnswer)
 	if err != nil {
@@ -412,7 +468,7 @@ func (s *Server) pages(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Server) cancel(w http.ResponseWriter, r *http.Request) error {
 	if err := s.Crawls.Cancel(r.Context(), r.PathValue("id")); err != nil {
-		return err
+		return noCrawl(err)
 	}
 	return s.crawl(w, r)
 }

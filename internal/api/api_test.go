@@ -15,6 +15,8 @@ import (
 	"github.com/gotry-io/webb/internal/clock"
 	"github.com/gotry-io/webb/internal/crawls"
 	"github.com/gotry-io/webb/internal/fetch"
+	"github.com/gotry-io/webb/internal/monitors"
+	"github.com/gotry-io/webb/internal/notify"
 	"github.com/gotry-io/webb/internal/scrape"
 	"github.com/gotry-io/webb/internal/site"
 	"github.com/gotry-io/webb/internal/store"
@@ -51,6 +53,10 @@ func origin(t *testing.T) string {
 // server is a webb whose pages may come from this machine.
 func server(t *testing.T, token string) *httptest.Server {
 	t.Helper()
+	named, err := notify.FromEnvironment([]string{"WEBB_NOTIFY_TEAM=ntfy://ntfy.example/topic"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	kept, err := store.Open(t.TempDir(), clock.System{})
 	if err != nil {
 		t.Fatal(err)
@@ -59,10 +65,12 @@ func server(t *testing.T, token string) *httptest.Server {
 	client := fetch.New(fetch.Options{Version: "1", Guard: &address.Guard{Hosts: []string{"127.0.0.1"}}, Spacing: time.Microsecond})
 	crawler := site.Crawler{Client: client, Reader: scrape.NewReader(client, nil)}
 	runner := crawls.Start(kept, crawler, log)
-	s := httptest.NewServer((&Server{Crawler: crawler, Crawls: runner, Store: kept, Token: token, Log: log}).Handler())
+	watcher := monitors.Start(kept, crawler, named, notify.New(client), log)
+	s := httptest.NewServer((&Server{Crawler: crawler, Crawls: runner, Monitors: watcher, Store: kept, Token: token, Log: log}).Handler())
 	t.Cleanup(func() {
 		s.Close()
 		runner.Close()
+		watcher.Close()
 		kept.Close()
 	})
 	return s
