@@ -65,9 +65,9 @@ CREATE TABLE monitors (
 	paused     INTEGER NOT NULL DEFAULT 0,
 	created    INTEGER NOT NULL,
 	due        INTEGER NOT NULL,           -- when it is to be checked next
-	settled    INTEGER NOT NULL DEFAULT 0, -- 1 once a check has gone through all of its pages
+	settled    INTEGER NOT NULL DEFAULT 0, -- 1 when its last check has seen all of its pages
 	failures   INTEGER NOT NULL DEFAULT 0, -- checks in a row in which its site could not be read
-	told       INTEGER NOT NULL DEFAULT 0  -- the last change that people were told of
+	found      INTEGER NOT NULL DEFAULT 0  -- the last change its checks have found that ended
 ) STRICT;
 CREATE INDEX monitors_by_due ON monitors (paused, due);
 
@@ -75,18 +75,21 @@ CREATE INDEX monitors_by_due ON monitors (paused, due);
 CREATE TABLE pages (
 	id       INTEGER PRIMARY KEY,
 	monitor  TEXT NOT NULL REFERENCES monitors ON DELETE CASCADE,
+	key      TEXT NOT NULL,              -- what all addresses of the page have in common
 	url      TEXT NOT NULL,
+	first    INTEGER NOT NULL,           -- 1 when it was there from the beginning
 	status   TEXT NOT NULL,              -- same, changed, new, removed or error
 	title    TEXT NOT NULL,
 	options  TEXT NOT NULL,              -- a digest of those it was read with
 	held     BLOB,                       -- what it said, as comparing keeps it, compressed; null until it was read
+	doubt    BLOB,                       -- what it said when it was found to differ, until it is read again
+	aside    TEXT,                       -- what differed the last time and was not told, as JSON
 	failures INTEGER NOT NULL DEFAULT 0, -- in a row
-	missing  INTEGER NOT NULL DEFAULT 0, -- checks in a row that did not find it
 	error    TEXT,                       -- why it could not be read the last time, as JSON
 	read     INTEGER,
 	changed  INTEGER,
 	due      INTEGER NOT NULL DEFAULT 0, -- not to be read before, after failures
-	UNIQUE (monitor, url)
+	UNIQUE (monitor, key)
 ) STRICT;
 
 -- What monitors found, in the order they did. A number is never given twice.
@@ -106,6 +109,18 @@ CREATE TABLE changes (
 	type       TEXT              -- the response's
 ) STRICT;
 CREATE INDEX changes_by_monitor ON changes (monitor, id);
+CREATE INDEX changes_to_tell ON changes (monitor, id) WHERE first = 0;
+
+-- Where a monitor's changes are sent, and how far each destination was told.
+CREATE TABLE destinations (
+	monitor  TEXT NOT NULL REFERENCES monitors ON DELETE CASCADE,
+	id       TEXT NOT NULL,
+	change   INTEGER NOT NULL,           -- the last one it was told of
+	attempts INTEGER NOT NULL DEFAULT 0, -- that failed since
+	due      INTEGER NOT NULL DEFAULT 0, -- when to try again
+	error    TEXT NOT NULL DEFAULT '',   -- why the last attempt failed
+	PRIMARY KEY (monitor, id)
+) STRICT;
 
 CREATE TABLE checks (
 	id      INTEGER PRIMARY KEY,
@@ -113,6 +128,7 @@ CREATE TABLE checks (
 	started INTEGER NOT NULL,
 	ended   INTEGER NOT NULL,
 	counts  TEXT NOT NULL,    -- pages by status, as JSON
+	unread  INTEGER NOT NULL, -- the pages its limit left out
 	error   TEXT              -- why its site could not be read, as JSON
 ) STRICT;
 CREATE INDEX checks_by_monitor ON checks (monitor, id);
