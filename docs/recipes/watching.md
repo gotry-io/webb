@@ -234,7 +234,7 @@ webb monitor apply monitors.yaml --dry-run
 ```
 
 ```text
-changed    lamp: schedule (every 1h, now every 30m)
+changed    lamp (dry run): schedule (every 1h, now every 30m)
   https://shop.example.com/lamp  Desk lamp Arc
   so already: price below 50 and stock has 'In stock': price €49.00 (read as 49), stock In stock
 unchanged  terms

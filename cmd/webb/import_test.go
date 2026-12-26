@@ -66,7 +66,7 @@ Next: read the file, set WEBB_NOTIFY_NTFY, WEBB_MODEL_URL, WEBB_MODEL for the se
 	}
 	name := written(t, "monitors.yaml", out)
 	out, errs, status = webb("monitor", "apply", name, "--dry-run")
-	if want := "created    pro\n  " + site.URL + "/pro  Plans\n  so already: page has '$20' and page lacks 'Sold out'\ncreated    basic\n"; status != done || out != want {
+	if want := "created    pro (dry run)\n  " + site.URL + "/pro  Plans\n  so already: page has '$20' and page lacks 'Sold out'\ncreated    basic (dry run)\n"; status != done || out != want {
 		t.Errorf("a dry run: %d\n%s\n%s\nwant\n%s", status, out, errs, want)
 	}
 	if out, errs, status := webb("monitor", "apply", name); status != done || out != "created    pro\ncreated    basic\n" {

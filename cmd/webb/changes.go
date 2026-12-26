@@ -84,12 +84,14 @@ func showChanges(ctx context.Context, c *call) error {
 			fmt.Fprintf(c.out, "%s\n", k.Raw)
 		}
 	}
+	none := true
 	for {
 		changes, next, err := s.Changes(ctx, q)
 		if err != nil {
 			return err
 		}
 		say(changes)
+		none = none && len(changes) == 0
 		q.Cursor, q.Last = next, 0
 		if len(changes) == 0 {
 			break
@@ -97,11 +99,22 @@ func showChanges(ctx context.Context, c *call) error {
 	}
 	if *follow {
 		err = c.follow(ctx, clock.System{}, s, q, say)
+	} else if none && !*asJSON {
+		c.standing(q.Monitor)
 	}
 	if err == nil && missing {
 		return errReported
 	}
 	return err
+}
+
+// standing says where to look when there is no change to show, of one monitor or of all.
+func (c *call) standing(monitor string) {
+	where := "webb monitor list\" says how the monitors stand"
+	if monitor != "" {
+		where = "webb monitor show --pages " + monitor + "\" says how its pages stand"
+	}
+	fmt.Fprintf(c.err, "There are no changes. \"%s.\n", where)
 }
 
 // picture writes what a change made look different to a directory, and gives the name of

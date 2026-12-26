@@ -41,16 +41,16 @@ monitors:
   d: {schedule: daily at 9:00, urls: [SITE/d]}
 `)
 	site := func(text string) string { return strings.ReplaceAll(text, p.URL, "http://site") }
-	const b = `changed    b: notify_when (now price below 30), page.fields (now {"price":"p"}), page.headers (no longer {"X-Key":"…"}), schedule (daily at 9:00, now every 720h)` + "\n"
+	const b = `notify_when (now price below 30), page.fields (now {"price":"p"}), page.headers (no longer {"X-Key":"…"}), schedule (daily at 9:00, now every 720h)` + "\n"
 	out, errs, status := webb("monitor", "apply", a, c, "--dry-run", "--delete-others")
-	if want := "created    a\n  http://site/a  Plans\n  price: $20\n  so already: price below 30: $20 (read as 20)\n" + b + "  http://site/b  Plans\n  price: $20\n  so already: price below 30: $20 (read as 20)\nchanged    c: a value that is not shown\nunchanged  d\ndeleted    old\n"; site(out) != want || errs != "" || status != done {
+	if want := "created    a (dry run)\n  http://site/a  Plans\n  price: $20\n  so already: price below 30: $20 (read as 20)\nchanged    b (dry run): " + b + "  http://site/b  Plans\n  price: $20\n  so already: price below 30: $20 (read as 20)\nchanged    c (dry run): a value that is not shown\nunchanged  d\ndeleted    old (dry run)\n"; site(out) != want || errs != "" || status != done {
 		t.Errorf("%d %s\n%s\nwant\n%s", status, errs, site(out), want)
 	}
 	if out, _, _ := webb("monitor", "list"); strings.Contains(out, "a  ") || !strings.Contains(out, "old") {
 		t.Errorf("a dry run wrote: %s", out)
 	}
 	out, errs, status = webb("monitor", "apply", a, c)
-	if want := "created    a\n" + b + "changed    c: a value that is not shown\nunchanged  d\n"; out != want || errs != "In none of the files, and left as they are: old\n" || status != done {
+	if want := "created    a\nchanged    b: " + b + "changed    c: a value that is not shown\nunchanged  d\n"; out != want || errs != "In none of the files, and left as they are: old\n" || status != done {
 		t.Errorf("%d %s\n%s", status, errs, out)
 	}
 	if out, errs, status := webb("monitor", "apply", c, a, "--delete-others"); out != "unchanged  c\nunchanged  d\nunchanged  a\nunchanged  b\ndeleted    old\n" || errs != "" || status != done {

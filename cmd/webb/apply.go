@@ -67,7 +67,7 @@ func applyFiles(ctx context.Context, c *call) error {
 				return fmt.Errorf("%s: %w", m.Name, err)
 			}
 		}
-		if c.wrote(shown, held[m.Name]) != nil {
+		if c.wrote(shown, held[m.Name], *dry) != nil {
 			unread = errReported
 		}
 		delete(held, m.Name)
@@ -80,10 +80,12 @@ func applyFiles(ctx context.Context, c *call) error {
 		return unread
 	}
 	for _, name := range others {
-		if !*dry {
-			if err := s.Delete(ctx, name); err != nil && !failure.Is(err, client.UnknownMonitor) {
-				return fmt.Errorf("%s: %w", name, err)
-			}
+		if *dry {
+			fmt.Fprintf(c.out, "%-9s  %s (dry run)\n", "deleted", name)
+			continue
+		}
+		if err := s.Delete(ctx, name); err != nil && !failure.Is(err, client.UnknownMonitor) {
+			return fmt.Errorf("%s: %w", name, err)
 		}
 		fmt.Fprintf(c.out, "%-9s  %s\n", "deleted", name)
 	}

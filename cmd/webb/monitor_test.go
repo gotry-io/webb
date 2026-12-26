@@ -46,8 +46,10 @@ func TestMonitors(t *testing.T) {
 		}
 	}
 	is("none", "", "There are no monitors. \"webb monitor add\" makes one.\n", done, "monitor", "list")
+	is("no changes", "", "There are no changes. \"webb monitor list\" says how the monitors stand.\n", done, "changes")
+	is("no changes for a program", "", "", done, "changes", "--json")
 	add := []string{"monitor", "add", "plans", p.URL + "/pro", "--schedule", "every 720h", "--fields", "price=p", "--formats", "markdown", "--headers", "X-Key: hush", "--notify-when", "price falls by 5%", "--notify-when", "page has 'gone, sold'"}
-	is("a dry run", `created    plans
+	is("a dry run", `created    plans (dry run)
   http://site/pro  Plans
   price: $20 a month
   not so now: price falls by 5%: $20 a month (read as 20)
@@ -176,8 +178,12 @@ func TestChangesThatAreJudged(t *testing.T) {
 func TestChangesOfWhatAPageLooksLike(t *testing.T) {
 	p, webb := watching(t, "one")
 	add := []string{"monitor", "add", "plans", p.URL, "--schedule", "every 720h", "--formats", "screenshot", "--full-page"}
-	for _, args := range [][]string{append(add, "--dry-run"), add} {
-		if out, errs, status := webb(args...); status != done || errs != "" || !strings.HasPrefix(out, "created    plans\n  "+p.URL+"  Plans\n  a screenshot of 200 × 80 pixels\n") {
+	for _, dry := range []bool{true, false} {
+		args, mark := add, ""
+		if dry {
+			args, mark = append(add, "--dry-run"), " (dry run)"
+		}
+		if out, errs, status := webb(args...); status != done || errs != "" || !strings.HasPrefix(out, "created    plans"+mark+"\n  "+p.URL+"  Plans\n  a screenshot of 200 × 80 pixels\n") {
 			t.Fatalf("%v: %d %s%s", args, status, out, errs)
 		}
 	}
@@ -283,7 +289,19 @@ func TestAFirstCheckThatTakesLong(t *testing.T) {
 func TestADryRunThatCannotRead(t *testing.T) {
 	p, webb := watching(t, "text")
 	out, errs, status := webb("monitor", "add", "terms", p.URL+"/missing", "--schedule", "daily at 9:00", "--dry-run")
-	if out != "created    terms\n" || !strings.HasSuffix(errs, "/missing: not_found: the page does not exist: status 404\n") || status != failed {
+	if out != "created    terms (dry run)\n" || !strings.HasSuffix(errs, "/missing: not_found: the page does not exist: status 404\n") || status != failed {
+		t.Errorf("%d %s\n%s", status, errs, out)
+	}
+}
+
+// Where there is nothing to show, the next place to look is named.
+func TestChangesOfAPageThatWasNeverRead(t *testing.T) {
+	p, webb := watching(t, "text")
+	if _, _, status := webb("monitor", "add", "terms", p.URL+"/missing", "--schedule", "daily at 9:00"); status != failed {
+		t.Errorf("adding: %d", status)
+	}
+	out, errs, status := webb("changes", "terms")
+	if out != "" || errs != "There are no changes. \"webb monitor show --pages terms\" says how its pages stand.\n" || status != done {
 		t.Errorf("%d %s\n%s", status, errs, out)
 	}
 }
@@ -292,7 +310,7 @@ func TestADryRunThatCannotRead(t *testing.T) {
 func TestADryRunOfRules(t *testing.T) {
 	p, webb := watching(t, "text")
 	out, errs, status := webb("monitor", "add", "plans", p.URL+"/", "--schedule", "daily at 9:00", "--fields", "name=h1", "--fields", "price=.price", "--entries", `{"selector": "body, main", "fields": {"a": {}, "b": "i"}}`, "--dry-run")
-	if want := "created    plans\n  " + p.URL + "/  Plans\n  name: Plans\n  price: nothing\n  2 entries, the first:\n    a: Plans text\n    b: nothing\n"; out != want || errs != "webb: "+p.URL+"/: 1 of the 2 entries has the key of another\n" || status != done {
+	if want := "created    plans (dry run)\n  " + p.URL + "/  Plans\n  name: Plans\n  price: nothing\n  2 entries, the first:\n    a: Plans text\n    b: nothing\n"; out != want || errs != "webb: "+p.URL+"/: 1 of the 2 entries has the key of another\n" || status != done {
 		t.Errorf("%d %s\n%s\nand not\n%s", status, errs, out, want)
 	}
 	if out, _, _ := webb("monitor", "list"); strings.Contains(out, "plans") {

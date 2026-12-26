@@ -83,7 +83,7 @@ They agree on the thing first and then what is done to it, and on nearly the sam
 
 - **`add`** watches the pages named, or with `--site` the site at an address, as `webb crawl` reads it. It takes the [options](#options) of a crawl, and `--schedule`, which it needs, `--timezone`, `--notify`, `--notify-when`, `--notify-about`, `--notify-summary` and `--keep-days`. What is as by default is not written. A name that is taken is refused, with what would change, because writing a monitor replaces it whole; `--replace` says that this is meant.
 - **`add` says what its first check found,** in the words of `check`, so that a mistyped address or a page that asks for a login shows now and not in a day. It names the first page with its title, each value that [rules](extraction.md) took from it, how large its screenshot is where that is compared, and of a list how many entries it has, with the first: a selector that takes the wrong thing, or `nothing`, shows at once, too. With conditions it says how they stand on that page. It waits up to 30 seconds: few pages take longer, and for a large site a line says how to look later. The monitor is written either way, and ending the command does not end the check. After `--replace` the same holds if the monitor now reads anything else.
-- **`add --dry-run`** writes nothing. It says what writing would do, and reads the first page to say the same of it: what the rules take from it and what the [conditions](monitoring.md#conditions) make of that, with the numbers they take. The exit status is 1 when the page cannot be read.
+- **`add --dry-run`** writes nothing, as `(dry run)` behind the name says. It says what writing would do, and reads the first page to say the same of it: what the rules take from it and what the [conditions](monitoring.md#conditions) make of that, with the numbers they take. The exit status is 1 when the page cannot be read.
 - **`list`** has a line for each: its state, how many pages it holds, when it was checked and will be, and what is wrong.
 - **`show`** prints a monitor as it stands [in a file](#monitors-in-a-file), with how it is doing as comments, so that `webb monitor show pricing > monitors.yaml` begins a file. The values of headers, what actions type and what is secret in a destination are `…` in it. A comment then names the options to be filled in, and a file that still holds the mark is refused. `--pages` lists its pages, with why one could not be read, what a reader should know of it, and what [differed and was not told](monitoring.md#what-is-compared), and `--checks` its last checks.
 - **`check`** waits until the check has ended, one that is under way if there is one. It shows what changed, as `webb changes` does, says how many pages it read, and gives the [`warning`](api.md#reading-a-page) of those that have one. The exit status is 1 when something could not be read. Ending the command does not end the check.
@@ -101,7 +101,7 @@ $ webb changes pricing
   + Pro: $25 a month
 ```
 
-`webb changes` shows the newest 20, the last one at the end, of all monitors or of one. A difference is shown up to 4,000 characters, and `--json` gives it whole. Pages of a monitor's first check are counted on one line, since nothing changed on them.
+`webb changes` shows the newest 20, the last one at the end, of all monitors or of one. A difference is shown up to 4,000 characters, and `--json` gives it whole. Pages of a monitor's first check are counted on one line, since nothing changed on them. Where there is nothing to show, a line on standard error names the command that says how the pages stand: they may never have been read.
 
 A monitor with [conditions](monitoring.md#conditions) shows what became of each, and a change that met none is marked as held back:
 
@@ -177,8 +177,8 @@ monitors:
 
 ```
 $ webb monitor apply monitors.yaml --dry-run
-created    docs
-changed    pricing: schedule (every 1h, now every 30m)
+created    docs (dry run)
+changed    pricing (dry run): schedule (every 1h, now every 30m)
 unchanged  terms
 
 In none of the files, and left as they are: old-page

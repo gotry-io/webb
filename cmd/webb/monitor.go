@@ -144,7 +144,7 @@ func addMonitor(ctx context.Context, c *call) error {
 		}
 	}
 	if *dry {
-		return c.wrote(m, old)
+		return c.wrote(m, old, true)
 	}
 	var checked time.Time
 	if old != nil {
@@ -157,7 +157,7 @@ func addMonitor(ctx context.Context, c *call) error {
 	if m, err = s.Write(ctx, name, definition); err != nil {
 		return err
 	}
-	if err := c.wrote(m, old); err != nil || m.Outcome == client.Unchanged || !s.Due(m) {
+	if err := c.wrote(m, old, false); err != nil || m.Outcome == client.Unchanged || !s.Due(m) {
 		return err
 	}
 	return c.firstCheck(ctx, s, name, checked, since, patience)
@@ -261,9 +261,13 @@ func without(object, other jsontext.Value) (jsontext.Value, error) {
 }
 
 // wrote says what writing a monitor did, or would do, and what a trial read, which fails
-// when it could not. old is the monitor as it was, nil when there was none.
-func (c *call) wrote(m, old *client.Monitor) error {
+// when it could not. old is the monitor as it was, nil when there was none, and dry that
+// nothing was written.
+func (c *call) wrote(m, old *client.Monitor, dry bool) error {
 	line := fmt.Sprintf("%-9s  %s", m.Outcome, m.Name)
+	if dry && m.Outcome != client.Unchanged {
+		line += " (dry run)"
+	}
 	if m.Outcome == client.Changed && old != nil {
 		line += ": " + differences(old.Definition, m.Definition)
 	}
