@@ -377,7 +377,7 @@ func TestCrawlWaitsForASiteThatIsAskedTooOften(t *testing.T) {
 
 func TestList(t *testing.T) {
 	f := newFake(t, map[string]string{"/robots.txt": "User-agent: *\nDisallow: /", "/a": links("/c"), "/b": ">@/a"})
-	o := ListDefaults()
+	o := Defaults().Reading
 	o.Delay = 7 * time.Second
 	if err := o.Compile(); err != nil {
 		t.Fatal(err)

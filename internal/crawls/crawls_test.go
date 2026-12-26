@@ -91,26 +91,23 @@ func newStore(t *testing.T) *store.Store {
 	return s
 }
 
-// crawl adds a crawl of a site with the default options.
-func crawl(t *testing.T, r *Runner, at string, set func(*site.Options)) *store.Crawl {
+// crawl adds a crawl.
+func crawl(t *testing.T, r *Runner, set func(*site.Request)) *store.Crawl {
 	t.Helper()
-	o := site.Defaults()
-	if set != nil {
-		set(&o)
-	}
-	if err := o.Compile(); err != nil {
+	q := site.NewRequest()
+	set(&q)
+	if err := q.Compile(); err != nil {
 		t.Fatal(err)
 	}
-	u, err := address.Parse(at)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c, err := r.Site(t.Context(), u, o)
+	c, err := r.Add(t.Context(), &q)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return c
 }
+
+// of asks for a site.
+func of(at string) func(*site.Request) { return func(q *site.Request) { q.URL = at } }
 
 // until waits for a crawl to be as asked.
 func until(t *testing.T, s *store.Store, id string, ok func(*store.Crawl) bool) *store.Crawl {
@@ -136,7 +133,7 @@ func TestACrawlGoesOnAfterARestart(t *testing.T) {
 	const pages = 40
 	at, s := newSite(t, pages), newStore(t)
 	r, g := newRunner(t, s)
-	c := crawl(t, r, at, func(o *site.Options) { o.Page.Headers = map[string]string{"X-Key": "k"} })
+	c := crawl(t, r, func(q *site.Request) { q.URL, q.Page.Headers = at, map[string]string{"X-Key": "k"} })
 	for range 10 {
 		g.open <- struct{}{}
 	}
@@ -172,15 +169,10 @@ func TestAListOfPages(t *testing.T) {
 	at, s := newSite(t, 0), newStore(t)
 	r, g := newRunner(t, s)
 	close(g.open)
-	o := site.ListDefaults()
-	o.Concurrency = 1
-	if err := o.Compile(); err != nil {
-		t.Fatal(err)
-	}
-	c, err := r.List(t.Context(), []string{at + "/a", at + "/missing", " " + at + "/a", "ftp://x", "http://169.254.169.254/latest"}, o)
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := crawl(t, r, func(q *site.Request) {
+		q.URLs = []string{at + "/a", at + "/missing", " " + at + "/a", "ftp://x", "http://169.254.169.254/latest"}
+		q.Concurrency = 1
+	})
 	c = until(t, s, c.ID, ended)
 	if c.State != store.Completed || c.Read != 1 || c.Failed != 3 || c.Left != 0 || c.URL != "" {
 		t.Errorf("%+v", c)
@@ -200,9 +192,6 @@ func TestAListOfPages(t *testing.T) {
 	if want := "/a read, /missing not_found, ftp://x invalid_request, http://169.254.169.254/latest address_not_allowed"; strings.Join(got, ", ") != want {
 		t.Errorf("%s, want %s", strings.Join(got, ", "), want)
 	}
-	if _, err := r.List(t.Context(), nil, o); !failure.Is(err, failure.InvalidRequest) {
-		t.Errorf("a list of nothing: %v", err)
-	}
 }
 
 func TestACrawlIsCancelled(t *testing.T) {
@@ -210,7 +199,7 @@ func TestACrawlIsCancelled(t *testing.T) {
 	r, g := newRunner(t, s)
 	var ids []string
 	for range maxRunning + 1 {
-		ids = append(ids, crawl(t, r, at, nil).ID)
+		ids = append(ids, crawl(t, r, of(at)).ID)
 	}
 	r.mu.Lock()
 	if len(r.running) != maxRunning || r.running[ids[maxRunning]] != nil {
@@ -241,7 +230,7 @@ func TestAFailedCrawlSaysWhy(t *testing.T) {
 	r, g := newRunner(t, s)
 	close(g.open)
 	for path, code := range map[string]failure.Code{"/missing": failure.NotFound, "/panic": failure.Internal} {
-		if c := until(t, s, crawl(t, r, at+path, nil).ID, ended); c.State != store.Failed || c.Failure.Code != code {
+		if c := until(t, s, crawl(t, r, of(at+path)).ID, ended); c.State != store.Failed || c.Failure.Code != code {
 			t.Errorf("%s: %+v, %+v", path, c, c.Failure)
 		}
 	}
@@ -251,7 +240,7 @@ func TestACrawlSaysWhatItsLimitLeftOut(t *testing.T) {
 	at, s := newSite(t, 20), newStore(t)
 	r, g := newRunner(t, s)
 	close(g.open)
-	if c := until(t, s, crawl(t, r, at, func(o *site.Options) { o.Limit = 5 }).ID, ended); c.State != store.Completed || c.Read != 5 || c.Left != 16 {
+	if c := until(t, s, crawl(t, r, func(q *site.Request) { q.URL, q.Limit = at, 5 }).ID, ended); c.State != store.Completed || c.Read != 5 || c.Left != 16 {
 		t.Errorf("%+v, want 5 pages read and 16 left", c)
 	}
 }

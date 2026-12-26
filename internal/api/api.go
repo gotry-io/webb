@@ -2,7 +2,6 @@
 package api
 
 import (
-	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
@@ -311,48 +310,20 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	c, err := s.asked(r.Context(), text)
+	q := site.NewRequest()
+	if err := wire.Read(text, &q); err != nil {
+		return err
+	}
+	if err := q.Compile(); err != nil {
+		return err
+	}
+	c, err := s.Crawls.Add(r.Context(), &q)
 	if err != nil {
 		return err
 	}
 	w.Header().Set("Location", "/v1/crawls/"+c.ID)
 	send(w, http.StatusCreated, standingOf(c))
 	return nil
-}
-
-// asked adds the crawl a request asks for: of a site, or of the pages it lists.
-func (s *Server) asked(ctx context.Context, text []byte) (*store.Crawl, error) {
-	var kind struct {
-		URLs json.RawMessage `json:"urls"`
-	}
-	if json.Unmarshal(text, &kind); kind.URLs != nil {
-		q := struct {
-			URLs []string `json:"urls"`
-			site.Reading
-		}{Reading: site.ListDefaults()}
-		if err := wire.Read(text, &q); err != nil {
-			return nil, failure.New(failure.InvalidRequest, "for a crawl of listed urls, %s", failure.Of(err).Message)
-		}
-		if err := q.Reading.Compile(); err != nil {
-			return nil, err
-		}
-		return s.Crawls.List(ctx, q.URLs, q.Reading)
-	}
-	q := struct {
-		URL string `json:"url"`
-		site.Options
-	}{Options: site.Defaults()}
-	if err := wire.Read(text, &q); err != nil {
-		return nil, err
-	}
-	if err := q.Options.Compile(); err != nil {
-		return nil, err
-	}
-	start, err := parse(q.URL)
-	if err != nil {
-		return nil, err
-	}
-	return s.Crawls.Site(ctx, start, q.Options)
 }
 
 func (s *Server) crawl(w http.ResponseWriter, r *http.Request) error {

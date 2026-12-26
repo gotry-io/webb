@@ -5,8 +5,10 @@ package site
 import (
 	"net/url"
 	"regexp"
+	"strings"
 	"time"
 
+	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/scrape"
 	"github.com/gotry-io/webb/internal/wire"
@@ -31,6 +33,7 @@ const (
 	defaultConcurrency = 4
 	maxConcurrency     = 50
 	maxDelay           = time.Hour
+	maxURLs            = 10_000
 	maxPatterns        = 1000
 	maxPattern         = 2000 // characters
 
@@ -74,6 +77,15 @@ type Options struct {
 	Reading
 }
 
+// A Request asks for the pages of the site at an address, or for the pages it lists.
+type Request struct {
+	URL  string   `json:"url,omitempty"`
+	URLs []string `json:"urls,omitempty"`
+	Options
+
+	Start *url.URL `json:"-"` // of the site, nil for a list; set by Compile
+}
+
 // MapOptions say which addresses of a site are listed.
 type MapOptions struct {
 	Choice
@@ -84,19 +96,61 @@ type MapOptions struct {
 
 func choice() Choice { return Choice{Scope: ScopePath, Sitemap: Include} }
 
-// ListDefaults say how the pages of a list are read when nothing is said.
-func ListDefaults() Reading {
-	return Reading{Concurrency: defaultConcurrency, Page: scrape.Defaults()}
-}
-
 // Defaults are the options of a crawl that names none.
 func Defaults() Options {
-	return Options{Choice: choice(), Limit: defaultLimit, MaxDepth: -1, Reading: ListDefaults()}
+	return Options{Choice: choice(), Limit: defaultLimit, MaxDepth: -1, Reading: Reading{Concurrency: defaultConcurrency, Page: scrape.Defaults()}}
 }
 
 // MapDefaults are the options of a map that names none.
 func MapDefaults() MapOptions {
 	return MapOptions{Choice: choice(), Limit: defaultListed, Timeout: defaultTimeout}
+}
+
+// NewRequest returns a request with the options of one that names none.
+func NewRequest() Request { return Request{Options: Defaults()} }
+
+// Compile checks the request whole and readies it for use.
+func (q *Request) Compile() error {
+	if q.URLs == nil {
+		if q.URL == "" {
+			return invalid("url: the request names no address")
+		}
+		if err := q.Options.Compile(); err != nil {
+			return err
+		}
+		var err error
+		q.Start, err = address.Parse(q.URL)
+		return err
+	}
+	if q.URL != "" {
+		return invalid("url: this is a site's and urls are pages by themselves; name one of the two")
+	}
+	if len(q.URLs) == 0 || len(q.URLs) > maxURLs {
+		return invalid("urls: 1 to %d addresses can be listed, not %d", maxURLs, len(q.URLs))
+	}
+	for name, given := range map[string]bool{
+		"scope": q.Scope != ScopePath, "external_links": q.ExternalLinks, "include_paths": len(q.IncludePaths) > 0, "exclude_paths": len(q.ExcludePaths) > 0,
+		"match_full_url": q.MatchFullURL, "sitemap": q.Sitemap != Include, "ignore_query": q.IgnoreQuery, "ignore_robots": q.IgnoreRobots,
+		"limit": q.Limit != defaultLimit, "max_depth": q.MaxDepth != -1,
+	} {
+		if given {
+			return invalid("%s: this is for a site, and does not work with urls", name)
+		}
+	}
+	return q.Reading.Compile()
+}
+
+// Targets are the pages listed, each address once.
+func (q *Request) Targets() []Target {
+	var pages []Target
+	seen := map[string]bool{}
+	for _, at := range q.URLs {
+		if at = strings.TrimSpace(at); !seen[at] {
+			seen[at] = true
+			pages = append(pages, Target{URL: at})
+		}
+	}
+	return pages
 }
 
 // Compile checks the options whole and readies them for use.

@@ -6,8 +6,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"net/url"
-	"strings"
 	"sync"
 	"time"
 	"uuid"
@@ -24,7 +22,6 @@ const (
 	maxRunning = 10
 	maxTaken   = 1000 // crawls that have not ended
 	maxPages   = 50   // read at a time by all crawls together
-	maxListed  = 10_000
 	// Kept is how long a crawl can be read after it ended.
 	Kept = 24 * time.Hour
 )
@@ -97,47 +94,27 @@ func (r *Runner) expire() {
 	}
 }
 
-// Site adds a crawl of the site at an address, with options that were compiled.
-func (r *Runner) Site(ctx context.Context, start *url.URL, o site.Options) (*store.Crawl, error) {
-	if err := r.crawler.Client.Allowed(start); err != nil {
-		return nil, err
-	}
-	options, err := wire.Write(o)
-	if err != nil {
-		return nil, err
-	}
-	return r.add(ctx, &store.Crawl{URL: start.String(), Options: options}, nil)
-}
-
-// List adds a crawl of the pages at the addresses, with options that were compiled. An
-// address that is none becomes a page that could not be read.
-func (r *Runner) List(ctx context.Context, addresses []string, o site.Reading) (*store.Crawl, error) {
-	if len(addresses) == 0 || len(addresses) > maxListed {
-		return nil, failure.New(failure.InvalidRequest, "urls: a crawl reads 1 to %d listed pages, not %d", maxListed, len(addresses))
-	}
-	var pages []site.Target
-	seen := map[string]bool{}
-	for _, at := range addresses {
-		if at = strings.TrimSpace(at); !seen[at] {
-			seen[at] = true
-			pages = append(pages, site.Target{URL: at})
+// Add adds a crawl of what a request asks for, which was compiled. An address in its
+// list that is none becomes a page that could not be read.
+func (r *Runner) Add(ctx context.Context, q *site.Request) (*store.Crawl, error) {
+	c := &store.Crawl{}
+	if q.Start != nil {
+		if err := r.crawler.Client.Allowed(q.Start); err != nil {
+			return nil, err
 		}
+		c.URL = q.Start.String()
 	}
-	options, err := wire.Write(o)
-	if err != nil {
-		return nil, err
-	}
-	return r.add(ctx, &store.Crawl{Options: options}, pages)
-}
-
-func (r *Runner) add(ctx context.Context, c *store.Crawl, pages []site.Target) (*store.Crawl, error) {
 	if n, err := r.store.CountRunning(ctx); err != nil {
 		return nil, err
 	} else if n >= maxTaken {
 		return nil, ErrTooMany
 	}
+	var err error
+	if c.Options, err = wire.Write(q.Options); err != nil {
+		return nil, err
+	}
 	c.ID = uuid.NewV7().String()
-	if err := r.store.AddCrawl(ctx, c, pages); err != nil {
+	if err := r.store.AddCrawl(ctx, c, q.Targets()); err != nil {
 		return nil, err
 	}
 	r.next()
@@ -218,22 +195,15 @@ func (r *Runner) read(ctx context.Context, c *store.Crawl) (err error) {
 	if err != nil {
 		return err
 	}
-	if c.URL == "" {
-		o := site.ListDefaults()
-		if err := wire.Read(c.Options, &o); err != nil {
-			return err
-		}
-		if err := o.Compile(); err != nil {
-			return err
-		}
-		return r.crawler.List(ctx, from.Waiting, o, r.store.Log(c.ID))
-	}
 	o := site.Defaults()
 	if err := wire.Read(c.Options, &o); err != nil {
 		return err
 	}
 	if err := o.Compile(); err != nil {
 		return err
+	}
+	if c.URL == "" {
+		return r.crawler.List(ctx, from.Waiting, o.Reading, r.store.Log(c.ID))
 	}
 	start, err := address.Parse(c.URL)
 	if err != nil {

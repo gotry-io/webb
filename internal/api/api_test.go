@@ -267,8 +267,8 @@ func TestACrawlOfListedPages(t *testing.T) {
 	for request, says := range map[string]string{
 		`{"urls":[]}`:                                     "urls",
 		`{"urls":"https://example.com"}`:                  "urls",
-		`{"urls":["a.example"],"limit":1}`:                `listed urls, webb has no option "limit"`,
-		`{"urls":["a.example"],"url":"a"}`:                `"url"`,
+		`{"urls":["a.example"],"limit":1}`:                "limit: this is for a site",
+		`{"urls":["a.example"],"url":"a"}`:                "name one of the two",
 		`{"urls":["a.example"],"page":{"formats":["x"]}}`: "formats",
 		`{"limit":1}`:                                     "names no address",
 		`{"url":"a.example","limit":0}`:                   "limit",
