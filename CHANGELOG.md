@@ -5,7 +5,7 @@ User-visible changes by version. Versions follow [Semantic Versioning](https://s
 ## [Unreleased]
 
 - `webb scrape` reads pages as Markdown, HTML, links or screenshots. A page with scripts is also read in Chrome or Chromium, and the fuller answer is given. The main content is given by what the page declares: without its menus, dialogs, hidden messages, links to edit it and list of other languages, and with its title.
-- The Markdown is what a person would write down of a page. Blocks of code have their language and their lines, without the buttons and line numbers beside them.
+- The Markdown is what a person would write down of a page. Blocks of code have their language and their lines, without the buttons and line numbers beside them. Formulas are TeX.
 - A screenshot is of the window, of the whole page with the images it loads as it is scrolled, or of the elements in `include`. What `exclude` names is not to be seen in it, and animations are at their end, so that the same page gives the same picture.
 - PDF, Word, Excel and PowerPoint documents, CSV files and RSS, Atom and JSON feeds are read as pages, with their headings, lists, tables and links.
 - `--actions` does something to a page before it is read: click, type, choose, press a key, scroll or wait, for pages behind a cookie banner, a "load more" or a search form. A page that goes on where an action ended at its number carries a warning.

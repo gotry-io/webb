@@ -20,6 +20,7 @@ import (
 // markdown writes elements of a page as Markdown. It changes the page.
 func markdown(b *Budget, doc *html.Node, roots []*html.Node, keepImages bool) (string, error) {
 	readyCode(b, doc)
+	readyFormulas(b, doc)
 	if len(roots) != 1 || roots[0].Type != html.DocumentNode {
 		roots = standing(roots)
 	}
@@ -47,10 +48,23 @@ var gaps = regexp.MustCompile(`\n{3,}`)
 func plugins() []converter.Plugin {
 	return []converter.Plugin{
 		base.NewBasePlugin(),
-		commonmark.NewCommonmarkPlugin(commonmark.WithLinkEmptyHrefBehavior(commonmark.LinkBehaviorSkip), commonmark.WithLinkEmptyContentBehavior(commonmark.LinkBehaviorSkip)),
+		commonmark.NewCommonmarkPlugin(commonmark.WithLinkEmptyHrefBehavior(commonmark.LinkBehaviorSkip), commonmark.WithLinkEmptyContentBehavior(commonmark.LinkBehaviorSkip), commonmark.WithListEndComment(false)),
 		strikethrough.NewStrikethroughPlugin(),
 		table.NewTablePlugin(table.WithNewlineBehavior(table.NewlineBehaviorPreserve), table.WithCellPaddingBehavior(table.CellPaddingBehaviorMinimal)),
+		own{},
 	}
+}
+
+// own is what webb writes otherwise than the library.
+type own struct{}
+
+// Name makes it a plugin of the library.
+func (own) Name() string { return "own" }
+
+// Init registers what is to write formulas.
+func (own) Init(conv *converter.Converter) error {
+	conv.Register.RendererFor("math", converter.TagTypeInline, formula, converter.PriorityStandard)
+	return nil
 }
 
 // convert is what the library writes for a tree, within a budget.

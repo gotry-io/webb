@@ -130,6 +130,9 @@ The Markdown says what a reader of the page sees, as a person would write it dow
 |---|---|
 | A block of code | A fence with the language that the block or an element around it alone names, in `data-lang` or in the class names that highlighters use (`language-go`, `highlight-source-shell`, `brush: js`). Its lines are those seen, also when each is an element. The buttons beside it, such as one that copies it, are left out, and so are the numbers of its lines and a label that repeats the language |
 | A text field that is only to be read | A block of code, in the `html` too. Pages that show files have the whole of one in it, and a picture of it for the eye (`aria-hidden`), which is left out |
+| A formula in MathML | TeX, as `$…$`, or `$$…$$` on lines of its own: what the page gives with it (`annotation`, `alttext`), else made from the MathML. The picture of it for the eye (`aria-hidden`) is left out |
+
+Formulas are written with dollar signs because GitHub, notebooks and most programs that show Markdown read them so, and language models write them so.
 
 ### Characters
 

@@ -45,8 +45,8 @@ func cellsOf(row *html.Node) []*html.Node {
 }
 
 // tabular reports whether a table holds rows of values, and is not there to lay out a
-// page: it has a row of more than one cell, no table within it, and does not say itself
-// that it is for presentation.
+// page: it has a row of more than one cell, no table within it and no formula that stands
+// on lines of its own, and does not say itself that it is for presentation.
 func tabular(table *html.Node) bool {
 	for _, a := range table.Attr {
 		if a.Key == "role" && (a.Val == "presentation" || a.Val == "none") {
@@ -58,6 +58,10 @@ func tabular(table *html.Node) bool {
 		switch n.DataAtom {
 		case atom.Table:
 			return false
+		case atom.Math:
+			if attribute(n, "display") == "block" {
+				return false
+			}
 		case atom.Tr:
 			columns = max(columns, len(cellsOf(n)))
 		}
