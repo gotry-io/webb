@@ -36,6 +36,7 @@ type Options struct {
 	URL       string // or the DevTools address of one that runs elsewhere
 	Pages     int    // how many pages are open at a time, 2 when 0
 	NoSandbox bool   // for a container whose own walls stand in for the sandbox
+	Notes     string // the file that keeps the browser's name for the next webb, none when empty
 	Client    *fetch.Client
 	Clock     clock.Clock // the system's when nil
 }
@@ -200,7 +201,8 @@ var unwanted = []string{
 //
 // A page can be given its name when it opens. A window that it opens itself, or a worker that
 // several pages may share, has the name the browser was started with, so webb has to know
-// the browser's own before. It is asked for by a first start, and again after an update.
+// the browser's own before. It is asked for by a first start, unless an earlier webb left a note
+// of it, and again after an update.
 func (b *Browser) start(ctx context.Context) error {
 	if b.o.URL != "" {
 		agent, _, err := b.run(ctx, func() (context.Context, context.CancelFunc) {
@@ -210,6 +212,9 @@ func (b *Browser) start(ctx context.Context) error {
 		})
 		b.agent = b.named(agent)
 		return err
+	}
+	if b.agent == "" {
+		b.recall()
 	}
 	for {
 		options := append(chromedp.DefaultExecAllocatorOptions[:], b.options()...)
@@ -229,6 +234,7 @@ func (b *Browser) start(ctx context.Context) error {
 			return err
 		case b.agent == "":
 			b.agent, b.version = b.named(agent), version
+			b.note()
 		case b.version == version:
 			return nil
 		default:

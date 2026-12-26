@@ -23,7 +23,7 @@ downloads the archive for your machine, compares its checksum and puts `webb` in
 curl -fsSL https://github.com/gotry-io/webb/releases/latest/download/install.sh | sudo WEBB_INSTALL_DIR=/usr/local/bin sh
 ```
 
-To remove webb, delete that file and its [data](#backing-up).
+To remove webb, delete that file, its [data](#backing-up), and `~/.cache/webb`, on macOS `~/Library/Caches/webb`.
 
 ## Container
 

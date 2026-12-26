@@ -8,6 +8,8 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -140,13 +142,29 @@ func (c *call) reach() func(g *address.Guard, pages int) (*tools, error) {
 		}
 		var shows scrape.Browser
 		if *path != "" || *at != "" {
-			t.shown = browser.New(browser.Options{Path: *path, URL: *at, NoSandbox: *noSandbox, Pages: pages, Client: t.client})
+			t.shown = browser.New(browser.Options{Path: *path, URL: *at, NoSandbox: *noSandbox, Pages: pages, Client: t.client, Notes: c.browserNotes()})
 			shows = t.shown
 		}
 		t.reader = scrape.NewReader(t.client, shows)
 		t.reader.Sessions = &session.Files{Clock: t.client.Clock()}
 		return t, nil
 	}
+}
+
+// browserNotes is the file that keeps the browser's name from one command to the next, none
+// when there is no directory for it.
+func (c *call) browserNotes() string {
+	directory := c.env("XDG_CACHE_HOME")
+	if home := c.env("HOME"); directory == "" && home != "" {
+		directory = filepath.Join(home, ".cache")
+		if runtime.GOOS == "darwin" {
+			directory = filepath.Join(home, "Library", "Caches")
+		}
+	}
+	if directory == "" {
+		return ""
+	}
+	return filepath.Join(directory, "webb", "browser.json")
 }
 
 // naming adds the options that name a language model, and returns what gives it to the
