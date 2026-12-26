@@ -138,9 +138,27 @@ func (d *Definition) of(at string) string {
 func (d *Definition) next(name string, after time.Time, failures int, why *failure.Error) time.Time {
 	due := d.times.Next(name, after, failures)
 	if why != nil && why.RetryAt.After(due) {
-		return why.RetryAt
+		return d.from(name, why.RetryAt)
 	}
 	return due
+}
+
+// from is the first moment from a time on at which the monitor may be checked.
+func (d *Definition) from(name string, at time.Time) time.Time {
+	if d.times.Open(at) {
+		return at
+	}
+	return d.times.Next(name, at, 0)
+}
+
+// missed is when a check is made that was due within the hours of the schedule and can
+// only begin after them, the zero time for at once. What was due outside them was asked
+// for by somebody.
+func (d *Definition) missed(name string, due, now time.Time) time.Time {
+	if now.Sub(due) < late || !d.times.Open(due) || d.times.Open(now) {
+		return time.Time{}
+	}
+	return d.from(name, now)
 }
 
 func digest(v any) (string, error) {

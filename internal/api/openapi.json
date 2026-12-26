@@ -1656,7 +1656,7 @@
             "properties": {
               "schedule": {
                 "type": "string",
-                "description": "[When](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#schedules) to check: `every 30m`, `daily at 9:00`, `weekdays at 9:00`, `mondays at 9:00`, or a cron expression such as `0 9 1 * *`",
+                "description": "[When](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#schedules) to check: `every 30m`, `every 15m from 8:00 to 18:00 on weekdays`, `daily at 9:00`, `weekdays at 9:00`, `mondays at 9:00`, or a cron expression such as `0 9 1 * *`",
                 "examples": ["every 30m"]
               },
               "timezone": {

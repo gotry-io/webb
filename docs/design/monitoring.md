@@ -204,9 +204,10 @@ A `schedule` is written in one of these forms, and read in the monitor's `timezo
 | Written | Due |
 |---|---|
 | `every 30m`, `every 2h`, `every 1h30m` | after each such interval, from a minute to 30 days (`720h`) |
+| `every 15m from 8:00 to 18:00 on weekdays` | so within these [hours](#hours). Either part may be left out: `every 1h on saturdays`, `every 5m from 22:30 to 6:00` |
 | `daily at 9:00` | every day at this time, written from `0:00` to `23:59` |
 | `weekdays at 9:00` | Monday to Friday |
-| `mondays at 9:00`, and so for each day of the week | on this day |
+| `mondays at 9:00`, `tuesdays and thursdays at 9:00` | on these days of the week, several of them joined by commas or `and` |
 | `0 9 1 * *` | as a cron expression says: minute, hour, day of the month, month, day of the week |
 
 Anything else is refused, with the form that was probably meant.
@@ -215,8 +216,25 @@ Anything else is refused, with the form that was probably meant.
 - **When the clocks change,** a time that is skipped is due the moment they have moved on, and one that comes twice is due the first time. An expression for every hour (`*/15 * * * *`) goes by the time that passes instead: it is due in both of the hours that look the same, and nothing is made up for the one that is missing. So is `every`, always.
 - **Spreading:** checks due at the same moment are moved apart by the monitor's identity, always by the same amount, so that a restart changes nothing. Those of `every 30m` are spread over the 30 minutes. A time of day is kept to the minute: `daily at 9:00` is due at some second of 9:00.
 - **After failures:** from the third failure in a row on, a page's checks move apart: to twice the interval, then four times, and so on, up to a day. They stay at times of the schedule, and return to all of them with the first success.
+- **A check that was missed,** because webb did not run or the monitor was paused, is made once, as soon as it can be.
 
 The forms are few on purpose. When the clocks change, webb does what the `cron` of Linux systems does: a daily job that was skipped runs right after, and one whose time comes twice runs once. That is what a person means by "daily". Some libraries, such as the one Kubernetes uses, leave the skipped one out.
+
+### Hours
+
+Behind an interval stand the hours in which checks are made, as in `every 15m from 8:00 to 18:00 on weekdays`: while a shop is open, while prices move, or while somebody is there to read the message.
+
+- **They begin with the first time and end before the second.** `from 8:00 to 18:00` has its checks between 8:00:00 and 17:59:59. When the second is not the later one, they end on the next day: `from 22:00 to 6:00` is a night, and `from 18:00 to 0:00` an evening. The days are those on which the hours begin, so `from 22:00 to 6:00 on fridays` ends on Saturday morning.
+- **The interval is counted from their beginning,** anew each time. The first check is made within one interval of it, [spread](#schedules) like all of them, and in the hours at the latest. So each time has at least one, also with `every 4h from 9:00 to 11:00`. An interval with hours or days is 24 hours at most.
+- **When the clocks change,** they begin and end when the clocks show it, and count by the time that passes in between: a night is an hour shorter or longer. A time that is skipped or comes twice is taken as in `daily at`. Hours that are skipped whole, as `from 2:00 to 3:00` can be, are left out on that day.
+- **Only in them:** a check that was missed waits for the next hours when they are over, and so does one that a site has put off with `Retry-After`. One that begins up to two minutes late, because the server is busy, is made still, and one that has begun goes on past their end.
+- **Whatever the hours,** a monitor is checked when it is written, since its first check says what later ones are compared with, and when somebody [asks for it](api.md#monitoring).
+
+What changes outside the hours is found by the first check in them. Messages come with checks, so nobody is told of anything in the night either, but for a delivery that is being [tried again](notifications.md#an-attempt).
+
+They are part of the schedule's text, and not an option beside it. A cron expression says much of the same: `*/15 9-17 * * mon-fri` is every 15 minutes from 9:00 to 17:45. It cannot say hours that begin at 8:30 or go past midnight into a day that is not named, nor an interval such as 45 minutes. It also names times: all its checks come in the same minute, and one that was missed is made whenever webb runs again.
+
+Compared in December 2026, from their documentation: changedetection.io has an object with seven days, each with a start and a duration in hours and minutes, and a time zone, beside the interval. Alertmanager has lists of times, days, months and years, whose times begin with the first and end before the second, as here. A night is two entries there. The CronJob of Kubernetes has cron, and a limit for how late a missed run may begin. One line that can be read aloud covers what they are used for with web pages; public holidays are in none of them.
 
 ## Telling a program
 

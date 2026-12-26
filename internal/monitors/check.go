@@ -455,7 +455,7 @@ func (c *check) end(why *failure.Error) error {
 	}
 	m.Due = c.def.next(m.Name, now, m.Failures, why)
 	if c.list() && c.soonest.After(m.Due) {
-		m.Due = c.soonest
+		m.Due = c.def.from(m.Name, c.soonest)
 	}
 	if err := c.store.EndCheck(c.ctx, m, came, changes...); err != nil {
 		return err

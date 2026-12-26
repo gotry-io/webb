@@ -27,20 +27,30 @@ type Schedule struct {
 	text  string
 	zone  *time.Location
 	every time.Duration // 0 when it goes by the clock
+	hours *hours        // in which an interval counts, nil for always
 	clock fields
 }
 
 // String is the schedule as it is written, in one form.
 func (s *Schedule) String() string { return s.text }
 
-var weekdays = map[string]string{
-	"daily": "*", "weekdays": "1-5", "mondays": "1", "tuesdays": "2", "wednesdays": "3", "thursdays": "4",
-	"fridays": "5", "saturdays": "6", "sundays": "0",
+// daysOfWeek are bits, Sunday's the lowest.
+var daysOfWeek = map[string]uint64{
+	"weekdays": 0b0111110, "sundays": 1, "mondays": 1 << 1, "tuesdays": 1 << 2, "wednesdays": 1 << 3,
+	"thursdays": 1 << 4, "fridays": 1 << 5, "saturdays": 1 << 6,
 }
+
+const (
+	everyDay  = 1<<7 - 1
+	everyHour = 1<<24 - 1
+)
 
 var timeOfDay = regexp.MustCompile(`^([01]?\d|2[0-3]):([0-5]\d)$`)
 
-const forms = `a schedule is written as "every 30m", "daily at 9:00", "weekdays at 9:00", "mondays at 9:00" or, for cron, "0 9 * * 1"`
+const (
+	forms  = `a schedule is written as "every 30m", "daily at 9:00", "weekdays at 9:00", "mondays at 9:00" or, for cron, "0 9 * * 1"`
+	within = `hours and days stand behind an interval as in "every 15m from 8:00 to 18:00 on weekdays"`
+)
 
 func wrong(format string, args ...any) error {
 	return failure.New(failure.InvalidRequest, format, args...)
@@ -60,14 +70,12 @@ func Parse(text, zone string) (*Schedule, error) {
 		return nil, wrong("there is no schedule: %s", forms)
 	case strings.ContainsAny(words[0][:1], "*0123456789"):
 		s.clock, err = cron(words)
-	case words[0] == "every" && len(words) == 2:
-		s.every, err = interval(words[1])
-	case weekdays[words[0]] != "" && len(words) == 3 && words[1] == "at":
-		m := timeOfDay.FindStringSubmatch(words[2])
-		if m == nil {
-			return nil, wrong(`%q is not a time from 0:00 to 23:59: write it as in "%s at 9:00"`, words[2], words[0])
+	case words[0] == "every" && len(words) > 1:
+		if s.every, err = interval(words[1]); err == nil && len(words) > 2 {
+			s.hours, err = hoursOf(words[2:], s.every)
 		}
-		s.clock, err = cron([]string{m[2], m[1], "*", "*", weekdays[words[0]]})
+	case len(words) > 2 && words[len(words)-2] == "at":
+		s.clock, err = atTime(words[:len(words)-2], words[len(words)-1])
 	default:
 		return nil, wrong("%q is not a schedule: %s", text, forms)
 	}
@@ -75,6 +83,43 @@ func Parse(text, zone string) (*Schedule, error) {
 		return nil, err
 	}
 	return s, nil
+}
+
+// atTime is a time of day on some days.
+func atTime(on []string, at string) (f fields, err error) {
+	f = fields{month: 1<<13 - 1, weekday: everyDay, anyDay: true}
+	if len(on) != 1 || on[0] != "daily" {
+		if f.weekday, err = daysOf(on); err != nil {
+			return f, err
+		}
+	}
+	past, err := clockTime(at)
+	f.hour, f.minute = 1<<int(past.Hours()), 1<<(int(past.Minutes())%60)
+	return f, err
+}
+
+var commas = strings.NewReplacer(", and ", ",", " and ", ",")
+
+// daysOf reads days of the week, joined by commas or and.
+func daysOf(words []string) (days uint64, err error) {
+	for name := range strings.SplitSeq(commas.Replace(strings.Join(words, " ")), ",") {
+		name = strings.TrimSpace(name)
+		day := daysOfWeek[name]
+		if day == 0 {
+			return 0, wrong(`%q names no day here: write "mondays", and so for each day, "weekdays", or several as in "tuesdays and thursdays"`, name)
+		}
+		days |= day
+	}
+	return days, nil
+}
+
+// clockTime is a time of day, counted from midnight.
+func clockTime(text string) (time.Duration, error) {
+	m := timeOfDay.FindStringSubmatch(text)
+	if m == nil {
+		return 0, wrong(`%q is not a time from 0:00 to 23:59: write it as in "9:00" or "17:30", and midnight is "0:00"`, text)
+	}
+	return time.ParseDuration(m[1] + "h" + m[2] + "m")
 }
 
 func interval(text string) (time.Duration, error) {
@@ -97,7 +142,10 @@ func (s *Schedule) Next(id string, after time.Time, failures int) time.Time {
 	if failures <= patience {
 		return next
 	}
-	own := s.next(id, next).Sub(next)
+	own := s.every
+	if own == 0 {
+		own = s.next(id, next).Sub(next)
+	}
 	apart := own
 	for i := patience; i < failures && apart < day; i++ {
 		apart *= 2
@@ -122,6 +170,9 @@ func (s *Schedule) next(id string, after time.Time) time.Time {
 		offset := share(time.Minute)
 		return s.clock.after(after.Add(-offset), s.zone).Add(offset)
 	}
+	if s.hours != nil {
+		return s.hours.after(after, s.every, share, s.zone)
+	}
 	// Intervals are counted from 1970, so that they do not depend on when webb started.
 	offset := share(s.every)
 	since := after.Sub(time.Unix(0, 0)) - offset
@@ -137,8 +188,6 @@ type fields struct {
 	minute, hour, day, month, weekday uint64
 	anyDay, anyWeekday                bool // the field is *
 }
-
-const everyHour = 1<<24 - 1
 
 var months = []string{"jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"}
 var days = []string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"}
@@ -252,7 +301,7 @@ func (f fields) after(t time.Time, zone *time.Location) time.Time {
 				if f.hour>>hour&1 == 0 || f.minute>>minute&1 == 0 {
 					continue
 				}
-				for _, at := range f.moments(date.Add(time.Duration(hour)*time.Hour+time.Duration(minute)*time.Minute), zone) {
+				for _, at := range moments(date.Add(time.Duration(hour)*time.Hour+time.Duration(minute)*time.Minute), zone, f.hour == everyHour) {
 					if at.After(t) && (first.IsZero() || at.Before(first)) {
 						first = at
 					}
@@ -281,8 +330,7 @@ func (f fields) on(date time.Time) bool {
 
 // moments are when a time the clocks of a zone show is due, wall being that time as if in
 // UTC: once, but for a schedule of every hour, which goes by the time that passes.
-func (f fields) moments(wall time.Time, zone *time.Location) []time.Time {
-	hourly := f.hour == everyHour
+func moments(wall time.Time, zone *time.Location, hourly bool) []time.Time {
 	shown := func(t time.Time) time.Time {
 		_, offset := t.In(zone).Zone()
 		return t.UTC().Add(time.Duration(offset) * time.Second)

@@ -13,6 +13,7 @@ User-visible changes by version. Versions follow [Semantic Versioning](https://s
 - `webb serve` offers the same over an HTTP API: pages, maps, and crawls of a site or of a list of addresses, which go on after a restart.
 - The server describes its API in OpenAPI 3.1 at `GET /v1/openapi.json`, for generating clients.
 - Monitors read pages or a site on a schedule and tell what changed, confirmed by a second reading: the text by line, values by name, and new entries of a list. A page that is gone, or cannot be read, is told as that.
+- A monitor's schedule is an interval, a time of day, or a cron expression, and can keep an interval to some hours and days, as in `every 15m from 8:00 to 18:00 on weekdays`.
 - `notify_when` has a monitor tell only of what its user waits for, such as `price falls by 5%`, `price below 500 and stock has 'In stock'` or `page lacks 'Sold out'`. The other changes are recorded and marked.
 - Changes are sent as signed webhooks, by email, and to Slack, Telegram, Discord and ntfy, or are read in order over the API.
 - `webb mcp` gives AI assistants webb as a tool over the Model Context Protocol: `scrape`, `map` and `crawl`, with long answers in parts.

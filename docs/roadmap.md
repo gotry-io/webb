@@ -51,7 +51,7 @@ Done when a new user has a page's Markdown a minute after finding the project, a
 - [x] [Page actions](design/actions.md): click, type, select, press, scroll, wait
 - [ ] Sessions: log in once, use the session in requests and monitors
 - [x] [Conditions](design/monitoring.md#conditions): notify only when a value rises, falls, or matches
-- [ ] Times of day and days of the week in which a monitor runs
+- [x] [Hours](design/monitoring.md#hours): times of day and days of the week in which a monitor runs
 - [ ] Differences between screenshots
 - [ ] Import from changedetection.io
 

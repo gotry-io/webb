@@ -240,6 +240,11 @@ func (s *Store) Pause(ctx context.Context, name string, paused bool) error {
 	return s.one(ctx, "UPDATE monitors SET paused = ? WHERE name = ?", paused, name)
 }
 
+// Postpone has a monitor due at another time.
+func (s *Store) Postpone(ctx context.Context, name string, due time.Time) error {
+	return s.one(ctx, "UPDATE monitors SET due = ? WHERE name = ?", millis(due), name)
+}
+
 // Hurry has a monitor due now, and all of its pages.
 func (s *Store) Hurry(ctx context.Context, name string) error {
 	return s.change(ctx, func(tx *sql.Tx) error {

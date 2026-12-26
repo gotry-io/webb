@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"time"
 
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/clock"
@@ -18,6 +19,9 @@ import (
 
 // maxChecks are made at a time.
 const maxChecks = 10
+
+// late is how long after it was due a check may begin outside the hours of its schedule.
+const late = 2 * time.Minute
 
 // ErrPaused is returned when a monitor that is to be checked is paused.
 var ErrPaused = errors.New("the monitor is paused; resume it to have it checked")
@@ -172,6 +176,16 @@ func (r *Runner) Checking(name string) bool { return r.checks.runs(name) }
 // interrupted.
 func (r *Runner) check(ctx context.Context, m *store.Monitor) {
 	log := r.log.With("monitor", m.Name)
+	if d, err := read(m.Definition); err == nil {
+		if due := d.missed(m.Name, m.Due, r.clock.Now()); !due.IsZero() {
+			log.Info("a check that was missed waits for the hours of its schedule", "due", due)
+			if err := r.store.Postpone(ctx, m.Name, due); err != nil && ctx.Err() == nil {
+				log.Error("storing when the check is due failed", "error", err)
+				r.clock.Sleep(ctx, aPause)
+			}
+			return
+		}
+	}
 	c := &check{Runner: r, ctx: ctx, monitor: m, started: r.clock.Now(), counts: map[store.Status]int{}, seen: map[string]bool{}, second: map[string]bool{}, direct: map[string]bool{}}
 	err := c.run()
 	if ctx.Err() != nil {

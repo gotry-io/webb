@@ -127,7 +127,7 @@ curl -X PUT http://127.0.0.1:9322/v1/monitors/pricing -d '{
 
 - `url` in place of `urls` watches a whole site, and tells of new and removed pages too.
 - `"page": {"fields": {"price": ".price"}}` compares only that value, and [`entries`](docs/design/extraction.md#entries) tells of new posts, releases or jobs in a list.
-- `schedule` also takes `daily at 9:00`, `mondays at 9:00` or a cron expression, in the time zone you name.
+- `schedule` also takes `every 15m from 8:00 to 18:00 on weekdays`, `daily at 9:00`, `mondays at 9:00` or a cron expression, in the time zone you name.
 - A page that cannot be read is told of as that, never as a change.
 
 Programs get [signed webhooks](docs/design/notifications.md#webhooks), or read `GET /v1/changes`, which gives every change once and in order. [How monitoring works](docs/design/monitoring.md), and [where changes can be sent](docs/design/notifications.md).
