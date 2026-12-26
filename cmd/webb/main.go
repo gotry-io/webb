@@ -46,6 +46,7 @@ var commands = []command{
 	{"monitor pause", "<name>...", "Stop checking for a while", pauseMonitors},
 	{"monitor resume", "<name>...", "Check on schedule again", resumeMonitors},
 	{"monitor delete", "<name>...", "Delete monitors with all they hold", deleteMonitors},
+	{"monitor apply", "<file>...", "Write the monitors of files", applyFiles},
 	{"changes", "[<name>]", "Show what changed, and follow it", showChanges},
 	{"serve", "", "Run the server", serve},
 	{"mcp", "", "Give an AI assistant webb as a tool", answerAssistant},
@@ -82,8 +83,11 @@ type usageError struct{ message string }
 
 func (e usageError) Error() string { return e.message }
 
-// errReported is a failure that was already told.
-var errReported = errors.New("reported")
+// errReported is a failure that was already told, and errMistaken a mistake that was.
+var (
+	errReported = errors.New("reported")
+	errMistaken = errors.New("mistaken")
+)
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -120,6 +124,8 @@ func run(ctx context.Context, args []string, out, errs io.Writer, environ []stri
 			return done
 		case errors.Is(err, errReported):
 			return failed
+		case errors.Is(err, errMistaken):
+			return mistaken
 		case wrong.message != "":
 			fmt.Fprintf(errs, "webb: %s\nRun \"webb help %s\" for its options.\n", wrong.message, cmd.name)
 			return mistaken
