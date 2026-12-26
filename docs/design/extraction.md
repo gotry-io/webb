@@ -22,8 +22,6 @@ gives `"fields": {"price": "$20", "buy": "https://example.com/buy/pro"}`.
 - A value is the text a reader sees in the first element that matches, with its white space collapsed, or that element's attribute. An address is made absolute.
 - A field is `null` when nothing matches or the match holds nothing. When a `required` one is, or all of them are, the read fails as `empty`: the page changed its form, or the rule is wrong.
 
-Beside the selectors of CSS, `:contains("text")` matches an element by its text, in any case, and `:has(selector)` by what is in it. With these and `attribute`, most of a page can be reached:
-
 | On the page | Its rule |
 |---|---|
 | The address of a link or an image | `attribute` `href` or `src`. An image that is loaded late gives the address it will have |
@@ -36,6 +34,12 @@ Beside the selectors of CSS, `:contains("text")` matches an element by its text,
 | What occurs many times, such as a table's rows | [Entries](#entries) |
 
 An attribute is what the page's HTML says. What a script or a visitor has typed or chosen since is not in it.
+
+### Selectors
+
+`fields`, `entries`, `include` and `exclude` take the selectors of CSS, and beside them `:contains("text")`, which matches an element by its text, in any case. `:has(selector)` matches an element by what is in it, and as in CSS holds no other `:has()`.
+
+Matching has a bound, whatever a page's author made of the page. Trying every way through an element's ancestors takes seconds for one selector of four steps on a page nested 500 deep, and minutes for five. webb goes through what surrounds an element once, however many steps there are, and the page's `timeout` ends what is still long. The library for selectors says only what a single element must be.
 
 ## Entries
 

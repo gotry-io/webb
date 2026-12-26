@@ -51,7 +51,7 @@ func TestRulesAreReadAndWritten(t *testing.T) {
 }
 
 func TestWhatIsWrongWithRulesIsNamed(t *testing.T) {
-	long := strings.Repeat("a", maxRule+1)
+	long := strings.Repeat("a", maxPath+1)
 	many := `{"fields": {"a": "b"`
 	for i := range maxFields {
 		many += `, "x` + strings.Repeat("y", i) + `": "b"`
@@ -66,7 +66,7 @@ func TestWhatIsWrongWithRulesIsNamed(t *testing.T) {
 		`{"fields": {"a": {"selector": "h1", "required": 1}}}`:                                 "fields.a.required: this option takes true or false",
 		`{"fields": {"a": "h1["}}`:                                                             `fields.a: "h1[" is not a selector`,
 		`{"fields": {"a": "//h1"}}`:                                                            `fields.a: "//h1" is not a selector`,
-		`{"fields": {"a": "` + long + `"}}`:                                                    "fields.a: a selector has at most 2000 characters",
+		`{"fields": {"a": "` + long + `"}}`:                                                    "is not a selector: it has more than 2000 characters",
 		`{"fields": {"a": {}}}`:                                                                "fields.a: a field needs a selector",
 		`{"fields": {"a": {"attribute": "href"}}}`:                                             "fields.a: a field needs a selector",
 		`{"fields": {"": "h1"}}`:                                                               "fields: a field needs a name",

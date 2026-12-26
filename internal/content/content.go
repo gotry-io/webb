@@ -5,6 +5,7 @@ package content
 
 import (
 	"bytes"
+	"context"
 	"mime"
 	"net/url"
 	"regexp"
@@ -26,8 +27,8 @@ const MaxHTML = 10 << 20
 // A Selection says which part of a page is its content.
 type Selection struct {
 	Main    bool // the main content, without the page's frame
-	Include []cascadia.Matcher
-	Exclude []cascadia.Matcher
+	Include []*Selector
+	Exclude []*Selector
 }
 
 // Select compiles a selection. It fails on a selector that is none.
@@ -36,10 +37,10 @@ func Select(main bool, include, exclude []string) (Selection, error) {
 	for _, list := range []struct {
 		name string
 		from []string
-		to   *[]cascadia.Matcher
+		to   *[]*Selector
 	}{{"include", include, &s.Include}, {"exclude", exclude, &s.Exclude}} {
 		for _, text := range list.from {
-			m, err := cascadia.ParseGroup(text)
+			m, err := ParseSelector(text)
 			if err != nil {
 				return s, failure.New(failure.InvalidRequest, "%s: %q is not a selector: %w", list.name, text, err)
 			}
@@ -70,10 +71,10 @@ type Anchor struct {
 
 // Of takes a response apart. contentType is its header, and address where it came from.
 // keepImages keeps, in the Markdown, images whose data the page itself holds.
-func Of(body []byte, contentType, address string, s Selection, keepImages bool) (*Content, error) {
+func Of(ctx context.Context, body []byte, contentType, address string, s Selection, keepImages bool) (*Content, error) {
 	kind := TypeOf(body, contentType)
 	if isHTML(kind) {
-		return ofHTML(body, contentType, address, s, keepImages)
+		return ofHTML(ctx, body, contentType, address, s, keepImages)
 	}
 	if len(s.Include) > 0 {
 		return nil, failure.New(failure.UnsupportedType, "a response of type %s has no elements to include", kind)
@@ -172,7 +173,7 @@ func Parse(body []byte, contentType, address string) (*html.Node, *url.URL, erro
 	return doc, base, nil
 }
 
-func ofHTML(body []byte, contentType, address string, s Selection, keepImages bool) (*Content, error) {
+func ofHTML(ctx context.Context, body []byte, contentType, address string, s Selection, keepImages bool) (*Content, error) {
 	doc, base, err := Parse(body, contentType, address)
 	if err != nil {
 		return nil, err
@@ -180,7 +181,10 @@ func ofHTML(body []byte, contentType, address string, s Selection, keepImages bo
 	c := &Content{Metadata: metadataOf(doc, base), Scripts: scripted(doc)}
 	c.Shell = c.Scripts && letters(cascadia.Query(doc, cascadia.MustCompile("body"))) < fewLetters
 	c.Anchors = anchors(doc)
-	roots := s.of(doc)
+	roots := s.of(ctx, doc)
+	if ctx.Err() != nil {
+		return nil, failure.New(failure.Timeout, "finding the page's content took longer than allowed")
+	}
 	for _, root := range roots {
 		tidy(root)
 	}
@@ -207,12 +211,12 @@ var unseen = map[atom.Atom]bool{atom.Script: true, atom.Style: true, atom.Templa
 	atom.Noembed: true, atom.Noframes: true, atom.Input: true, atom.Select: true, atom.Textarea: true}
 
 var (
-	navigation = cascadia.MustCompile(`nav, [role="navigation"]`)
-	mains      = cascadia.MustCompile(`main, [role="main"]`)
-	articles   = cascadia.MustCompile(`article`)
+	navigation = mustSelector(`nav, [role="navigation"]`)
+	mains      = mustSelector(`main, [role="main"]`)
+	articles   = mustSelector(`article`)
 	// frame are the elements around a page's content, when they are the page's own and
 	// not an article's or a section's.
-	frame = cascadia.MustCompile(`header, footer, aside, [role="banner"], [role="contentinfo"], [role="complementary"], [role="search"]`)
+	frame = mustSelector(`header, footer, aside, [role="banner"], [role="contentinfo"], [role="complementary"], [role="search"]`)
 )
 
 // mostly is the part of a page's content, one in this many, that an element must hold to
@@ -220,11 +224,11 @@ var (
 const mostly = 4
 
 // of are the elements the content is in, in the page's order, with what is not part of
-// it taken out.
-func (s Selection) of(doc *html.Node) []*html.Node {
-	remove := func(m cascadia.Matcher, unless func(*html.Node) bool) {
-		for _, n := range cascadia.QueryAll(doc, m) {
-			if n.Parent != nil && (unless == nil || !unless(n)) {
+// it taken out. They are not to be used once ctx is done.
+func (s Selection) of(ctx context.Context, doc *html.Node) []*html.Node {
+	remove := func(m *Selector, unless func(*html.Node) bool) {
+		for _, n := range outermost(ctx, doc, m) {
+			if unless == nil || !unless(n) {
 				n.Parent.RemoveChild(n)
 			}
 		}
@@ -243,22 +247,22 @@ func (s Selection) of(doc *html.Node) []*html.Node {
 	}
 	switch {
 	case len(s.Include) > 0:
-		return outermost(doc, s.Include...)
+		return outermost(ctx, doc, s.Include...)
 	case !s.Main:
 		return []*html.Node{doc}
 	}
 	remove(navigation, nil)
 	own := func(n *html.Node) bool { return within(n, atom.Article, atom.Section) }
 	content := letters(doc)
-	for _, n := range outermost(doc, frame) {
+	for _, n := range outermost(ctx, doc, frame) {
 		if !own(n) {
 			content -= letters(n)
 		}
 	}
 	// chosen are the elements that match and hold something, none when most of the
 	// content is elsewhere.
-	chosen := func(m cascadia.Matcher) []*html.Node {
-		found := slices.DeleteFunc(outermost(doc, m), func(n *html.Node) bool { return !shows(n) })
+	chosen := func(m *Selector) []*html.Node {
+		found := slices.DeleteFunc(outermost(ctx, doc, m), func(n *html.Node) bool { return !shows(n) })
 		held := 0
 		for _, n := range found {
 			held += letters(n)
@@ -280,11 +284,14 @@ func (s Selection) of(doc *html.Node) []*html.Node {
 
 // outermost are the elements any of the selectors match, in the page's order, without
 // the ones inside another of them.
-func outermost(doc *html.Node, selectors ...cascadia.Matcher) []*html.Node {
+func outermost(ctx context.Context, doc *html.Node, selectors ...*Selector) []*html.Node {
 	var found []*html.Node
 	var walk func(n *html.Node)
 	walk = func(n *html.Node) {
-		if n.Type == html.ElementNode && slices.ContainsFunc(selectors, func(m cascadia.Matcher) bool { return m.Match(n) }) {
+		if ctx.Err() != nil {
+			return
+		}
+		if slices.ContainsFunc(selectors, func(m *Selector) bool { return m.Match(ctx, n) }) {
 			found = append(found, n)
 			return
 		}

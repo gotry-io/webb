@@ -252,6 +252,7 @@ func TestHostilePages(t *testing.T) {
 	refuses(t, "a huge list", `{"entries": {"selector": "b", "fields": {"a": {}}}}`, strings.Repeat("<b>1</b>", maxEntries+1), htmlDoc, failure.TooLarge, "more than 100000 entries")
 	refuses(t, "a huge list in JSON", `{"entries": {"path": "", "fields": {"a": {"path": ""}}}}`, "["+strings.Repeat("1,", maxEntries)+"1]", jsonDoc, failure.TooLarge, "more than 100000 entries")
 	refuses(t, "entries that repeat one text", `{"entries": {"selector": "div", "fields": {"a": {}}}}`, strings.Repeat("<div>", 400)+strings.Repeat("text ", 100_000), htmlDoc, failure.TooLarge, "32 MB together")
+	refuses(t, "a selector whose every step but the first is found everywhere", `{"fields": {"a": "z`+strings.Repeat(" div", 8)+` b"}}`, strings.Repeat("<div>", 500)+strings.Repeat("<b></b>", 1000), htmlDoc, failure.Empty, "none of the fields")
 	gives(t, "a path as deep as they may be", `{"fields": {"a": {"path": "0`+strings.Repeat(".0", maxParts-1)+`"}}}`, strings.Repeat("[", maxParts)+"1"+strings.Repeat("]", maxParts), jsonDoc, `{"fields":{"a":1}}`)
 }
 
@@ -285,9 +286,6 @@ func FuzzRules(f *testing.F) {
 		f.Add(seed.selector, seed.attribute, seed.path, seed.body)
 	}
 	f.Fuzz(func(t *testing.T, selector, attribute, path, body string) {
-		if strings.Count(selector, " ")+strings.Count(selector, "~") > 3 {
-			t.Skip("such a selector takes long, on a page made for it")
-		}
 		in := map[string]Field{"a": {Path: &path}, "b": {Path: &path}}
 		onPage := map[string]Field{"a": {Selector: selector}, "b": {Selector: selector, Attribute: attribute}, "c": {Selector: selector, Path: &path}}
 		for _, r := range []Rules{

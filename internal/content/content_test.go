@@ -20,7 +20,7 @@ func selection(t *testing.T, main bool, include, exclude []string) Selection {
 
 func of(t *testing.T, page string, s Selection) *Content {
 	t.Helper()
-	c, err := Of([]byte(page), "text/html; charset=utf-8", address, s, false)
+	c, err := Of(t.Context(), []byte(page), "text/html; charset=utf-8", address, s, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,23 +191,23 @@ func TestOtherTypes(t *testing.T) {
 		{"", "<!doctype html><p>Text", "Text"},
 		{"application/octet-stream", "just text", "just text"},
 	} {
-		c, err := Of([]byte(test.body), test.kind, address, s, false)
+		c, err := Of(t.Context(), []byte(test.body), test.kind, address, s, false)
 		if err != nil || c.Markdown != test.want {
 			t.Errorf("%q: %+v, %v; want %q", test.kind, c, err, test.want)
 		}
 	}
 	for _, kind := range []string{"image/png", "application/zip", ""} {
-		if _, err := Of([]byte("\x89PNG\x00\x01"), kind, address, s, false); !failure.Is(err, failure.UnsupportedType) {
+		if _, err := Of(t.Context(), []byte("\x89PNG\x00\x01"), kind, address, s, false); !failure.Is(err, failure.UnsupportedType) {
 			t.Errorf("%q: %v, want unsupported_type", kind, err)
 		}
 	}
-	if _, err := Of([]byte("# T"), "text/markdown", address, selection(t, true, []string{"p"}, nil), false); !failure.Is(err, failure.UnsupportedType) {
+	if _, err := Of(t.Context(), []byte("# T"), "text/markdown", address, selection(t, true, []string{"p"}, nil), false); !failure.Is(err, failure.UnsupportedType) {
 		t.Errorf("elements of a Markdown file: %v", err)
 	}
 }
 
 func TestEncodings(t *testing.T) {
-	c, err := Of([]byte("<meta charset=gbk><p>\xc4\xe3\xba\xc3"), "text/html", address, selection(t, true, nil, nil), false)
+	c, err := Of(t.Context(), []byte("<meta charset=gbk><p>\xc4\xe3\xba\xc3"), "text/html", address, selection(t, true, nil, nil), false)
 	if err != nil || c.Markdown != "你好" {
 		t.Errorf("a page that names its encoding itself: %+v, %v", c, err)
 	}

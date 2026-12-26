@@ -196,7 +196,7 @@ func (r *Reader) document(ctx context.Context, resp *fetch.Response, image []byt
 			warning = "the PDF holds no text on " + ranges(p.Pictures) + "; what is an image is not read"
 		}
 	}
-	c, err := content.Of(body, contentType, resp.URL, o.selection, o.InlineImages)
+	c, err := content.Of(ctx, body, contentType, resp.URL, o.selection, o.InlineImages)
 	if err != nil {
 		return nil, held{}, err
 	}

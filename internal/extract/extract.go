@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/andybalholm/cascadia"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
@@ -219,22 +218,21 @@ func (r *reading) value(in place, f field) (jsontext.Value, error) {
 
 // each visits the elements within one that a selector matches, in the page's order,
 // until visit wants no more of them.
-func (r *reading) each(root *html.Node, m cascadia.Matcher, visit func(*html.Node) (more bool, err error)) error {
+func (r *reading) each(root *html.Node, s *content.Selector, visit func(*html.Node) (more bool, err error)) error {
 	for n := range root.Descendants() {
 		if n.Type != html.ElementNode {
 			continue
 		}
-		// One look at one element may take long, on a page made for it.
 		if err := r.late(); err != nil {
 			return err
 		}
-		if m.Match(n) {
+		if s.Match(r.ctx, n) {
 			if more, err := visit(n); !more || err != nil {
 				return err
 			}
 		}
 	}
-	return nil
+	return r.late() // a match that ran out of time is none
 }
 
 func attribute(n *html.Node, name string) string {

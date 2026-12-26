@@ -59,7 +59,7 @@ Reporting a problem: [SECURITY.md](../SECURITY.md).
 |---|---|
 | Language | Go, without cgo; the version is in `go.mod` |
 | HTTP | The standard library |
-| HTML | `golang.org/x/net/html`, `github.com/andybalholm/cascadia` for selectors |
+| HTML | `golang.org/x/net/html`, `github.com/andybalholm/cascadia` for what a selector asks of an element |
 | Markdown | `github.com/JohannesKaufmann/html-to-markdown` |
 | Documents | PDFium in WebAssembly, `github.com/klippa-app/go-pdfium` with `github.com/tetratelabs/wazero`; `github.com/xuri/excelize` ([why](design/documents.md#why-pdfium)) |
 | Browser | Chromium over the DevTools protocol, `github.com/chromedp/chromedp` |

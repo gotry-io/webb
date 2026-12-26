@@ -11,16 +11,15 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/andybalholm/cascadia"
-
+	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/failure"
 )
 
 // The limits of rules.
 const (
-	maxFields = 100   // of a page, and of an entry
-	maxRule   = 2_000 // bytes of a selector or a path
-	maxParts  = 100   // of a path
+	maxFields = 100 // of a page, and of an entry
+	maxPath   = 2_000
+	maxParts  = 100 // of a path
 )
 
 // Rules are the options of a page that say what to take of it. Their JSON is the API's.
@@ -95,16 +94,16 @@ type Extraction struct {
 // A field is where a value is, within a page, an entry's element or an entry's JSON.
 type field struct {
 	name      string
-	selector  cascadia.Matcher // nil for the element itself
+	selector  *content.Selector // nil for the element itself
 	attribute string
 	path      path // nil for the text or the attribute as it is
 	required  bool
 }
 
 type entries struct {
-	selector   cascadia.Matcher // nil when the response is JSON, or a list itself
-	path       path             // nil when the entries are elements, or the list's own
-	key        []string         // nil for all of the fields, or the list's own
+	selector   *content.Selector // nil when the response is JSON, or a list itself
+	path       path              // nil when the entries are elements, or the list's own
+	key        []string          // nil for all of the fields, or the list's own
 	fields     []field
 	allowEmpty bool
 }
@@ -229,15 +228,12 @@ func compile(option string, rules map[string]Field, in holder) ([]field, error) 
 	return out, nil
 }
 
-func selector(option, text string) (cascadia.Matcher, error) {
-	if len(text) > maxRule {
-		return nil, invalid("%s: a selector has at most %d characters", option, maxRule)
-	}
-	m, err := cascadia.ParseGroup(text)
+func selector(option, text string) (*content.Selector, error) {
+	s, err := content.ParseSelector(text)
 	if err != nil {
 		return nil, invalid("%s: %q is not a selector: %w", option, text, err)
 	}
-	return m, nil
+	return s, nil
 }
 
 // A path leads into JSON by names and positions. The empty one is not nil.
@@ -250,8 +246,8 @@ type step struct {
 }
 
 func parsePath(option, text string) (path, error) {
-	if len(text) > maxRule {
-		return nil, invalid("%s: a path has at most %d characters", option, maxRule)
+	if len(text) > maxPath {
+		return nil, invalid("%s: a path has at most %d characters", option, maxPath)
 	}
 	p := path{}
 	if text == "" {
