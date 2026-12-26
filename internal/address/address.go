@@ -1,0 +1,240 @@
+// Package address decides which addresses may be reached (docs/adr/0006). The decision
+// is made on the address a connection is opened to, so neither a name, a redirect nor a
+// page in the browser leads past it.
+package address
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/netip"
+	"net/url"
+	"slices"
+	"strings"
+	"syscall"
+	"time"
+
+	"golang.org/x/net/idna"
+
+	"github.com/gotry-io/webb/internal/failure"
+)
+
+// never are the blocks no request goes to, wherever webb runs: this network, link-local
+// ones, where clouds serve a machine's credentials, multicast and reserved ones.
+var never = prefixes("0.0.0.0/8", "169.254.0.0/16", "192.0.0.0/24", "224.0.0.0/4", "240.0.0.0/4",
+	"::/128", "fe80::/10", "ff00::/8")
+
+// metadata are the addresses of cloud metadata services outside the link-local blocks:
+// AWS over IPv6 and Alibaba Cloud.
+var metadata = []netip.Addr{netip.MustParseAddr("fd00:ec2::254"), netip.MustParseAddr("100.100.100.200")}
+
+// private are the blocks of private networks and of the machine itself.
+var private = prefixes("10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "198.18.0.0/15",
+	"::1/128", "64:ff9b:1::/48", "fc00::/7", "fec0::/10")
+
+// tunnel is the block from which a tunnel on this machine, as VPN clients run one, gives
+// every public name an address of its own.
+var tunnel = netip.MustParsePrefix("198.18.0.0/15")
+
+// anyName is a public name such a tunnel gives an address, as it does every one.
+const anyName = "example.com"
+
+// carriers are the IPv6 blocks whose addresses stand for an IPv4 one, and where in them
+// it is: NAT64, 6to4 and IPv4-compatible.
+var carriers = map[netip.Prefix]int{
+	netip.MustParsePrefix("64:ff9b::/96"): 12,
+	netip.MustParsePrefix("2002::/16"):    2,
+	netip.MustParsePrefix("::/96"):        12,
+}
+
+// privateNames end the names only a private network resolves.
+var privateNames = []string{".localhost", ".local", ".internal", ".home.arpa"}
+
+func prefixes(texts ...string) []netip.Prefix {
+	out := make([]netip.Prefix, len(texts))
+	for i, t := range texts {
+		out[i] = netip.MustParsePrefix(t)
+	}
+	return out
+}
+
+// A Guard decides which addresses may be reached. The zero Guard allows the public
+// internet only.
+type Guard struct {
+	Private bool     // private networks and this machine too
+	Hosts   []string // hosts that may be reached wherever they are, except where nothing may
+	// Lookup resolves a name; nil uses the system's resolver.
+	Lookup func(ctx context.Context, host string) ([]netip.Addr, error)
+}
+
+// Parse reads an address as a person or a program writes it: https is understood when
+// there is no scheme. The host comes back in the one form requests name it by.
+func Parse(raw string) (*url.URL, error) {
+	text := strings.TrimSpace(raw)
+	if !strings.Contains(text, "://") {
+		text = "https://" + text
+	}
+	u, err := url.Parse(text)
+	if err != nil || u.Hostname() == "" {
+		return nil, failure.New(failure.InvalidRequest, "%q is not an address", raw)
+	}
+	if u.Scheme = strings.ToLower(u.Scheme); u.Scheme != "http" && u.Scheme != "https" {
+		return nil, failure.New(failure.InvalidRequest, "%q is not an http or https address", u.Redacted())
+	}
+	if u.User != nil {
+		return nil, failure.New(failure.InvalidRequest, "the address of %s holds a user name; send an Authorization header instead", u.Hostname())
+	}
+	host, err := ascii(u.Hostname())
+	if err != nil {
+		return nil, failure.New(failure.InvalidRequest, "%q is not a host's name", u.Hostname())
+	}
+	setHost(u, host)
+	return u, nil
+}
+
+// ascii is a host in lower case, without the root's dot, an international name encoded.
+func ascii(host string) (string, error) {
+	if strings.IndexFunc(host, func(r rune) bool { return r >= 0x80 }) >= 0 {
+		encoded, err := idna.Lookup.ToASCII(host)
+		if err != nil {
+			return "", err
+		}
+		host = encoded
+	}
+	return strings.ToLower(strings.TrimSuffix(host, ".")), nil
+}
+
+// setHost names a URL's host, keeping its port unless it is the scheme's own.
+func setHost(u *url.URL, host string) {
+	port := u.Port()
+	if (u.Scheme == "http" && port == "80") || (u.Scheme == "https" && port == "443") {
+		port = ""
+	}
+	switch {
+	case port != "":
+		u.Host = net.JoinHostPort(host, port)
+	case strings.Contains(host, ":"):
+		u.Host = "[" + host + "]"
+	default:
+		u.Host = host
+	}
+}
+
+// Check refuses, before anything is sent, an address that names no host that may be
+// reached. A name that passes is checked again as it is connected to.
+func (g *Guard) Check(u *url.URL) error {
+	host := u.Hostname()
+	if a, err := netip.ParseAddr(host); err == nil {
+		if !g.reaches(host, a) {
+			return notAllowed(host, "is not a public address")
+		}
+		return nil
+	}
+	if g.Private || g.named(host) {
+		return nil
+	}
+	dot := strings.LastIndexByte(host, '.')
+	if dot < 0 || slices.ContainsFunc(privateNames, func(s string) bool { return strings.HasSuffix(host, s) }) {
+		return notAllowed(host, "is a private network's name")
+	}
+	// A resolver may take a name that ends in a number, such as 127.1 or 0x7f000001, for
+	// an address.
+	if last := host[dot+1:]; last == "" || (last[0] >= '0' && last[0] <= '9') {
+		return notAllowed(host, "is not a public host's name")
+	}
+	return nil
+}
+
+func notAllowed(host, why string) error {
+	return failure.New(failure.AddressNotAllowed, "%s %s, and this webb reaches the public internet only", host, why)
+}
+
+func (g *Guard) named(host string) bool { return slices.Contains(g.Hosts, host) }
+
+// reaches reports whether an address may be reached for a host.
+func (g *Guard) reaches(host string, a netip.Addr) bool {
+	a = a.Unmap().WithZone("")
+	in := func(p netip.Prefix) bool { return p.Contains(a) }
+	if slices.ContainsFunc(never, in) || slices.Contains(metadata, a) {
+		return false
+	}
+	if g.Private || g.named(host) {
+		return true
+	}
+	if slices.ContainsFunc(private, in) {
+		return false
+	}
+	for p, at := range carriers {
+		if p.Contains(a) {
+			b := a.As16()
+			return g.reaches(host, netip.AddrFrom4([4]byte(b[at:at+4])))
+		}
+	}
+	return true
+}
+
+func (g *Guard) lookup(ctx context.Context, host string) ([]netip.Addr, error) {
+	if g.Lookup != nil {
+		return g.Lookup(ctx, host)
+	}
+	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+}
+
+// leads reports whether a host's name may be reached at an address it resolved to: one
+// that may be reached, or a tunnel's when public names do go through one. Without a
+// tunnel, an address of that block is one of the private network.
+func (g *Guard) leads(ctx context.Context, host string, a netip.Addr) bool {
+	if g.reaches(host, a) {
+		return true
+	}
+	if !tunnel.Contains(a.Unmap()) {
+		return false
+	}
+	addrs, err := g.lookup(ctx, anyName)
+	return err == nil && slices.ContainsFunc(addrs, func(a netip.Addr) bool { return tunnel.Contains(a.Unmap()) })
+}
+
+// Resolves refuses a host whose name leads to an address that may not be reached, as
+// this machine resolves it: for a connection a proxy makes. A name that does not resolve
+// here is left to the proxy.
+func (g *Guard) Resolves(ctx context.Context, host string) error {
+	if a, err := netip.ParseAddr(host); err == nil {
+		if !g.reaches(host, a) {
+			return notAllowed(host, "is not a public address")
+		}
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	addrs, err := g.lookup(ctx, host)
+	if err != nil {
+		return nil
+	}
+	for _, a := range addrs {
+		if !g.leads(ctx, host, a) {
+			return notAllowed(host, "leads to an address that is not public")
+		}
+	}
+	return nil
+}
+
+// Dial opens a connection to addr, only to an address that may be reached.
+func (g *Guard) Dial(ctx context.Context, network, addr string) (net.Conn, error) {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	d := &net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}
+	d.ControlContext = func(ctx context.Context, _, to string, _ syscall.RawConn) error {
+		at, err := netip.ParseAddrPort(to)
+		if err != nil || !g.leads(ctx, host, at.Addr()) {
+			return notAllowed(host, "leads to an address that is not public")
+		}
+		return nil
+	}
+	conn, err := d.DialContext(ctx, network, addr)
+	if f, ok := errors.AsType[*failure.Error](err); ok {
+		return nil, f
+	}
+	return conn, err
+}
