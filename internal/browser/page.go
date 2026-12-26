@@ -1,0 +1,303 @@
+package browser
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/chromedp/cdproto/cdp"
+	"github.com/chromedp/cdproto/emulation"
+	devfetch "github.com/chromedp/cdproto/fetch"
+	"github.com/chromedp/cdproto/network"
+	devpage "github.com/chromedp/cdproto/page"
+	"github.com/chromedp/cdproto/security"
+	"github.com/chromedp/chromedp"
+
+	"github.com/gotry-io/webb/internal/clock"
+	"github.com/gotry-io/webb/internal/content"
+	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/fetch"
+	"github.com/gotry-io/webb/internal/scrape"
+)
+
+const (
+	quiet    = 500 * time.Millisecond // without a request, a page has settled
+	settling = 10 * time.Second       // the longest a page is given to
+	poll     = 100 * time.Millisecond
+	maxImage = 20_000 // pixels of a screenshot's height
+)
+
+// The windows a page is shown in unless its options say otherwise.
+var (
+	desktop = scrape.Viewport{Width: 1280, Height: 800}
+	phone   = scrape.Viewport{Width: 390, Height: 844}
+)
+
+// phoneAgent replaces the machine's name in the User-Agent of a phone's page.
+const phoneAgent = "Linux; Android 10; K"
+
+// skipped are the resources only a picture of the page needs.
+var skipped = []network.ResourceType{network.ResourceTypeImage, network.ResourceTypeMedia, network.ResourceTypeFont}
+
+// A page is one page being shown.
+type page struct {
+	scrape.View
+	ctx    context.Context
+	clock  clock.Clock
+	client *fetch.Client
+
+	mu       sync.Mutex
+	frame    cdp.FrameID
+	at       string            // the host the main frame is on, or on its way to
+	document *network.Response // the main frame's last
+	underWay map[network.RequestID]time.Time
+	quietAt  time.Time
+}
+
+func (p *page) show(agent string) (*scrape.Rendering, error) {
+	if err := p.prepare(agent); err != nil {
+		return nil, err
+	}
+	if _, err := chromedp.Run(p.ctx, chromedp.NavigateResponse(p.URL.String())); err != nil {
+		if text := err.Error(); strings.Contains(text, "net::ERR_") {
+			return nil, failure.New(failure.Network, "%s could not be opened in the browser: %s", p.URL.Hostname(), text[strings.Index(text, "net::"):])
+		}
+		return nil, err
+	}
+	if err := p.settle(); err != nil {
+		return nil, err
+	}
+	if err := p.wait(); err != nil {
+		return nil, err
+	}
+	return p.capture()
+}
+
+// host is the host the page is on, which may not be the one it was asked for.
+func (p *page) host() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.at
+}
+
+// prepare sets the page's window, name and requests before it loads.
+func (p *page) prepare(agent string) error {
+	p.underWay = map[network.RequestID]time.Time{}
+	if err := chromedp.Listen(p.ctx, p.listen); err != nil {
+		return err
+	}
+	window := desktop
+	var emulate []chromedp.EmulateViewportOption
+	if p.Options.Mobile {
+		window = phone
+		emulate = append(emulate, chromedp.EmulateMobile, chromedp.EmulateTouch, chromedp.EmulatePortrait)
+		if open, end := strings.IndexByte(agent, '('), strings.IndexByte(agent, ')'); open >= 0 && end > open {
+			agent = strings.Replace(agent[:open+1]+phoneAgent+agent[end:], " Safari/", " Mobile Safari/", 1)
+		}
+	}
+	if p.Options.Viewport != nil {
+		window = *p.Options.Viewport
+	}
+	if err := chromedp.Do(p.ctx, chromedp.EmulateViewport(int64(window.Width), int64(window.Height), emulate...)); err != nil {
+		return err
+	}
+	if _, err := chromedp.Call(p.ctx, emulation.SetUserAgentOverride, emulation.SetUserAgentOverrideParams{
+		UserAgent: agent, AcceptLanguage: strings.Join(p.Languages, ","),
+	}); err != nil {
+		return err
+	}
+	if p.Options.Insecure {
+		if _, err := chromedp.Call(p.ctx, security.SetIgnoreCertificateErrors, security.SetIgnoreCertificateErrorsParams{Ignore: true}); err != nil {
+			return err
+		}
+	}
+	if _, err := chromedp.Call(p.ctx, network.Enable, network.EnableParams{}); err != nil {
+		return err
+	}
+	var patterns []*devfetch.RequestPattern
+	if !p.Image {
+		for _, kind := range skipped {
+			patterns = append(patterns, &devfetch.RequestPattern{ResourceType: kind})
+		}
+	}
+	if len(p.Options.Headers) > 0 {
+		patterns = append(patterns, &devfetch.RequestPattern{URLPattern: p.origin() + "/*"})
+	}
+	if len(patterns) == 0 {
+		return nil
+	}
+	_, err := chromedp.Call(p.ctx, devfetch.Enable, devfetch.EnableParams{Patterns: patterns})
+	return err
+}
+
+func (p *page) origin() string { return p.URL.Scheme + "://" + p.URL.Host }
+
+// listen is told each event of the page, and must not wait.
+func (p *page) listen(ev any) {
+	switch e := ev.(type) {
+	case *devfetch.EventRequestPaused:
+		go p.passed(e)
+		return
+	case *devpage.EventJavascriptDialogOpening:
+		// A page waits for its dialog, which nobody will answer.
+		go chromedp.Call(p.ctx, devpage.HandleJavaScriptDialog, devpage.HandleJavaScriptDialogParams{Accept: false})
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	switch e := ev.(type) {
+	case *network.EventRequestWillBeSent:
+		if e.Type == network.ResourceTypeDocument && (p.frame == "" || p.frame == e.FrameID) {
+			p.frame = e.FrameID
+			if to, err := url.Parse(e.Request.URL); err == nil {
+				p.at = to.Hostname()
+			}
+		}
+		if e.Type != network.ResourceTypePing && e.Type != network.ResourceTypeEventSource && e.Type != network.ResourceTypeWebSocket {
+			p.underWay[e.RequestID] = p.clock.Now()
+		}
+	case *network.EventResponseReceived:
+		if e.Type == network.ResourceTypeDocument && e.FrameID == p.frame {
+			p.document = e.Response
+		}
+	case *network.EventLoadingFinished:
+		p.done(e.RequestID)
+	case *network.EventLoadingFailed:
+		p.done(e.RequestID)
+	}
+}
+
+func (p *page) done(id network.RequestID) {
+	delete(p.underWay, id)
+	p.quietAt = p.clock.Now()
+}
+
+// passed lets a request go on with the user's headers, or skips it.
+func (p *page) passed(e *devfetch.EventRequestPaused) {
+	if !p.Image {
+		for _, kind := range skipped {
+			if e.ResourceType == kind {
+				chromedp.Call(p.ctx, devfetch.FailRequest, devfetch.FailRequestParams{RequestID: e.RequestID, ErrorReason: network.ErrorReasonBlockedByClient})
+				return
+			}
+		}
+	}
+	on := devfetch.ContinueRequestParams{RequestID: e.RequestID}
+	if to, err := url.Parse(e.Request.URL); err == nil && to.Scheme+"://"+to.Host == p.origin() {
+		headers := map[string]string{}
+		for name, value := range e.Request.Headers {
+			headers[strings.ToLower(name)] = fmt.Sprint(value)
+		}
+		own := map[string]string{}
+		for name, value := range p.Options.Headers {
+			own[strings.ToLower(name)] = value
+		}
+		maps.Copy(headers, own)
+		for name, value := range headers {
+			on.Headers = append(on.Headers, &devfetch.HeaderEntry{Name: name, Value: value})
+		}
+	}
+	chromedp.Call(p.ctx, devfetch.ContinueRequest, on)
+}
+
+// settle waits until the page has made no request for a moment. A request that takes
+// long, such as one the page keeps open to be told news, does not hold it up for ever.
+func (p *page) settle() error {
+	end := p.clock.Now().Add(settling)
+	for {
+		p.mu.Lock()
+		now := p.clock.Now()
+		still := len(p.underWay) == 0 && now.Sub(p.quietAt) >= quiet
+		p.mu.Unlock()
+		if still || !now.Before(end) {
+			return nil
+		}
+		if err := p.clock.Sleep(p.ctx, poll); err != nil {
+			return err
+		}
+	}
+}
+
+// wait does what waitFor asks: a time, or an element.
+func (p *page) wait() error {
+	if p.Options.WaitFor > 0 {
+		return p.clock.Sleep(p.ctx, p.Options.WaitFor)
+	}
+	if p.Options.WaitSelector == "" {
+		return nil
+	}
+	selector, err := json.Marshal(p.Options.WaitSelector)
+	if err != nil {
+		return err
+	}
+	for {
+		found, err := chromedp.Run(p.ctx, chromedp.Evaluate[bool](fmt.Sprintf("document.querySelector(%s) !== null", selector)))
+		if err != nil && p.ctx.Err() != nil {
+			return failure.New(failure.Timeout, "no element matched waitFor %q in time", p.Options.WaitSelector)
+		}
+		if found {
+			return p.settle()
+		}
+		if err := p.clock.Sleep(p.ctx, poll); err != nil {
+			return failure.New(failure.Timeout, "no element matched waitFor %q in time", p.Options.WaitSelector)
+		}
+	}
+}
+
+// capture reads the page as it is now.
+func (p *page) capture() (*scrape.Rendering, error) {
+	type view struct {
+		HTML, URL, Type string
+	}
+	now, err := chromedp.Run(p.ctx, chromedp.Evaluate[view](fmt.Sprintf(`(() => {
+		const html = document.documentElement.outerHTML;
+		return {HTML: html.length > %d ? "" : "<!DOCTYPE html>" + html, URL: document.location.href, Type: document.contentType};
+	})()`, content.MaxHTML)))
+	if err != nil {
+		return nil, err
+	}
+	p.mu.Lock()
+	document := p.document
+	p.mu.Unlock()
+	if document == nil {
+		return nil, failure.New(failure.Network, "%s gave the browser no answer", p.URL.Hostname())
+	}
+	out := &scrape.Rendering{Response: fetch.Response{URL: now.URL, Status: int(document.Status), Type: "text/html; charset=utf-8", Body: []byte(now.HTML), At: p.clock.Now()}}
+	if now.Type != "text/html" && now.Type != "application/xhtml+xml" {
+		return nil, failure.New(failure.UnsupportedType, "the browser shows web pages, and this one is of type %s", document.MimeType).WithStatus(out.Status)
+	}
+	if now.HTML == "" {
+		return nil, failure.New(failure.TooLarge, "the page's HTML is larger than %d MB", content.MaxHTML>>20).WithStatus(out.Status)
+	}
+	if err := fetch.Check(&out.Response); err != nil {
+		return nil, err
+	}
+	if p.Image {
+		out.Image, err = p.picture()
+	}
+	return out, err
+}
+
+// picture is a PNG of the window, or of the whole page.
+func (p *page) picture() ([]byte, error) {
+	shot := devpage.CaptureScreenshotParams{Format: devpage.CaptureScreenshotFormatPng}
+	if p.Options.FullPage {
+		size, err := chromedp.Run(p.ctx, chromedp.Evaluate[struct{ Width, Height float64 }](
+			`({Width: document.documentElement.scrollWidth, Height: document.documentElement.scrollHeight})`))
+		if err != nil {
+			return nil, err
+		}
+		shot.CaptureBeyondViewport = new(true)
+		shot.Clip = &devpage.Viewport{Width: size.Width, Height: min(size.Height, maxImage), Scale: 1}
+	}
+	got, err := chromedp.Call(p.ctx, devpage.CaptureScreenshot, shot)
+	if err != nil {
+		return nil, err
+	}
+	return got.Data, nil
+}

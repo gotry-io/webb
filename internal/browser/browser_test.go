@@ -1,0 +1,243 @@
+package browser
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"image/png"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/gotry-io/webb/internal/address"
+	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/fetch"
+	"github.com/gotry-io/webb/internal/scrape"
+)
+
+// local is a browser of this machine that may reach what the guard allows. The test is
+// skipped when there is none.
+func local(t *testing.T, g *address.Guard) *Browser {
+	t.Helper()
+	path := Find()
+	if path == "" {
+		t.Skip("no Chrome or Chromium on this machine")
+	}
+	// The runners of CI give a browser no user namespace to build its sandbox in, and the
+	// pages here are the test's own.
+	b := New(Options{Path: path, NoSandbox: os.Getenv("CI") != "", Client: fetch.New(fetch.Options{Version: "1.0", Guard: g, Spacing: time.Millisecond})})
+	t.Cleanup(b.Close)
+	return b
+}
+
+func view(t *testing.T, raw string, o scrape.Options) scrape.View {
+	t.Helper()
+	u, err := address.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := o.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	image := false
+	for _, f := range o.Formats {
+		image = image || f == scrape.Screenshot
+	}
+	return scrape.View{URL: u, Options: &o, Languages: o.Languages, Image: image}
+}
+
+type site struct {
+	*httptest.Server
+	mu   sync.Mutex
+	seen map[string]http.Header
+}
+
+func newSite(t *testing.T) *site {
+	s := &site{seen: map[string]http.Header{}}
+	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		s.seen[r.URL.Path] = r.Header
+		s.mu.Unlock()
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		switch r.URL.Path {
+		case "/app":
+			fmt.Fprint(w, `<title>App</title><div id="root"></div><img src="/image.png"><script src="/app.js"></script>`)
+		case "/app.js":
+			w.Header().Set("Content-Type", "text/javascript")
+			fmt.Fprint(w, `alert("wait"); fetch("/data").then(r => r.text()).then(t => {
+				document.getElementById("root").innerHTML = "<p>" + t + " " + innerWidth + " " + navigator.language + "</p>";
+				setTimeout(() => document.getElementById("root").innerHTML += "<p id=late>late</p>", 1500);
+			})`)
+		case "/data":
+			fmt.Fprint(w, "from the server")
+		case "/denied":
+			w.WriteHeader(http.StatusForbidden)
+			fmt.Fprint(w, "<h1>No</h1>")
+		case "/text":
+			w.Header().Set("Content-Type", "text/plain")
+			fmt.Fprint(w, "text")
+		case "/tall":
+			fmt.Fprint(w, `<body style="margin:0"><div style="height:3000px">tall</div>`)
+		case "/away":
+			http.Redirect(w, r, strings.Replace(s.URL, "127.0.0.1", "localhost", 1)+"/tall", http.StatusFound)
+		}
+	}))
+	t.Cleanup(s.Close)
+	return s
+}
+
+func (s *site) header(path string) http.Header {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.seen[path]
+}
+
+func TestShow(t *testing.T) {
+	t.Parallel()
+	b, s := local(t, &address.Guard{Private: true}), newSite(t)
+
+	t.Run("a page its scripts build", func(t *testing.T) {
+		o := scrape.Defaults()
+		o.Headers, o.Languages = map[string]string{"X-Mine": "secret", "Cookie": "a=1"}, []string{"de-DE", "de"}
+		got, err := b.Show(t.Context(), view(t, s.URL+"/app", o))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if body := string(got.Body); !strings.Contains(body, "<p>from the server 1280 de-DE</p>") || strings.Contains(body, "late") {
+			t.Errorf("the page as shown: %s", body)
+		}
+		if got.Status != 200 || got.URL != s.URL+"/app" {
+			t.Errorf("%d %s", got.Status, got.URL)
+		}
+		h := s.header("/app")
+		if a := h.Get("User-Agent"); !strings.HasSuffix(a, " webb/1.0") || strings.Contains(a, "Headless") {
+			t.Errorf("sent as %q", a)
+		}
+		if h.Get("X-Mine") != "secret" || h.Get("Cookie") != "a=1" || !strings.HasPrefix(h.Get("Accept-Language"), "de-DE,de") {
+			t.Errorf("sent %v", h)
+		}
+		if s.header("/image.png") != nil {
+			t.Error("an image was loaded that no picture needs")
+		}
+	})
+
+	t.Run("an element that comes late", func(t *testing.T) {
+		o := scrape.Defaults()
+		o.WaitSelector = "#late"
+		got, err := b.Show(t.Context(), view(t, s.URL+"/app", o))
+		if err != nil || !strings.Contains(string(got.Body), "late") {
+			t.Errorf("%v", err)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+		defer cancel()
+		o.WaitSelector = "#never"
+		if _, err := b.Show(ctx, view(t, s.URL+"/app", o)); !failure.Is(err, failure.Timeout) || !strings.Contains(err.Error(), "#never") {
+			t.Errorf("an element that never comes: %v", err)
+		}
+	})
+
+	t.Run("a phone", func(t *testing.T) {
+		o := scrape.Defaults()
+		o.Mobile = true
+		if _, err := b.Show(t.Context(), view(t, s.URL+"/app", o)); err != nil {
+			t.Fatal(err)
+		}
+		if a := s.header("/app").Get("User-Agent"); !strings.Contains(a, "(Linux; Android 10; K)") || !strings.Contains(a, " Mobile Safari/") {
+			t.Errorf("sent as %q", a)
+		}
+	})
+
+	t.Run("pictures", func(t *testing.T) {
+		for full, height := range map[bool]int{false: 600, true: 3000} {
+			o := scrape.Defaults()
+			o.Formats, o.FullPage, o.Viewport = []string{scrape.Screenshot}, full, &scrape.Viewport{Width: 900, Height: 600}
+			got, err := b.Show(t.Context(), view(t, s.URL+"/tall", o))
+			if err != nil {
+				t.Fatal(err)
+			}
+			image, err := png.DecodeConfig(bytes.NewReader(got.Image))
+			if err != nil || image.Width != 900 || image.Height != height {
+				t.Errorf("full page %v: %+v, %v; want 900 by %d", full, image, err, height)
+			}
+		}
+	})
+
+	t.Run("failures", func(t *testing.T) {
+		if _, err := b.Show(t.Context(), view(t, s.URL+"/denied", scrape.Defaults())); !failure.Is(err, failure.Refused) || failure.Of(err).Status != 403 {
+			t.Errorf("a refusal: %v", err)
+		}
+		if _, err := b.Show(t.Context(), view(t, s.URL+"/text", scrape.Defaults())); !failure.Is(err, failure.UnsupportedType) {
+			t.Errorf("a text file: %v", err)
+		}
+		if _, err := b.Show(t.Context(), view(t, "http://127.0.0.1:1/", scrape.Defaults())); !failure.Is(err, failure.Network) {
+			t.Errorf("a host that is down: %v", err)
+		}
+	})
+}
+
+func TestABrowserReachesOnlyWhatWebbMay(t *testing.T) {
+	t.Parallel()
+	inside := newSite(t)
+	named := newSite(t)
+	b := local(t, &address.Guard{Hosts: []string{"localhost"}})
+	allowed := strings.Replace(named.URL, "127.0.0.1", "localhost", 1)
+
+	named.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		if r.URL.Path == "/redirect" {
+			http.Redirect(w, r, inside.URL+"/tall", http.StatusFound)
+			return
+		}
+		fmt.Fprintf(w, `<p>here</p><p id="answer"></p><iframe src="%[1]s/frame"></iframe><script>
+			fetch("%[1]s/data", {mode: "no-cors"}).then(() => "reached", () => "refused").then(t => document.getElementById("answer").textContent = t)</script>`, inside.URL)
+	})
+	got, err := b.Show(t.Context(), view(t, allowed+"/", scrape.Defaults()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(got.Body), "refused") {
+		t.Errorf("a page's request to a private address: %s", got.Body)
+	}
+	if _, err := b.Show(t.Context(), view(t, allowed+"/redirect", scrape.Defaults())); !failure.Is(err, failure.AddressNotAllowed) {
+		t.Errorf("a redirect to a private address: %v", err)
+	}
+	inside.mu.Lock()
+	defer inside.mu.Unlock()
+	if len(inside.seen) > 0 {
+		t.Errorf("the private address was asked for %v", inside.seen)
+	}
+}
+
+func TestABrowserGoesOutThroughTheUsersProxy(t *testing.T) {
+	t.Parallel()
+	path := Find()
+	if path == "" {
+		t.Skip("no Chrome or Chromium on this machine")
+	}
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, _, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		if r.Method != http.MethodConnect || r.Host != "unknown.example:80" {
+			return
+		}
+		fmt.Fprint(conn, "HTTP/1.1 200 OK\r\n\r\n")
+		conn.Read(make([]byte, 4096))
+		fmt.Fprint(conn, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n<p>by proxy</p>")
+	}))
+	defer proxy.Close()
+	via, _ := url.Parse(proxy.URL)
+	b := New(Options{Path: path, NoSandbox: os.Getenv("CI") != "", Client: fetch.New(fetch.Options{Version: "1.0", Proxy: via})})
+	defer b.Close()
+	got, err := b.Show(t.Context(), view(t, "http://unknown.example/", scrape.Defaults()))
+	if err != nil || !strings.Contains(string(got.Body), "by proxy") {
+		t.Errorf("%v, %v", got, err)
+	}
+}
