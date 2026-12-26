@@ -27,6 +27,7 @@ const (
 	Empty             Code = "empty"
 	Browser           Code = "browser"
 	Robots            Code = "robots"
+	Internal          Code = "internal"
 )
 
 // An Error is a failure to read a page.

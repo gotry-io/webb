@@ -69,9 +69,15 @@ func NewReader(c *fetch.Client, b Browser) *Reader { return &Reader{client: c, b
 const noBrowser = "no Chrome or Chromium was found; install one, or name it with --browser-path"
 
 // Read reads a page with options that were compiled.
-func (r *Reader) Read(ctx context.Context, u *url.URL, o Options) (*Page, error) {
+func (r *Reader) Read(ctx context.Context, u *url.URL, o Options) (page *Page, err error) {
 	ctx, cancel := context.WithTimeout(ctx, o.Timeout)
 	defer cancel()
+	// Pages are anything, and what one of them breaks ends with it.
+	defer func() {
+		if p := recover(); p != nil {
+			page, err = nil, failure.New(failure.Internal, "webb failed on this page: %v", p)
+		}
+	}()
 	if o.Browser == Always || o.needsBrowser() {
 		if r.browser == nil {
 			return nil, failure.New(failure.Browser, "this needs a browser, and %s", noBrowser)

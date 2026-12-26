@@ -23,6 +23,9 @@ type stub struct {
 
 func (s *stub) Show(_ context.Context, v View) (*Rendering, error) {
 	s.shown++
+	if s.page == "panic" {
+		panic("a page nobody thought of")
+	}
 	if s.err != nil {
 		return nil, s.err
 	}
@@ -134,6 +137,13 @@ func TestWithoutABrowser(t *testing.T) {
 	}
 }
 
+func TestAPageThatBreaksWebbEndsWithItself(t *testing.T) {
+	_, err := read(t, &stub{page: "panic"}, origin(t).URL+"/shell", nil)
+	if !failure.Is(err, failure.Internal) || !strings.Contains(err.Error(), "a page nobody thought of") {
+		t.Errorf("%v", err)
+	}
+}
+
 func TestSelectorsThatMatchNothing(t *testing.T) {
 	s := origin(t)
 	if _, err := read(t, nil, s.URL+"/page", func(o *Options) { o.IncludeTags = []string{".price"} }); !failure.Is(err, failure.Empty) || !strings.Contains(err.Error(), "includeTags") {
@@ -169,6 +179,9 @@ func TestOptions(t *testing.T) {
 	}
 	if o, err := options(`{"waitFor": "#content", "formats": ["screenshot@fullPage"]}`); err != nil || o.WaitSelector != "#content" || !o.FullPage {
 		t.Errorf("%+v, %v", o, err)
+	}
+	if _, err := options(`{"fastMode": false, "lockdown": null}`); err != nil {
+		t.Errorf("options that ask for nothing: %v", err)
 	}
 	if o, err := options(`{}`); err != nil || o.Formats[0] != Markdown || !o.OnlyMainContent || o.Timeout != time.Minute {
 		t.Errorf("the defaults: %+v, %v", o, err)

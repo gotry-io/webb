@@ -82,5 +82,6 @@ Every result carries metadata: title, description, language, the address asked f
 | `empty` | The page was read and holds no content, or no element matched | perhaps |
 | `browser` | Chromium is missing, or failed to load the page | perhaps |
 | `robots` | In a crawl: the site's `robots.txt` asks not to read it | no |
+| `internal` | webb itself failed on this page, which is a mistake to [report](../../CONTRIBUTING.md) | no |
 
 A challenge is recognized by marks only challenge pages carry (Cloudflare, AWS WAF, Imperva, DataDome, HUMAN and others), never by words an article could contain.

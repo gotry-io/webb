@@ -116,10 +116,11 @@ func short(raw []byte) string {
 	return string(raw)
 }
 
-// Rest fails when a field is left, naming it.
+// Rest fails when a field is left, naming it. One that is false or null asks for
+// nothing: clients send their own defaults along.
 func (f Fields) Rest(ignored map[string]bool) error {
 	for _, name := range slices.Sorted(maps.Keys(f)) {
-		if !ignored[name] {
+		if value := string(f[name]); !ignored[name] && value != "false" && value != "null" {
 			return failure.New(failure.InvalidRequest, "webb has no option %q", name)
 		}
 	}
