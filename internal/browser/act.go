@@ -162,7 +162,10 @@ func (p *page) ready(q ask, optional bool) (*element, error) {
 	call := "(" + acting + ")(" + string(text) + ")"
 	began := p.clock.Now()
 	for last := (*element)(nil); ; {
-		e, err := chromedp.Run(p.ctx, chromedp.Evaluate[*element](call))
+		e, err := evaluate[*element](p, call)
+		if failure.Of(err) != nil {
+			return nil, err
+		}
 		if err != nil || e == nil {
 			if p.ctx.Err() != nil {
 				return nil, p.ctx.Err()

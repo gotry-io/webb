@@ -109,6 +109,31 @@ func (p *page) broken(text string) error {
 	return failure.New(failure.Network, "%s could not be opened in the browser: %s", p.shown.host, text)
 }
 
+// failed is why the page is not there any more, nil while it is.
+func (p *page) failed() error {
+	p.mu.Lock()
+	text := p.shown.failed
+	p.mu.Unlock()
+	if text == "" {
+		return nil
+	}
+	return p.broken(text)
+}
+
+// evaluate asks the page something. When it is known to have failed, that is the answer:
+// Chromium is putting a page of its own in its place, of which nothing is asked.
+func evaluate[T any](p *page, expression string) (T, error) {
+	var none T
+	if err := p.failed(); err != nil {
+		return none, err
+	}
+	out, err := chromedp.Run(p.ctx, chromedp.Evaluate[T](expression))
+	if err := p.failed(); err != nil {
+		return none, err
+	}
+	return out, err
+}
+
 // answer is a response as a plain request would have it, but for its body.
 func answer(r *network.Response) *fetch.Response {
 	out := &fetch.Response{URL: r.URL, Status: int(r.Status), Header: map[string][]string{}}
@@ -267,6 +292,9 @@ func (p *page) passed(e *devfetch.EventRequestPaused) {
 // that a page keeps open to be told news, does not hold it up.
 func (p *page) settle(still time.Duration) error {
 	for {
+		if err := p.failed(); err != nil {
+			return err
+		}
 		p.mu.Lock()
 		now, complete := p.clock.Now(), !p.shown.complete.IsZero()
 		maps.DeleteFunc(p.underWay, func(_ network.RequestID, last time.Time) bool { return now.Sub(last) >= stuck })
@@ -302,7 +330,10 @@ func (p *page) appears(selector string) error {
 		return err
 	}
 	for {
-		found, err := chromedp.Run(p.ctx, chromedp.Evaluate[bool](fmt.Sprintf("document.querySelector(%s) !== null", quoted)))
+		found, err := evaluate[bool](p, fmt.Sprintf("document.querySelector(%s) !== null", quoted))
+		if failure.Of(err) != nil {
+			return err
+		}
 		if err != nil && p.ctx.Err() != nil {
 			return failure.New(failure.Timeout, "no element matched wait_for %q in time", selector)
 		}
@@ -315,29 +346,45 @@ func (p *page) appears(selector string) error {
 	}
 }
 
-// capture reads the page as it is now.
-func (p *page) capture() (*scrape.Rendering, error) {
-	type view struct {
-		HTML, URL, Type string
-	}
+// A sight is the page's document as a script finds it.
+type sight struct {
+	HTML, URL, Type string
+	Empty           bool // it has no element
+}
+
+// look finds the document, for which it waits a little while there is none: another one
+// may be about to take its place.
+func (p *page) look() (sight, error) {
 	typed := slices.ContainsFunc(p.Options.Actions, func(a scrape.Action) bool { return a.Fill != "" })
-	now, err := chromedp.Run(p.ctx, chromedp.Evaluate[view](fmt.Sprintf(`(() => {
+	script := fmt.Sprintf(`(() => {
+		const root = document.documentElement;
+		if (!root) return {Empty: true, URL: document.location.href, Type: document.contentType};
 		// Some frameworks write what is typed into the page's HTML, and a password is not to be kept.
 		if (%t) for (const e of document.querySelectorAll("input[type=password]")) e.removeAttribute("value");
-		const html = document.documentElement.outerHTML;
+		const html = root.outerHTML;
 		return {HTML: html.length > %d ? "" : "<!DOCTYPE html>" + html, URL: document.location.href, Type: document.contentType};
-	})()`, typed, content.MaxHTML)))
+	})()`, typed, content.MaxHTML)
+	for began := p.clock.Now(); ; {
+		now, err := evaluate[sight](p, script)
+		if err != nil || !now.Empty || p.clock.Now().Sub(began) >= doubt {
+			return now, err
+		}
+		if err := p.clock.Sleep(p.ctx, poll); err != nil {
+			return now, err
+		}
+	}
+}
+
+// capture reads the page as it is now.
+func (p *page) capture() (*scrape.Rendering, error) {
+	now, err := p.look()
 	if err != nil {
 		return nil, err
 	}
 	p.mu.Lock()
-	shown := p.shown
+	document := p.shown.response
 	p.mu.Unlock()
-	document := shown.response
-	switch {
-	case shown.failed != "":
-		return nil, p.broken(shown.failed)
-	case document == nil:
+	if document == nil {
 		return nil, failure.New(failure.Network, "%s gave the browser no answer", p.URL.Hostname())
 	}
 	out := &scrape.Rendering{Response: *answer(document)}
@@ -347,6 +394,9 @@ func (p *page) capture() (*scrape.Rendering, error) {
 	}
 	if now.Type != "text/html" && now.Type != "application/xhtml+xml" {
 		return nil, failure.New(failure.UnsupportedType, "the browser shows web pages, and this one is of type %s", failure.Said(document.MimeType)).WithStatus(out.Status)
+	}
+	if now.Empty {
+		return nil, failure.New(failure.Empty, "the page's scripts left nothing of it").WithStatus(out.Status)
 	}
 	if now.HTML == "" {
 		return nil, failure.New(failure.TooLarge, "the page's HTML is larger than %d MB", content.MaxHTML>>20).WithStatus(out.Status)
@@ -361,8 +411,8 @@ func (p *page) capture() (*scrape.Rendering, error) {
 func (p *page) picture() ([]byte, error) {
 	shot := devpage.CaptureScreenshotParams{Format: devpage.CaptureScreenshotFormatPng}
 	if p.Options.FullPage {
-		size, err := chromedp.Run(p.ctx, chromedp.Evaluate[struct{ Width, Height float64 }](
-			`({Width: document.documentElement.scrollWidth, Height: document.documentElement.scrollHeight})`))
+		size, err := evaluate[struct{ Width, Height float64 }](p,
+			`({Width: document.documentElement.scrollWidth, Height: document.documentElement.scrollHeight})`)
 		if err != nil {
 			return nil, err
 		}

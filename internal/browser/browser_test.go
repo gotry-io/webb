@@ -17,6 +17,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chromedp/cdproto/network"
+	"github.com/chromedp/chromedp"
+
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/fetch"
@@ -88,6 +91,11 @@ func newSite(t *testing.T) *site {
 			fmt.Fprint(w, `<p>Text</p><script async src="/never.js"></script>`)
 		case "/never.js":
 			<-r.Context().Done()
+		case "/bare":
+			fmt.Fprint(w, `<p>Text</p><script>setTimeout(() => document.documentElement.remove())</script>`)
+		case "/bare/again":
+			fmt.Fprint(w, `<p>Text</p><script>const all = document.documentElement;
+				setTimeout(() => all.remove()); setTimeout(() => { all.append("again"); document.append(all) }, 1500)</script>`)
 		case "/tall":
 			fmt.Fprint(w, `<body style="margin:0"><div style="height:3000px">tall</div>`)
 		case "/away":
@@ -185,6 +193,73 @@ func TestShow(t *testing.T) {
 			t.Errorf("a host that is down: %v", err)
 		}
 	})
+}
+
+// open is a page as it is once it was shown, to look at what follows step by step.
+func open(t *testing.T, b *Browser, raw string) *page {
+	t.Helper()
+	root, agent, err := b.take()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.give)
+	tab, closeTab := chromedp.NewContext(root)
+	t.Cleanup(closeTab)
+	tab, end := context.WithTimeout(tab, 30*time.Second)
+	t.Cleanup(end)
+	p := &page{View: view(t, raw, scrape.Defaults()), ctx: tab, clock: b.o.Clock, client: b.o.Client}
+	if _, err := p.show(agent); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// While Chromium puts a page of its own in the place of one that failed, there is for a
+// moment a document without an element. What failed is said then, and not what a script
+// makes of it.
+func TestWhatFailedIsSaidFirst(t *testing.T) {
+	t.Parallel()
+	b, s := local(t, &address.Guard{Private: true}), newSite(t)
+	for name, test := range map[string]struct {
+		status int64
+		want   failure.Code
+	}{"a page that is down": {0, failure.Network}, "a page that refuses": {403, failure.Refused}} {
+		p := open(t, b, s.URL+"/tall")
+		if _, err := chromedp.Run(p.ctx, chromedp.Evaluate[bool]("document.documentElement.remove(), true")); err != nil {
+			t.Fatal(err)
+		}
+		p.mu.Lock()
+		p.shown.failed = "net::ERR_FAILED"
+		p.shown.response = nil
+		if test.status != 0 {
+			p.shown.response = &network.Response{URL: s.URL + "/tall", Status: test.status}
+		}
+		p.mu.Unlock()
+		for step, do := range map[string]func() error{
+			"it is read":       func() error { _, err := p.capture(); return err },
+			"it has to settle": func() error { return p.settle(quiet) },
+			"it is waited for": func() error { return p.appears("div") },
+			"it is acted on":   func() error { _, err := p.ready(ask{Do: "click", Selector: "div"}, false); return err },
+		} {
+			began := time.Now()
+			if err := do(); !failure.Is(err, test.want) || time.Since(began) > 2*time.Second {
+				t.Errorf("%s, as %s: %v after %v, want %s at once", name, step, err, time.Since(began), test.want)
+			}
+		}
+	}
+}
+
+func TestADocumentWithoutAnElement(t *testing.T) {
+	t.Parallel()
+	b, s := local(t, &address.Guard{Private: true}), newSite(t)
+	got, err := b.Show(t.Context(), view(t, s.URL+"/bare", scrape.Defaults()))
+	if !failure.Is(err, failure.Empty) {
+		t.Errorf("%v, %v; want empty", got, err)
+	}
+	// One that comes to have an element is a page.
+	if got, err := b.Show(t.Context(), view(t, s.URL+"/bare/again", scrape.Defaults())); err != nil || !strings.Contains(string(got.Body), "again") {
+		t.Errorf("one that is built anew: %v, %v", got, err)
+	}
 }
 
 func TestAHostThatIsAskedTooOftenIsLeftAlone(t *testing.T) {

@@ -50,6 +50,7 @@ When Chromium fails, and the plain answer holds what was asked for, that is give
 - It is started for the first page that needs it and stopped after a minute without one. Each page has a context of its own, without cookies from another.
 - The page's requests go through a proxy inside webb, its only way out.
 - A page is ready when its document is complete and its requests have been quiet for 500 ms, for at most 10 seconds. A request that brought nothing for 4 seconds, such as one a page keeps open to be told news, is not waited for. Then the [`actions`](actions.md) are done, `wait_for` waits for a selector to match, and `wait` for a time to pass.
+- A page that fails on the way is the failure it is at once, whatever was being done. One whose scripts take everything out of it has 3 seconds to put something in its place; then it is `empty`.
 - Images, fonts and media are loaded only for a screenshot.
 - Two pages are open at a time, or as many as `--browser-pages` says.
 
