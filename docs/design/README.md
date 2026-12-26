@@ -11,5 +11,6 @@
 | [api.md](api.md) | The HTTP API: operations, options, answers, errors |
 | [cli.md](cli.md) | The command line |
 | [mcp.md](mcp.md) | The MCP server: tools for AI assistants, long answers, what a page may do |
+| [release.md](release.md) | Releases: what one consists of, how it is built, signed and kept current; the container image |
 
 A design is written before its code. What is built already is in the [roadmap](../roadmap.md).
