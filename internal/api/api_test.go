@@ -37,7 +37,8 @@ func origin(t *testing.T) string {
 		case "/a":
 			fmt.Fprintf(w, "<h1>A</h1><p>%s</p>", r.Header.Get("X-Key"))
 		case "/large", "/large2":
-			fmt.Fprintf(w, "<p>%s</p>", strings.Repeat("x", 6<<20))
+			w.Header().Set("Content-Type", "text/plain")
+			fmt.Fprint(w, strings.Repeat("x", 6<<20))
 		case "/denied":
 			w.WriteHeader(http.StatusForbidden)
 		case "/slow":
