@@ -18,6 +18,8 @@ RestartPreventExitStatus=2
 KillMode=mixed
 TimeoutStopSec=15
 MemoryMax=2G
+# When a page takes too much in Chromium, that page fails and webb goes on.
+OOMPolicy=continue
 
 [Install]
 WantedBy=multi-user.target
