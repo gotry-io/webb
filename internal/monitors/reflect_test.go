@@ -133,6 +133,13 @@ func TestEntriesThatMatter(t *testing.T) {
 	if told := m.Told(); len(told) != 1 || told[0] != "+ We moved" {
 		t.Errorf("the model was told %q", told)
 	}
+	b.show(map[string]string{"/a": `<p class="post">Sale</p><p class="post">We merged</p><p class="post">We moved</p><p class="post">One</p>`})
+	b.want("one that meets a condition, and one that does not", b.comes("m"), "changed /a")
+	b.tells()
+	b.want("both are told", b.reads(), "title has 'Sale'\n+ Sale\n+ We merged")
+	if told := m.Told(); len(told) != 1 {
+		t.Errorf("the model was asked again: %q", told)
+	}
 }
 
 func TestANewPageThatMatters(t *testing.T) {

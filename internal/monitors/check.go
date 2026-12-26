@@ -418,7 +418,7 @@ func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) err
 
 // judge has the monitor's conditions look at a page, whether it changed or not: what a
 // condition cannot judge is to be told in any case. It puts the new entries that meet one
-// first in the difference.
+// first in the difference, and marks the others.
 func (c *check) judge(p *store.Watched, before *compare.Content, r *compare.Result) (condition.Judgment, error) {
 	if c.def.when == nil {
 		p.Judged = nil
@@ -438,7 +438,8 @@ func (c *check) judge(p *store.Watched, before *compare.Content, r *compare.Resu
 	if err := c.ctx.Err(); err != nil {
 		return judged, err
 	}
-	if judged.Wanted != nil && (judged.Told || c.def.NotifyAbout == "") { // or a language model judges them all
+	// What meets no condition may still be what its user described in words.
+	if judged.Wanted != nil && c.def.NotifyAbout == "" {
 		r.Want(judged.Wanted)
 	}
 	if p.Judged = nil; len(judged.Memory) > 0 {

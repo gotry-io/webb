@@ -157,7 +157,7 @@ Whatever is in doubt is told:
 | It meets one of the [conditions](monitoring.md#conditions) in `notify_when` | yes, without asking for a judgment | the condition |
 | A page is gone, cannot be read, can be read again, or a condition cannot be judged | yes, always | |
 
-- **Beside `notify_when`,** either is enough: what meets a condition is told, and the model judges the rest. So a condition is where to put what must not be missed.
+- **Beside `notify_when`,** either is enough: what meets a condition is told, and the model judges the rest. So a condition is where to put what must not be missed. New [entries](extraction.md#entries) of a list are all shown then, also beside one that meets a condition, since the others may be what the words describe.
 - **After the change is confirmed,** and before it is stored: a page that differs is read [twice](../adr/0008-a-change-is-confirmed.md) first, so chance costs nothing, and whoever reads along sees each change with its judgment. A page's first reading is not judged, nor is a check without changes. So a monitor of 1,000 pages costs what changes on them, not what they hold.
 - **It is given the difference,** as a person gets it, with the headings and lines around it, the page's title, and the user's sentence; of a page that is new, its content.
 - **Each change is judged once and by itself.** What adds up over many changes is a condition's work: `price falls by 5%`.
