@@ -25,12 +25,7 @@ const (
 
 var leftovers = []leftover{
 	{"check_unique_lines", "webb tells of a line that was there before, but for one that only moved", own},
-	{"extract_lines_containing", "webb compares all lines, so it tells more. page.include takes the elements that matter, and page.fields single values", shared},
-	{"extract_text", "webb compares whole lines, so it tells more. page.fields takes a value on its own, by a selector", shared},
 	{"filter_failure_notification_send", "webb always tells when a page cannot be read three times in a row", usual},
-	{"filter_text_added", "webb tells of what is added, too", usual},
-	{"filter_text_removed", "webb tells of what is removed, too", usual},
-	{"filter_text_replaced", "webb tells of what is replaced, too", usual},
 	{"history_snapshot_max_length", "webb keeps what it read for 30 days, or as keep_days says", own},
 	{"ignore_status_codes", "for webb a page that answers with an error cannot be read, and it says so", own},
 	{"link_to_open", "webb's messages lead to the page itself", own},
@@ -44,8 +39,8 @@ var leftovers = []leftover{
 // others are the options of a watch or a group that this package reads elsewhere, and
 // those that hold no wish: what was seen, and how changedetection.io shows it.
 var others = strings.Fields(`
-	body browser_steps conditions conditions_match_logic content-type css_filter date_created fetch_backend
-	fetch_backend_group_mode headers ignore_text in_stock_only include_filters llm_change_summary llm_intent
+	body browser_steps conditions conditions_match_logic content-type css_filter date_created extract_lines_containing extract_text fetch_backend
+	fetch_backend_group_mode filter_text_added filter_text_removed filter_text_replaced headers ignore_text in_stock_only include_filters llm_change_summary llm_intent
 	method minutes_between_check
 	notification_group_mode notification_muted notification_urls overrides_watch page_title paused
 	processor processor_config_image_ssim_diff processor_config_restock_diff processor_group_mode proxy proxy_group_mode restock_settings

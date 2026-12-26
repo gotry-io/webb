@@ -22,8 +22,8 @@
 # - The pages without a page.proxy went through a proxy, too: WEBB_PROXY in the server's environment takes its address.
 monitors:
   # Example Laptop[2J · group: Shops
-  # ignore_text: elements that say “Last updated” and hold no others are taken out, and not the whole line. If its rest changes too, name the element around it under page.exclude
   # text_should_not_be_present and trigger_text: webb tells when this comes to be so, and not at each change while it is so. If --dry-run says “so already”, take notify_when out to be told of every change
+  # ignore_text: webb leaves these lines out of the page, so notify_when does not find what stands in them
   example-laptop-2j:
     urls:
     - https://www.example.com/laptop
@@ -32,7 +32,8 @@ monitors:
       - '#buy > div:nth-of-type(2)'
       exclude:
       - .banner
-      - :contains("Last updated"):not(:has(*), pre, code, textarea, body)
+      exclude_lines:
+      - Last updated
       browser: always
       actions:
       - click: '#accept'

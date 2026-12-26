@@ -7,7 +7,6 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/extract"
 	"github.com/gotry-io/webb/internal/scrape"
 )
@@ -24,12 +23,6 @@ func (d *draft) compare() {
 		with = by.text("processor")
 	}
 	switch with {
-	case "", "text_json_diff":
-		d.whole = true
-		d.filters()
-		d.remove()
-		d.ignore()
-		d.conditions()
 	case "restock_diff":
 		d.stock()
 		for _, name := range []string{"trigger_text", "text_should_not_be_present", "ignore_text", "conditions"} {
@@ -37,11 +30,24 @@ func (d *draft) compare() {
 				d.leave(name, "changedetection.io does not use it where it follows prices and stock either")
 			}
 		}
+		d.noLines()
 	case "image_ssim_diff":
 		d.screenshot()
+		d.noLines()
 	default:
+		if with != "" && with != "text_json_diff" {
+			d.stop("processor", "webb has nothing like %s. As it stands here, it compares the text", quoted(with))
+		}
 		d.whole = true
-		d.stop("processor", "webb has nothing like %s. As it stands here, it compares the text", quoted(with))
+		d.filters()
+		d.remove()
+		d.lines()
+		if !d.edits() {
+			d.conditions()
+		}
+		if d.Page.ExcludeLines != nil && d.NotifyWhen != nil {
+			d.say("ignore_text", "webb leaves these lines out of the page, so notify_when does not find what stands in them")
+		}
 	}
 	switch {
 	case !d.whole:
@@ -212,34 +218,5 @@ func (d *draft) remove() {
 func (d *draft) exclude(css string) {
 	if !slices.Contains(d.Page.Exclude, css) {
 		d.Page.Exclude = append(d.Page.Exclude, css)
-	}
-}
-
-// ignore takes out lines by what they say. An element that says it and holds no other is
-// a line or a part of one, unless its text keeps its line breaks.
-func (d *draft) ignore() {
-	all := d.merged("ignore_text")
-	for _, one := range d.backup.application.list("global_ignore_text") {
-		if !slices.Contains(all, one) {
-			all = append(all, one)
-		}
-	}
-	var lost, texts []string
-	for _, text := range all {
-		css := ":contains(" + cssString(text) + "):not(:has(*), pre, code, textarea, body)"
-		if _, err := content.ParseSelector(css); err != nil || slashed.MatchString(text) || !d.whole {
-			lost = append(lost, text)
-			continue
-		}
-		texts = append(texts, text)
-		d.exclude(css)
-	}
-	if texts != nil {
-		d.say("ignore_text", "elements that say %s and hold no others are taken out, and not the whole line. If its rest changes too, name the element around it under page.exclude", quoted(texts...))
-	}
-	if lost != nil && !d.whole {
-		d.leave("ignore_text", "webb compares these values whole, also with %s in them", quoted(lost...))
-	} else if lost != nil {
-		d.leave("ignore_text", "webb takes out elements, and not lines by what they say: %s. Times such as “3 hours ago” and what each read has anew do not count for it anyway. Name the element under page.exclude", quoted(lost...))
 	}
 }

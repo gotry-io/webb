@@ -43,8 +43,8 @@ func (d *draft) conditions() {
 		tells("it compares more than changedetection.io here, and what is waited for may stand elsewhere on the page. Under notify_when goes what to wait for, as in page has 'In stock'")
 		return
 	}
-	if len(d.merged("extract_text"))+len(d.merged("extract_lines_containing")) > 0 {
-		tells("it does not take lines out of the page first, and what is waited for may stand in others. Under notify_when goes what to wait for, as in page has 'In stock'")
+	if len(d.merged("extract_text")) > 0 {
+		tells("it compares whole lines, and what is waited for may stand beside what extract_text takes. Under notify_when goes what to wait for, as in page has 'In stock'")
 		return
 	}
 	if d.Page.Product {
