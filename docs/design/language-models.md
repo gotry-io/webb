@@ -191,6 +191,7 @@ To have a model help with the rules is something else, and good: an assistant th
 - **A day** begins at midnight in UTC. A server keeps what was used in its [data](../architecture.md#storage), so a restart does not begin anew. Requests under way are finished, so it can be passed by those four.
 - **What a day can cost at most** follows from it and from what the provider asks for a million tokens. That differs a hundredfold among the models of one provider, and tokens that are written cost several times those that are read.
 - **A local model may hold less** than it is given. Ollama has [4,096 tokens](https://docs.ollama.com/context-length) of context on many machines unless `OLLAMA_CONTEXT_LENGTH` says otherwise, and may cut what is longer without a word. Either raise it there, or lower `--model-input` to about three bytes for each token it has room for.
+- **And it takes its time.** One with 4 billion parameters, on a laptop with Ollama, took a minute and a half for an answer about a page of 5,000 tokens, and three and a half for one of 10,000. Most of that went into thinking before the answer. What helps is less to read, by `include`, and a model that does not think first.
 
 A long page is not divided among several questions: whether two halves speak of the same plan is a question of its own, and the cost would follow the page's length without a bound. `include` picks the part that matters, and for a list `entries` reads all of it.
 
