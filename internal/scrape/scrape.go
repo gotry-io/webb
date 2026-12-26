@@ -109,6 +109,27 @@ func (r *Reader) Read(ctx context.Context, at string, o Options) (*Page, error) 
 	return page, nil
 }
 
+// Remake makes a page of a response that was kept, as reading it with these options would
+// have then.
+func (r *Reader) Remake(ctx context.Context, resp *fetch.Response, o Options) (page *Page, err error) {
+	ctx, cancel := context.WithTimeout(ctx, o.Timeout)
+	defer cancel()
+	defer broken(&page, &err)
+	if page, _, err = r.document(ctx, resp, nil, o); err != nil {
+		return nil, err
+	}
+	page.URL, page.ReadAt = resp.URL, resp.At
+	return page, nil
+}
+
+// broken is deferred where a page is read. Pages are anything, and what one of them breaks
+// ends with it.
+func broken(page **Page, err *error) {
+	if p := recover(); p != nil {
+		*page, *err = nil, failure.New(failure.Internal, "webb failed on this page: %v", p)
+	}
+}
+
 // read counts what is spent on the page towards its time. Waiting for a turn of
 // Chromium's is not, which is webb's own doing: a page is not slow because others are
 // being read.
@@ -116,12 +137,7 @@ func (r *Reader) read(all context.Context, u *url.URL, o Options) (page *Page, e
 	began := r.client.Clock().Now()
 	ctx, cancel := context.WithTimeout(all, o.Timeout)
 	defer cancel()
-	// Pages are anything, and what one of them breaks ends with it.
-	defer func() {
-		if p := recover(); p != nil {
-			page, err = nil, failure.New(failure.Internal, "webb failed on this page: %v", p)
-		}
-	}()
+	defer broken(&page, &err)
 	if o.Browser == Always || o.needsBrowser() {
 		if r.browser == nil {
 			return nil, failure.New(failure.Browser, "this needs a browser, and %s", noBrowser)

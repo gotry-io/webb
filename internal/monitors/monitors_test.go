@@ -524,11 +524,101 @@ func TestChangesExpire(t *testing.T) {
 	b.comes("m")
 	b.now.Advance(25 * time.Hour)
 	b.comes("m")
-	if left, err := b.store.Changes(t.Context(), "m", 0, 1<<20); err != nil || len(left) != 0 {
-		t.Errorf("%d changes are left, %v", len(left), err)
+	left := func() string {
+		b.seen = 0
+		return b.found("m")
 	}
+	b.want("the last change of a page stays", left(), "new /a*")
 	b.show(map[string]string{"/a": "two"})
 	b.want("the page is still held", b.comes("m"), "changed /a")
+	b.show(map[string]string{"/a": "three"})
+	b.comes("m")
+	b.now.Advance(25 * time.Hour)
+	b.comes("m")
+	b.want("those before it do not", left(), "changed /a")
+
+	b.put("m", `{"urls": ["@/a"], "schedule": "every 12h", "keep_days": 1, "notify": ["`+chat+`"]}`)
+	for _, text := range []string{"four", "five"} {
+		b.show(map[string]string{"/a": text})
+		b.comes("m")
+	}
+	b.now.Advance(5 * 24 * time.Hour)
+	b.comes("m")
+	b.want("nor one that is still to be told, for a week", left(), "changed /a, changed /a")
+	b.now.Advance(2 * 24 * time.Hour)
+	b.comes("m")
+	b.want("and no longer", left(), "changed /a")
+}
+
+// What a page said is made again when webb or the options make something else of the same
+// response, and is compared then.
+func TestWhatIsHeldIsMadeAgain(t *testing.T) {
+	const page = `<h1>Plans</h1><p class="ad">Buy %s</p><p class="price">$%d</p><ul><li>one<li>two</ul>`
+	b := newBench(t, map[string]string{"/a": fmt.Sprintf(page, "now", 20)})
+	text := func() string {
+		c, err := b.store.Change(t.Context(), b.seen)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(c.Difference)
+	}
+	put := func(options string) {
+		b.put("m", `{"urls": ["@/a"], "schedule": "every 1h", "page": {`+options+`}}`)
+	}
+	put("")
+	b.comes("m")
+
+	b.show(map[string]string{"/a": fmt.Sprintf(page, "later", 20)})
+	put(`"exclude": [".ad"]`)
+	b.want("what differs is left out now", b.comes("m"), "")
+
+	b.show(map[string]string{"/a": fmt.Sprintf(page, "later", 25)})
+	put(`"exclude": [".ad", "ul"]`)
+	b.want("what changed meanwhile is told", b.comes("m"), "changed /a")
+	if got := text(); !strings.Contains(got, "$20") || !strings.Contains(got, "$25") || strings.Contains(got, "two") {
+		t.Errorf("%s, want the price alone", got)
+	}
+
+	b.show(map[string]string{"/a": fmt.Sprintf(page, "later", 30)})
+	put(`"fields": {"price": ".price"}`)
+	b.want("a value that was not asked for before", b.comes("m"), "changed /a")
+	if got := text(); !strings.Contains(got, `"name":"price","old":"$25","new":"$30"`) {
+		t.Errorf("%s, want the price before and now", got)
+	}
+
+	put(`"entries": {"selector": "li", "fields": {"name": {}}}`)
+	b.want("entries that were there", b.comes("m"), "")
+	b.show(map[string]string{"/a": fmt.Sprintf(page, "later", 30) + "<li>three"})
+	b.want("a new one", b.comes("m"), "changed /a")
+
+	put("")
+	b.comes("m")
+	b.seen, _ = b.store.Newest(t.Context())
+	written := func(why string, change func(*store.Watched)) {
+		t.Helper()
+		pages, _, err := b.store.Watched(t.Context(), "m", 0, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := b.store.WatchedPage(t.Context(), "m", pages[0].Key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Made, p.Held = "by a webb before this one", bytes.ReplaceAll(p.Held, []byte("# Plans"), []byte("**Plans**"))
+		change(p)
+		if err := b.store.Watch(t.Context(), "m", p); err != nil {
+			t.Fatal(err)
+		}
+		b.want(why, b.comes("m"), "")
+	}
+	written("webb was updated", func(*store.Watched) {})
+	written("the response is not there", func(p *store.Watched) { p.Known = 0 })
+
+	put(`"headers": {"Cookie": "a=b"}`)
+	b.show(map[string]string{"/a": "for members"})
+	b.want("the site was asked in another way", b.comes("m"), "")
+	b.show(map[string]string{"/a": "for all members"})
+	b.want("it is compared from then on", b.comes("m"), "changed /a")
 }
 
 func TestWhatIsNoDefinition(t *testing.T) {

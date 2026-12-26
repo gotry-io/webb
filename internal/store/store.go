@@ -88,7 +88,9 @@ CREATE TABLE pages (
 	first    INTEGER NOT NULL,           -- 1 when it was there from the beginning
 	status   TEXT NOT NULL,              -- same, changed, new, removed or error
 	title    TEXT NOT NULL,
-	options  TEXT NOT NULL,              -- a digest of those it was read with
+	asked    TEXT NOT NULL,              -- a digest of how the site was asked for it
+	made     TEXT NOT NULL,              -- a digest of what makes what is held of the response
+	known    INTEGER NOT NULL DEFAULT 0, -- the change whose response is what is held, 0 for none
 	held     BLOB,                       -- what it said, as comparing keeps it, compressed; null until it was read
 	doubt    BLOB,                       -- what it said when it was found to differ, until it is read again
 	aside    TEXT,                       -- what differed the last time and was not told, as JSON
@@ -122,7 +124,8 @@ CREATE TABLE changes (
 	before     BLOB,             -- the contents, as JSON, and the response as it was served, compressed
 	after      BLOB,
 	original   BLOB,
-	type       TEXT              -- the response's
+	type       TEXT,             -- the response's
+	final      TEXT              -- the address it came from
 ) STRICT;
 CREATE INDEX changes_by_monitor ON changes (monitor, id);
 CREATE INDEX changes_to_tell ON changes (monitor, id) WHERE first = 0 AND held_back = 0;

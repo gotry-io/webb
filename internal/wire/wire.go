@@ -4,8 +4,11 @@
 package wire
 
 import (
+	"bytes"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"maps"
 	"reflect"
 	"strings"
 	"time"
@@ -87,6 +90,22 @@ func takes(t reflect.Type) string {
 
 // Write writes what Read reads. The same value gives the same text.
 func Write(v any) ([]byte, error) { return json.Marshal(v, durations, json.Deterministic(true)) }
+
+// Differences are the options of one struct that are not as in another, by name.
+func Differences(from, base any) (map[string]jsontext.Value, error) {
+	var read [2]map[string]jsontext.Value
+	for i, v := range []any{from, base} {
+		text, err := Write(v)
+		if err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(text, &read[i]); err != nil {
+			return nil, err
+		}
+	}
+	maps.DeleteFunc(read[0], func(name string, v jsontext.Value) bool { return bytes.Equal(v, read[1][name]) })
+	return read[0], nil
+}
 
 // Duration writes a duration without the units that are zero.
 func Duration(d time.Duration) string {

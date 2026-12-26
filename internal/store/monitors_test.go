@@ -49,12 +49,12 @@ func TestAMonitorIsWrittenAgain(t *testing.T) {
 func TestWhatAMonitorHoldsOfAPage(t *testing.T) {
 	s, _ := open(t, t.TempDir())
 	put(t, s, "a", start)
-	want := Watched{Key: "example.com", URL: "https://example.com/", First: true, Status: CouldNot, Title: "T", Options: "o", Held: json.RawMessage(`{"text":"x"}`), Doubt: json.RawMessage(`{"text":"y"}`), Aside: json.RawMessage(`[]`), Judged: json.RawMessage(`{}`), Failures: 2,
+	want := Watched{Key: "example.com", URL: "https://example.com/", First: true, Status: CouldNot, Title: "T", Asked: "a", Made: "b", Known: 7, Held: json.RawMessage(`{"text":"x"}`), Doubt: json.RawMessage(`{"text":"y"}`), Aside: json.RawMessage(`[]`), Judged: json.RawMessage(`{}`), Failures: 2,
 		Failure: failure.New(failure.Refused, "no").WithStatus(403), Read: start, Changed: start.Add(time.Second), Due: start.Add(time.Hour)}
 	check(t, s.Watch(t.Context(), "a", &want))
 	got, err := s.WatchedPage(t.Context(), "a", want.Key)
 	check(t, err)
-	if got.URL != want.URL || !got.First || string(got.Doubt) != string(want.Doubt) || string(got.Aside) != "[]" || string(got.Judged) != "{}" || got.Status != want.Status || got.Title != "T" || got.Options != "o" || string(got.Held) != string(want.Held) || got.Failures != 2 ||
+	if got.URL != want.URL || !got.First || string(got.Doubt) != string(want.Doubt) || string(got.Aside) != "[]" || string(got.Judged) != "{}" || got.Status != want.Status || got.Title != "T" || got.Asked != "a" || got.Made != "b" || got.Known != 7 || string(got.Held) != string(want.Held) || got.Failures != 2 ||
 		got.Failure.Status != 403 || !got.Read.Equal(want.Read) || !got.Changed.Equal(want.Changed) || !got.Due.Equal(want.Due) {
 		t.Errorf("%+v, want %+v", got, want)
 	}
@@ -111,7 +111,7 @@ func TestChanges(t *testing.T) {
 	if err != nil || string(whole.After) != `"x"` || string(whole.Original) != "<p>x" || whole.Type != "text/html" || whole.Before != nil {
 		t.Errorf("%+v, %v", whole, err)
 	}
-	check(t, s.ExpireChanges(t.Context(), "a", start.Add(time.Minute)))
+	check(t, s.ExpireChanges(t.Context(), "a", start.Add(time.Minute), start))
 	if _, err := s.Change(t.Context(), first); !errors.Is(err, ErrNotFound) {
 		t.Errorf("an old change stays: %v", err)
 	}

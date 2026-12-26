@@ -77,6 +77,15 @@ func TestWhatIsWrittenIsRead(t *testing.T) {
 	}
 }
 
+func TestDifferences(t *testing.T) {
+	r := defaults()
+	r.Page.Mobile, r.Page.Headers = true, map[string]string{"X-A": "1"}
+	got, err := Differences(r.Page, defaults().Page)
+	if text, _ := Write(got); err != nil || string(text) != `{"headers":{"X-A":"1"},"mobile":true}` {
+		t.Errorf("%s, %v", text, err)
+	}
+}
+
 func TestTheSameIsWrittenTheSame(t *testing.T) {
 	in := page{Headers: map[string]string{}}
 	for i := range 20 {

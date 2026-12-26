@@ -89,6 +89,15 @@ func Defaults() Options {
 	return Options{Content: Main, Browser: Auto, Timeout: defaultTimeout}
 }
 
+// Asking are the options that say how a site is asked for a page, the others being as by
+// default. Two readings with the same ones differ in what was made of the response.
+func (o Options) Asking() Options {
+	a := Defaults()
+	a.Browser, a.Actions, a.WaitFor, a.Wait, a.Mobile, a.Viewport = o.Browser, o.Actions, o.WaitFor, o.Wait, o.Mobile, o.Viewport
+	a.Headers, a.Languages, a.Insecure = o.Headers, o.Languages, o.Insecure
+	return a
+}
+
 // Compile checks the options whole and readies them for use.
 func (o *Options) Compile() error {
 	invalid := func(format string, args ...any) error {

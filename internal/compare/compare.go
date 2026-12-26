@@ -59,6 +59,14 @@ func Hold(c Content) Held {
 	return h
 }
 
+// Remade is what is held when something else is made of the response it came from. What was
+// learned about the page stays.
+func (h Held) Remade(c Content) Held {
+	h.Content = c
+	h.Memory.list(c.Entries, c.At)
+	return h
+}
+
 // A Verdict is what a reading, or two, say about a page.
 type Verdict string
 

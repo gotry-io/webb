@@ -11,13 +11,19 @@ import (
 	"github.com/gotry-io/webb/internal/compare"
 	"github.com/gotry-io/webb/internal/condition"
 	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/fetch"
 	"github.com/gotry-io/webb/internal/scrape"
 	"github.com/gotry-io/webb/internal/site"
 	"github.com/gotry-io/webb/internal/store"
+	"github.com/gotry-io/webb/internal/wire"
 )
 
 // patience is how many failures in a row are told.
 const patience = 3
+
+// untold is how long a change is kept that a destination is still to be told of, when the
+// monitor keeps its history for less.
+const untold = 7 * 24 * time.Hour
 
 // A check is one reading of a monitor's pages. It is the log of the crawl that reads
 // them.
@@ -26,7 +32,8 @@ type check struct {
 	ctx     context.Context
 	monitor *store.Monitor
 	def     *Definition
-	way     string // a digest of how a page is read
+	asked   string // a digest of how the site is asked for a page
+	made    string // a digest of what is made of its answer, and by which webb
 	started time.Time
 	counts  map[store.Status]int
 
@@ -54,11 +61,7 @@ func (c *check) run() (err error) {
 	if c.def, err = read(c.monitor.Definition); err != nil {
 		return err
 	}
-	c.way, err = digest(struct {
-		Page    scrape.Options
-		Browser bool
-	}{c.def.Page, c.crawler.Reader.Browses()})
-	if err != nil {
+	if err := c.ways(); err != nil {
 		return err
 	}
 	if !c.list() {
@@ -69,6 +72,21 @@ func (c *check) run() (err error) {
 		return err
 	}
 	return c.crawler.List(c.ctx, pages, c.def.Reading, c)
+}
+
+// ways takes the digests that tell whether what is held can be compared with what is read
+// now, or can once it is made again. The first says only what is not as by default, so that
+// an option which a later webb adds is no other way of asking.
+func (c *check) ways() (err error) {
+	asking, err := wire.Differences(c.def.Page.Asking(), scrape.Defaults())
+	if err != nil {
+		return err
+	}
+	if c.asked, err = digest(map[string]any{"page": asking, "browser": c.crawler.Reader.Browses()}); err != nil {
+		return err
+	}
+	c.made, err = digest(map[string]any{"page": c.def.Page, "by": c.crawler.Client.Product()})
+	return err
 }
 
 // each goes through the pages the monitor holds, without what they said.
@@ -226,7 +244,12 @@ func (c *check) took(r site.Result) error {
 		return c.failed(p, r.Err)
 	}
 	now := said(r.Page)
-	if p.Held == nil || p.Options != c.way {
+	if p.Held != nil && p.Asked == c.asked && p.Made != c.made {
+		if err := c.remake(p); err != nil {
+			return err
+		}
+	}
+	if p.Held == nil || p.Asked != c.asked {
 		if r.Page.Missing != nil {
 			return c.failed(p, r.Page.Missing)
 		}
@@ -248,6 +271,31 @@ func (c *check) took(r site.Result) error {
 	c.second[p.Key] = true
 	c.again = append(c.again, r.Target)
 	return c.store.Watch(c.ctx, c.monitor.Name, p)
+}
+
+// remake makes what is held of a page again from the response it came from. Where that
+// cannot be done, there is nothing to compare the page with.
+func (c *check) remake(p *store.Watched) error {
+	p.Made = c.made
+	from, err := c.store.Change(c.ctx, p.Known)
+	if errors.Is(err, store.ErrNotFound) {
+		p.Asked = ""
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	page, err := c.crawler.Reader.Remake(c.ctx, &fetch.Response{URL: from.Final, Type: from.Type, Body: from.Original, At: from.At}, c.def.Page)
+	if err != nil {
+		p.Asked = ""
+		return c.ctx.Err()
+	}
+	var held compare.Held
+	if err := json.Unmarshal(p.Held, &held); err != nil {
+		return err
+	}
+	p.Held, err = written(held.Remade(said(page)))
+	return err
 }
 
 // keep stores what the monitor holds of a page, and what happened to it.
@@ -290,7 +338,7 @@ func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) err
 	}
 	p.Status = store.Same
 	if p.Held == nil || r.Difference != nil {
-		change := &store.Change{URL: p.URL, At: page.ReadAt, Kind: store.PageNew, First: p.First, Title: page.Title, Original: page.Original, Type: page.ContentType}
+		change := &store.Change{URL: p.URL, At: page.ReadAt, Kind: store.PageNew, First: p.First, Title: page.Title, Original: page.Original, Type: page.ContentType, Final: page.FinalURL}
 		p.Status = store.New
 		if change.After, err = written(r.Held.Content); err != nil {
 			return err
@@ -325,7 +373,7 @@ func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) err
 			return err
 		}
 	}
-	p.Title, p.Options, p.Held, p.Read = page.Title, c.way, held, page.ReadAt
+	p.Title, p.Asked, p.Made, p.Held, p.Read = page.Title, c.asked, c.made, held, page.ReadAt
 	p.Failures, p.Failure, p.Due = 0, nil, time.Time{}
 	c.counts[p.Status]++
 	c.await(p.Due)
@@ -341,7 +389,7 @@ func (c *check) judge(p *store.Watched, before *compare.Content, r *compare.Resu
 		return condition.Judgment{}, nil
 	}
 	reading := condition.Reading{Before: before, Now: r.Held.Content, New: r.New, Named: c.list()}
-	if before == nil || p.Options != c.way { // it is held for the first time, or anew
+	if before == nil || p.Asked != c.asked { // it is held for the first time, or anew
 		reading.Before, reading.New = nil, r.Held.Entries
 	} else if p.Judged != nil {
 		if err := json.Unmarshal(p.Judged, &reading.Memory); err != nil {
@@ -463,5 +511,5 @@ func (c *check) end(why *failure.Error) error {
 	if len(changes) > 0 {
 		c.found.ring()
 	}
-	return c.store.ExpireChanges(c.ctx, m.Name, now.AddDate(0, 0, -c.def.KeepDays))
+	return c.store.ExpireChanges(c.ctx, m.Name, now.AddDate(0, 0, -c.def.KeepDays), now.Add(-untold))
 }
