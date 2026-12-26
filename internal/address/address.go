@@ -40,11 +40,12 @@ var tunnel = netip.MustParsePrefix("198.18.0.0/15")
 const anyName = "example.com"
 
 // carriers are the IPv6 blocks whose addresses stand for an IPv4 one, and where in them
-// it is: NAT64, 6to4 and IPv4-compatible.
+// it is: NAT64, that of a private network too, 6to4 and IPv4-compatible.
 var carriers = map[netip.Prefix]int{
-	netip.MustParsePrefix("64:ff9b::/96"): 12,
-	netip.MustParsePrefix("2002::/16"):    2,
-	netip.MustParsePrefix("::/96"):        12,
+	netip.MustParsePrefix("64:ff9b::/96"):   12,
+	netip.MustParsePrefix("64:ff9b:1::/48"): 12,
+	netip.MustParsePrefix("2002::/16"):      2,
+	netip.MustParsePrefix("::/96"):          12,
 }
 
 // privateNames end the names only a private network resolves.
@@ -155,14 +156,13 @@ func (g *Guard) named(host string) bool { return slices.Contains(g.Hosts, host) 
 func (g *Guard) reaches(host string, a netip.Addr) bool {
 	a = a.Unmap().WithZone("")
 	in := func(p netip.Prefix) bool { return p.Contains(a) }
-	if slices.ContainsFunc(never, in) || slices.Contains(metadata, a) {
+	switch {
+	case slices.ContainsFunc(never, in) || slices.Contains(metadata, a):
 		return false
-	}
-	if g.Private || g.named(host) {
-		return true
-	}
-	if slices.ContainsFunc(private, in) {
+	case slices.ContainsFunc(private, in) && !g.Private && !g.named(host):
 		return false
+	case a.IsLoopback():
+		return true // ::1 is written as an IPv4-compatible one is
 	}
 	for p, at := range carriers {
 		if p.Contains(a) {
