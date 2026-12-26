@@ -1,0 +1,130 @@
+package compare
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestPlain(t *testing.T) {
+	for text, want := range map[string]string{
+		"  Pro \t costs\u00a0 $20": "Pro costs $20",
+		"so\u00adft\u200b":         "soft",
+		"12. Twelfth":              "1. Twelfth",
+		"12.5 GB":                  "12.5 GB",
+		"[Buy](https://example.com/buy?utm_source=home&plan=pro&gclid=1#now)": "[Buy](https://example.com/buy?plan=pro#now)",
+		"[Buy](https://example.com/buy?fbclid=x)":                             "[Buy](https://example.com/buy)",
+		"Is 1 = 1? Yes, a=b": "Is 1 = 1? Yes, a=b",
+	} {
+		if got := plain(text); got != want {
+			t.Errorf("plain(%q) = %q, want %q", text, got, want)
+		}
+	}
+}
+
+func TestWords(t *testing.T) {
+	for text, want := range map[string]string{
+		"Pro costs $1,299.50.": "Pro| |costs| |$|1,299.50|.",
+		"v2.1, now":            "v2.1|,| |now",
+		"每月 20元":               "每|月| |20|元",
+		"naïve café":           "naïve| |café",
+		"":                     "",
+	} {
+		if got := strings.Join(words(text), "|"); got != want {
+			t.Errorf("words(%q) = %s, want %s", text, got, want)
+		}
+	}
+}
+
+func FuzzLines(f *testing.F) {
+	f.Add("# A\n\n- b  \n\t- c\n\n\n1. d?utm_a=1")
+	f.Add("a\xff.\xfe1\r\n\u200b\n b,1,")
+	f.Fuzz(func(t *testing.T, text string) {
+		names := table{}
+		once := names.lines(text)
+		again := names.lines(join(once))
+		if !slices.Equal(keys(once), keys(again)) {
+			t.Fatalf("%q is taken apart into %q, and joined again into %q", text, join(once), join(again))
+		}
+		for _, l := range once {
+			if got := strings.Join(words(l.text), ""); got != l.text {
+				t.Fatalf("the words of %q are %q together", l.text, got)
+			}
+		}
+	})
+}
+
+func TestMoments(t *testing.T) {
+	hour := time.Hour
+	for _, c := range []struct {
+		was, is string
+		passed  time.Duration
+		same    bool
+	}{
+		{"Posted 3 hours ago by Ann", "Posted 5 hours ago by Ann", 2 * hour, true},
+		{"Posted 3 hours ago by Ann", "Posted 5 hours ago by Bob", 2 * hour, false},
+		{"Last incident: 94 days ago", "Last incident: 2 minutes ago", day, false},
+		{"Last incident: 3 hours ago", "Last incident: 4 hours ago", 5 * day, false},
+		{"59 minutes ago", "an hour ago", 10 * time.Minute, true},
+		{"just now", "12 minutes ago", 10 * time.Minute, true},
+		{"yesterday", "3 days ago", 2 * day, true},
+		{"1 day, 23 hours ago", "2 days, 1 hour ago", 2 * hour, true},
+		{"11 months ago", "1 year ago", 20 * day, true},
+		{"2 months ago", "1 month ago", day, false},
+		{"vor 3 Tagen", "vor einer Woche", 4 * day, true},
+		{"il y a 2 heures", "il y a 3 heures", hour, true},
+		{"hace 2 días", "hace 4 días", 2 * day, true},
+		{"há 2 dias", "há 4 dias", 2 * day, true},
+		{"2 giorni fa", "4 giorni fa", 2 * day, true},
+		{"2 dagen geleden", "4 dagen geleden", 2 * day, true},
+		{"发布于 3 小时前", "发布于 5 小时前", 2 * hour, true},
+		{"3日前", "5日前", 2 * day, true},
+		{"3시간 전", "5시간 전", 2 * hour, true},
+		{"请于12月5日前提交", "请于12月7日前提交", 2 * day, false}, // by December 5
+		{"Offer ends in 6 days", "Offer ends in 4 days", 2 * day, true},
+		{"Offer ends in 2 days", "Offer ends in 6 days", 2 * day, false}, // it was extended
+		{"Offer ends in 6 days", "Offer ends in 1 hour", 2 * day, false},
+		{"noch 3 Tage", "noch 2 Tage", day, true},
+		{"5 days left", "4 days left", day, true},
+		{"还剩 5 天", "还剩 4 天", day, true},
+		{"Ships in 5 days", "Ships in 3 days", 2 * day, false}, // a promise, not a clock
+		{"Fifteen saws ago 3", "Fifteen saws ago 4", hour, false},
+		{"© 2025 Example", "© 2026 Example", day, true},
+		{"Founded 2025", "Founded 2026", day, false},
+	} {
+		names := table{}
+		was, is := names.lines(c.was)[0], names.lines(c.is)[0]
+		if got := was.key == is.key && sameMoments(was, is, c.passed); got != c.same {
+			t.Errorf("%q and, %v later, %q: the same is %t, want %t (%v, %v)", c.was, c.passed, c.is, got, c.same, was.moments, is.moments)
+		}
+	}
+}
+
+func TestStamps(t *testing.T) {
+	for _, line := range []string{
+		"Last updated: December 19, 2026 05:35:01", "*Last updated on 19 Dec 2026*", "Updated 3 hours ago", "Last modified 2026-12-19T13:43:50Z",
+		"Page generated at 13:43 CET", "Updated yesterday", "Zuletzt aktualisiert: 19. Dezember 2026", "Dernière mise à jour : 19 décembre 2026",
+		"Última actualización: 19 de diciembre de 2026", "最近更新时间： 2026.12.19 13:43:50", "最終更新日：2026年12月19日", "마지막 업데이트: 2026년 12월 19일",
+	} {
+		if _, ok := stamp(plain(line)); !ok {
+			t.Errorf("%q says only when the page was updated", line)
+		}
+	}
+	for _, line := range []string{
+		"Updated 5 prices", "Last updated models: 3", "Updated", "Effective date: March 1, 2026", "Last updated December 19: Pro costs $25", "Update your browser by March 1, 2027",
+	} {
+		if _, ok := stamp(plain(line)); ok {
+			t.Errorf("%q says more than when the page was updated", line)
+		}
+	}
+	names := table{}
+	one := names.lines("# Terms\n\nLast updated: December 1, 2026\n\nText")
+	if two := names.lines("# Terms\n\nLast updated: December 9, 2026\n\nText"); !slices.Equal(keys(one), keys(two)) {
+		t.Error("a page's own stamp makes a difference")
+	}
+	one = names.lines("Terms\n\nUpdated December 1, 2026\n\nPrivacy\n\nUpdated December 2, 2026")
+	if two := names.lines("Terms\n\nUpdated December 1, 2026\n\nPrivacy\n\nUpdated December 9, 2026"); slices.Equal(keys(one), keys(two)) {
+		t.Error("the stamp of one of the documents a page lists makes no difference")
+	}
+}
