@@ -36,15 +36,12 @@ webb is one executable. It reads a page or a site when asked, and, as a server, 
 
 ## Storage
 
-A server keeps everything in one data directory:
+A server keeps everything in one SQLite database, `webb.db` in its data directory: jobs, their pages, monitors, checks, changes and deliveries. What pages said is compressed with zstd.
 
-| | Contents |
-|---|---|
-| `webb.db` | SQLite: jobs, their pages, monitors, checks, changes and deliveries |
-| `pages/` | What pages said, compressed with zstd, named by SHA-256, stored once however often it is read |
-
+- The directory can be read by its user only. One server uses it at a time.
 - Jobs continue after a restart where they stopped.
 - A finished job is kept for 24 hours. A monitor's history is kept for as long as the monitor says, and the originals a change refers to stay with it.
+- The space of what is deleted is given back to the disk.
 - The commands `scrape`, `crawl` and `map` store nothing.
 
 ## Security
@@ -84,6 +81,7 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/scrape` | Reading one page: options, the choice between a request and Chromium, formats |
 | `internal/site` | Reading a site: `robots.txt`, sitemaps, links, order and limits |
 | `internal/store` | The data directory; the only package that touches the database |
+| `internal/job` | Crawls and batches that run on a server: starting, going on after a restart, cancelling, expiring |
 | `internal/api` | The HTTP API |
 
 `internal/lint` checks the boundaries: only `internal/clock` reads the time, only `internal/fetch` makes requests, only `internal/store` opens the database, and only `cmd/webb` puts the parts together.

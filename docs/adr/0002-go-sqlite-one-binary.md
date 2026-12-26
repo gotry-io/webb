@@ -10,13 +10,14 @@ webb is run by people on their own servers and laptops. Every service beside it 
 ## Decision
 
 - webb is written in Go and built without cgo, as one static executable per platform.
-- State is in SQLite, in one directory. Page contents are files in the same directory, compressed with zstd and named by their hash.
+- State is in one SQLite database, page contents included, compressed with zstd.
 - The command line, the server and the MCP server are the same executable.
 - Chromium is a separate program that webb starts or connects to when a page needs it.
 
 ## Rationale
 
-- One file to download, one directory to back up.
+- One file to download, one to back up.
+- With contents in the database, a page and what is known of it are written and deleted together. Files beside it would need a collector for those a crash or a deletion leaves behind, and most compressed pages are of the size SQLite serves as fast as a file.
 - Waiting for many slow hosts at once is what Go's runtime does well.
 - The HTML, SQLite and DevTools libraries webb needs exist in pure Go under permissive licenses.
 - SQLite handles the load by a wide margin: a server that reads a page every second writes a few rows a second.

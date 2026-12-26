@@ -1,0 +1,186 @@
+// Package store keeps a server's state in one SQLite database (docs/architecture.md,
+// Storage). It is the only package that touches the database.
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+
+	"github.com/klauspost/compress/zstd"
+	_ "modernc.org/sqlite" // the driver
+
+	"github.com/gotry-io/webb/internal/clock"
+)
+
+// ErrNotFound is returned for what the store does not hold.
+var ErrNotFound = errors.New("not found")
+
+// migrations bring a database from one version to the next, the first from an empty
+// one. A released one is never changed.
+var migrations = []string{`
+CREATE TABLE jobs (
+	id       TEXT PRIMARY KEY,
+	kind     TEXT NOT NULL,    -- crawl or batch
+	url      TEXT NOT NULL,    -- where a crawl starts
+	request  TEXT NOT NULL,    -- the options asked for, as JSON
+	most     INTEGER NOT NULL, -- pages it reads at most
+	state    TEXT NOT NULL,    -- scraping, completed, failed or cancelled
+	failure  TEXT,             -- why it failed, as JSON
+	created  INTEGER NOT NULL, -- times are Unix milliseconds
+	finished INTEGER
+) STRICT;
+CREATE INDEX jobs_by_state ON jobs (state, created);
+
+-- What a job is still to read, in the order it was found.
+CREATE TABLE targets (
+	id    INTEGER PRIMARY KEY,
+	job   TEXT NOT NULL REFERENCES jobs ON DELETE CASCADE,
+	url   TEXT NOT NULL,
+	depth INTEGER NOT NULL,
+	UNIQUE (job, url)
+) STRICT;
+
+-- What a job has read, in the order it did.
+CREATE TABLE results (
+	id       INTEGER PRIMARY KEY,
+	job      TEXT NOT NULL REFERENCES jobs ON DELETE CASCADE,
+	kind     TEXT NOT NULL,    -- page, failed, robots, or silent for a page read for its links only
+	url      TEXT NOT NULL,
+	final    TEXT,             -- the address a page ended on
+	at       INTEGER NOT NULL,
+	failure  TEXT,             -- as JSON
+	size     INTEGER,          -- of the document, in bytes, before it was compressed
+	document BLOB              -- the page in the API's shape, as JSON, compressed with zstd
+) STRICT;
+CREATE INDEX results_by_job ON results (job, kind, id);
+`}
+
+// A Store is an open data directory. It is safe for concurrent use.
+type Store struct {
+	clock clock.Clock
+	reads *sql.DB
+	write *sql.DB // the one connection that writes
+	lock  *os.File
+	enc   *zstd.Encoder
+	dec   *zstd.Decoder
+}
+
+// Open opens a data directory, which is made when it is not there. One process has it
+// open at a time.
+func Open(dir string, c clock.Clock) (*Store, error) {
+	s := &Store{clock: c}
+	if err := s.open(dir); err != nil {
+		s.Close()
+		return nil, fmt.Errorf("opening the data directory %s: %w", dir, err)
+	}
+	return s, nil
+}
+
+func (s *Store) open(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	var err error
+	if s.lock, err = lock(filepath.Join(dir, "webb.lock")); err != nil {
+		return err
+	}
+	path := filepath.Join(dir, "webb.db")
+	// SQLite gives the files beside it the permissions of this one.
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	file.Close()
+	// The kind of vacuum is chosen before anything is written.
+	const pragmas = "?_pragma=auto_vacuum(incremental)&_pragma=journal_mode(wal)&_pragma=synchronous(normal)&_pragma=foreign_keys(1)&_pragma=busy_timeout(10000)"
+	if s.write, err = sql.Open("sqlite", "file:"+escaped(path)+pragmas+"&_txlock=immediate"); err != nil {
+		return err
+	}
+	s.write.SetMaxOpenConns(1)
+	if err := s.migrate(); err != nil {
+		return err
+	}
+	if s.reads, err = sql.Open("sqlite", "file:"+escaped(path)+pragmas+"&_pragma=query_only(1)"); err != nil {
+		return err
+	}
+	s.reads.SetMaxOpenConns(max(4, runtime.NumCPU()))
+	if s.enc, err = zstd.NewWriter(nil); err != nil {
+		return err
+	}
+	s.dec, err = zstd.NewReader(nil, zstd.WithDecoderMaxMemory(1<<30))
+	return err
+}
+
+// escaped is a path as a file: address holds it.
+func escaped(path string) string {
+	out := make([]byte, 0, len(path))
+	for i := range len(path) {
+		switch b := path[i]; b {
+		case '%', '?', '#':
+			out = fmt.Appendf(out, "%%%02X", b)
+		default:
+			out = append(out, b)
+		}
+	}
+	return string(out)
+}
+
+func (s *Store) migrate() error {
+	ctx := context.Background()
+	var version int
+	if err := s.write.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	if version > len(migrations) {
+		return errors.New("it was written by a newer webb")
+	}
+	for ; version < len(migrations); version++ {
+		err := s.change(ctx, func(tx *sql.Tx) error {
+			if _, err := tx.Exec(migrations[version]); err != nil {
+				return err
+			}
+			_, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", version+1))
+			return err
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Close closes the data directory.
+func (s *Store) Close() error {
+	var errs []error
+	if s.reads != nil {
+		errs = append(errs, s.reads.Close())
+	}
+	if s.write != nil {
+		errs = append(errs, s.write.Close())
+	}
+	if s.dec != nil {
+		s.dec.Close()
+	}
+	if s.lock != nil {
+		errs = append(errs, s.lock.Close())
+	}
+	return errors.Join(errs...)
+}
+
+// change makes changes in one transaction.
+func (s *Store) change(ctx context.Context, f func(tx *sql.Tx) error) error {
+	tx, err := s.write.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := f(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
