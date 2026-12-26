@@ -93,6 +93,7 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/monitors` | Monitors: checking their pages when they are due, keeping what changed, telling it |
 | `internal/crawls` | Crawls that run on a server: starting, going on after a restart, cancelling, expiring |
 | `internal/api` | The HTTP API |
+| `internal/file` | Monitors in files: reading YAML as strictly as the API reads JSON, with the line of each mistake, and writing it |
 | `internal/client` | The API from outside: the server a command or an assistant talks to |
 | `internal/apitest` | A server and a page to watch, for the tests of what talks to one |
 | `internal/mcp` | The MCP server: the protocol, the tools, and long answers in parts |
