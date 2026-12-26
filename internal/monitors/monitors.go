@@ -37,6 +37,7 @@ type Runner struct {
 	sender  Sender
 	log     *slog.Logger
 	clock   clock.Clock
+	large   chan struct{} // held while a large page is compared, which takes as much memory as reading it
 
 	stop   context.CancelFunc
 	checks *queue
@@ -70,7 +71,7 @@ func (r *Runner) rewind() {
 }
 
 func newRunner(s *store.Store, c site.Crawler, named notify.Named, to Sender, log *slog.Logger) *Runner {
-	r := &Runner{store: s, crawler: c, named: named, sender: to, log: log, clock: c.Client.Clock()}
+	r := &Runner{store: s, crawler: c, named: named, sender: to, log: log, clock: c.Client.Clock(), large: make(chan struct{}, 1)}
 	ctx, stop := context.WithCancel(context.Background())
 	r.stop = stop
 	r.checks = newQueue(ctx, r.clock, log, maxChecks, r.due)

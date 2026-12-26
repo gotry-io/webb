@@ -350,7 +350,7 @@ func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) err
 	}
 	var before *compare.Content
 	if p.Held != nil && (c.def.when != nil || r.Difference != nil) {
-		was, err := content(p.Held)
+		was, err := saidOf(p.Held)
 		if err != nil {
 			return err
 		}
@@ -490,7 +490,7 @@ func (c *check) failed(p *store.Watched, err error) error {
 	case was == store.Removed && c.list():
 	case p.Held != nil && gone:
 		p.Status, p.Changed = store.Removed, now
-		held, err := content(p.Held)
+		held, err := saidOf(p.Held)
 		if err != nil {
 			return err
 		}

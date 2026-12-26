@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 
 	"github.com/gotry-io/webb/internal/compare"
+	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/scrape"
 	"github.com/gotry-io/webb/internal/store"
 )
@@ -24,6 +25,14 @@ func said(page *scrape.Page) compare.Content {
 // compared compares what a page says with what is held of it. before is what it said when
 // it was read for the first time in this check, nil when it was not.
 func (c *check) compared(p *store.Watched, before jsontext.Value, now compare.Content) (compare.Result, error) {
+	if len(p.Held)+len(before)+len(now.Markdown) > content.LargeBytes {
+		select {
+		case c.large <- struct{}{}:
+			defer func() { <-c.large }()
+		case <-c.ctx.Done():
+			return compare.Result{}, c.ctx.Err()
+		}
+	}
 	var held compare.Held
 	if err := json.Unmarshal(p.Held, &held); err != nil {
 		return compare.Result{}, err
@@ -39,8 +48,8 @@ func (c *check) compared(p *store.Watched, before jsontext.Value, now compare.Co
 	return compare.Confirm(held, first, now), nil
 }
 
-// content is what a page said, of what is held of it.
-func content(held []byte) (compare.Content, error) {
+// saidOf is what a page said, of what is held of it.
+func saidOf(held []byte) (compare.Content, error) {
 	var h compare.Held
 	err := json.Unmarshal(held, &h)
 	return h.Content, err
