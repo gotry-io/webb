@@ -223,14 +223,27 @@ Pages with scripts run in Chromium, and Chromium keeps each of them in a sandbox
 
 ## A browser elsewhere
 
-`--browser-url` names the DevTools address of a Chrome or Chromium that runs elsewhere, such as in a container of its own. webb opens its pages there, each in a context of its own whose way out is webb's. How the browser itself behaves is settled when it is started, by these options:
+`--browser-url` names the DevTools address of a Chrome or Chromium that runs elsewhere, such as in a container of its own. webb opens its pages there, each in a context of its own whose way out is webb's. How the browser itself behaves is settled when it is started. webb starts its own with these options, and cannot check them in another one:
 
-| Option | Without it |
+```bash
+chromium --headless --remote-debugging-port=9222 --user-data-dir=/tmp/browser \
+	--proxy-server=http://127.0.0.1:1 \
+	--host-resolver-rules="MAP * ~NOTFOUND , EXCLUDE 127.0.0.1" \
+	--disable-component-update \
+	--webrtc-ip-handling-policy=disable_non_proxied_udp \
+	--force-webrtc-ip-handling-policy=disable_non_proxied_udp \
+	--disable-features=Translate,PreconnectToSearch,AimEnabled,AutofillServerCommunication,OptimizationHints,WebRtcHideLocalIpsWithMdns,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable
+```
+
+| Without | |
 |---|---|
-| `--disable-features=HttpsUpgrades,HttpsFirstBalancedModeAutoEnable` | Chrome asks for `https` in place of `http`, and a public site that does not speak it fails with `network` and `ERR_BLOCKED_BY_CLIENT` |
-| `--webrtc-ip-handling-policy=disable_non_proxied_udp`, and for a headless shell `--force-webrtc-ip-handling-policy=disable_non_proxied_udp` | A page can send UDP packets by WebRTC to any address the browser can reach, a private one among them, and learn the browser's own |
+| `proxy-server`, which leads nowhere, and `disable-component-update` | Chrome asks Google for updates, models and who is signed in, past webb and its `--proxy` |
+| `PreconnectToSearch`, `AimEnabled`, `AutofillServerCommunication` | With each page it also connects to its search engine, and tells Google what fields the page's forms have |
+| `host-resolver-rules` | A page can have it look up a name that webb never sees. The address to leave out is webb's own, as the browser reaches it |
+| the two for WebRTC, one for Chrome and one for a headless shell, and `WebRtcHideLocalIpsWithMdns` | A page can send UDP to any address the browser can reach, a private one among them, and ask the local network for a name |
+| `HttpsUpgrades`, `HttpsFirstBalancedModeAutoEnable` | Chrome asks for `https` in place of `http`, and a public site that does not speak it fails with `network` and `ERR_BLOCKED_BY_CLIENT` |
 
-webb gives them to the browser it starts itself, and cannot check them in another one. Google's `chrome-headless-shell` and Debian's `chromium-headless-shell`, which is in the image, do without the first one.
+Google's `chrome-headless-shell` and Debian's `chromium-headless-shell`, which is in the image, ask nothing of Google and leave `http` as it is. They need `host-resolver-rules` and the option for WebRTC.
 
 ## Behind a tunnel
 

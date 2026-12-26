@@ -27,14 +27,20 @@ import (
 	"github.com/gotry-io/webb/internal/scrape"
 )
 
-// local is a browser of this machine that may reach what the guard allows. The test is
-// skipped when there is none.
-func local(t *testing.T, g *address.Guard) *Browser {
+// installed is the browser of this machine. The test is skipped when there is none.
+func installed(t *testing.T) string {
 	t.Helper()
 	path := Find()
 	if path == "" {
 		t.Skip("no Chrome or Chromium on this machine")
 	}
+	return path
+}
+
+// local is a browser of this machine that may reach what the guard allows.
+func local(t *testing.T, g *address.Guard) *Browser {
+	t.Helper()
+	path := installed(t)
 	// The runners of CI give a browser no user namespace to build its sandbox in, and the
 	// pages here are the test's own.
 	b := New(Options{Path: path, NoSandbox: os.Getenv("CI") != "", Client: fetch.New(fetch.Options{Version: "1.0", Guard: g, Spacing: time.Millisecond})})
@@ -390,14 +396,10 @@ func TestABrowserReachesOnlyWhatWebbMay(t *testing.T) {
 	}
 }
 
-// proxied is a browser that goes out through a proxy, behind which the hosts are that
-// speak only http, and what the proxy was asked to connect to.
-func proxied(t *testing.T, lookup func(context.Context, string) ([]netip.Addr, error)) (*Browser, func() []string) {
+// proxied is a browser that goes out through a proxy, behind which every host shows one
+// page and speaks only http, and what the proxy was asked for.
+func proxied(t *testing.T, path, page string, lookup func(context.Context, string) ([]netip.Addr, error)) (*Browser, func() []string) {
 	t.Helper()
-	path := Find()
-	if path == "" {
-		t.Skip("no Chrome or Chromium on this machine")
-	}
 	var mu sync.Mutex
 	var asked []string
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -414,7 +416,7 @@ func proxied(t *testing.T, lookup func(context.Context, string) ([]netip.Addr, e
 		}
 		fmt.Fprint(conn, "HTTP/1.1 200 OK\r\n\r\n")
 		conn.Read(make([]byte, 4096))
-		fmt.Fprint(conn, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n<p>by proxy</p>")
+		fmt.Fprint(conn, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n", page)
 	}))
 	t.Cleanup(proxy.Close)
 	via, _ := url.Parse(proxy.URL)
@@ -427,9 +429,14 @@ func proxied(t *testing.T, lookup func(context.Context, string) ([]netip.Addr, e
 	}
 }
 
+// public is where every name leads for a guard that is to take it for a public one.
+func public(context.Context, string) ([]netip.Addr, error) {
+	return []netip.Addr{netip.MustParseAddr("93.184.215.14")}, nil
+}
+
 func TestABrowserGoesOutThroughTheUsersProxy(t *testing.T) {
 	t.Parallel()
-	b, _ := proxied(t, func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no such host") })
+	b, _ := proxied(t, installed(t), "<p>by proxy</p>", func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no such host") })
 	got, err := b.Show(t.Context(), view(t, "http://unknown.example/", scrape.Defaults()))
 	if err != nil || !strings.Contains(string(got.Body), "by proxy") {
 		t.Errorf("%v, %v", got, err)
@@ -440,14 +447,12 @@ func TestABrowserGoesOutThroughTheUsersProxy(t *testing.T) {
 // which it asks for first, and warns of those that do not in place of their page.
 func TestASiteThatOnlySpeaksHTTP(t *testing.T) {
 	t.Parallel()
-	b, asked := proxied(t, func(context.Context, string) ([]netip.Addr, error) {
-		return []netip.Addr{netip.MustParseAddr("93.184.215.14")}, nil
-	})
+	b, asked := proxied(t, installed(t), "<p>by proxy</p>", public)
 	got, err := b.Show(t.Context(), view(t, "http://example.net/", scrape.Defaults()))
 	if err != nil || !strings.Contains(string(got.Body), "by proxy") || got.URL != "http://example.net/" {
 		t.Errorf("%v, %v", got, err)
 	}
-	if hosts := asked(); slices.Contains(hosts, "CONNECT example.net:443") {
+	if hosts := asked(); slices.ContainsFunc(hosts, func(h string) bool { return h != "CONNECT example.net:80" }) {
 		t.Errorf("asked for %v", hosts)
 	}
 }

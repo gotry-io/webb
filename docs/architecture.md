@@ -51,7 +51,7 @@ A server keeps everything in one SQLite database, `webb.db` in its data director
 - **The API** listens on loopback, or elsewhere with a token. Tokens are compared in constant time.
 - **A session** is sent to the hosts its user named and to no other, whatever its cookies allow ([ADR 0010](adr/0010-a-session-is-for-named-hosts.md)).
 - **Webhooks** are signed with their destination's secret. They and every other notification go only where a request may go.
-- **What webb sends out:** requests to the sites it is asked to read, and notifications to the destinations its user names. There is no telemetry and no update check.
+- **What webb sends out:** requests to the sites it is asked to read, and notifications to the destinations its user names. There is no telemetry and no update check. The browser it starts sends what its pages ask for and nothing of its own; for [one that runs elsewhere](install.md#a-browser-elsewhere), that is up to who starts it.
 
 Reporting a problem: [SECURITY.md](../SECURITY.md).
 

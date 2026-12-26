@@ -153,9 +153,22 @@ func (b *Browser) give() {
 	}()
 }
 
-// unwanted are the features of Chrome that stand between webb and the page it was asked for.
+// nowhere is the browser's own proxy. Its pages have one each, their gate; what it would ask
+// of its maker by itself, such as updates and who is signed in, reaches no one.
+const nowhere = "http://127.0.0.1:1"
+
+// unwanted are the features of Chrome that stand between webb and the page it was asked
+// for, or send something nobody asked for.
 var unwanted = []string{
 	"Translate", // offers to translate the page
+	// These go out as the page does, by its gate: a connection to the search engine for a
+	// search to come, a question whether the user may have its AI mode, and what fields the
+	// page's forms have, for Google to say how to fill them in.
+	"PreconnectToSearch", "AimEnabled", "AutofillServerCommunication",
+	"OptimizationHints", // fetches models of tens of megabytes, or tries to
+	// Asks the local network by multicast for a name a page gives it. What it hides, the
+	// machine's own address, no page is told: WebRTC knows the gate only.
+	"WebRtcHideLocalIpsWithMdns",
 	// An address is read as it was given. With these, https is asked for in place of http,
 	// and a public site that does not speak it is given up for a warning.
 	"HttpsUpgrades", "HttpsFirstBalancedModeAutoEnable",
@@ -170,6 +183,11 @@ func (b *Browser) start() error {
 	} else {
 		options := append(chromedp.DefaultExecAllocatorOptions[:],
 			chromedp.ExecPath(b.o.Path),
+			chromedp.ProxyServer(nowhere),
+			// The gate looks names up. A page could have the browser ask for one of a mail
+			// or call server by itself.
+			chromedp.Flag("host-resolver-rules", "MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"),
+			chromedp.Flag("disable-component-update", true),
 			// WebRTC would otherwise send UDP past the gate. The first is for Chrome, the
 			// second for a headless shell.
 			chromedp.Flag("webrtc-ip-handling-policy", "disable_non_proxied_udp"),
