@@ -179,8 +179,9 @@ func (s *Store) open(dir string) error {
 		return err
 	}
 	file.Close()
-	// The kind of vacuum is chosen before anything is written.
-	const pragmas = "?_pragma=auto_vacuum(incremental)&_pragma=journal_mode(wal)&_pragma=synchronous(normal)&_pragma=foreign_keys(1)&_pragma=busy_timeout(10000)"
+	// The kind of vacuum is chosen before anything is written. What is deleted from a page
+	// of the file that stays in use is overwritten.
+	const pragmas = "?_pragma=auto_vacuum(incremental)&_pragma=secure_delete(fast)&_pragma=journal_mode(wal)&_pragma=synchronous(normal)&_pragma=foreign_keys(1)&_pragma=busy_timeout(10000)"
 	if s.write, err = sql.Open("sqlite", "file:"+escaped(path)+pragmas+"&_txlock=immediate"); err != nil {
 		return err
 	}

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -41,6 +42,39 @@ func add(t *testing.T, s *Store, id string, targets ...string) *Crawl {
 		t.Fatal(err)
 	}
 	return c
+}
+
+// What a crawl's options hold may be secret, a few letters or many pages of them.
+func TestTheFilesForgetACrawlsOptions(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := open(t, dir)
+	holding := func(secret string) (names []string) {
+		files, err := filepath.Glob(filepath.Join(dir, "*"))
+		check(t, err)
+		for _, name := range files {
+			text, err := os.ReadFile(name)
+			check(t, err)
+			if bytes.Contains(text, []byte(secret)) {
+				names = append(names, filepath.Base(name))
+			}
+		}
+		return names
+	}
+	for id, secret := range map[string]string{"short": "hunter2", "long": strings.Repeat("hunter3", 3000)} {
+		c := &Crawl{ID: id, URL: "https://example.com/", Options: json.RawMessage(`{"page":{"headers":{"Cookie":"` + secret + `"}}}`)}
+		check(t, s.AddCrawl(t.Context(), c, nil))
+		add(t, s, "other than "+id)
+		if holding(secret[:7]) == nil {
+			t.Fatalf("%s: no file holds what was stored", id)
+		}
+		check(t, s.Expire(t.Context(), start)) // which moves it from one file to the other
+		_, err := s.Finish(t.Context(), id, Completed, nil)
+		check(t, err)
+		check(t, s.Expire(t.Context(), start))
+		if names := holding(secret[:7]); names != nil {
+			t.Errorf("%s: still in %v", id, names)
+		}
+	}
 }
 
 func result(url, final, markdown string) site.Result {

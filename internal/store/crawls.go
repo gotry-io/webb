@@ -189,16 +189,16 @@ func (s *Store) Finish(ctx context.Context, id string, state State, why error) (
 	return ended, err
 }
 
-// Expire deletes the crawls that ended before a time, and gives their space back.
+// Expire deletes the crawls that ended before a time. What was deleted until then, the
+// options of ended crawls too, is gone from the files afterwards, and its space given back.
 func (s *Store) Expire(ctx context.Context, before time.Time) error {
-	done, err := s.write.ExecContext(ctx, "DELETE FROM crawls WHERE ended < ?", before.UnixMilli())
-	if err != nil {
+	if _, err := s.write.ExecContext(ctx, "DELETE FROM crawls WHERE ended < ?", before.UnixMilli()); err != nil {
 		return err
 	}
-	if n, err := done.RowsAffected(); err != nil || n == 0 {
+	if _, err := s.write.ExecContext(ctx, "PRAGMA incremental_vacuum"); err != nil {
 		return err
 	}
-	_, err = s.write.ExecContext(ctx, "PRAGMA incremental_vacuum")
+	_, err := s.write.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)")
 	return err
 }
 
