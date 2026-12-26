@@ -81,6 +81,7 @@ type memory struct {
 
 func (m *memory) Found(t []Target) error { m.found = append(m.found, t...); return nil }
 func (m *memory) Read(r Result) error {
+	m.found = append(m.found, r.Found...)
 	m.results = append(m.results, r)
 	if m.stop != nil {
 		return m.stop(r)

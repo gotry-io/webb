@@ -27,12 +27,16 @@ type Result struct {
 	Err  error
 	// Silent is a page that was read for its links and is not among the results.
 	Silent bool
+	// Found are the targets that the page led to, in the order they will be read. A log
+	// that outlives the crawl keeps them with the page, or an interrupted crawl would take
+	// the page for read and never learn of them.
+	Found []Target
 }
 
 // A Log keeps a crawl's progress, so that a crawl can go on after it was interrupted.
 // Its methods are called one at a time.
 type Log interface {
-	// Found are targets to be read, in the order they will be.
+	// Found are targets to be read that no page led to, in the order they will be.
 	Found(targets []Target) error
 	// Read is a target that was read, and what came of it.
 	Read(r Result) error
@@ -216,8 +220,15 @@ func (r *crawl) begin(ctx context.Context) error {
 	if page != nil {
 		r.moved(page.FinalURL)
 	}
-	if err := r.add(ctx, listed); err != nil {
-		return err
+	fresh, again := r.fresh(ctx, listed)
+	if again != nil {
+		return again
+	}
+	if len(fresh) > 0 {
+		r.queue = append(r.queue, fresh...)
+		if err := r.log.Found(fresh); err != nil {
+			return err
+		}
 	}
 	return r.took(ctx, Result{Target: first, Page: page, Err: err})
 }
@@ -447,25 +458,30 @@ func (r *crawl) took(ctx context.Context, result Result) error {
 	if !result.Silent {
 		r.pages++
 	}
-	if err := r.log.Read(result); err != nil {
+	var err error
+	if result.Found, err = r.fresh(ctx, r.links(result)); err != nil {
 		return err
 	}
+	r.queue = append(r.queue, result.Found...)
+	return r.log.Read(result)
+}
+
+// links are those of a page that are to be followed.
+func (r *crawl) links(result Result) (out []Target) {
 	if result.Page == nil || r.Sitemap == Only || (r.MaxDepth >= 0 && result.Depth >= r.MaxDepth) {
 		return nil
 	}
 	if final, err := address.Parse(result.Page.FinalURL); err == nil && r.external(final) {
 		return nil
 	}
-	var found []Target
 	for _, a := range result.Page.Anchors {
-		found = append(found, Target{URL: a.URL, Depth: result.Depth + 1})
+		out = append(out, Target{URL: a.URL, Depth: result.Depth + 1})
 	}
-	return r.add(ctx, found)
+	return out
 }
 
-// add queues the targets that belong to the crawl and are new to it.
-func (r *crawl) add(ctx context.Context, targets []Target) error {
-	var fresh []Target
+// fresh are the targets that belong to the crawl, are new to it and may be read.
+func (r *crawl) fresh(ctx context.Context, targets []Target) (fresh []Target, err error) {
 	for _, t := range targets {
 		u, err := address.Parse(t.URL)
 		if err != nil {
@@ -480,22 +496,18 @@ func (r *crawl) add(ctx context.Context, targets []Target) error {
 		}
 		err = r.allowed(ctx, u)
 		if err != nil && !failure.Is(err, failure.Robots) {
-			return err
+			return nil, err
 		}
 		r.mark(u.String())
 		if err != nil {
 			if err := r.log.Read(Result{Target: t, Err: err}); err != nil {
-				return err
+				return nil, err
 			}
 			continue
 		}
 		fresh = append(fresh, Target{URL: u.String(), Depth: t.Depth})
 	}
-	if len(fresh) == 0 {
-		return nil
-	}
-	r.queue = append(r.queue, fresh...)
-	return r.log.Found(fresh)
+	return fresh, nil
 }
 
 func (r *crawl) external(u *url.URL) bool {

@@ -268,12 +268,12 @@ func found(tx *sql.Tx, crawl string, targets []site.Target) error {
 	return nil
 }
 
-// Found adds pages to be read.
+// Found adds pages to be read that no page led to.
 func (l *Log) Found(targets []site.Target) error {
 	return l.store.change(context.Background(), func(tx *sql.Tx) error { return found(tx, l.crawl, targets) })
 }
 
-// Read keeps what came of reading a page.
+// Read keeps what came of reading a page, and the pages it led to.
 func (l *Log) Read(r site.Result) error {
 	var (
 		kind     = page
@@ -310,9 +310,11 @@ func (l *Log) Read(r site.Result) error {
 		if _, err := tx.Exec("DELETE FROM targets WHERE crawl = ? AND url = ?", l.crawl, r.URL); err != nil {
 			return err
 		}
-		_, err := tx.Exec("INSERT INTO results (crawl, kind, url, final, at, error, size, document) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-			l.crawl, kind, r.URL, final, l.store.clock.Now().UnixMilli(), why, size, document)
-		return err
+		if _, err := tx.Exec("INSERT INTO results (crawl, kind, url, final, at, error, size, document) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+			l.crawl, kind, r.URL, final, l.store.clock.Now().UnixMilli(), why, size, document); err != nil {
+			return err
+		}
+		return found(tx, l.crawl, r.Found)
 	})
 }
 

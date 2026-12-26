@@ -165,6 +165,56 @@ func TestACrawlGoesOnAfterARestart(t *testing.T) {
 	}
 }
 
+// A page and what it leads to are kept together: a server that stops while it asks for the
+// robots.txt of another site has not read the page that links there.
+func TestACrawlThatStopsBetweenAPageAndItsLinks(t *testing.T) {
+	asked, answer := make(chan struct{}, 1), make(chan struct{})
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			select {
+			case asked <- struct{}{}:
+			default:
+			}
+			select {
+			case <-answer:
+			case <-r.Context().Done():
+			}
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, "<h1>Other</h1>")
+	}))
+	t.Cleanup(other.Close)
+	here := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		switch r.URL.Path {
+		case "/":
+			fmt.Fprint(w, `<h1>Start</h1><a href="/a">A</a>`)
+		case "/a":
+			fmt.Fprintf(w, `<h1>A</h1><a href="/b">B</a><a href="%s/">Other</a><a href="/c">C</a>`, other.URL)
+		case "/b", "/c":
+			fmt.Fprint(w, "<h1>Text</h1>")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(here.Close)
+
+	s := newStore(t)
+	r, g := newRunner(t, s)
+	close(g.open)
+	c := crawl(t, r, func(q *site.Request) { q.URL, q.ExternalLinks = here.URL, true })
+	<-asked
+	r.Close()
+	close(answer)
+	_, again := newRunner(t, s)
+	close(again.open)
+	if c = until(t, s, c.ID, ended); c.State != store.Completed || c.Read != 5 || c.Left != 0 {
+		t.Errorf("%+v", c)
+	}
+}
+
 func TestAListOfPages(t *testing.T) {
 	at, s := newSite(t, 0), newStore(t)
 	r, g := newRunner(t, s)

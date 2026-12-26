@@ -358,7 +358,7 @@ type pages struct {
 	read, failed, disallowed, left int
 }
 
-// A step is what a crawl did: it found pages, or read one.
+// A step is what a crawl did: it found pages, or read one that led to them.
 type step struct {
 	found int
 	read  *site.Result
@@ -366,7 +366,7 @@ type step struct {
 
 func (p *pages) Found(targets []site.Target) error { return p.step(step{found: len(targets)}) }
 
-func (p *pages) Read(r site.Result) error { return p.step(step{read: &r}) }
+func (p *pages) Read(r site.Result) error { return p.step(step{found: len(r.Found), read: &r}) }
 
 func (p *pages) step(s step) error {
 	select {
