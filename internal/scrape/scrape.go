@@ -3,8 +3,10 @@
 package scrape
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/url"
 	"path/filepath"
@@ -35,8 +37,8 @@ type Document struct {
 	Markdown   string   `json:"markdown,omitempty"`
 	HTML       string   `json:"html,omitempty"`
 	Raw        string   `json:"raw,omitempty"`
-	Links      []string `json:"links,omitzero"`       // empty and not nil when a page has none
-	Screenshot string   `json:"screenshot,omitempty"` // a data URL
+	Links      []string `json:"links,omitzero"` // empty and not nil when a page has none
+	Screenshot PNG      `json:"screenshot,omitempty"`
 
 	Fields  extract.Values   `json:"fields,omitzero"`
 	Entries []extract.Values `json:"entries,omitzero"` // empty and not nil when there are none
@@ -45,6 +47,27 @@ type Document struct {
 
 	Session string `json:"session,omitempty"` // that it was read with
 	Warning string `json:"warning,omitempty"`
+}
+
+// A PNG is a data URL in JSON.
+type PNG []byte
+
+const dataURL = "data:image/png;base64,"
+
+func (p PNG) MarshalText() ([]byte, error) {
+	if len(p) == 0 {
+		return nil, nil
+	}
+	return base64.StdEncoding.AppendEncode([]byte(dataURL), p), nil
+}
+
+func (p *PNG) UnmarshalText(text []byte) (err error) {
+	text, ok := bytes.CutPrefix(text, []byte(dataURL))
+	if !ok {
+		return errors.New("a screenshot is no data URL of a PNG")
+	}
+	*p, err = base64.StdEncoding.AppendDecode(nil, text)
+	return err
 }
 
 // A Page is a document, and what a crawl and a monitor need of it.
@@ -424,7 +447,7 @@ func (r *Reader) document(ctx context.Context, resp *fetch.Response, picture *Pi
 	}
 	if picture != nil {
 		page.Picture = picture
-		page.Screenshot = "data:image/png;base64," + base64.StdEncoding.EncodeToString(picture.PNG)
+		page.Screenshot = picture.PNG
 		if picture.Warning != "" {
 			page.warn(picture.Warning)
 		}

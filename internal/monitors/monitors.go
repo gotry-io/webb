@@ -10,7 +10,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/gotry-io/webb/internal/address"
@@ -20,6 +19,7 @@ import (
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/model"
 	"github.com/gotry-io/webb/internal/notify"
+	"github.com/gotry-io/webb/internal/scrape"
 	"github.com/gotry-io/webb/internal/site"
 	"github.com/gotry-io/webb/internal/store"
 	"github.com/gotry-io/webb/internal/wire"
@@ -42,16 +42,23 @@ type Runner struct {
 	sender  Sender
 	log     *slog.Logger
 	clock   clock.Clock
-	large   chan struct{} // held while a large page is compared, which takes as much memory as reading it
+	large   chan struct{} // what turn waits for
 
 	stop   context.CancelFunc
 	checks *queue
 	news   *queue
 	found  clock.Bell // rings with each change
+}
 
-	// looking is held while pictures are compared or drawn, one after the other, since that
-	// takes a processor and tens of megabytes.
-	looking sync.Mutex
+// turn waits until nobody else compares a large page or a picture, or draws one: one after
+// the other, since each takes a processor and up to hundreds of megabytes. done ends it.
+func (r *Runner) turn(ctx context.Context) (done func(), err error) {
+	select {
+	case r.large <- struct{}{}:
+		return func() { <-r.large }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 // Start returns a Runner that checks the monitors of a store. named are the destinations
@@ -251,7 +258,7 @@ func (r *Runner) Read(ctx context.Context, text []byte) (*Reading, error) {
 	var now compare.Content
 	if err == nil {
 		now = said(page)
-		now.Screenshot, err = d.looks(page, "")
+		now.Screenshot, err = r.looks(ctx, d, page)
 	}
 	if out.Error = failure.Of(err); err != nil {
 		if out.Error == nil {
@@ -262,6 +269,16 @@ func (r *Runner) Read(ctx context.Context, text []byte) (*Reading, error) {
 	out.Title, out.Warning, out.Content = page.Title, page.Warning, &now
 	out.Conditions = d.when.Judge(ctx, condition.Reading{Now: now, New: now.Entries, Named: d.Start == nil}).Findings
 	return out, nil
+}
+
+// looks is what a page looks like that nothing is held of.
+func (r *Runner) looks(ctx context.Context, d *Definition, page *scrape.Page) (*compare.Screenshot, error) {
+	done, err := r.turn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	return d.looks(page, "")
 }
 
 // Put writes a monitor whole. One that is there keeps what it holds. It is checked at

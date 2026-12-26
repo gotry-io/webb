@@ -192,9 +192,10 @@ func (l *look) disagree(first, second *Screenshot) {
 	}
 	toFirst, toSecond := l.differ, picture.Compare(l.held.Picture, second.Picture)
 	offFirst, offSecond := toFirst.Take(nil, inFirst), toSecond.Take(nil, inSecond)
+	spotsFirst, spotsSecond := offFirst.Spots(), offSecond.Spots()
 	for i := range doubts {
 		// Where each of the readings shows something of its own, it is another one each time.
-		own := at(offFirst, inFirst[i]) && at(offSecond, inSecond[i])
+		own := at(spotsFirst, inFirst[i]) && at(spotsSecond, inSecond[i])
 		l.disputed(toFirst.Back(inFirst[i]), own)
 	}
 	l.doubts = inFirst
@@ -205,8 +206,8 @@ func (l *look) disagree(first, second *Screenshot) {
 	l.leave(Unstable, off)
 }
 
-func at(c *picture.Comparison, place image.Rectangle) bool {
-	return slices.ContainsFunc(c.Spots(), func(s picture.Area) bool { return picture.Near(s.After, place) })
+func at(spots []picture.Area, place image.Rectangle) bool {
+	return slices.ContainsFunc(spots, func(s picture.Area) bool { return picture.Near(s.After, place) })
 }
 
 // A likeness is that of two lines that stand in one place and say the same of another
@@ -226,7 +227,12 @@ func (p likeness) within() picture.Area {
 	return picture.Area{Before: was, After: is}
 }
 
-// likenesses finds the lines of two pictures that differ only so.
+// alikes is how many lines that stand in the place of one, and say the same but for numbers
+// and moments, are looked at closely.
+const alikes = 20
+
+// likenesses finds the lines of two pictures that differ only so, one at most for each line
+// of the first.
 func likenesses(was, is []Spoken, of *picture.Comparison, passed time.Duration) (out []likeness) {
 	if of.None() || len(was) == 0 || len(is) == 0 {
 		return nil
@@ -241,17 +247,27 @@ func likenesses(was, is []Spoken, of *picture.Comparison, passed time.Duration) 
 		return out
 	}
 	held, now := read(was), read(is)
+	shapes := make([]string, len(now))
+	for k := range now {
+		shapes[k] = uncounted(now[k].said)
+	}
 	j := &judge{passed: passed}
 	for i, w := range was {
-		to := of.To(w.Rect())
+		to, shape, looked := of.To(w.Rect()), uncounted(held[i].said), 0
 		for k, n := range is {
-			if held[i].text == now[k].text || !to.Overlaps(n.Rect()) {
+			if held[i].text == now[k].text || !to.Overlaps(n.Rect()) || held[i].key != now[k].key && shape != shapes[k] {
 				continue
 			}
 			if held[i].key == now[k].key && sameMoments(held[i], now[k], passed) {
 				out = append(out, likeness{was: w, is: n, clock: true})
-			} else if j.grew(held[i], now[k]) {
-				out = append(out, likeness{was: w, is: n, id: digest(4, uncounted(now[k].said))})
+				break
+			}
+			if j.grew(held[i], now[k]) {
+				out = append(out, likeness{was: w, is: n, id: digest(4, shape)})
+				break
+			}
+			if looked++; looked == alikes {
+				break
 			}
 		}
 	}

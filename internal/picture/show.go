@@ -3,6 +3,7 @@ package picture
 import (
 	"bytes"
 	_ "embed"
+	"errors"
 	"image"
 	"image/color"
 	"image/draw"
@@ -16,6 +17,7 @@ const (
 	mostPlaces  = 3
 	mostRows    = 800 // of a place, before or after
 	leastAcross = 480
+	mostAcross  = 1920
 	margin      = 40  // of the page around an area
 	apartRows   = 120 // between areas that are shown as one place
 	heavy       = 1_000_000
@@ -60,7 +62,7 @@ func Show(before, after *Picture, areas []Area) Shown {
 		all := allOf(areas)
 		across = max(across, both(all.Before, all.After).Dx()+2*margin)
 	}
-	across = min(across, max(before.Width, after.Width))
+	across = min(across, max(before.Width, after.Width, leastAcross), mostAcross)
 	var panels []panel
 	down := 0
 	for _, areas := range places {
@@ -81,14 +83,26 @@ func Show(before, after *Picture, areas []Area) Shown {
 		p.draw(out, y, bar, scale)
 		y += bar + p.at.Dy()
 	}
-	var data bytes.Buffer
-	_ = (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(&data, out) // a buffer takes everything
-	if data.Len() <= heavy {
-		return Shown{data.Bytes(), "image/png", shown}
+	small := &upTo{left: heavy}
+	if (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(small, out) == nil {
+		return Shown{small.Bytes(), "image/png", shown}
 	}
-	data.Reset()
-	_ = jpeg.Encode(&data, out, &jpeg.Options{Quality: 80})
+	var data bytes.Buffer
+	_ = jpeg.Encode(&data, out, &jpeg.Options{Quality: 80}) // a buffer takes everything
 	return Shown{data.Bytes(), "image/jpeg", shown}
+}
+
+// upTo takes so many bytes and no more.
+type upTo struct {
+	bytes.Buffer
+	left int
+}
+
+func (u *upTo) Write(data []byte) (int, error) {
+	if u.left -= len(data); u.left < 0 {
+		return 0, errors.New("that is too much")
+	}
+	return u.Buffer.Write(data)
 }
 
 func allOf(areas []Area) Area {
@@ -154,14 +168,14 @@ func (p panel) draw(out *image.RGBA, y, bar, scale int) {
 		if of.Dy() == 0 {
 			seam(within, of.Add(to), inks[p.which], scale)
 		} else {
-			outline(within, p.of.whole(of).Add(to), inks[p.which], scale)
+			outline(within, p.of.whole(of, p.at).Add(to), inks[p.which], scale)
 		}
 	}
 }
 
 // whole is a place with the rest of the words it cuts through: up to where there is
-// nothing for some pixels.
-func (p *Picture) whole(of image.Rectangle) image.Rectangle {
+// nothing for some pixels, in what is shown of it.
+func (p *Picture) whole(of, shown image.Rectangle) image.Rectangle {
 	const gap, far = 4, 48
 	grow := func(from, by, end int, empty func(at int) bool) int {
 		free := 0
@@ -175,8 +189,9 @@ func (p *Picture) whole(of image.Rectangle) image.Rectangle {
 		return from
 	}
 	column := func(x int) bool {
-		for y := of.Min.Y; y < of.Max.Y; y++ {
-			if !bytes.Equal(p.at(x, y), p.at(x, of.Min.Y)) {
+		from, to := max(of.Min.Y, shown.Min.Y), min(of.Max.Y, shown.Max.Y)
+		for y := from; y < to; y++ {
+			if !bytes.Equal(p.at(x, y), p.at(x, from)) {
 				return false
 			}
 		}

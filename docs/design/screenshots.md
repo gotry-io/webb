@@ -26,7 +26,8 @@ It is for what a text does not say: a chart, a map, a price that is an image, a 
 - The [browser](reading.md#chromium) looks for these selectors. One that only webb [knows](extraction.md#selectors) is refused beside a screenshot.
 - `content` is about text. A picture of the main content is one with `include`.
 - When no element matches `include`, or none that is shown, the page is `empty`.
-- **At most 20,000 pixels high and 7,680 wide.** What is beyond is left out, and the page's `warning` says so. Chromium takes the page again from its top after 8,192 or 16,384 rows, depending on what draws for it. So webb takes a tall page in parts of 8,000 rows and puts them together.
+- **At most 20,000 pixels high, 7,680 wide, and 40 million in all,** which is 20,000 rows of a page up to 2,000 wide. A page says itself how large it is. What is beyond is left out, and the page's `warning` says so. Chromium takes the page again from its top after 8,192 or 16,384 rows, depending on what draws for it, and needs memory for all that it draws at once. So webb takes a tall page in parts of 8,000 rows, or fewer where it is wide, and puts them together. Large pictures are taken one after the other.
+- **A picture of more than 50 MB is `too_large`.** A long page that is nothing but photographs has 20 to 40.
 
 ### A picture that holds still
 
@@ -84,7 +85,7 @@ This picture is also the one `after` the change, and the one `before` the next.
 ### What is no page to compare
 
 - A picture of one single color is `empty`: a page that did not draw. With `include` it is compared like any other, since an element may well have one color, such as a light that says how something stands.
-- One of more than 50 MB is `too_large`.
+- One of more than 20 MB is `too_large`: it is taken, but not compared. A page of 20,000 rows with photographs has up to 7. What `exclude` names, or all but what `include` does, need not be compared.
 - Without Chromium there is no picture, and the page is an `error`.
 - **A new version of Chromium** may draw pages differently here and there. That is told, since nobody could tell it from a change of the page.
 
@@ -117,7 +118,7 @@ The page looks different in 2 places:
 
 One picture, with what the page looked like above what it looks like now, cut to where it differs:
 
-- **Below each other, and not side by side.** A telephone is narrow. Each part is as wide as what differs and a little of what is around it, so that it can be read without enlarging it.
+- **Below each other, and not side by side.** A telephone is narrow. Each part is as wide as what differs and a little of what is around it, 1,920 pixels at most, so that it can be read without enlarging it.
 - **`Before` and `After` stand above the parts as words,** and a line runs around what differs. Where something came in, or went, a line with two arrowheads marks the spot in the other part. Nobody has to tell one color from another.
 - **The first three places,** from the top of the page down. Those near each other are shown as one. The text of the message counts all of them.
 - A PNG, and a JPEG where that would be over 1 MB: photographs.
@@ -130,9 +131,16 @@ The PNG as it was taken, or put together from two, once for all that name it: wh
 
 ## What it takes
 
-Measured on a laptop in December 2026, for 1280 by 20,000 pixels: 0.2 seconds to read a picture, and a second or less to compare it with another one, or up to 2 where rows moved in many places. Uncompressed, it would be 100 MB. webb unpacks it row by row and keeps it compressed, in 5 to 20 MB.
+Measured on a laptop in December 2026, for 1280 by 20,000 pixels: 0.2 seconds to read a picture, and a second or less to compare it with another one, or up to 2 where rows moved in many places. Uncompressed, it would be 100 MB. webb unpacks it row by row and keeps it compressed, in 5 to 20 MB, and 70 for the noisiest there can be.
 
-When both pictures have the same bytes, which is the usual case, nothing of this is done.
+When both pictures have the same bytes, which is the usual case, nothing of this is done. The pictures of all monitors are compared [one after the other](monitoring.md#on-a-server).
+
+**A page cannot make this long.** It could show something else in every pixel each time, or a thousand things that come and go. So there is so much that is looked at, and beyond it webb is less exact, and never silent:
+
+- **Ten million pixels are judged by what is around them,** more than a long page of photographs needs that were all packed anew. After that, what is not the same looks different.
+- **Ten thousand squares of 16 pixels can differ,** some three windows full. Where there are more, the squares are twice as wide, or four times, and places are told apart less finely.
+
+The largest picture takes 10 seconds then, on the same laptop, and a check that compares three of them 30.
 
 ## Why this form
 

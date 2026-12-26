@@ -1,9 +1,11 @@
 package picture
 
 import (
+	"cmp"
 	"image"
 	"maps"
 	"slices"
+	"sort"
 
 	"github.com/gotry-io/webb/internal/diff"
 )
@@ -77,21 +79,21 @@ func (c *Comparison) follow(r image.Rectangle, way func(diff.Hunk) diff.Hunk) im
 	out := r
 	first, last := c.nearest(r.Min.X), c.nearest(r.Max.X-1)
 	for s := first; s <= max(first, last); s++ {
-		// Where something came in at a place, it is there now.
 		top, bottom := r.Min.Y, r.Max.Y
-		for _, h := range c.found[s] {
-			h = way(h)
-			switch {
-			case r.Min.Y >= h.A1:
+		al := c.found[s]
+		// The last hunk that begins before a row says where the row is. Where something came in
+		// at a place, it is there now.
+		if i := sort.Search(len(al), func(i int) bool { return way(al[i]).A0 > r.Min.Y }); i > 0 {
+			if h := way(al[i-1]); r.Min.Y >= h.A1 {
 				top = r.Min.Y + h.B1 - h.A1
-			case r.Min.Y >= h.A0:
+			} else {
 				top = h.B0
 			}
-			switch {
-			case r.Max.Y == h.A0:
-			case r.Max.Y >= h.A1:
+		}
+		if i := sort.Search(len(al), func(i int) bool { return way(al[i]).A0 >= r.Max.Y }); i > 0 {
+			if h := way(al[i-1]); r.Max.Y >= h.A1 {
 				bottom = r.Max.Y + h.B1 - h.A1
-			case r.Max.Y > h.A0:
+			} else {
 				bottom = h.B1
 			}
 		}
@@ -108,15 +110,6 @@ func (c *Comparison) follow(r image.Rectangle, way func(diff.Hunk) diff.Hunk) im
 // nearest is the strip an x lies in, or the first or last one for an x beside the pictures.
 func (c *Comparison) nearest(x int) int { return min(max(x/strip, 0), len(c.found)-1) }
 
-func (c *Comparison) meets(place Area) bool {
-	for _, of := range c.cells {
-		if of.Before.Overlaps(place.Before) || of.After.Overlaps(place.After) {
-			return true
-		}
-	}
-	return false
-}
-
 // Moved counts the differences that cannot be undone in the second picture, since what is
 // there has another height than in the first.
 func (c *Comparison) Moved() (n int) {
@@ -132,37 +125,57 @@ func (c *Comparison) Moved() (n int) {
 // they differ, but for another part of the same comparison, which is left alone. It says
 // which places it had to leave as they are, too.
 func (c *Comparison) Undone(but *Comparison) (data []byte, left []Area) {
-	var places []Area
+	places := make([][]Area, len(c.b.bands)) // by the rows that are kept together
+	undo := func(a Area) {
+		for n := a.After.Min.Y / band; n*band < a.After.Max.Y; n++ {
+			places[n] = append(places[n], a)
+		}
+	}
 	rest := *c
 	rest.cells = map[image.Point]Area{}
-	for _, spot := range c.Spots() {
+	others := slices.Collect(maps.Values(but.cells))
+	for _, group := range grouped(c.cells, 1, func(a, b Area) bool { return true }) {
+		spot := union(c.cells, group)
+		meets := func(a Area) bool { return a.Before.Overlaps(spot.Before) || a.After.Overlaps(spot.After) }
 		// All of it, where pixels between are the same only nearly.
-		if spot.Before.Size() == spot.After.Size() && !but.meets(spot) {
-			places = append(places, spot)
+		if spot.Before.Size() == spot.After.Size() && !slices.ContainsFunc(others, meets) {
+			undo(spot)
 			continue
 		}
-		for at, of := range c.cells {
-			if of.with(spot) != spot {
-				continue
-			}
-			if of.Before.Size() == of.After.Size() {
-				places = append(places, of)
+		for _, at := range group {
+			if of := c.cells[at]; of.Before.Size() == of.After.Size() {
+				undo(of)
 			} else {
 				rest.cells[at] = of
 			}
 		}
 	}
-	var row []byte
+	var rows []byte
+	size := c.b.Width * depth
 	return written(c.b.Width, c.b.Height, func(y int) []byte {
-		row = append(row[:0], c.b.row(y)...)
-		for _, of := range places {
-			if y < of.After.Min.Y || y >= of.After.Max.Y {
-				continue
+		at := y % band * size
+		if at == 0 {
+			rows = rows[:0]
+			for i := y; i < min(y+band, c.b.Height); i++ {
+				rows = append(rows, c.b.row(i)...)
 			}
+			c.under(rows, y, places[y/band])
+		}
+		return rows[at : at+size]
+	}), rest.Areas()
+}
+
+// under writes what the first picture shows in some places into rows of the second, which
+// begin at top. It goes through them as they stand in the first, whose rows then are
+// unpacked once.
+func (c *Comparison) under(rows []byte, top int, places []Area) {
+	slices.SortFunc(places, func(a, b Area) int { return cmp.Compare(a.Before.Min.Y, b.Before.Min.Y) })
+	size := c.b.Width * depth
+	for _, of := range places {
+		for y := max(of.After.Min.Y, top); y < min(of.After.Max.Y, top+len(rows)/size); y++ {
 			for x := of.After.Min.X; x < min(of.After.Max.X, c.b.Width); x++ {
-				copy(row[x*depth:], c.a.at(of.Before.Min.X+x-of.After.Min.X, of.Before.Min.Y+y-of.After.Min.Y))
+				copy(rows[(y-top)*size+x*depth:], c.a.at(of.Before.Min.X+x-of.After.Min.X, of.Before.Min.Y+y-of.After.Min.Y))
 			}
 		}
-		return row
-	}), rest.Areas()
+	}
 }

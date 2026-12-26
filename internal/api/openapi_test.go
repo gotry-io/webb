@@ -205,6 +205,8 @@ func agree(t *testing.T, at string, s *schema, typ reflect.Type, asked bool) {
 		if is("string") && s.Format != "date-time" {
 			t.Errorf("%s is a time", at)
 		}
+	case typ == reflect.TypeFor[scrape.PNG]():
+		is("string")
 	case typ == reflect.TypeFor[jsontext.Value]():
 		is("") // any
 	case typ.Kind() == reflect.Interface:

@@ -3,6 +3,7 @@ package mcp
 import (
 	"cmp"
 	"context"
+	"encoding/base64"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -270,8 +271,7 @@ func scrapePage(ctx context.Context, c *call) ([]block, error) {
 			case scrape.Links:
 				r.add("", "links", strings.Join(page.Links, "\n"))
 			case scrape.Screenshot:
-				_, data, _ := strings.Cut(page.Screenshot, ",")
-				picture = []block{{Type: "image", Data: data, MIMEType: "image/png"}}
+				picture = []block{{Type: "image", Data: base64.StdEncoding.EncodeToString(page.Screenshot), MIMEType: "image/png"}}
 			}
 		}
 		r.end("")

@@ -11,7 +11,10 @@ import (
 	"strings"
 	"testing"
 
+	devpage "github.com/chromedp/cdproto/page"
+
 	"github.com/gotry-io/webb/internal/address"
+	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/scrape"
 )
 
@@ -97,9 +100,35 @@ func TestAPictureIsBounded(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 			continue
 		}
-		if image, err := png.DecodeConfig(bytes.NewReader(got.Picture.PNG)); err != nil || image.Width != widest || image.Height != tallest {
+		if image, err := png.DecodeConfig(bytes.NewReader(got.Picture.PNG)); err != nil || image.Width != widest || image.Height != mostPixels/widest {
 			t.Errorf("%s: %+v, %v", name, image, err)
 		}
+	}
+}
+
+// A picture is taken in parts that a browser has room for, and no further once it is too
+// large.
+func TestPartsOfAPicture(t *testing.T) {
+	for _, size := range []struct{ width, height, parts float64 }{{1280, 800, 1}, {1280, 20_000, 3}, {2000, 20_000, 4}, {7680, 5208, 4}} {
+		down, count := 0.0, 0.0
+		_, err := inParts(part{Width: size.width, Height: size.height}, func(at *devpage.Viewport) ([]byte, error) {
+			if at.Y != down || at.Height > partly || at.Width*at.Height > atOnce {
+				t.Errorf("%v: %+v after %v rows", size, at, down)
+			}
+			down, count = down+at.Height, count+1
+			return nil, nil
+		})
+		if err != nil || down != size.height || count != size.parts {
+			t.Errorf("%v: %v rows in %v parts, %v", size, down, count, err)
+		}
+	}
+	taken := 0
+	_, err := inParts(part{Width: 2000, Height: 20_000}, func(*devpage.Viewport) ([]byte, error) {
+		taken++
+		return make([]byte, heavy/2+1), nil
+	})
+	if !failure.Is(err, failure.TooLarge) || !strings.Contains(err.Error(), "50 MB") || taken != 2 {
+		t.Errorf("after %d parts: %v", taken, err)
 	}
 }
 

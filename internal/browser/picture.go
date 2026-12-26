@@ -1,10 +1,12 @@
 package browser
 
 import (
+	"cmp"
 	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"time"
 
@@ -18,9 +20,17 @@ import (
 )
 
 const (
-	// partly is how many rows are taken at once. A browser that draws with a graphics chip,
-	// or as if it had one, begins again from the top of the page after 8,192 or 16,384.
-	partly  = 8_000
+	// The most there is of a screenshot, in pixels: across, which is what the widest window
+	// has, down, and in all.
+	widest     = 7_680
+	tallest    = 20_000
+	mostPixels = 40_000_000
+	// The most that is taken at once. A browser that draws with a graphics chip, or as if it
+	// had one, begins again from the top of the page after 8,192 or 16,384 rows, and any of
+	// them needs memory for all of what it draws.
+	partly  = 8_000 // rows
+	atOnce  = 10_240_000
+	heavy   = 50 << 20        // bytes that a screenshot may have
 	resting = 3 * time.Second // fonts, images and videos are given to be ready for one
 
 	// Lines are for clocks and counters, which stand in short ones.
@@ -90,25 +100,62 @@ func (p *page) picture() (*scrape.Picture, error) {
 	}
 	if !q.Whole {
 		out.PNG, err = p.shoot(nil)
-		return out, err
+		return out, cmp.Or(err, light(out.PNG))
 	}
-	if of.Height > tallest || of.Width > widest {
+	width := min(of.Width, widest)
+	height := min(of.Height, tallest, math.Floor(mostPixels/width))
+	if width < of.Width || height < of.Height {
 		if out.Warning != "" {
 			out.Warning += "; "
 		}
-		out.Warning += fmt.Sprintf("the screenshot is of the first %d by %d pixels, and the page has %.0f by %.0f", min(int(of.Width), widest), min(int(of.Height), tallest), of.Width, of.Height)
-		of.Width, of.Height = min(of.Width, widest), min(of.Height, tallest)
+		out.Warning += fmt.Sprintf("the screenshot is of the first %.0f by %.0f pixels, and the page has %.0f by %.0f", width, height, of.Width, of.Height)
+		of.Width, of.Height = width, height
 	}
-	var parts [][]byte
-	for y := 0.0; y < of.Height; y += partly {
-		data, err := p.shoot(&devpage.Viewport{X: of.X, Y: of.Y + y, Width: of.Width, Height: min(of.Height-y, partly), Scale: 1})
+	if width*height > atOnce {
+		// Drawing and packing one takes hundreds of megabytes, so it is done one after the other.
+		select {
+		case p.large <- struct{}{}:
+			defer func() { <-p.large }()
+		case <-p.ctx.Done():
+			return nil, p.ctx.Err()
+		}
+	}
+	parts, err := inParts(of, p.shoot)
+	if err != nil {
+		return nil, err
+	}
+	if out.PNG, err = picture.Stacked(parts); err != nil {
+		return nil, err
+	}
+	return out, light(out.PNG)
+}
+
+// inParts takes the parts of a picture, from the top down.
+func inParts(of part, shoot func(*devpage.Viewport) ([]byte, error)) (parts [][]byte, err error) {
+	rows := min(partly, math.Floor(atOnce/of.Width))
+	for y := 0.0; y < of.Height; y += rows {
+		data, err := shoot(&devpage.Viewport{X: of.X, Y: of.Y + y, Width: of.Width, Height: min(of.Height-y, rows), Scale: 1})
 		if err != nil {
 			return nil, err
 		}
 		parts = append(parts, data)
+		if err := light(parts...); err != nil {
+			return nil, err
+		}
 	}
-	out.PNG, err = picture.Stacked(parts)
-	return out, err
+	return parts, nil
+}
+
+// light refuses a picture that is too large.
+func light(parts ...[]byte) error {
+	size := 0
+	for _, data := range parts {
+		size += len(data)
+	}
+	if size > heavy {
+		return failure.New(failure.TooLarge, "the page's screenshot is larger than %d MB", heavy>>20)
+	}
+	return nil
 }
 
 func (p *page) shoot(clip *devpage.Viewport) ([]byte, error) {

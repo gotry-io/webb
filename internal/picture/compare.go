@@ -3,6 +3,7 @@ package picture
 import (
 	"bytes"
 	"cmp"
+	"encoding/binary"
 	"image"
 	"maps"
 	"math"
@@ -29,10 +30,19 @@ const (
 	// brief is a stretch of equal rows that says nothing of where the rows around it belong:
 	// two lines of text have as many alike by chance.
 	brief = 8
-	// cell is how finely the places of a picture are told apart, in pixels.
-	cell = 16
+	// finest is how finely the places of a picture are told apart, in pixels, and mostCells
+	// how many can be: where more look different, larger ones are told apart.
+	finest    = 16
+	mostCells = 10_000
 	// faint is a difference in a color, of 255, that is not seen.
 	faint = 8
+	// effort is how much is looked at to find out which pixels look different, in pixels
+	// that are unpacked, and closely what one costs that is judged by those around it. What
+	// is left when that is used up looks different when its rows are not the same.
+	effort  = 1 << 30
+	closely = 100
+	// mostSpans is how many pairs of rows are remembered.
+	mostSpans = 100_000
 )
 
 // An alignment says which rows of a strip are which: all but those of its hunks are, in
@@ -45,16 +55,20 @@ type Comparison struct {
 	a, b  *Picture
 	empty []int32     // the marks of a strip that is white
 	found []alignment // of each strip
+	cell  int         // pixels across and down that are one place
 	cells map[image.Point]Area
 	seen  [2]window
 	spans map[pair][together][2]uint8
+	left  int // of the effort
 }
 
 // Compare finds where two pictures differ. Much of a page is often further down, or up,
 // than it was, since something came in above it, which is no difference: so rows are found
 // again first, and pixels compared where they belong.
-func Compare(a, b *Picture) *Comparison {
-	c := &Comparison{a: a, b: b, cells: map[image.Point]Area{},
+func Compare(a, b *Picture) *Comparison { return compared(a, b, effort) }
+
+func compared(a, b *Picture, effort int) *Comparison {
+	c := &Comparison{a: a, b: b, cell: finest, cells: map[image.Point]Area{}, left: effort,
 		seen: [2]window{{p: a}, {p: b}}, spans: map[pair][together][2]uint8{}}
 	c.found = make([]alignment, max(len(a.marks), len(b.marks)))
 	for s := range c.found {
@@ -251,7 +265,7 @@ func (c *Comparison) column(from, to int, al alignment) {
 
 // add notes an area in the cells it covers.
 func (c *Comparison) add(a Area) {
-	at := a.After
+	at, cell := a.After, c.cell
 	for y := at.Min.Y / cell; y <= max(at.Max.Y-1, at.Min.Y)/cell; y++ {
 		for x := at.Min.X / cell; x <= (at.Max.X-1)/cell; x++ {
 			part := a
@@ -260,12 +274,23 @@ func (c *Comparison) add(a Area) {
 			if at.Dy() > 0 {
 				part.After.Min.Y, part.After.Max.Y = max(at.Min.Y, y*cell), min(at.Max.Y, (y+1)*cell)
 			}
-			if held, ok := c.cells[image.Pt(x, y)]; ok {
-				part = part.with(held)
-			}
-			c.cells[image.Pt(x, y)] = part
+			c.note(image.Pt(x, y), part)
 		}
 	}
+	for len(c.cells) > mostCells {
+		cells := c.cells
+		c.cell, c.cells = 2*c.cell, map[image.Point]Area{}
+		for at, of := range cells {
+			c.note(at.Div(2), of)
+		}
+	}
+}
+
+func (c *Comparison) note(at image.Point, part Area) {
+	if held, ok := c.cells[at]; ok {
+		part = part.with(held)
+	}
+	c.cells[at] = part
 }
 
 // A pair is two rows, one of each picture, by the strips that are looked at together:
@@ -278,9 +303,14 @@ const together = 16
 func (c *Comparison) pixels(s, ya, yb int) (from, to int) {
 	key := pair{s / together, ya, yb}
 	spans, ok := c.spans[key]
+	if !ok && c.left <= 0 {
+		return s * strip, (s + 1) * strip
+	}
 	if !ok {
-		c.seen[0].at(ya)
-		c.seen[1].at(yb)
+		c.left -= c.seen[0].at(ya) + c.seen[1].at(yb) + 2*together*strip
+		if len(c.spans) == mostSpans {
+			clear(c.spans)
+		}
 		for i := range spans {
 			spans[i] = c.span(key.side*together+i, ya, yb)
 		}
@@ -323,9 +353,11 @@ func (c *Comparison) differ(x int) bool {
 	if here <= faint {
 		return false
 	}
-	contrast := max(a.contrast(x), b.contrast(x))
+	c.left -= closely
+	was, is := a.near(x), b.near(x)
+	contrast := max(was.contrast(), is.contrast())
 	least := faint + contrast/2
-	if a.flat(b, x) {
+	if was.flat(&is) {
 		return here > least || a.shade(b, x, around) > max(contrast/16, 1)
 	}
 	return here > least && max(a.apart(b, x), b.apart(a, x)) > least && a.shade(b, x, 1) > contrast/4
@@ -344,17 +376,20 @@ const (
 	around = 4
 )
 
-func (w *window) at(y int) {
+// at goes to a row, and says how many pixels were unpacked for it.
+func (w *window) at(y int) int {
 	if w.y == y+1 {
-		return
+		return 0
 	}
 	w.y = y + 1
+	before := w.p.unpacked
 	for i := range w.rows {
 		w.rows[i] = nil
 		if at := y + i - around; at >= 0 && at < w.p.Height {
 			w.rows[i] = w.p.row(at) // of two bands at most, so that they stay
 		}
 	}
+	return w.p.unpacked - before
 }
 
 // pixel gives a pixel's red, green and blue, in the row that is dy below.
@@ -386,41 +421,49 @@ func (w *window) apart(other *window, x int) int {
 	return least
 }
 
-// contrast is how much the colors differ around a pixel.
-func (w *window) contrast(x int) int {
-	r, g, b := w.pixel(x, 0)
-	low, high := [3]int{r, g, b}, [3]int{r, g, b}
-	for dy := -sight; dy <= sight; dy++ {
-		for dx := -sight; dx <= sight; dx++ {
-			r, g, b := w.pixel(x+dx, dy)
-			low = [3]int{min(low[0], r), min(low[1], g), min(low[2], b)}
-			high = [3]int{max(high[0], r), max(high[1], g), max(high[2], b)}
+// A surrounding is what a pixel is seen with: the colors around it, and its own.
+type surrounding [(2*sight + 1) * (2*sight + 1)]uint32
+
+func (w *window) near(x int) (out surrounding) {
+	for dy := range 2*sight + 1 {
+		row, to := w.rows[dy+around-sight], out[dy*(2*sight+1):][:2*sight+1]
+		for dx := range to {
+			if at := x + dx - sight; row == nil || at < 0 || at >= w.p.Width {
+				to[dx] = math.MaxUint32 // white
+			} else {
+				to[dx] = binary.LittleEndian.Uint32(row[at*depth:])
+			}
 		}
 	}
-	return max(high[0]-low[0], high[1]-low[1], high[2]-low[2])
+	return out
 }
 
-// flat says whether both pictures have one background around a pixel, as text has and a
+// contrast is how much the colors differ.
+func (s *surrounding) contrast() int {
+	r, g, b, r1, g1, b1 := uint32(255), uint32(255), uint32(255), uint32(0), uint32(0), uint32(0)
+	for _, of := range s {
+		r, g, b = min(r, of&255), min(g, of>>8&255), min(b, of>>16&255)
+		r1, g1, b1 = max(r1, of&255), max(g1, of>>8&255), max(b1, of>>16&255)
+	}
+	return int(max(r1-r, g1-g, b1-b))
+}
+
+// flat says whether two pictures have one background around a pixel, as text has and a
 // photograph does not.
-func (w *window) flat(other *window, x int) bool {
+func (s *surrounding) flat(other *surrounding) bool {
 	const enough = 5 // of 25
-	for dy := -sight; dy <= sight; dy++ {
-		for dx := -sight; dx <= sight; dx++ {
-			r, g, b := w.pixel(x+dx, dy)
-			if w.count(x, r, g, b) >= enough && other.count(x, r, g, b) >= enough {
-				return true
-			}
+	for i, of := range s[:len(s)-enough+1] {
+		if count(s[i:], of) >= enough && count(other[:], of) >= enough {
+			return true
 		}
 	}
 	return false
 }
 
-func (w *window) count(x, r, g, b int) (n int) {
-	for dy := -sight; dy <= sight; dy++ {
-		for dx := -sight; dx <= sight; dx++ {
-			if or, og, ob := w.pixel(x+dx, dy); or == r && og == g && ob == b {
-				n++
-			}
+func count(all []uint32, of uint32) (n int) {
+	for _, other := range all {
+		if other == of {
+			n++
 		}
 	}
 	return n
@@ -442,20 +485,24 @@ func (w *window) shade(other *window, x, far int) int {
 
 // Areas are the places in which the pictures differ, from the top of the page down. What is
 // near each other is one, as the words of a line are.
-func (c *Comparison) Areas() []Area { return joined(c.cells, 3) }
+func (c *Comparison) Areas() []Area { return joined(c.cells, max(3*finest/c.cell, 1)) }
 
 // Spots are the same places, each no larger than what touches.
 func (c *Comparison) Spots() []Area { return joined(c.cells, 1) }
 
 func joined(cells map[image.Point]Area, near int) (out []Area) {
 	for _, group := range grouped(cells, near, func(a, b Area) bool { return true }) {
-		area := cells[group[0]]
-		for _, at := range group[1:] {
-			area = area.with(cells[at])
-		}
-		out = append(out, area)
+		out = append(out, union(cells, group))
 	}
 	return out
+}
+
+func union(cells map[image.Point]Area, group []image.Point) Area {
+	area := cells[group[0]]
+	for _, at := range group[1:] {
+		area = area.with(cells[at])
+	}
+	return area
 }
 
 // grouped takes cells together that are up to so many apart, if what differs in them is one

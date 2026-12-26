@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gotry-io/webb/internal/picture"
 )
 
 // Large pages in the forms that are hardest to compare. The largest that are read hold
@@ -203,5 +205,35 @@ func TestTheSameOnlyWhenEachLineSaysTheSame(t *testing.T) {
 	}
 	if same < 500 {
 		t.Errorf("only %d pages were the same, which proves little", same)
+	}
+}
+
+// Thousands of lines can lie upon each other, each like all others but for a number that
+// shrank.
+func TestLinesInOnePlace(t *testing.T) {
+	const count = 4000
+	pile := func(least int) (out []Spoken) {
+		for i := range count {
+			out = append(out, Spoken{fmt.Sprintf("%d of them, one said of the others", least+i), Place{0, 0, 640, 400}})
+		}
+		return out
+	}
+	shows := func(price string) *picture.Picture {
+		p, err := picture.Read(open.with(func(s *window) { s.price = price }).content(t).Screenshot.PNG)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	of := picture.Compare(shows("$20"), shows("$35"))
+	began := time.Now()
+	if got := likenesses(pile(count), pile(0), of, time.Hour); len(got) > 1 {
+		t.Errorf("%d of them grew", len(got))
+	}
+	if took := time.Since(began); took > 10*time.Second {
+		t.Errorf("it took %v", took)
+	}
+	if got := likenesses(pile(0), pile(count), of, time.Hour); len(got) != count {
+		t.Errorf("%d of %d are found", len(got), count)
 	}
 }

@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"image"
 	"image/png"
 	"io"
 	"net/http"
@@ -195,14 +196,14 @@ func TestWhatAPageLooksLike(t *testing.T) {
 	if _, body := ask(t, "GET", one, ""); body["before"].(object)["screenshot"].(object)["width"] != 200.0 || body["after"].(object)["screenshot"].(object)["digest"] == nil {
 		t.Errorf("%v", body)
 	}
-	for which, height := range map[string]int{"before": 80, "after": 80, "difference": 240} {
+	for which, least := range map[string]image.Point{"before": {200, 80}, "after": {200, 80}, "difference": {480, 240}} {
 		resp, err := http.Get(one + "/screenshots/" + which)
 		if err != nil {
 			t.Fatal(err)
 		}
 		size, err := png.DecodeConfig(resp.Body)
 		resp.Body.Close()
-		if err != nil || size.Width != 200 || size.Height < height || resp.Header.Get("Content-Type") != "image/png" || resp.Header.Get("X-Content-Type-Options") != "nosniff" {
+		if err != nil || size.Width != least.X || size.Height < least.Y || resp.Header.Get("Content-Type") != "image/png" || resp.Header.Get("X-Content-Type-Options") != "nosniff" {
 			t.Errorf("%s: %+v, %v, %v", which, size, resp.Header, err)
 		}
 	}

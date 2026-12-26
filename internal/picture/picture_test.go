@@ -503,6 +503,12 @@ func TestShow(t *testing.T) {
 	if out := Show(was, is, Compare(was, is).Areas()); out.Areas != mostPlaces {
 		t.Errorf("%d of 5 areas are shown", out.Areas)
 	}
+	// The words above an element that is narrower have their room.
+	a, b = blank(20, 20), blank(20, 20)
+	b.fill(b.Rect, color.RGBA{0, 200, 0, 255})
+	if out := Show(a.read(t), b.read(t), []Area{{a.Rect, b.Rect}}); !bytes.Equal(out.Data[16:20], []byte{0, 0, leastAcross >> 8, leastAcross & 255}) {
+		t.Errorf("a light is %x wide", out.Data[16:20])
+	}
 	// A photo that fills the page is no PNG for a message.
 	a, b = blank(1280, 1000), blank(1280, 1000)
 	a.photo(a.Rect, "cat")

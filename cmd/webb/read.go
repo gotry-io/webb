@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -198,11 +197,7 @@ func write(w io.Writer, d scrape.Document, parts []string) error {
 	case scrape.Links:
 		text = strings.Join(d.Links, "\n")
 	case scrape.Screenshot:
-		_, data, _ := strings.Cut(d.Screenshot, ",")
-		image, err := base64.StdEncoding.DecodeString(data)
-		if err == nil {
-			_, err = w.Write(image)
-		}
+		_, err := w.Write(d.Screenshot)
 		return err
 	}
 	_, err := fmt.Fprintln(w, text)

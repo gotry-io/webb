@@ -67,7 +67,7 @@ func TestWhatAPageLooksLike(t *testing.T) {
 			t.Errorf("%s is %d by %d", which, w, h)
 		}
 	}
-	if w, h := size(Difference); w != 200 || h < 2*100 {
+	if w, h := size(Difference); w != 480 || h < 2*100 {
 		t.Errorf("the difference is shown in %d by %d", w, h)
 	}
 	b.want("it is told", b.tells(), "chat.example: changed /a")
@@ -190,7 +190,7 @@ func TestAPictureThatAModelIsNotShown(t *testing.T) {
 
 func TestAPictureThatIsTooLarge(t *testing.T) {
 	page := &scrape.Page{Picture: &scrape.Picture{PNG: make([]byte, maxPicture+1)}}
-	if _, err := new(Definition).looks(page, ""); !failure.Is(err, failure.TooLarge) || !strings.Contains(err.Error(), "50 MB") {
+	if _, err := new(Definition).looks(page, ""); !failure.Is(err, failure.TooLarge) || !strings.Contains(err.Error(), "20 MB") {
 		t.Error(err)
 	}
 }

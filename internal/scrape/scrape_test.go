@@ -511,8 +511,16 @@ func TestWithoutABrowser(t *testing.T) {
 func TestAScreenshot(t *testing.T) {
 	b, u := &stub{page: "<p>Text</p>"}, origin(t).URL+"/page"
 	got, err := read(t, b, u, func(o *Options) { o.Formats = []string{Screenshot} })
-	if err != nil || got.Screenshot != "data:image/png;base64,cG5n" || got.Markdown != "" || got.Warning != "the screenshot is cut" {
+	if err != nil || string(got.Screenshot) != "png" || got.Markdown != "" || got.Warning != "the screenshot is cut" {
 		t.Errorf("%+v, %v", got, err)
+	}
+	var again Document
+	text, err := wire.Write(got.Document)
+	if err == nil {
+		err = json.Unmarshal(text, &again)
+	}
+	if !strings.Contains(string(text), `"screenshot":"data:image/png;base64,cG5n"`) || !bytes.Equal(again.Screenshot, got.Screenshot) {
+		t.Errorf("as JSON it is %s, and then %q, %v", text, again.Screenshot, err)
 	}
 	asked := func(change func(*Options)) string {
 		o := Defaults()

@@ -15,8 +15,9 @@ import (
 	"github.com/gotry-io/webb/internal/store"
 )
 
-// maxPicture is how large a PNG may be that is compared and kept, in bytes.
-const maxPicture = 50 << 20
+// maxPicture is how large a PNG may be that is compared and kept, in bytes. Ten checks may
+// each have one that waits to be compared.
+const maxPicture = 20 << 20
 
 // looks is what a page that was read looks like, nil when that is not asked for. held is
 // the digest of the picture the monitor holds: another one is opened.
@@ -26,7 +27,7 @@ func (d *Definition) looks(page *scrape.Page, held string) (*compare.Screenshot,
 	}
 	data := page.Picture.PNG
 	if len(data) > maxPicture {
-		return nil, failure.New(failure.TooLarge, "the page's screenshot is larger than %d MB, and is not compared", maxPicture>>20)
+		return nil, failure.New(failure.TooLarge, "the page's screenshot is larger than %d MB, and is not compared; leave a part of the page out with exclude, or name one with include", maxPicture>>20)
 	}
 	size, err := png.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
@@ -89,6 +90,7 @@ func hang(p *store.Watched, s *compare.Screenshot) (string, error) {
 	if s == nil {
 		return "", nil
 	}
+	s.Picture = nil // it has been compared
 	if s.PNG == nil {
 		return s.Digest, nil
 	}
@@ -147,8 +149,11 @@ func (r *Runner) drawn(ctx context.Context, c *store.Change) (*notify.Picture, e
 	if err := json.Unmarshal(c.Difference, &difference); err != nil || len(difference.Areas) == 0 {
 		return nil, err
 	}
-	r.looking.Lock()
-	defer r.looking.Unlock()
+	done, err := r.turn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 	was, is := &compare.Screenshot{Digest: c.Was}, &compare.Screenshot{Digest: c.Shows}
 	if err := r.open(ctx, was, is); err != nil {
 		return nil, err

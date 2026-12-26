@@ -36,6 +36,7 @@ type Picture struct {
 		n    int // of the band, from 1
 		rows []byte
 	}
+	unpacked int // how many pixels have been
 }
 
 var seed = maphash.MakeSeed()
@@ -60,6 +61,7 @@ func (p *Picture) row(y int) []byte {
 		panic(err) // it was written by keep
 	}
 	o.n, o.rows = n+1, rows
+	p.unpacked += len(rows) / depth
 	return rows[at : at+size]
 }
 

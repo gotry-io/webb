@@ -35,8 +35,6 @@ const (
 	stuck    = 4 * time.Second        // a request that brought nothing for this long is not waited for
 	settling = 10 * time.Second       // the longest a page is given to
 	poll     = 100 * time.Millisecond
-	tallest  = 20_000 // pixels of a screenshot's height
-	widest   = 7_680  // and of its width, which is that of the widest window
 )
 
 // The windows a page is shown in unless its options say otherwise.
@@ -61,6 +59,7 @@ type page struct {
 	ctx    context.Context
 	end    context.CancelFunc // ends ctx
 	heard  *atomic.Uint64     // counts what the browser tells
+	large  chan struct{}      // held while a large picture is taken
 	clock  clock.Clock
 	client *fetch.Client
 	doing  string   // the action under way, empty when none is
@@ -90,7 +89,7 @@ type document struct {
 
 // page is a page that is to be shown in a tab, whose context end ends.
 func (b *Browser) page(tab context.Context, end context.CancelFunc, v scrape.View) *page {
-	p := &page{View: v, ctx: tab, end: end, heard: &b.heard, clock: b.o.Clock, client: b.o.Client,
+	p := &page{View: v, ctx: tab, end: end, heard: &b.heard, large: b.large, clock: b.o.Clock, client: b.o.Client,
 		underWay: map[network.RequestID]time.Time{}, known: map[cdp.LoaderID]*document{}}
 	p.shown = &document{origin: p.origin()}
 	return p

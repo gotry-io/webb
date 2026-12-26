@@ -53,6 +53,7 @@ type Browser struct {
 	o     Options
 	pages chan struct{}
 	first chan struct{} // held by the page that takes the browser, and starts it when none runs
+	large chan struct{} // held while a large picture is taken
 	heard atomic.Uint64 // how often it told of a page
 	most  time.Duration // for a start
 
@@ -73,7 +74,7 @@ func New(o Options) *Browser {
 	if o.Clock == nil {
 		o.Clock = clock.System{}
 	}
-	return &Browser{o: o, pages: make(chan struct{}, o.Pages), first: make(chan struct{}, 1), most: starting}
+	return &Browser{o: o, pages: make(chan struct{}, o.Pages), first: make(chan struct{}, 1), large: make(chan struct{}, 1), most: starting}
 }
 
 // Close stops the browser and the pages it shows.

@@ -22,26 +22,33 @@ func said(page *scrape.Page) compare.Content {
 	return c
 }
 
-// compared compares what a page says with what is held of it. before is what it said when
-// it was read for the first time in this check, nil when it was not.
-func (c *check) compared(p *store.Watched, before jsontext.Value, now compare.Content) (compare.Result, error) {
-	if len(p.Held)+len(before)+len(now.Markdown) > content.LargeBytes {
-		select {
-		case c.large <- struct{}{}:
-			defer func() { <-c.large }()
-		case <-c.ctx.Done():
-			return compare.Result{}, c.ctx.Err()
+// compared compares what a page says, and looks like, with what is held of it. before is
+// what it said when it was read for the first time in this check, nil when it was not. What
+// nothing is held of has changed. An error that is a failure is the page's.
+func (c *check) compared(p *store.Watched, before jsontext.Value, page *scrape.Page) (now compare.Content, r compare.Result, err error) {
+	if page.Picture != nil || len(p.Held)+len(before)+len(page.Markdown) > content.LargeBytes {
+		done, err := c.turn(c.ctx)
+		if err != nil {
+			return now, r, err
 		}
+		defer done()
+	}
+	now = said(page)
+	if now.Screenshot, err = c.def.looks(page, p.Picture); err != nil {
+		return now, r, err
+	}
+	if p.Held == nil || p.Asked != c.asked {
+		return now, compare.Result{Verdict: compare.Changed, Held: compare.Hold(now)}, nil
 	}
 	var held compare.Held
 	if err := json.Unmarshal(p.Held, &held); err != nil {
-		return compare.Result{}, err
+		return now, r, err
 	}
 	held.Awaited = c.def.when.Awaited()
 	var first compare.Content
 	if before != nil {
 		if err := json.Unmarshal(before, &first); err != nil {
-			return compare.Result{}, err
+			return now, r, err
 		}
 	}
 	if now.Screenshot != nil {
@@ -49,16 +56,14 @@ func (c *check) compared(p *store.Watched, before jsontext.Value, now compare.Co
 		if before != nil {
 			pictures = append(pictures, first.Screenshot)
 		}
-		c.looking.Lock()
-		defer c.looking.Unlock()
 		if err := c.open(c.ctx, pictures...); err != nil {
-			return compare.Result{}, err
+			return now, r, err
 		}
 	}
 	if before == nil {
-		return compare.Check(held, now), nil
+		return now, compare.Check(held, now), nil
 	}
-	return compare.Confirm(held, first, now), nil
+	return now, compare.Confirm(held, first, now), nil
 }
 
 // saidOf is what a page said, of what is held of it.

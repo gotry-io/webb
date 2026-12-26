@@ -261,17 +261,10 @@ func (c *check) took(r site.Result) error {
 			return err
 		}
 	}
-	now := said(r.Page)
-	if now.Screenshot, err = c.def.looks(r.Page, p.Picture); err != nil {
+	now, result, err := c.compared(p, before, r.Page)
+	if failure.Of(err) != nil {
 		return c.failed(p, err)
 	}
-	if p.Held == nil || p.Asked != c.asked {
-		if r.Page.Missing != nil {
-			return c.failed(p, r.Page.Missing)
-		}
-		return c.holds(p, r.Page, compare.Result{Held: compare.Hold(now)})
-	}
-	result, err := c.compared(p, before, now)
 	if err != nil {
 		return err
 	}

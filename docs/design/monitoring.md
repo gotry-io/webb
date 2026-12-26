@@ -272,7 +272,7 @@ What a page said is stored with each change, as the response the site served and
 
 ## On a server
 
-- Ten monitors are checked at a time, and one never twice at once. Their pages are read under the same bound as those of [crawls](crawling.md#on-a-server). [Large](reading.md#limits) ones are read one at a time, and compared one at a time, since both take as much memory.
+- Ten monitors are checked at a time, and one never twice at once. Their pages are read under the same bound as those of [crawls](crawling.md#on-a-server). [Large](reading.md#limits) ones are read one at a time. They are compared one at a time too, and so are [pictures](screenshots.md#what-it-takes), since that takes as much memory.
 - Second reads, and those of pages that were not found, are part of the check's crawl: they keep its spacing, its headers and what it knows of `robots.txt`.
 - What a check finds is stored page by page, a page's state together with what changed. A check that the server's end interrupted is made again at the next start, and finds only what was not stored.
 - When the options change that say what is made of a response (`formats`, `content`, `include`, `exclude`, `fields`, `entries` and the like), and when webb is updated, what a page said is made again from the response that was kept. So neither looks like a change of the page, and one that happened meanwhile is told.
