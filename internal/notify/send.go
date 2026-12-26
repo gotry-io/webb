@@ -13,7 +13,6 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"mime/multipart"
-	"net"
 	"net/http"
 	"net/textproto"
 	"net/url"
@@ -62,20 +61,38 @@ const (
 // A Sender sends messages.
 type Sender struct {
 	client   *fetch.Client
+	own      map[string]*fetch.Client // of the destinations the environment names, by name
 	mailTime time.Duration
 	roots    *x509.CertPool // whose certificates count for mail, the system's when nil
 }
 
-// New returns a Sender whose requests and connections go out through a client.
-func New(c *fetch.Client) *Sender { return &Sender{client: c, mailTime: mailTime} }
+// New returns a Sender whose requests and connections go out through a client. The
+// destinations that the server's environment names may be anywhere: whoever runs the server
+// wrote their addresses.
+func New(c *fetch.Client, named Named) *Sender {
+	s := &Sender{client: c, own: map[string]*fetch.Client{}, mailTime: mailTime}
+	for name, d := range named {
+		s.own[name] = c.Own(d.at())
+	}
+	return s
+}
+
+// by is the client that reaches a destination.
+func (s *Sender) by(to Destination) *fetch.Client {
+	if own := s.own[to.name]; own != nil {
+		return own
+	}
+	return s.client
+}
 
 // Allowed refuses, before anything is sent, a destination whose address the client may
 // not reach. Send checks again, where the address leads.
 func (s *Sender) Allowed(to Destination) error {
-	if to.kind == email {
-		return s.client.Allowed(&url.URL{Host: net.JoinHostPort(to.host, to.port)})
+	err := s.by(to).Allowed(to.at())
+	if to.name == "" && failure.Is(err, failure.AddressNotAllowed) {
+		return failure.New(failure.AddressNotAllowed, "%s is in a private network, where webb sends messages only to a destination that the server's environment names, as %s does one named home", to.at().Hostname(), Variable("home"))
 	}
-	return s.client.Allowed(to.url)
+	return err
 }
 
 // An Undelivered is a destination that could not be told, as the API says it.
@@ -170,7 +187,7 @@ func (s *Sender) post(ctx context.Context, to Destination, m Message) *Error {
 	default:
 		p.Timeout = answerTime
 	}
-	resp, err := s.client.Post(ctx, p)
+	resp, err := s.by(to).Post(ctx, p)
 	if resp == nil {
 		return unsent(err)
 	}

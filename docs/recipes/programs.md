@@ -89,12 +89,12 @@ set -a; . ./webhook.env; set +a
 python3 receiver.py    # or: node receiver.mjs
 ```
 
-and webb in another terminal. A server reaches the public internet only, unless you allow more, here this machine:
+and webb in another terminal:
 
 ```bash
 . ./webhook.env
 export WEBB_NOTIFY_PROGRAM="http://127.0.0.1:8000/#$WEBHOOK_SECRET"
-webb serve --allow-host 127.0.0.1
+webb serve
 ```
 
 See whether they find each other, and then watch something:

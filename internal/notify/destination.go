@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"maps"
+	"net"
 	"net/mail"
 	"net/url"
 	"path"
@@ -44,6 +45,7 @@ const (
 // Destinations). However it is printed, it shows none of its secrets.
 type Destination struct {
 	kind  string
+	name  string   // that the server's environment gives it, empty for an address
 	shown string   // the address without its secrets, or the name it was given
 	who   string   // what makes it the same one when its address changes
 	hide  []string // its secrets, the longest first
@@ -72,6 +74,14 @@ func (d Destination) Kind() string { return d.kind }
 // Shows reports whether it can show a picture. Slack's webhooks and Gotify take none but by
 // an address that anyone can open.
 func (d Destination) Shows() bool { return d.kind != webhook && d.kind != slack && d.kind != gotify }
+
+// at is the address that is asked, of a mail server only its host and port.
+func (d Destination) at() *url.URL {
+	if d.kind == email {
+		return &url.URL{Host: net.JoinHostPort(d.host, d.port)}
+	}
+	return d.url
+}
 
 // ID tells the destination from every other, for as long as it is the same one: that of a
 // name is the name's, whichever address is behind it, and that of an address stays when
@@ -112,7 +122,7 @@ func FromEnvironment(environ []string) (Named, error) {
 			return nil, wrong("%s: %s", variable, err)
 		}
 		name = strings.ToLower(name)
-		d.shown, d.who = name, name
+		d.name, d.shown, d.who = name, name, name
 		named[name] = d
 	}
 	return named, nil

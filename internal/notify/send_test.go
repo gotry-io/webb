@@ -24,7 +24,7 @@ var now = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 
 // sender reaches this machine, where the tests' servers are.
 func sender() *Sender {
-	return New(fetch.New(fetch.Options{Version: "1.0", Guard: &address.Guard{Private: true}, Clock: clock.NewFake(now)}))
+	return New(fetch.New(fetch.Options{Version: "1.0", Guard: &address.Guard{Private: true}, Clock: clock.NewFake(now)}), nil)
 }
 
 // A got is what a server was sent.
@@ -420,7 +420,7 @@ func TestWhereNothingIsSent(t *testing.T) {
 	s, g := server(t, 200, "")
 	closed := httptest.NewServer(nil)
 	closed.Close()
-	public := New(fetch.New(fetch.Options{Clock: clock.NewFake(now)}))
+	public := New(fetch.New(fetch.Options{Clock: clock.NewFake(now)}), nil)
 	for name, c := range map[string]struct {
 		from *Sender
 		to   string
@@ -452,6 +452,40 @@ func TestWhereNothingIsSent(t *testing.T) {
 	cancel()
 	if r := result(t, sender().Send(ctx, at(t, s.URL+"#"+signed), changed)); outcome(r) != later {
 		t.Errorf("webb is told to stop: %+v", r)
+	}
+}
+
+// Who runs the server says where a name leads, and may mean a program beside it. An address
+// that a monitor or a crawl holds comes from whoever can ask the server.
+func TestANamedOneMayBeAnywhere(t *testing.T) {
+	s, g := server(t, 200, "")
+	environ := []string{"WEBB_NOTIFY_PROGRAM=" + s.URL + "#" + signed, "WEBB_NOTIFY_MAIL=smtp://localhost/?from=a@b.c&to=a@b.c", "WEBB_NOTIFY_CLOUD=https://169.254.169.254/#" + signed}
+	named, err := FromEnvironment(environ)
+	if err != nil {
+		t.Fatal(err)
+	}
+	from := New(fetch.New(fetch.Options{Clock: clock.NewFake(now)}), named)
+	if err := from.Send(t.Context(), named["program"], changed); err != nil || g.body == nil {
+		t.Errorf("a program on this machine: %v", err)
+	}
+	if err := from.Allowed(named["mail"]); err != nil {
+		t.Errorf("a mail server on this machine: %v", err)
+	}
+	if err := from.Allowed(at(t, s.URL+"/s3cret#"+signed)); err == nil || !strings.Contains(err.Error(), "WEBB_NOTIFY_HOME") || strings.Contains(err.Error(), "s3cret") {
+		t.Errorf("an address in a monitor is answered with %v", err)
+	}
+	for name, to := range map[string]Destination{
+		"its address without the name":        at(t, s.URL+"#"+signed),
+		"another at the same host":            at(t, s.URL+"/other#"+signed),
+		"where a cloud gives out its secrets": named["cloud"],
+	} {
+		*g = got{}
+		if err := from.Allowed(to); !failure.Is(err, failure.AddressNotAllowed) {
+			t.Errorf("%s: %v before anything is sent", name, err)
+		}
+		if r := result(t, from.Send(t.Context(), to, changed)); outcome(r) != final || g.body != nil {
+			t.Errorf("%s: %+v", name, r)
+		}
 	}
 }
 

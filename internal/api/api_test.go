@@ -82,7 +82,7 @@ func serverWith(t *testing.T, token string, environ []string, set ...func(*site.
 	for _, s := range set {
 		s(&crawler)
 	}
-	sender := notify.New(client)
+	sender := notify.New(client, named)
 	runner := crawls.Start(kept, crawler, named, sender, log)
 	watcher := monitors.Start(kept, crawler, named, sender, log)
 	s := httptest.NewServer(watch(t, (&Server{Crawler: crawler, Crawls: runner, Monitors: watcher, Store: kept, Token: token, Readers: readers, Log: log}).Handler()))

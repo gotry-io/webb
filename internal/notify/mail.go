@@ -28,7 +28,7 @@ func (s *Sender) mail(ctx context.Context, to Destination, m Message) *Error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.mailTime)
 	defer cancel()
-	conn, err := s.client.Dial(ctx, net.JoinHostPort(to.host, to.port))
+	conn, err := s.by(to).Dial(ctx, to.at().Host)
 	if err != nil {
 		return unsent(err)
 	}

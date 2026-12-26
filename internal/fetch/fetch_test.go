@@ -495,6 +495,32 @@ func TestThroughAProxy(t *testing.T) {
 	}
 }
 
+func TestTheUsersOwnHosts(t *testing.T) {
+	near := serve(t, func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "near") })
+	proxy := serve(t, func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "by proxy") })
+	p, _ := url.Parse(proxy.URL)
+	inside := func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("10.0.0.1")}, nil
+	}
+	c := New(Options{Guard: &address.Guard{Lookup: inside}, Proxy: p, Clock: clock.NewFake(start)})
+	for to, want := range map[string]string{
+		near.URL:                "near", // a proxy leads out, and not back in
+		"http://home.example/a": "by proxy",
+	} {
+		u := at(t, to)
+		if _, err := c.Get(t.Context(), Request{URL: u}); !failure.Is(err, failure.AddressNotAllowed) {
+			t.Errorf("%s for anybody: %v", to, err)
+		}
+		own := c.Own(u)
+		if resp, err := own.Get(t.Context(), Request{URL: u}); err != nil || string(resp.Body) != want {
+			t.Errorf("%s: %v, %v", to, resp, err)
+		}
+		if err := own.Allowed(at(t, "http://10.0.0.2/")); !failure.Is(err, failure.AddressNotAllowed) {
+			t.Errorf("another host by the client for %s: %v", to, err)
+		}
+	}
+}
+
 // A login is a session of one host.
 type login struct {
 	host    string

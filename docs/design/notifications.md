@@ -31,7 +31,7 @@ A destination is one text, the same on the command line, in a file and in the AP
 - **One service behind each destination** is best. Apprise answers when it has asked all of them, and says only that one did not take the message. It is then [tried again](#an-attempt), and comes once more to those that did.
 - **webb writes text,** and says so. Apprise brings it into the form of each service, and escapes there what the form would take for more. A message has at most 4,000 characters, which most services take. For one that takes less, such as Pushover with 1,024, its address on the Apprise server says `?overflow=split`; without it, Apprise sends the whole and the service refuses it.
 - **`type`,** by which Apprise chooses a sign or a color, is `failure` when pages cannot be read or a crawl failed, `success` when they can be again or it was completed, and `info` for the rest.
-- **The host has to be [allowed](#the-way-out)** when it stands in a private network, as with `--allow-host apprise`. webb then reads its pages, too, for whoever may ask webb. An Apprise server that holds keys shows what is behind them, unless it has a login (`APPRISE_AUTH_REQUIRED`) or hides it (`APPRISE_CONFIG_LOCK`). One that only has its environment, with `APPRISE_STATEFUL_MODE=disabled`, shows nothing.
+- **Who can reach it** should be webb alone. An Apprise server that holds keys shows what is behind them, unless it has a login (`APPRISE_AUTH_REQUIRED`) or hides it (`APPRISE_CONFIG_LOCK`). One that only has its environment, with `APPRISE_STATEFUL_MODE=disabled`, shows nothing.
 
 **Which have a kind of their own,** from their documentation in December 2026, Apprise API 2.4 and Gotify 3.2 also tried:
 
@@ -244,5 +244,7 @@ A monitor's changes have numbers that only grow, and the server keeps for each d
 ## The way out
 
 Notifications leave by the same way as everything else ([ADR 0006](../adr/0006-addresses-it-may-reach.md)): `internal/fetch` sends the request, or opens the connection to a mail server. It refuses addresses webb may not reach, uses the proxy when there is one, spaces requests to a host and keeps its `Retry-After`. A redirect is not followed: a message goes to the host it was meant for, and to no other.
+
+**A destination that the environment names may be on the same machine or in a private network:** whoever runs the server wrote its address, as that of a [language model](language-models.md#naming-a-model). It is asked without the proxy when its address says that it is there. An address in a monitor or a crawl comes from whoever can ask the server, and leads to the public internet only.
 
 A mail server is reached through the proxy too. When the proxy lets only web traffic through, the message is not sent around it, and the reason says so.

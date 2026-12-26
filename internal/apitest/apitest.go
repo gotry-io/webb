@@ -43,7 +43,7 @@ func Server(t testing.TB, token string, environ ...string) string {
 	log := slog.New(slog.DiscardHandler)
 	client := fetch.New(fetch.Options{Version: "1", Guard: &address.Guard{Hosts: []string{"127.0.0.1"}}, Spacing: time.Microsecond})
 	crawler := site.Crawler{Client: client, Reader: scrape.NewReader(client, &scrape.Fake{Client: client}), Model: &model.Fake{}}
-	sender := notify.New(client)
+	sender := notify.New(client, named)
 	runner := crawls.Start(kept, crawler, named, sender, log)
 	watcher := monitors.Start(kept, crawler, named, sender, log)
 	s := httptest.NewServer((&api.Server{Crawler: crawler, Crawls: runner, Monitors: watcher, Store: kept, Token: token, Log: log}).Handler())

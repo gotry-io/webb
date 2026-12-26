@@ -229,9 +229,6 @@ webb writes to ntfy, Gotify, Telegram, Discord, Slack and email itself. [Apprise
 
 ```yaml
 services:
-  webb:
-    command: [serve, --listen, 0.0.0.0:9322, --data, /data, --allow-host, apprise]
-    # and what else is there
   apprise:
     image: caronc/apprise:2.4
     restart: unless-stopped
@@ -257,7 +254,7 @@ docker compose exec webb webb destination test house
 sent  house
 ```
 
-- `--allow-host apprise` lets webb reach a host of your own network, which it [does not do by itself](../adr/0006-addresses-it-may-reach.md).
+- An address in a private network, as this one, has to stand in the server's environment. In a monitor itself [it is refused](../design/notifications.md#the-way-out).
 - **Several services** can stand one after the other with a comma between them. All of them are asked again when one of them fails, so those that matter have a server of their own, or a key: without `APPRISE_STATEFUL_MODE`, and with a volume at `/config`, the page `/cfg` of the Apprise server keeps addresses under keys, and `apprise+http://apprise:8000/house` sends to those of the key `house`. [How the two work together](../design/notifications.md#any-other-service).
 
 ## Changes in a spreadsheet

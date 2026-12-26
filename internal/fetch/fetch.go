@@ -111,6 +111,19 @@ func New(o Options) *Client {
 	return c
 }
 
+// Own returns a client that also asks the host of an address that the user of this machine
+// named, wherever that host is. It takes turns with c. One in a private network is asked
+// without the user's proxy, which is a way out of it.
+func (c *Client) Own(u *url.URL) *Client {
+	own := &Client{product: c.product, agent: c.agent, proxy: c.proxy, clock: c.clock, turns: c.turns, most: c.most}
+	own.guard = &address.Guard{Private: c.guard.Private, Hosts: append([]string{u.Hostname()}, c.guard.Hosts...), Lookup: c.guard.Lookup}
+	if (&address.Guard{}).Check(u) != nil {
+		own.proxy = nil
+	}
+	own.strict, own.insecure = own.transport(false), own.transport(true)
+	return own
+}
+
 // Product is webb's name and version, as a User-Agent holds it.
 func (c *Client) Product() string { return c.product }
 

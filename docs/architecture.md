@@ -51,7 +51,7 @@ A server keeps everything in one SQLite database, `webb.db` in its data director
 - **Input is untrusted:** addresses, options, pages, sitemaps and documents. Each is parsed within limits, and [what is made of it](design/reading.md#limits) has one too. Characters that would do something to a terminal are [dropped](design/reading.md#characters) where a text is made. A page's content is data and is never executed outside Chromium, and Chromium starts with a fresh profile, sandboxed.
 - **The API** listens on loopback, or elsewhere with a token. Tokens are compared in constant time.
 - **A session** is sent to the hosts its user named and to no other, whatever its cookies allow ([ADR 0010](adr/0010-a-session-is-for-named-hosts.md)).
-- **Webhooks** are signed with their destination's secret. They and every other notification go only where a request may go.
+- **Webhooks** are signed with their destination's secret. They and every other notification go only where a request may go, or where the server's environment says.
 - **What webb sends out:** requests to the sites it is asked to read, notifications to the destinations its user names, and what a page says or what changed on it to the language model its user named, for the requests and monitors that ask for one. There is no telemetry and no update check. The browser it starts sends what its pages ask for and nothing of its own; for [one that runs elsewhere](install.md#a-browser-elsewhere), that is up to who starts it.
 
 Reporting a problem: [SECURITY.md](../SECURITY.md).
