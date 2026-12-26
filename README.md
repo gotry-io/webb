@@ -18,7 +18,7 @@ webb mcp                                           # all of it for an AI assista
 - **Tells of changes, not of noise.** A page that differs is read a second time, and only what both readings say is told: to a webhook, by email, or to Slack, Telegram, Discord or ntfy.
 - **Polite by default.** webb names itself, follows `robots.txt` when it crawls, spaces its requests and keeps `Retry-After`.
 - **The same in a terminal and in a program.** The command line and the [HTTP API](docs/design/api.md) take the same options under the same names.
-- **Yours.** One executable without a database server, a queue or an account. It sends nothing to anyone but the sites you name, and a [language model](#ask-a-language-model) only where you ask one.
+- **Yours.** One executable without a database server, a queue or an account. It sends nothing to anyone but the sites it reads, and the destinations and the [language model](#ask-a-language-model) you name.
 
 Status: **in development** ([roadmap](docs/roadmap.md)). What is above works today.
 
