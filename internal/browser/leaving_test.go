@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"syscall"
@@ -152,6 +154,77 @@ func waiting(t *testing.T, b *Browser, raw string) (<-chan error, context.Cancel
 	return nil, nil
 }
 
+// A browser that is told to open a tab goes on with it when nobody waits for it any more.
+// Each would stay for as long as the browser runs, with a process of its own.
+func TestATabThatNobodyWaitsFor(t *testing.T) {
+	t.Parallel()
+	b, s := local(t, &address.Guard{Private: true}), newSite(t)
+	if _, err := b.Show(t.Context(), view(t, s.URL+"/tall", scrape.Defaults())); err != nil {
+		t.Fatal(err)
+	}
+	b.mu.Lock()
+	root := b.ctx
+	b.mu.Unlock()
+	for within := range 60 {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Duration(2*within)*time.Millisecond)
+		if _, err := b.Show(ctx, view(t, s.URL+"/unfinished", scrape.Defaults())); !failure.Is(err, failure.Timeout) {
+			t.Errorf("a page that has %d ms: %v, want timeout", 2*within, err)
+		}
+		cancel()
+	}
+	tabs, err := chromedp.Targets(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := slices.DeleteFunc(tabs, func(at *target.Info) bool { return at.Type != "page" })
+	if len(pages) != 1 { // the browser's own first
+		t.Errorf("%d pages are left in the browser, want 1", len(pages))
+	}
+}
+
+// killed is set for a test's own program that is to be killed, to the page it shows.
+const killed = "WEBB_TEST_KILLED"
+
+// Whoever kills webb has not to look for its browser too, which would go on for good.
+func TestABrowserEndsWithWebb(t *testing.T) {
+	t.Parallel()
+	if raw := os.Getenv(killed); raw != "" {
+		b := local(t, &address.Guard{Private: true})
+		waiting(t, b, raw)
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		fmt.Printf("\nbrowser %d\n", chromedp.FromContext(b.ctx).Browser.Process().Pid)
+		select {}
+	}
+	installed(t)
+	for range 3 {
+		webb := exec.Command(os.Args[0], "-test.run=^TestABrowserEndsWithWebb$")
+		webb.Env = append(os.Environ(), killed+"="+newSite(t).URL+"/app", "TMPDIR="+t.TempDir())
+		out, err := webb.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := webb.Start(); err != nil {
+			t.Fatal(err)
+		}
+		pid := 0
+		for lines := bufio.NewScanner(out); pid == 0 && lines.Scan(); {
+			fmt.Sscanf(lines.Text(), "browser %d", &pid)
+		}
+		webb.Process.Kill()
+		webb.Wait()
+		if pid == 0 {
+			t.Fatal("the page was not shown")
+		}
+		for began := time.Now(); syscall.Kill(pid, 0) == nil; time.Sleep(50 * time.Millisecond) {
+			if time.Since(began) > 15*time.Second {
+				syscall.Kill(pid, syscall.SIGKILL)
+				t.Fatal("the browser goes on without webb")
+			}
+		}
+	}
+}
+
 // signal sends the browser's processes of one kind a signal, by the names the browser has
 // for them.
 func signal(t *testing.T, b *Browser, kind string, what syscall.Signal) {
@@ -271,4 +344,24 @@ func TestABrowserThatNeverAnswers(t *testing.T) {
 			t.Errorf("%s: %v for a page with all the time there is", scheme, err)
 		}
 	}
+	// Nor does one that is asked to start hold up whoever has less time than its first page.
+	b := New(Options{URL: "ws://" + l.Addr().String(), Client: fetch.New(fetch.Options{Version: "1.0"})})
+	first, leave := context.WithTimeout(t.Context(), 5*time.Second)
+	defer leave()
+	began := make(chan struct{})
+	go func() {
+		defer close(began)
+		b.Show(first, view(t, "https://example.com/", scrape.Defaults()))
+	}()
+	for b.mu.TryLock() {
+		b.mu.Unlock()
+		time.Sleep(time.Millisecond)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	if _, err := b.Show(ctx, view(t, "https://example.org/", scrape.Defaults())); !failure.Is(err, failure.Timeout) || first.Err() != nil {
+		t.Errorf("a page beside the one that starts the browser: %v, and it waited for that one: %t", err, first.Err() != nil)
+	}
+	leave()
+	<-began
 }

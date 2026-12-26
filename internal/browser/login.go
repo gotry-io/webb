@@ -67,7 +67,7 @@ func (b *Browser) login(ctx context.Context, pages []*url.URL, wait func(context
 	if _, err := chromedp.Run(first, chromedp.Evaluate[bool]("true")); err != nil {
 		return nil, notStarted(ctx, err)
 	}
-	window, closeWindow := chromedp.NewContext(first, by(gate))
+	window, closeWindow := chromedp.NewContext(first, by(gate, true))
 	defer closeWindow()
 	if _, err := chromedp.Run(window, chromedp.Evaluate[bool]("true")); err != nil {
 		return nil, notStarted(ctx, err)
@@ -89,7 +89,7 @@ func (b *Browser) login(ctx context.Context, pages []*url.URL, wait func(context
 	// The person may have closed the page itself.
 	tab, closeTab := chromedp.NewContext(window)
 	defer closeTab()
-	if err := attach(ctx, tab); err != nil {
+	if err := begin(tab).wait(ctx); err != nil {
 		return nil, err
 	}
 	out := &Login{State: &session.State{}}

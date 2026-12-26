@@ -41,9 +41,9 @@ type Options struct {
 }
 
 const (
-	idle    = time.Minute      // how long a browser without a page is kept
-	silence = 5 * time.Second  // how long one may take to say that it is there
-	opening = 30 * time.Second // how long one may take to start, while every page waits
+	idle     = time.Minute      // how long a browser without a page is kept
+	silence  = 5 * time.Second  // how long one may take to say that it is there
+	starting = 30 * time.Second // how long one may take to start, while every page waits
 )
 
 // A Browser shows pages. It starts Chromium for the first and stops it when there is
@@ -51,6 +51,7 @@ const (
 type Browser struct {
 	o     Options
 	pages chan struct{}
+	first chan struct{} // held by the page that takes the browser, and starts it when none runs
 	heard atomic.Uint64 // how often it told of a page
 	most  time.Duration // for a start
 
@@ -71,7 +72,7 @@ func New(o Options) *Browser {
 	if o.Clock == nil {
 		o.Clock = clock.System{}
 	}
-	return &Browser{o: o, pages: make(chan struct{}, o.Pages), most: opening}
+	return &Browser{o: o, pages: make(chan struct{}, o.Pages), first: make(chan struct{}, 1), most: starting}
 }
 
 // Close stops the browser and the pages it shows.
@@ -112,6 +113,12 @@ func (b *Browser) check(ctx context.Context) {
 
 // take is the running browser, started when there is none, until give.
 func (b *Browser) take(ctx context.Context) (context.Context, string, error) {
+	select {
+	case b.first <- struct{}{}:
+		defer func() { <-b.first }()
+	case <-ctx.Done():
+		return nil, "", notStarted(ctx, ctx.Err())
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.unused != nil {
@@ -241,13 +248,59 @@ func (b *Browser) named(agent string) string {
 }
 
 // by gives a page a browser context of its own, whose way out is a gate. What the page logs
-// is not told.
-func by(gate *fetch.Gate) chromedp.ContextOption {
+// is not told. ours is whether webb started the browser, which then ends when webb is killed.
+func by(gate *fetch.Gate, ours bool) chromedp.ContextOption {
 	own := chromedp.WithNewBrowserContext(func(p *target.CreateBrowserContextParams) {
+		// One that goes on without webb is to clear away what is left of its pages. One that
+		// ends calls that off when it has to do so first.
+		p.DisposeOnDetach = new(!ours)
 		p.ProxyServer = gate.Address
 		p.ProxyBypassList = "<-loopback>" // or the browser would go to this machine directly
 	})
 	return func(c *chromedp.Context) { own(c); chromedp.WithRuntimeDisabled()(c) }
+}
+
+// An opening is a tab that opens. The browser goes on with it when whoever asked for its page
+// is gone, and only close ends it then.
+type opening struct {
+	done chan struct{}
+	err  error
+}
+
+// begin opens a tab, which answers for as long as its context lasts. It would else answer for
+// as long as the context it is first used with, which ends with the page's time, and nothing
+// could be taken from it any more.
+func begin(tab context.Context) *opening {
+	o := &opening{done: make(chan struct{})}
+	go func() {
+		defer close(o.done)
+		o.err = chromedp.Do(tab)
+	}()
+	return o
+}
+
+func (o *opening) wait(ctx context.Context) error {
+	select {
+	case <-o.done:
+		return o.err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// close closes the tab once it is open, or the browser has ended. One that takes long to open
+// holds up nobody.
+func (o *opening) close(closeTab func()) {
+	patient, cancel := context.WithTimeout(context.Background(), silence)
+	defer cancel()
+	if o.wait(patient) != nil && patient.Err() != nil {
+		go func() {
+			<-o.done
+			closeTab()
+		}()
+		return
+	}
+	closeTab()
 }
 
 // options are those of the browser webb starts: it has no way out but the gates of its pages.
@@ -370,18 +423,18 @@ func (b *Browser) show(ctx context.Context, v scrape.View) (out *scrape.Renderin
 	}
 	defer gate.Close()
 
-	tab, closeTab := chromedp.NewContext(root, by(gate))
-	defer closeTab()
+	tab, closeTab := chromedp.NewContext(root, by(gate, b.o.URL == ""))
+	opened := begin(tab)
+	defer opened.close(closeTab)
 	alive, end := context.WithCancel(tab)
 	defer end()
 	stop := context.AfterFunc(ctx, end)
 	defer stop()
-	p := &page{View: v, ctx: alive, end: end, heard: &b.heard, clock: b.o.Clock, client: b.o.Client, gate: gate}
+	p := b.page(alive, end, v)
+	p.gate = gate
 	var given []session.Cookie
-	if v.Session != nil {
-		if err = attach(alive, tab); err == nil {
-			given, err = enter(alive, v.Session)
-		}
+	if err = opened.wait(alive); err == nil && v.Session != nil {
+		given, err = enter(alive, v.Session)
 	}
 	entered := err == nil
 	if entered {

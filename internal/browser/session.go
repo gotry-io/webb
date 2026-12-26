@@ -24,23 +24,6 @@ import (
 // goodbye is how long a page has, once it is over, for the session to be taken from it.
 const goodbye = 5 * time.Second
 
-// attach has a page answer for as long as tab lasts. It would else answer only for as long
-// as the context it is first used with, which ends with the page's time, and the session
-// could not be taken from it any more.
-func attach(ctx, tab context.Context) error {
-	done := make(chan error, 1)
-	go func() {
-		_, err := chromedp.Run(tab, chromedp.Evaluate[bool]("true"))
-		done <- err
-	}()
-	select {
-	case err := <-done:
-		return err
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
-
 // enter gives a browser context the session, before anything is asked of the site, and
 // returns the cookies it then holds. It does not take each: some that a file brings are
 // against its rules.

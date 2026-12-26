@@ -88,6 +88,14 @@ type document struct {
 	failed   string            // why the browser shows a page of its own in its place
 }
 
+// page is a page that is to be shown in a tab, whose context end ends.
+func (b *Browser) page(tab context.Context, end context.CancelFunc, v scrape.View) *page {
+	p := &page{View: v, ctx: tab, end: end, heard: &b.heard, clock: b.o.Clock, client: b.o.Client,
+		underWay: map[network.RequestID]time.Time{}, known: map[cdp.LoaderID]*document{}}
+	p.shown = &document{origin: p.origin()}
+	return p
+}
+
 func (p *page) show(agent string) (*scrape.Rendering, error) {
 	if err := p.prepare(agent); err != nil {
 		return nil, err
@@ -195,7 +203,6 @@ func answer(r *network.Response) *fetch.Response {
 
 // prepare sets the page's window, name and requests before it loads.
 func (p *page) prepare(agent string) error {
-	p.underWay, p.known, p.shown = map[network.RequestID]time.Time{}, map[cdp.LoaderID]*document{}, &document{origin: p.origin()}
 	if err := chromedp.Listen(p.ctx, p.listen); err != nil {
 		return err
 	}

@@ -225,7 +225,7 @@ func open(t *testing.T, b *Browser, raw string) *page {
 	t.Cleanup(closeTab)
 	tab, end := context.WithTimeout(tab, 30*time.Second)
 	t.Cleanup(end)
-	p := &page{View: view(t, raw, scrape.Defaults()), ctx: tab, end: end, heard: &b.heard, clock: b.o.Clock, client: b.o.Client}
+	p := b.page(tab, end, view(t, raw, scrape.Defaults()))
 	if _, err := p.show(agent); err != nil {
 		t.Fatal(err)
 	}
