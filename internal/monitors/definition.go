@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/json/jsontext"
-	"regexp"
 	"slices"
 	"time"
 
@@ -169,15 +168,6 @@ func digest(v any) (string, error) {
 	}
 	sum := sha256.Sum256(text)
 	return hex.EncodeToString(sum[:16]), nil
-}
-
-var names = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
-
-func named(name string) error {
-	if !names.MatchString(name) {
-		return invalid("the name of a monitor is at most 100 letters, digits, -, _ and ., and begins with a letter or a digit")
-	}
-	return nil
 }
 
 // same reports whether two definitions say the same, in whatever order.

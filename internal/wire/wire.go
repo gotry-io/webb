@@ -10,6 +10,7 @@ import (
 	"errors"
 	"maps"
 	"reflect"
+	"regexp"
 	"strings"
 	"time"
 
@@ -117,4 +118,14 @@ func Duration(d time.Duration) string {
 		text = strings.TrimSuffix(text, "0m")
 	}
 	return text
+}
+
+var names = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
+
+// Name checks the name that a user gives to something of theirs, such as a monitor.
+func Name(of, name string) error {
+	if !names.MatchString(name) {
+		return failure.New(failure.InvalidRequest, "the name of %s is at most 100 letters, digits, -, _ and ., and begins with a letter or a digit", of)
+	}
+	return nil
 }

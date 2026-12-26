@@ -15,6 +15,7 @@ import (
 	"github.com/gotry-io/webb/internal/notify"
 	"github.com/gotry-io/webb/internal/site"
 	"github.com/gotry-io/webb/internal/store"
+	"github.com/gotry-io/webb/internal/wire"
 )
 
 // maxChecks are made at a time.
@@ -112,7 +113,7 @@ type writing struct {
 
 // prepare checks all of a monitor that is to be written.
 func (r *Runner) prepare(ctx context.Context, name string, text []byte) (*writing, error) {
-	if err := named(name); err != nil {
+	if err := wire.Name("a monitor", name); err != nil {
 		return nil, err
 	}
 	d, err := read(text)
