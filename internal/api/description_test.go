@@ -459,7 +459,9 @@ func TestTheDescriptionHoldsTogether(t *testing.T) {
 // TestTheExamplesWork sends the requests of the description to a server, with a site of
 // the test's own for example.com. watch checks what comes back.
 func TestTheExamplesWork(t *testing.T) {
-	d, s := described(t), server(t, "")
+	chat := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	t.Cleanup(chat.Close)
+	d, s := described(t), serverWith(t, "", []string{"WEBB_NOTIFY_PHONE=" + strings.Replace(chat.URL, "http://", "ntfy+http://", 1) + "/topic"})
 	pages := newPage(t, `<b class="plans">one</b> <div class="post"><h2>Hello</h2> <a href="/hello">Read</a> <time datetime="2026-12-01">today</time></div>`)
 	here := strings.NewReplacer("https://example.com", pages.URL, "https://docs.example.com", pages.URL)
 	done := map[string]bool{}
@@ -522,6 +524,8 @@ func TestTheExamplesWork(t *testing.T) {
 	do("GET /v1/sessions", "")
 	do("GET /v1/sessions/{name}", "work")
 	do("DELETE /v1/sessions/{name}", "work")
+	do("GET /v1/destinations", "")
+	do("POST /v1/destinations/{name}/test", "phone")
 
 	// These come last: the delay of a crawl is kept for its site.
 	do("POST /v1/crawls", "")

@@ -70,32 +70,34 @@ type form struct {
 // forms are those of the parts that others are made of; what they hold is compared with
 // them.
 var forms = map[string]form{
-	"PageOptions":    {scrape.Defaults(), true},
-	"SiteOptions":    {site.Defaults().Choice, true},
-	"ScrapeRequest":  {scrapeRequest(), true},
-	"MapRequest":     {mapRequest(), true},
-	"CrawlRequest":   {site.NewRequest(), true},
-	"MonitorRequest": {monitors.Defaults(), true},
-	"SessionRequest": {session.State{}, true},
-	"Page":           {scrape.Document{}, false},
-	"Listing":        {site.Listing{}, false},
-	"Crawl":          {standing{}, false},
-	"UnreadPage":     {lost{}, false},
-	"Monitor":        {watching{}, false},
-	"MonitorTrial":   {trial{}, false},
-	"TrialReading":   {reading{}, false},
-	"MonitorPage":    {watched{}, false},
-	"Check":          {checked{}, false},
-	"Change":         {change{}, false},
-	"Session":        {holding{}, false},
-	"SessionList":    {sessionList{}, false},
-	"Failure":        {failure.Error{}, false},
-	"CrawlList":      {crawlList{}, false},
-	"CrawlPages":     {crawlPages{}, false},
-	"MonitorList":    {monitorList{}, false},
-	"MonitorPages":   {monitorPages{}, false},
-	"CheckList":      {checkList{}, false},
-	"ChangeList":     {changeList{}, false},
+	"PageOptions":     {scrape.Defaults(), true},
+	"SiteOptions":     {site.Defaults().Choice, true},
+	"ScrapeRequest":   {scrapeRequest(), true},
+	"MapRequest":      {mapRequest(), true},
+	"CrawlRequest":    {site.NewRequest(), true},
+	"MonitorRequest":  {monitors.Defaults(), true},
+	"SessionRequest":  {session.State{}, true},
+	"Page":            {scrape.Document{}, false},
+	"Listing":         {site.Listing{}, false},
+	"Crawl":           {standing{}, false},
+	"UnreadPage":      {lost{}, false},
+	"Monitor":         {watching{}, false},
+	"MonitorTrial":    {trial{}, false},
+	"TrialReading":    {reading{}, false},
+	"MonitorPage":     {watched{}, false},
+	"Check":           {checked{}, false},
+	"Change":          {change{}, false},
+	"Session":         {holding{}, false},
+	"SessionList":     {sessionList{}, false},
+	"Destination":     {target{}, false},
+	"DestinationList": {targetList{}, false},
+	"Failure":         {failure.Error{}, false},
+	"CrawlList":       {crawlList{}, false},
+	"CrawlPages":      {crawlPages{}, false},
+	"MonitorList":     {monitorList{}, false},
+	"MonitorPages":    {monitorPages{}, false},
+	"CheckList":       {checkList{}, false},
+	"ChangeList":      {changeList{}, false},
 }
 
 type scrapeOf struct {
@@ -300,6 +302,7 @@ var sets = map[string][][2]string{
 	"Change.kind":           {{"../store", "PageNew"}},
 	"Line.op":               {{"../compare", "Kept"}},
 	"SetAside.reason":       {{"../compare", "Clock"}},
+	"Destination.kind":      {{"../notify", "webhook"}},
 	"FailureCode":           {{"../failure", "InvalidRequest"}, {".", "unauthorized"}},
 }
 
@@ -677,7 +680,7 @@ func TestTheErrorsAreDescribed(t *testing.T) {
 	// What a failure is answered with is decided by the server's own code.
 	s := &Server{Log: slog.New(slog.DiscardHandler)}
 	answered := map[int][]string{http.StatusUnauthorized: {string(unauthorized)}, http.StatusForbidden: {string(forbidden)}}
-	fails := []error{crawls.ErrEnded, crawls.ErrTooMany, monitors.ErrPaused, errBusy, noCrawl(store.ErrNotFound), noMonitor(store.ErrNotFound), noSession(store.ErrNotFound), missing{unknownChange, ""}, errors.New("a mistake")}
+	fails := []error{crawls.ErrEnded, crawls.ErrTooMany, monitors.ErrPaused, errBusy, noCrawl(store.ErrNotFound), noMonitor(store.ErrNotFound), noSession(store.ErrNotFound), untaken(monitors.ErrNoDestination), untaken(&notify.Error{Reason: "why"}), missing{unknownChange, ""}, errors.New("a mistake")}
 	for _, code := range constants(t, "../failure", "InvalidRequest") {
 		if code := failure.Code(code); code != failure.Robots { // It is a page's of a crawl only.
 			fails = append(fails, failure.New(code, ""))

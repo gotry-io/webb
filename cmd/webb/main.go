@@ -53,6 +53,8 @@ var commands = []command{
 	{"monitor delete", "<name>...", "Delete monitors with all they hold", deleteMonitors},
 	{"monitor apply", "<file>...", "Write the monitors of files", applyFiles},
 	{"changes", "[<name>]", "Show what changed, and follow it", showChanges},
+	{"destination list", "", "List where a server's monitors can send changes", listDestinations},
+	{"destination test", "<name>...", "Send a test message", testDestinations},
 	{"import changedetection", "<file>", "Print a backup of changedetection.io as monitors", importChangedetection},
 	{"serve", "", "Run the server", serve},
 	{"mcp", "", "Give an AI assistant webb as a tool", answerAssistant},

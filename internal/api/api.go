@@ -39,16 +39,18 @@ const (
 
 // The codes of what is wrong with a request beside a page's failures.
 const (
-	unauthorized   failure.Code = "unauthorized"
-	forbidden      failure.Code = "forbidden"
-	unknownRoute   failure.Code = "unknown_route"
-	unknownCrawl   failure.Code = "unknown_crawl"
-	unknownMonitor failure.Code = "unknown_monitor"
-	unknownChange  failure.Code = "unknown_change"
-	unknownSession failure.Code = "unknown_session"
-	ended          failure.Code = "ended"
-	paused         failure.Code = "paused"
-	busy           failure.Code = "busy"
+	unauthorized       failure.Code = "unauthorized"
+	forbidden          failure.Code = "forbidden"
+	unknownRoute       failure.Code = "unknown_route"
+	unknownCrawl       failure.Code = "unknown_crawl"
+	unknownMonitor     failure.Code = "unknown_monitor"
+	unknownChange      failure.Code = "unknown_change"
+	unknownSession     failure.Code = "unknown_session"
+	unknownDestination failure.Code = "unknown_destination"
+	notDelivered       failure.Code = "undelivered"
+	ended              failure.Code = "ended"
+	paused             failure.Code = "paused"
+	busy               failure.Code = "busy"
 )
 
 // A Server answers the API.
@@ -101,6 +103,8 @@ func (s *Server) routes() []route {
 		{"PUT /v1/sessions/{name}", s.putSession, nil},
 		{"GET /v1/sessions/{name}", s.session, nil},
 		{"DELETE /v1/sessions/{name}", s.deleteSession, nil},
+		{"GET /v1/destinations", s.listDestinations, nil},
+		{"POST /v1/destinations/{name}/test", s.testDestination, nil},
 		{"GET /v1/openapi.json", s.description, nil},
 	}
 }

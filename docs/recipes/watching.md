@@ -1,6 +1,6 @@
 # Watch and be told
 
-These need a [server that runs](../guide.md#5-run-a-server) and knows a destination called `phone`.
+These need a [server that runs](../guide.md#5-run-a-server) and knows a destination called `phone`. `webb destination test phone` sends it a first message.
 
 ## A price falls, or a product is back
 

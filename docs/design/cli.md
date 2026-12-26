@@ -21,6 +21,9 @@ webb monitor delete <name>...      Delete monitors with all they hold
 webb monitor apply <file>...       Write the monitors of files
 webb changes [<name>]              Show what changed, and follow it
 
+webb destination list              List where a server's monitors can send changes
+webb destination test <name>...    Send a test message
+
 webb import changedetection <file> Print a backup of changedetection.io as monitors
 
 webb serve                         Run the server
@@ -136,6 +139,10 @@ A cursor is a text that only the server reads. One of another data directory is 
 
 While it follows, a server that does not answer is asked again until it does, and a line on standard error says so. One that did not answer at first is an error: the address may be wrong.
 
+### Where changes are sent
+
+`webb destination list` gives the names and kinds of the [destinations](notifications.md#which-there-are-and-whether-they-work) that `--notify` can name, and `webb destination test phone` sends one a message to try it. The exit status is 1 when it was not taken. They are written in the [server's](#the-server) environment, so no command adds one.
+
 ### Monitors in a file
 
 For people who keep them in Git:
@@ -245,7 +252,8 @@ Options have the API's names, defaults and [meaning](api.md), in the form of the
 - `monitor apply`: `--dry-run`, `--delete-others`.
 - `import changedetection`: none.
 - `changes`: `--last`, `--cursor`, `--follow`, `--json`.
-- all of `monitor`, `changes`, and `session set`, `list` and `delete`: `--server`.
+- `destination list`: `--json`.
+- all of `monitor`, `changes` and `destination`, and `session set`, `list` and `delete`: `--server`.
 - `serve`: `--listen`, `--data`, `--allow-private`, `--allow-host`, `--browser-pages`, `--model-daily-tokens`.
 - `mcp`: `--allow-private`, `--allow-host`, `--browser-pages`, `--server`.
 - `scrape`, `crawl`, `map`, `serve` and `mcp`, which read pages: `--browser-path`, `--browser-url`, `--no-sandbox`, `--proxy`.

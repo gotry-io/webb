@@ -57,8 +57,13 @@ func origin(t *testing.T) string {
 // server is a webb whose pages may come from this machine, and that has a language model
 // unless it is told otherwise.
 func server(t *testing.T, token string, set ...func(*site.Crawler)) *httptest.Server {
+	return serverWith(t, token, nil, set...)
+}
+
+// serverWith is a server that has the destinations of these variables, too.
+func serverWith(t *testing.T, token string, environ []string, set ...func(*site.Crawler)) *httptest.Server {
 	t.Helper()
-	named, err := notify.FromEnvironment([]string{"WEBB_NOTIFY_TEAM=ntfy://ntfy.example/topic"})
+	named, err := notify.FromEnvironment(append(environ, "WEBB_NOTIFY_TEAM=ntfy://ntfy.example/topic"))
 	if err != nil {
 		t.Fatal(err)
 	}

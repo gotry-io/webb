@@ -247,6 +247,33 @@ func TestNtfy(t *testing.T) {
 	}
 }
 
+// A test says that it is one, wherever it goes.
+func TestATest(t *testing.T) {
+	s, g := server(t, 200, "ok")
+	for name, want := range map[string]string{
+		"slack":    `"text":"webb: a test message"`,
+		"discord":  `"description":"This is a test\\. What the monitors of this server find is sent here\\."`,
+		"telegram": `"text":"<b>webb: a test message</b>\nThis is a test. What the monitors of this server find is sent here."`,
+		"ntfy":     `{"message":"This is a test. What the monitors of this server find is sent here.","title":"webb: a test message","topic":"s3cret-topic"}`,
+	} {
+		if send(t, at(t, services[name]).instead(s), Test(now)); !strings.Contains(string(g.body), want) {
+			t.Errorf("%s: sent %s, want %s", name, g.body, want)
+		}
+	}
+	to := at(t, s.URL+"/hook#"+signed)
+	send(t, to, Test(now))
+	if want := `{"type":"test","timestamp":"2026-12-01T09:00:00Z","data":{"message":"This is a test. What the monitors of this server find is sent here."}}`; string(g.body) != want {
+		t.Errorf("sent %s, want %s", g.body, want)
+	}
+	id := g.header.Get("webhook-id")
+	if !strings.HasPrefix(id, "test-") || g.header.Get("webhook-signature") != sign(to.key, id, now, g.body) {
+		t.Errorf("sent with %v", g.header)
+	}
+	if send(t, to, Test(now.Add(time.Millisecond))); g.header.Get("webhook-id") == id {
+		t.Errorf("two tests are one to their receiver: %s", id)
+	}
+}
+
 // What becomes of an attempt.
 const (
 	delivered = "delivered"

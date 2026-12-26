@@ -81,7 +81,7 @@ claude mcp add --scope user webb -- webb mcp --server http://127.0.0.1:9322
 
 It gets five more tools: to list monitors, read what changed, write a monitor, have one checked or paused, and delete one. Your client may ask you before each that changes something.
 
-- **Where messages go is yours to say.** The server holds the address under a name, such as `WEBB_NOTIFY_TEAM`, and the assistant only uses that name ([destinations](design/notifications.md#destinations)).
+- **Where messages go is yours to say.** The server holds the address under a name, such as `WEBB_NOTIFY_TEAM`, and the assistant sees and uses only that name ([destinations](design/notifications.md#destinations)).
 - A server that wants a token gets it from `WEBB_TOKEN` in the environment of `webb mcp`. A file has a place for it, `"env": {"WEBB_TOKEN": "…"}`.
 - A login does not belong in a conversation, so the assistant cannot use one. Write a monitor of a page behind a login, or one with headers, with [`webb monitor`](../README.md#watch-pages) and a [session](design/sessions.md). The assistant can then read what it found.
 

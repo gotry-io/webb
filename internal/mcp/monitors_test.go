@@ -79,7 +79,7 @@ func TestAnAssistantWatchesAPage(t *testing.T) {
 			t.Errorf("%s: %t\n%s\n%q\nwant\n%s\n%q", what, isError, got, quoted(t, text), want, quotes)
 		}
 	}
-	is("none", "0 monitors on http://server.\n", nil, false, "list_monitors", nil)
+	is("none", "0 monitors on http://server. Destinations that notify can name: team (ntfy).\n", nil, false, "list_monitors", nil)
 	laptop := object{"name": "laptop", "urls": []string{p.URL + "/"}, "schedule": "every 720h", "page": object{"fields": object{"price": "p"}}, "notify_when": []string{"price falls by 5%"}, "timezone": nil}
 	is("watching", `laptop: created on http://server. The check found 1 page: 1 new.
 What the site says is between the lines marked <mark>.
@@ -279,6 +279,8 @@ func TestAMonitorKeepsTheSitesWordsApart(t *testing.T) {
 		switch path := r.URL.Path; {
 		case path == "/v1/monitors":
 			body = object{"monitors": []object{monitor}}
+		case path == "/v1/destinations":
+			body = object{"destinations": []object{}}
 		case path == "/v1/changes" && r.URL.Query().Get("cursor") == "":
 			body = object{"changes": []object{change}, "next_cursor": "x-0"}
 		case path == "/v1/changes" && r.URL.Query().Get("cursor") == "x-0":

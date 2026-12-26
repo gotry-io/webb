@@ -26,6 +26,8 @@ const (
 	patience = 30 * time.Second // for an answer
 	// longest is how long a page may take at most, by its timeout.
 	longest = 5 * time.Minute
+	// attempt is how long one to send a message may take.
+	attempt = 2 * time.Minute
 	// An answer of the API holds up to 10 MB, and one item more.
 	maxAnswer = 64 << 20
 	// The server is its user's own, and is not spaced as a site is.
@@ -224,6 +226,17 @@ func (c *Client) SetSession(ctx context.Context, name string, state []byte) erro
 // DeleteSession has the server forget a login.
 func (c *Client) DeleteSession(ctx context.Context, name string) error {
 	return c.ask(ctx, http.MethodDelete, "v1/sessions/"+url.PathEscape(name), nil, nil, 0, nil)
+}
+
+// Destinations are those that the server's monitors can name, by name.
+func (c *Client) Destinations(ctx context.Context) ([]Destination, error) {
+	return list(ctx, c, "v1/destinations", "destinations", func(d *Destination, raw jsontext.Value) { d.Raw = raw })
+}
+
+// TestDestination has the server send a destination a test message, and waits until it was
+// taken.
+func (c *Client) TestDestination(ctx context.Context, name string) error {
+	return c.ask(ctx, http.MethodPost, "v1/destinations/"+url.PathEscape(name)+"/test", nil, nil, attempt, nil)
 }
 
 // Pause has a monitor not checked until it is resumed.

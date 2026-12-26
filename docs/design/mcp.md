@@ -162,14 +162,14 @@ A [monitor](monitoring.md) outlives the assistant's session, so it lives on a se
 
 | Tool | Does | Options | Marked |
 |---|---|---|---|
-| `list_monitors` | Lists the monitors, or shows one with its pages and checks | `name`, `part` | only reads |
+| `list_monitors` | Lists the monitors and the destinations they can name, or shows one with its pages and checks | `name`, `part` | only reads |
 | `read_changes` | Gives what changed | `monitor`, `last`, `cursor`, `part` | only reads |
 | `write_monitor` | Watches pages or a site, and says what the first check found | `name`, `urls` or `url`, `schedule`, `timezone`, `page`, `notify_when`, `notify_about`, `notify_summary`, `notify`, `keep_days`, some of `crawl`, `replace` | writes, and can replace |
 | `control_monitor` | Has one checked, paused or resumed | `name`, `action` | writes |
 | `delete_monitor` | Deletes one with its history | `name` | destroys |
 
 - **They have to be asked for,** by naming the server. Five tools take room in every conversation, and most have no server. They also let an assistant change something that stays, which its user should have decided. Without them, the instructions say how to get them.
-- **What is not offered** is what does not belong in a conversation, as for `scrape`: headers, sessions, actions, `insecure` and `ignore_robots`. `notify` takes only names the server has, and no address: an address is a secret, and one that a page gave would have the server send there whatever it finds.
+- **What is not offered** is what does not belong in a conversation, as for `scrape`: headers, sessions, actions, `insecure` and `ignore_robots`. `notify` takes only names the server has, and no address: an address is a secret, and one that a page gave would have the server send there whatever it finds. `list_monitors` says which there are, with their kinds.
 - **`write_monitor`** refuses a name that is taken unless `replace` is given, as `webb monitor add` does, and says what stands there. It refuses even then when the monitor has an option this tool does not offer, because writing it whole would lose that.
 - **A write is followed by its check.** `write_monitor`, and `control_monitor` with `check`, wait up to 40 seconds for what the check finds, so that an assistant learns that a selector matches nothing before it says that all is well. When the monitor has [conditions](monitoring.md#conditions), the answer says how each stands and which number it took. What a reader should know of a page, such as that it led to a login, is said as well.
 - `pause` is offered because an assistant that cannot pause a monitor may delete it.

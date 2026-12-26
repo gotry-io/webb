@@ -36,8 +36,12 @@ class Receiver(BaseHTTPRequestHandler):
         if not is_from_webb(self.headers, body):
             self.send_response(401)
         else:
-            change = json.loads(body)["data"]
-            print(change["id"], change["monitor"], change["kind"], change["url"], flush=True)
+            event = json.loads(body)
+            data = event["data"]
+            if event["type"] == "test":
+                print(data["message"], flush=True)
+            else:
+                print(data["id"], data["monitor"], data["kind"], data["url"], flush=True)
             self.send_response(204)
         self.end_headers()
 
@@ -68,8 +72,9 @@ createServer(async (request, response) => {
   for await (const part of request) parts.push(part);
   const body = Buffer.concat(parts);
   if (!isFromWebb(request.headers, body)) return response.writeHead(401).end();
-  const change = JSON.parse(body).data;
-  console.log(change.id, change.monitor, change.kind, change.url);
+  const { type, data } = JSON.parse(body);
+  if (type === "test") console.log(data.message);
+  else console.log(data.id, data.monitor, data.kind, data.url);
   response.writeHead(204).end();
 }).listen(8000, "127.0.0.1");
 ```
@@ -89,25 +94,29 @@ export WEBB_NOTIFY_PROGRAM="http://127.0.0.1:8000/#$WEBHOOK_SECRET"
 webb serve --allow-host 127.0.0.1
 ```
 
+See whether they find each other, and then watch something:
+
 ```bash
+webb destination test program
 webb monitor add lamp https://shop.example.com/lamp --fields price=.price \
   --schedule "every 1h" --notify program
 ```
 
-For each change the receiver prints a line:
+The receiver prints a line for the test, and one for each change:
 
 ```text
+This is a test. What the monitors of this server find is sent here.
 3 lamp changed https://shop.example.com/lamp
 ```
 
-- `change` is what [`GET /v1/changes`](../design/api.md#changes) gives, with the values before and now in `difference`.
+- `data` of a change is what [`GET /v1/changes`](../design/api.md#changes) gives, with the values before and now in `difference`.
 - A change can come twice, when your answer to the first was lost. Its `webhook-id` is then the same.
 - The libraries of [Standard Webhooks](https://www.standardwebhooks.com) check the signature too, and there is one for most languages. In Python, `pip install standardwebhooks`, and in `do_POST`:
 
   ```python
   from standardwebhooks import Webhook
 
-  change = Webhook(os.environ["WEBHOOK_SECRET"]).verify(body, dict(self.headers))["data"]
+  event = Webhook(os.environ["WEBHOOK_SECRET"]).verify(body, dict(self.headers))
   ```
 
 ## Follow changes without a webhook

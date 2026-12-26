@@ -77,7 +77,7 @@ func (e *Error) Error() string { return e.Reason }
 // Send makes one attempt to deliver a message, which takes a minute or two at most. Its
 // error is an *Error. When ctx ends first, the attempt says nothing of the destination.
 func (s *Sender) Send(ctx context.Context, to Destination, m Message) error {
-	if len(m.Changes) == 0 || (to.Program() && len(m.Changes) > 1) {
+	if !m.test() && len(m.Changes) == 0 || to.Program() && len(m.Changes) > 1 {
 		return &Error{Reason: fmt.Sprintf("a message of %d changes is none for %s", len(m.Changes), to), Final: true}
 	}
 	send := s.post
@@ -253,8 +253,18 @@ func encode(to *url.URL, v any) (*url.URL, []byte, error) {
 	return to, body, err
 }
 
-// event is a change as a webhook's body.
+// An envelope is a webhook's body.
+type envelope struct {
+	Type      string    `json:"type"`
+	Timestamp time.Time `json:"timestamp"`
+	Data      any       `json:"data"`
+}
+
+// event is a message as a webhook's body.
 func event(m Message) ([]byte, error) {
+	if m.test() {
+		return json.Marshal(envelope{"test", m.tested.UTC(), map[string]string{"message": aTest}})
+	}
 	c := m.Changes[0]
 	type data struct {
 		ID         int64          `json:"id,string"`
@@ -275,9 +285,5 @@ func event(m Message) ([]byte, error) {
 		of.Difference = nil
 		of.Warning = fmt.Sprintf("the difference is too long to be sent; GET /v1/changes/%d gives it", c.ID)
 	}
-	return json.Marshal(struct {
-		Type      string    `json:"type"`
-		Timestamp time.Time `json:"timestamp"`
-		Data      data      `json:"data"`
-	}{"page." + c.Kind, of.At, of}, jsontext.AllowInvalidUTF8(true))
+	return json.Marshal(envelope{"page." + c.Kind, of.At, of}, jsontext.AllowInvalidUTF8(true))
 }

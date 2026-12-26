@@ -114,13 +114,19 @@ webb serve
 
 Then open `https://ntfy.sh/my-webb-7c1f` in a browser, or subscribe to the topic in ntfy's app. `phone` is now the name of a place to send to. [Email, Slack, Telegram, Discord and your own programs](design/notifications.md#destinations) are named the same way.
 
-The server answers this machine only. Leave it running, and open a second terminal:
+The server answers this machine only. Leave it running, and open a second terminal. This sends a first message to `phone`:
+
+```bash
+webb destination test phone
+```
+
+And this asks the server for a page, as a program would:
 
 ```bash
 curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://quotes.toscrape.com/random"}'
 ```
 
-This is the page as JSON. The options are those of the command line, under the same names: [everything the API has](design/api.md).
+The answer is the page as JSON. The options are those of the command line, under the same names: [everything the API has](design/api.md).
 
 ## 6. Be told when a page changes
 

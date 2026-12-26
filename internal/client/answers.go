@@ -66,6 +66,14 @@ type Session struct {
 	Raw jsontext.Value `json:"-"`
 }
 
+// A Destination is where a server's monitors can send changes, by the name they give it.
+type Destination struct {
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+
+	Raw jsontext.Value `json:"-"`
+}
+
 // A Reading is what a monitor would find on its first page now.
 type Reading struct {
 	URL        string              `json:"url"`

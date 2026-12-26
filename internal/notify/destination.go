@@ -61,6 +61,9 @@ type Destination struct {
 // change at a time, in order. Any other is a person's, who gets one message a check.
 func (d Destination) Program() bool { return d.kind == webhook }
 
+// Kind is what it is: webhook, slack, discord, telegram, ntfy or email.
+func (d Destination) Kind() string { return d.kind }
+
 // ID tells the destination from every other, for as long as it is the same one: that of a
 // name is the name's, whichever address is behind it, and that of an address stays when
 // only its password, token or signing secret changes. It is for keeping, not for showing.
@@ -104,6 +107,15 @@ func FromEnvironment(environ []string) (Named, error) {
 		named[name] = d
 	}
 	return named, nil
+}
+
+// All are the destinations by name, in order.
+func (n Named) All() []Destination {
+	var out []Destination
+	for _, name := range slices.Sorted(maps.Keys(n)) {
+		out = append(out, n[name])
+	}
+	return out
 }
 
 var (

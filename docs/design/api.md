@@ -31,6 +31,8 @@ One API for everything webb does, designed for it ([ADR 0004](../adr/0004-one-ap
 | Take one change whole | `GET /v1/changes/{id}`, `/v1/changes/{id}/original` |
 | Give the server a login, see or delete it | `PUT`, `GET` and `DELETE /v1/sessions/{name}` |
 | List the logins it holds | `GET /v1/sessions` |
+| List the destinations monitors can name | `GET /v1/destinations` |
+| Send one a test message | `POST /v1/destinations/{name}/test` |
 | This API in [OpenAPI](openapi.md) | `GET /v1/openapi.json` |
 | Health | `GET /health`, which says `{"status": "ok"}` while the server runs |
 
@@ -347,6 +349,17 @@ The file holds `hosts`, `cookies` and `origins` ([its form](sessions.md#what-a-s
 
 Writing a name again puts another login in its place, and monitors that name it go on with that one. `DELETE` answers with nothing (204). `GET /v1/sessions` gives all of them under `sessions`, by name: a server holds at most 1,000.
 
+## Destinations
+
+`GET /v1/destinations` gives those that the server's environment [holds](notifications.md#secrets) and a monitor's `notify` can name, under `destinations`, by name:
+
+```json
+{"destinations": [{"name": "phone", "kind": "ntfy"}, {"name": "team", "kind": "slack"}]}
+```
+
+- `kind` is `webhook`, `slack`, `discord`, `telegram`, `ntfy` or `email`. Of the address nothing is shown.
+- `POST /v1/destinations/{name}/test` sends a [test message](notifications.md#which-there-are-and-whether-they-work) and answers with nothing (204) once it was taken. Otherwise it fails as `undelivered`, with the reason.
+
 ## Errors
 
 ```json
@@ -360,9 +373,9 @@ Writing a name again puts another login in its place, and monitors that name it 
 | 400 | `invalid_request`, `address_not_allowed` | The request asks for something webb cannot do, or an address it may not reach |
 | 401 | `unauthorized` | The token is missing or wrong |
 | 403 | `forbidden` | The request came from another site's page, or by a name that is not the server's |
-| 404 | `unknown_route`, `unknown_crawl`, `unknown_monitor`, `unknown_change`, `unknown_session` | There is none; for a route, the message names those there are |
+| 404 | `unknown_route`, `unknown_crawl`, `unknown_monitor`, `unknown_change`, `unknown_session`, `unknown_destination` | There is none; for a route, the message names those there are |
 | 409 | `ended`, `paused` | The crawl to cancel has ended; the monitor to check is paused |
-| 422 | [the failure's](reading.md#failures) | The page could not be read |
+| 422 | [the failure's](reading.md#failures), `undelivered` | The page could not be read; the destination did not take the test message |
 | 429 | `busy` | The server has as much to do as it takes: 100 pages and maps being read, 1,000 unfinished crawls. `Retry-After` says when to ask again |
 | 500 | `internal` | webb itself failed, and its log says why |
 

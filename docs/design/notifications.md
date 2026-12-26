@@ -43,6 +43,26 @@ Compared in December 2026, from their documentation:
 
 One address is the only form that fits an option, a line in a file and a field of the API alike, and a name keeps it out of all three. Replacing `${NAME}` anywhere in an address was left out: whoever may write a monitor, an assistant led astray by a page among them, could then send any variable of the server's environment to a host of their choice.
 
+### Which there are, and whether they work
+
+```
+$ webb destination list
+NAME   KIND
+phone  ntfy
+team   slack
+
+$ webb destination test phone team
+sent  phone
+webb: team: undelivered: hooks.slack.com answered with status 404: no_team
+```
+
+- **The names and kinds** are what a monitor's writer needs, on the command line as from [`GET /v1/destinations`](api.md#destinations). An [assistant](mcp.md#monitors) sees them where it lists the monitors. Nothing of an address is among them.
+- **A test** sends a message that says it is one, by the way every message takes, and waits for the answer. It is one attempt: a wrong token shows at once and in the words of who refused it, and not days later, when something has changed and the attempts have run out.
+- A program is sent an event of the type `test`, signed like the others. It is no change, so it has none of a change's fields: `{"type": "test", "timestamp": "…", "data": {"message": "…"}}`.
+- What can be tested has a name. An address that stands in a monitor is tested by its first change.
+
+Compared in December 2026, from their documentation: urlwatch sends a test with `--test-reporter <name>`. GitHub's API has a webhook sent a `ping`, an event of its own type. Healthchecks.io lists the places it sends to with `name` and `kind`, and without their addresses. changedetection.io's API gives and takes the addresses themselves.
+
 ## Messages
 
 When a check has ended, a person is sent one message with every change they have not been told of. Its title says the monitor and what happened: `pricing: Plans and prices changed`, or `pricing: 2 changed, 1 cannot be read`. When all that changed on a page is that its list has [entries](extraction.md#entries) it had not, it says how many: `jobs: Jobs has 2 new entries`. For each change follow the page, with its address, the time in the monitor's time zone, and the difference or the reason why it cannot be read. Where the monitor has [conditions](monitoring.md#conditions), those that were met come before the difference, each with its value, and with the one before where that was another. A value told there is not told again below:

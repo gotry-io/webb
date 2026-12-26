@@ -194,6 +194,20 @@ func TestMail(t *testing.T) {
 	}
 }
 
+func TestATestByMail(t *testing.T) {
+	s := newMailServer(t, &mailServer{})
+	if r := s.send(t, "smtp://HOST/?from=a@example.com&to=b@example.com", Test(now)); outcome(r) != delivered {
+		t.Fatalf("%+v", r)
+	}
+	m, err := mail.ReadMessage(strings.NewReader(s.data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text, html := parts(t, m); m.Header.Get("Subject") != "webb: a test message" || !strings.HasPrefix(m.Header.Get("Message-ID"), "<test-") || !strings.HasPrefix(text, "This is a test.") || !strings.Contains(html, ">This is a test.") {
+		t.Errorf("%v\n%s\n%s", m.Header, text, html)
+	}
+}
+
 func parts(t *testing.T, m *mail.Message) (text, html string) {
 	t.Helper()
 	kind, params, err := mime.ParseMediaType(m.Header.Get("Content-Type"))

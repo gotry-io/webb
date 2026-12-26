@@ -26,7 +26,17 @@ import (
 type Message struct {
 	Monitor string // its name
 	Changes []Change
+
+	tested time.Time // when a test was asked for, zero for any other message
 }
+
+// Test is a message that tells nothing, for a person or a program to see that it arrives.
+func Test(at time.Time) Message { return Message{tested: at} }
+
+func (m Message) test() bool { return !m.tested.IsZero() }
+
+// aTest is what a test says.
+const aTest = "This is a test. What the monitors of this server find is sent here."
 
 // A Change is what happened to a page. A program gets it as GET /v1/changes gives it.
 type Change struct {
@@ -48,6 +58,9 @@ type Change struct {
 
 // id tells a message from every other, and is the same at each attempt.
 func (m Message) id() string {
+	if m.test() {
+		return "test-" + strconv.FormatInt(m.tested.UnixNano(), 10)
+	}
 	id := "change-" + m.Changes[0].Cursor
 	if last := m.Changes[len(m.Changes)-1]; len(m.Changes) > 1 {
 		id += "-" + strconv.FormatInt(last.ID, 10)
@@ -86,6 +99,9 @@ func (c Change) says() string {
 
 // title is the message on one line, as text.
 func (m Message) title() string {
+	if m.test() {
+		return "webb: a test message"
+	}
 	if len(m.Changes) == 1 {
 		c := m.Changes[0]
 		return line(m.Monitor+": "+line(cmp.Or(c.Title, c.URL), 120)+" "+c.says(), maxTitle)
@@ -108,9 +124,10 @@ func (m Message) title() string {
 // leads is where one leads who wants to see what happened, "" when that is in several
 // places.
 func (m Message) leads() string {
-	switch c := m.Changes[0]; {
-	case len(m.Changes) > 1:
+	if len(m.Changes) != 1 {
 		return ""
+	}
+	switch c := m.Changes[0]; {
 	case c.ofEntries() && len(c.Entries) == 1:
 		return cmp.Or(href(c.Entries[0].URL), href(c.URL))
 	default:
@@ -165,6 +182,9 @@ func (c Change) pieces(alone bool) []piece {
 // body is what a message says of its changes, within a limit of what size measures. A
 // change that says much leaves room for the others.
 func (m Message) body(size func(piece) int, limit int) []piece {
+	if m.test() {
+		return []piece{{text: aTest}}
+	}
 	changes, sizes := make([][]piece, len(m.Changes)), make([]int, len(m.Changes))
 	between := piece{text: "\n\n"}
 	left := limit - (len(m.Changes)-1)*size(between)

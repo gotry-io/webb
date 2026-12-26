@@ -34,7 +34,7 @@ var monitorTools = []tool{
 	tool{
 		Name:        "list_monitors",
 		Title:       "List monitors",
-		Description: "List the monitors of the user's webb server: how each is doing and when it is checked. With name, show one: what it was told, its pages, and its last checks.",
+		Description: "List the monitors of the user's webb server: how each is doing and when it is checked, and the destinations a monitor can notify. With name, show one: what it was told, its pages, and its last checks.",
 		Annotations: reads,
 		run:         listMonitors,
 		sorry:       notDone,
@@ -80,7 +80,7 @@ var monitorTools = []tool{
 		[2]string{"notify_when", texts + `"Send only changes that meet one of these conditions: price falls by 5%, price below 500, stock has 'In stock', page has 'text'. They are about fields, or the page's text"}`},
 		[2]string{"notify_about", `{"type":"string","maxLength":1000,"description":"Have the server's language model judge which changes matter, and send only these: a sentence in the user's words, such as a price or what a plan includes changes. What a condition can say belongs in notify_when. A server without a model refuses this"}`},
 		[2]string{"notify_summary", `{"type":"boolean","default":false,"description":"Have the server's language model summarize each change in its message"}`},
-		[2]string{"notify", texts + `"Where to send changes: names of destinations the server has, never addresses"}`},
+		[2]string{"notify", texts + `"Where to send changes: names of destinations the server has, never addresses. list_monitors gives the names"}`},
 		[2]string{"keep_days", `{"type":"integer","minimum":1,"maximum":3650,"default":30,"description":"Keep the history so many days"}`},
 		[2]string{"limit", `{"type":"integer","minimum":1,"default":100,"description":"With url: watch at most so many pages"}`},
 		[2]string{"scope", `{"type":"string","enum":["path","host","domain"],"default":"path","description":"With url: watch what is below it, everything on its host, or on its domain"}`},
@@ -201,8 +201,12 @@ func listMonitors(ctx context.Context, c *call) ([]block, error) {
 		if err != nil {
 			return nil, err
 		}
+		to, err := c.Monitors.Destinations(ctx)
+		if err != nil {
+			return nil, err
+		}
 		r := newReading()
-		r.head = fmt.Sprintf("%s on %s.", count(len(all), "monitor", "monitors"), written(c.Monitors.Server()))
+		r.head = fmt.Sprintf("%s on %s. ", count(len(all), "monitor", "monitors"), written(c.Monitors.Server())) + destinations(to)
 		for _, m := range all {
 			r.say(standing(&m))
 			r.wrong(&m)
@@ -211,6 +215,18 @@ func listMonitors(ctx context.Context, c *call) ([]block, error) {
 		return r, nil
 	})
 	return text(words), err
+}
+
+// destinations says which there are.
+func destinations(all []client.Destination) string {
+	if len(all) == 0 {
+		return "The server has no destination that notify can name. Its user adds one to the server's environment, as in WEBB_NOTIFY_TEAM for team."
+	}
+	var names []string
+	for _, d := range all {
+		names = append(names, d.Name+" ("+d.Kind+")")
+	}
+	return "Destinations that notify can name: " + strings.Join(names, ", ") + "."
 }
 
 func (c *call) showMonitor(ctx context.Context, name string) (*reading, error) {

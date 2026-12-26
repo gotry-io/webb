@@ -125,6 +125,9 @@ func TestDestinationsByName(t *testing.T) {
 			t.Errorf("number %d is %s %s, for a program %t; want %+v", i+1, d.kind, d, d.Program(), want)
 		}
 	}
+	if all := named.All(); len(all) != 2 || all[0].String() != "on_call" || all[0].Kind() != "ntfy" || all[1].String() != "team" || all[1].Kind() != "slack" {
+		t.Errorf("all are %v", all)
+	}
 	// Neither what was asked for, which may be a secret, nor any other variable.
 	for _, text := range []string{"token", "s3cret_topic"} {
 		if _, err := named.Read([]string{"team", text}); !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), "number 2") || !strings.Contains(err.Error(), "on_call, team") || strings.Contains(err.Error(), text) {
