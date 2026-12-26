@@ -3,14 +3,17 @@ package notify
 import (
 	"context"
 	"crypto/tls"
+	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"mime"
 	"mime/multipart"
 	"mime/quotedprintable"
 	"net"
 	"net/smtp"
 	"net/textproto"
+	"slices"
 	"strings"
 	"time"
 
@@ -146,24 +149,64 @@ func compose(to Destination, m Message, now time.Time) ([]byte, error) {
 		b.WriteString(h[0] + ": " + h[1] + "\r\n")
 	}
 	b.WriteString("\r\n")
-	for _, part := range [][2]string{
-		{"text/plain", write(m.body(characters(asPlain), emailLimit), asPlain) + "\n"},
-		{"text/html", "<!DOCTYPE html>\n<div style=\"white-space: pre-wrap\">" + write(m.body(characters(asHTML), emailLimit), asHTML) + "</div>\n"},
-	} {
-		w, err := parts.CreatePart(textproto.MIMEHeader{"Content-Type": {part[0] + "; charset=utf-8"}, "Content-Transfer-Encoding": {"quoted-printable"}})
-		if err != nil {
+	plain := write(m.body(characters(asPlain), emailLimit), asPlain) + "\n"
+	page := "<!DOCTYPE html>\n<div style=\"white-space: pre-wrap\">" + write(m.body(characters(asHTML), emailLimit), asHTML) + "</div>\n"
+	if err := quoted(parts, "text/plain", plain); err != nil {
+		return nil, err
+	}
+	if m.Picture == nil {
+		if err := quoted(parts, "text/html", page); err != nil {
 			return nil, err
 		}
-		q := quotedprintable.NewWriter(w)
-		if _, err := q.Write([]byte(part[1])); err != nil {
-			return nil, err
-		}
-		if err := q.Close(); err != nil {
-			return nil, err
-		}
+	} else if err := pictured(parts, page, m.Picture); err != nil {
+		return nil, err
 	}
 	err := parts.Close()
 	return []byte(b.String()), err
+}
+
+// quoted writes a text as a part of an email.
+func quoted(to *multipart.Writer, kind, text string) error {
+	w, err := to.CreatePart(textproto.MIMEHeader{"Content-Type": {kind + "; charset=utf-8"}, "Content-Transfer-Encoding": {"quoted-printable"}})
+	if err != nil {
+		return err
+	}
+	q := quotedprintable.NewWriter(w)
+	if _, err := q.Write([]byte(text)); err != nil {
+		return err
+	}
+	return q.Close()
+}
+
+// pictured writes HTML as a part of an email, with a picture at its end. The two are one
+// part, as RFC 2387 has it, in which the HTML names the picture.
+func pictured(to *multipart.Writer, page string, p *Picture) error {
+	const name = "screenshot@webb"
+	var b strings.Builder
+	both := multipart.NewWriter(&b)
+	if err := quoted(both, "text/html", page+`<p><img src="cid:`+name+`" alt="Before and after" style="max-width: 100%"></p>`+"\n"); err != nil {
+		return err
+	}
+	w, err := both.CreatePart(textproto.MIMEHeader{
+		"Content-Type": {p.Type}, "Content-Transfer-Encoding": {"base64"}, "Content-ID": {"<" + name + ">"},
+		"Content-Disposition": {mime.FormatMediaType("inline", map[string]string{"filename": p.file()})},
+	})
+	if err != nil {
+		return err
+	}
+	for line := range slices.Chunk(p.Data, 57) { // 76 characters of base64, as many as a line may have
+		if _, err := io.WriteString(w, base64.StdEncoding.EncodeToString(line)+"\r\n"); err != nil {
+			return err
+		}
+	}
+	if err := both.Close(); err != nil {
+		return err
+	}
+	if w, err = to.CreatePart(textproto.MIMEHeader{"Content-Type": {mime.FormatMediaType("multipart/related", map[string]string{"boundary": both.Boundary(), "type": "text/html"})}}); err != nil {
+		return err
+	}
+	_, err = io.WriteString(w, b.String())
+	return err
 }
 
 // subject is a title, which is on one line, as a header holds it.

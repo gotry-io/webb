@@ -182,7 +182,7 @@ func TestLinksLeadToWebPages(t *testing.T) {
 		}
 	}
 	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
-	if got := write((Change{URL: "file:///etc", Title: "a", Kind: "new", At: at}).pieces(false), asHTML); got != "<b>a</b> is new · 1 Dec 2026, 09:00 UTC" {
+	if got := write((Change{URL: "file:///etc", Title: "a", Kind: "new", At: at}).pieces(false, false), asHTML); got != "<b>a</b> is new · 1 Dec 2026, 09:00 UTC" {
 		t.Errorf("%s", got)
 	}
 }

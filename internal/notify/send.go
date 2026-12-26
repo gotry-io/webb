@@ -12,8 +12,10 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"mime/multipart"
 	"net"
 	"net/http"
+	"net/textproto"
 	"net/url"
 	"strconv"
 	"strings"
@@ -28,6 +30,8 @@ const (
 	turnTime = time.Minute
 	// answerTime is how long a host may take to answer.
 	answerTime = 10 * time.Second
+	// pictureTime is the same when it is sent a picture first.
+	pictureTime = 30 * time.Second
 	// mailTime is how long the whole exchange with a mail server may take.
 	mailTime = time.Minute
 	// maxAsked is the longest pause a destination gets by asking for it.
@@ -40,6 +44,7 @@ const (
 const (
 	slackLimit    = 4000 // characters, where Slack begins to break a message up
 	telegramLimit = 4096 // characters
+	captionLimit  = 1024 // characters of a photo's, in Telegram
 	discordLimit  = 4096 // characters of an embed
 	ntfyLimit     = 4096 // bytes, beyond which the message becomes a file
 	emailLimit    = 100_000
@@ -85,6 +90,11 @@ func (s *Sender) Send(ctx context.Context, to Destination, m Message) error {
 		send = s.mail
 	}
 	failed := send(ctx, to, m)
+	if failed != nil && failed.Final && m.Picture != nil {
+		// What is refused may be the picture, by a server that takes no files or none so large.
+		m.Picture = nil
+		failed = send(ctx, to, m)
+	}
 	if failed == nil {
 		return nil
 	}
@@ -117,24 +127,26 @@ var pauses = []time.Duration{
 
 // post makes one request.
 func (s *Sender) post(ctx context.Context, to Destination, m Message) *Error {
-	header := http.Header{"Content-Type": {"application/json"}}
-	url, body, err := to.request(m)
+	p, err := to.request(m)
 	if err != nil {
 		return &Error{Reason: "the message cannot be written as JSON: " + err.Error(), Final: true}
 	}
 	if to.Program() {
 		id, now := m.id(), s.client.Clock().Now()
-		header.Set("webhook-id", id)
-		header.Set("webhook-timestamp", strconv.FormatInt(now.Unix(), 10))
-		header.Set("webhook-signature", sign(to.key, id, now, body))
+		p.Header.Set("webhook-id", id)
+		p.Header.Set("webhook-timestamp", strconv.FormatInt(now.Unix(), 10))
+		p.Header.Set("webhook-signature", sign(to.key, id, now, p.Body))
 	}
 	if to.kind == ntfy && to.login != nil {
 		password, _ := to.login.Password()
-		header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(to.login.Username()+":"+password)))
+		p.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(to.login.Username()+":"+password)))
 	}
 	ctx, cancel := context.WithTimeout(ctx, turnTime)
 	defer cancel()
-	resp, err := s.client.Post(ctx, fetch.Post{URL: url, Header: header, Body: body, Timeout: answerTime})
+	if p.Timeout = answerTime; m.Picture != nil {
+		p.Timeout = pictureTime
+	}
+	resp, err := s.client.Post(ctx, p)
 	if resp == nil {
 		return unsent(err)
 	}
@@ -208,12 +220,12 @@ func explained(body []byte) (said string, wait time.Duration) {
 	return "", 0
 }
 
-// request is where a message goes and what is sent there.
-func (d Destination) request(m Message) (*url.URL, []byte, error) {
+// request is what is sent of a message, and where it goes.
+func (d Destination) request(m Message) (fetch.Post, error) {
 	switch d.kind {
 	case webhook:
 		body, err := event(m)
-		return d.url, body, err
+		return ofJSON(d.url, body), err
 	case slack:
 		title := []piece{{text: m.title(), bold: true}, {text: "\n"}}
 		room := slackLimit - slackSize(title[0]) - 1
@@ -225,32 +237,100 @@ func (d Destination) request(m Message) (*url.URL, []byte, error) {
 		})
 	case telegram:
 		title := asTelegram(piece{text: m.title(), bold: true}) + "\n"
+		text := func(limit int) string {
+			return title + write(m.body(characters(asTelegram), limit-utf16Len(title)), asTelegram)
+		}
+		if m.Picture != nil {
+			to := *d.url
+			to.Path = strings.TrimSuffix(to.Path, "sendMessage") + "sendPhoto"
+			return form(&to, "photo", m.Picture, [][2]string{{"chat_id", d.chat}, {"parse_mode", "HTML"}, {"caption", text(captionLimit)}})
+		}
 		return encode(d.url, map[string]any{
-			"chat_id": d.chat, "parse_mode": "HTML", "link_preview_options": map[string]any{"is_disabled": true},
-			"text": title + write(m.body(characters(asTelegram), telegramLimit-utf16Len(title)), asTelegram),
+			"chat_id": d.chat, "parse_mode": "HTML", "link_preview_options": map[string]any{"is_disabled": true}, "text": text(telegramLimit),
 		})
 	case discord:
 		to := *d.url
 		query := to.Query()
 		query.Set("wait", "true") // or a message that was not taken is answered as if it was
 		to.RawQuery = query.Encode()
-		return encode(&to, map[string]any{
+		embed := map[string]any{"description": write(m.body(characters(asDiscord), discordLimit), asDiscord)}
+		if m.Picture != nil {
+			embed["image"] = map[string]any{"url": "attachment://" + m.Picture.file()}
+		}
+		p, err := encode(&to, map[string]any{
 			// An embed is not shown in a notice, so the title stands outside of it.
 			"content":          asDiscord(piece{text: m.title(), bold: true}),
-			"embeds":           []any{map[string]any{"description": write(m.body(characters(asDiscord), discordLimit), asDiscord)}},
+			"embeds":           []any{embed},
 			"allowed_mentions": map[string]any{"parse": []string{}},
 		})
+		if err != nil || m.Picture == nil {
+			return p, err
+		}
+		return form(&to, "files[0]", m.Picture, [][2]string{{"payload_json", string(p.Body)}})
 	}
-	message := map[string]any{"topic": d.topic, "title": m.title(), "message": write(m.body(bytes(asPlain), ntfyLimit), asPlain)}
+	message := map[string]any{"topic": d.topic, "title": m.title()}
 	if to := m.leads(); to != "" {
 		message["click"] = to
 	}
+	if m.Picture != nil {
+		return d.attached(m, message), nil
+	}
+	message["message"] = write(m.body(bytes(asPlain), ntfyLimit), asPlain)
 	return encode(d.url, message)
 }
 
-func encode(to *url.URL, v any) (*url.URL, []byte, error) {
+// attached is a message to ntfy that comes with a picture: the picture is what is sent,
+// and the address it goes to says all else.
+func (d Destination) attached(m Message, fields map[string]any) fetch.Post {
+	to := *d.url
+	to.Path += d.topic
+	query, room := url.Values{"filename": {m.Picture.file()}}, ntfyLimit
+	for _, name := range []string{"title", "click"} {
+		if text, _ := fields[name].(string); text != "" {
+			query.Set(name, text)
+			room -= inQuery(piece{text: text})
+		}
+	}
+	query.Set("message", write(m.body(inQuery, room), asPlain))
+	to.RawQuery = query.Encode()
+	return fetch.Post{URL: &to, Header: http.Header{"Content-Type": {m.Picture.Type}}, Body: m.Picture.Data}
+}
+
+// inQuery measures a text in the query of an address. Common servers take addresses of
+// 8,192 bytes, so of ntfyLimit there is room for the text's bytes and for 1.6 times as many
+// as the address writes them.
+func inQuery(p piece) int {
+	text := asPlain(p)
+	return max(len(text), (len(url.QueryEscape(text))*5+7)/8)
+}
+
+func encode(to *url.URL, v any) (fetch.Post, error) {
 	body, err := json.Marshal(v, json.Deterministic(true), jsontext.AllowInvalidUTF8(true))
-	return to, body, err
+	return ofJSON(to, body), err
+}
+
+func ofJSON(to *url.URL, body []byte) fetch.Post {
+	return fetch.Post{URL: to, Header: http.Header{"Content-Type": {"application/json"}}, Body: body}
+}
+
+// form is a request with fields, and a picture under a name of its own.
+func form(to *url.URL, name string, p *Picture, fields [][2]string) (fetch.Post, error) {
+	var b strings.Builder
+	parts := multipart.NewWriter(&b)
+	for _, f := range fields {
+		if err := parts.WriteField(f[0], f[1]); err != nil {
+			return fetch.Post{}, err
+		}
+	}
+	w, err := parts.CreatePart(textproto.MIMEHeader{"Content-Disposition": {multipart.FileContentDisposition(name, p.file())}, "Content-Type": {p.Type}})
+	if err != nil {
+		return fetch.Post{}, err
+	}
+	if _, err := w.Write(p.Data); err != nil {
+		return fetch.Post{}, err
+	}
+	err = parts.Close()
+	return fetch.Post{URL: to, Header: http.Header{"Content-Type": {parts.FormDataContentType()}}, Body: []byte(b.String())}, err
 }
 
 // An envelope is a webhook's body.

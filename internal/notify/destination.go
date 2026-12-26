@@ -64,6 +64,10 @@ func (d Destination) Program() bool { return d.kind == webhook }
 // Kind is what it is: webhook, slack, discord, telegram, ntfy or email.
 func (d Destination) Kind() string { return d.kind }
 
+// Shows reports whether it can show a picture. Slack's webhooks take none but by an address
+// that anyone can open.
+func (d Destination) Shows() bool { return d.kind != webhook && d.kind != slack }
+
 // ID tells the destination from every other, for as long as it is the same one: that of a
 // name is the name's, whichever address is behind it, and that of an address stays when
 // only its password, token or signing secret changes. It is for keeping, not for showing.

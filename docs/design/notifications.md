@@ -119,6 +119,21 @@ A message that is longer is cut, with `… (shortened)` where something is missi
 
 Telegram and mail programs make links of addresses they find in a text. These show where they lead.
 
+### Pictures
+
+When a page [looks different](screenshots.md), the message holds a picture of it: [before above after](screenshots.md#what-a-person-is-shown), cut to where it differs.
+
+| | Where it stands | The text beside it, at most |
+|---|---|---|
+| Email | Below the HTML text, as a part of the same mail | as above |
+| Telegram | A photo, with the message as its caption | 1,024 characters |
+| Discord | In the embed, below the text | as above |
+| ntfy | An attachment, which the app shows below the text | 4,096 bytes with title and click, and fewer in other scripts than Latin, since they stand in the request's address |
+
+- **One picture a message,** of the first of its changes that looks different. Where a message tells of several, that one says `The picture shows this page.` The others have theirs [over the API](api.md#changes).
+- **Slack's webhooks take no picture** but by an address that anyone can open, which webb has none of. There, and in a program's webhook, the difference lists the places that differ.
+- **No message is lost for its picture.** One that a destination refuses for good, as an ntfy server does that keeps no files, is sent once more without it at once. When three attempts have failed, the next ones go without it.
+
 ## Webhooks
 
 A program is sent one change at a time, in order, and none that is [held back](monitoring.md#what-is-held-back). A webhook follows [Standard Webhooks](https://www.standardwebhooks.com), so that a receiver checks it with a library that exists for its language:
@@ -142,7 +157,7 @@ Asymmetric signatures and signing with two secrets at once, which the standard a
 
 ## An attempt
 
-A host has 10 seconds to answer, and a mail server a minute for the whole exchange. Then the message is delivered, is to be tried again, or has failed:
+A host has 10 seconds to answer, or 30 when it is sent a [picture](#pictures), and a mail server a minute for the whole exchange. Then the message is delivered, is to be tried again, or has failed:
 
 | | When |
 |---|---|

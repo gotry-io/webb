@@ -26,6 +26,7 @@ import (
 type Message struct {
 	Monitor string // its name
 	Changes []Change
+	Picture *Picture // for a person, nil when there is none
 
 	tested time.Time // when a test was asked for, zero for any other message
 }
@@ -37,6 +38,16 @@ func (m Message) test() bool { return !m.tested.IsZero() }
 
 // aTest is what a test says.
 const aTest = "This is a test. What the monitors of this server find is sent here."
+
+// A Picture shows one of the changes: what the page looked like, and what it looks like.
+type Picture struct {
+	Change int64 // its number
+	Data   []byte
+	Type   string // "image/png" or "image/jpeg"
+}
+
+// file is a name for it.
+func (p *Picture) file() string { return "screenshot." + strings.TrimPrefix(p.Type, "image/") }
 
 // A Change is what happened to a page. A program gets it as GET /v1/changes gives it.
 type Change struct {
@@ -149,8 +160,9 @@ type piece struct {
 	href  string // where it leads, "" for nowhere
 }
 
-// pieces are what a message says of one change, alone if it is the only one.
-func (c Change) pieces(alone bool) []piece {
+// pieces are what a message says of one change, alone if it is the only one, and shown if
+// the message's picture is of it.
+func (c Change) pieces(alone, shown bool) []piece {
 	when := " · " + c.At.Format("2 Jan 2006, 15:04 MST")
 	var out []piece
 	if alone {
@@ -173,6 +185,9 @@ func (c Change) pieces(alone bool) []piece {
 	if c.Others != "" {
 		out = append(out, piece{text: "\n  " + c.Others})
 	}
+	if shown && !alone {
+		out = append(out, piece{text: "\nThe picture shows this page."})
+	}
 	if text := strings.Trim(chars.Clean(c.Text), "\n"); text != "" {
 		out = append(out, piece{text: "\n"}, piece{text: text, block: true})
 	}
@@ -189,7 +204,7 @@ func (m Message) body(size func(piece) int, limit int) []piece {
 	between := piece{text: "\n\n"}
 	left := limit - (len(m.Changes)-1)*size(between)
 	for i, c := range m.Changes {
-		changes[i] = c.pieces(len(m.Changes) == 1)
+		changes[i] = c.pieces(len(m.Changes) == 1, m.Picture != nil && m.Picture.Change == c.ID)
 		for _, p := range changes[i] {
 			sizes[i] += size(p)
 		}
