@@ -1,10 +1,11 @@
-package condition
+package number
 
 import (
 	"encoding/json/jsontext"
 	"math/big"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestNumbers(t *testing.T) {
@@ -45,16 +46,45 @@ func TestNumbersOfPrograms(t *testing.T) {
 	for value, want := range map[string]string{
 		`1.299`: "1299/1000", `"1.299"`: "1299/1000", `"1299.00"`: "1299", `-3`: "-3", `1.5e3`: "1500", `1e-2`: "1/100", `"$1.299"`: "1299", `"1.299,00"`: "1299", `0`: "0",
 	} {
-		if n, err := numberIn(jsontext.Value(value), true); err != nil || n.RatString() != want {
+		if n, err := Of(jsontext.Value(value), true); err != nil || n.RatString() != want {
 			t.Errorf("%s is %v, %v, want %s", value, n, err, want)
 		}
 	}
-	if n, err := numberIn(jsontext.Value(`"1.299"`), false); err != nil || n.RatString() != "1299" {
+	if n, err := Of(jsontext.Value(`"1.299"`), false); err != nil || n.RatString() != "1299" {
 		t.Errorf("what a page shows is read as a person does: %v, %v", n, err)
 	}
 	for _, value := range []string{`true`, `["1"]`, `{"a": 1}`, `1e999999999`, `1e-999999999`, `"` + strings.Repeat("9", 5000) + `"`, strings.Repeat("9", 5000)} {
-		if n, err := numberIn(jsontext.Value(value), true); err == nil {
+		if n, err := Of(jsontext.Value(value), true); err == nil {
 			t.Errorf("%.50s is %v", value, n)
 		}
 	}
+}
+
+func TestLongTexts(t *testing.T) {
+	for _, part := range []string{"a", "$", "1 000 ", "111 ", "1,111", "1", "1.", " -"} {
+		text := strings.Repeat(part, 500_000/len(part)) + "1"
+		start := time.Now()
+		inText(text)
+		if took := time.Since(start); took > 10*time.Second {
+			t.Errorf("a text of %q takes %v", part, took)
+		}
+	}
+	value := jsontext.Value(`"` + strings.Repeat("no\t number ", 100) + `"`)
+	if _, err := Of(value, false); err == nil || len([]rune(err.Error())) > 250 || !strings.HasSuffix(err.Error(), "…”") {
+		t.Errorf("a long text is named as %v", err)
+	}
+}
+
+// What a page says is a stranger's.
+func FuzzNumbers(f *testing.F) {
+	f.Add("$1,299.00 (−5%)")
+	f.Add("1.299,00 €")
+	f.Fuzz(func(t *testing.T, text string) {
+		value, err := jsontext.AppendQuote(nil, text)
+		if err != nil {
+			return
+		}
+		Of(value, false)
+		Of(value, true)
+	})
 }

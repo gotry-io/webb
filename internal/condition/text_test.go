@@ -58,7 +58,6 @@ func TestALongLineTakesNoLongTime(t *testing.T) {
 	for _, line := range lines {
 		start := time.Now()
 		shown(line)
-		inText(line)
 		if took := time.Since(start); took > 10*time.Second {
 			t.Errorf("a line of %.10q takes %v", line, took)
 		}

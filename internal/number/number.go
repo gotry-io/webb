@@ -1,4 +1,6 @@
-package condition
+// Package number reads numbers as programs and people write them
+// (docs/design/monitoring.md, Numbers).
+package number
 
 import (
 	"encoding/json/jsontext"
@@ -12,8 +14,6 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/gotry-io/webb/internal/compare"
 )
 
 const (
@@ -26,9 +26,18 @@ const (
 // plain is a number as programs write it.
 var plain = regexp.MustCompile(`^-?\d+(\.\d+)?$`)
 
-// numberIn takes the number of a value that is there (docs/design/monitoring.md,
-// Numbers). written says that a program wrote it, for programs.
-func numberIn(v jsontext.Value, written bool) (*big.Rat, error) {
+// Plain is a number as programs write it, nil when the text is none.
+func Plain(text string) *big.Rat {
+	if len(text) > maxDigits || !plain.MatchString(text) {
+		return nil
+	}
+	n, _ := new(big.Rat).SetString(text)
+	return n
+}
+
+// Of takes the number of a JSON value that is there. written says that a program wrote it,
+// for programs.
+func Of(v jsontext.Value, written bool) (*big.Rat, error) {
 	none := fmt.Errorf("there is no number in %s", quoted(v))
 	switch v.Kind() {
 	case '0':
@@ -46,8 +55,7 @@ func numberIn(v jsontext.Value, written bool) (*big.Rat, error) {
 			return nil, none
 		}
 		text = strings.TrimSpace(text)
-		if written && len(text) <= maxDigits && plain.MatchString(text) {
-			n, _ := new(big.Rat).SetString(text)
+		if n := Plain(text); written && n != nil {
 			return n, nil
 		}
 		return inText(text)
@@ -55,8 +63,23 @@ func numberIn(v jsontext.Value, written bool) (*big.Rat, error) {
 	return nil, none
 }
 
+// most is how long a value is shown, in characters.
+const most = 200
+
 // quoted is a value as a reason names it.
-func quoted(v jsontext.Value) string { return "“" + compare.ValueText(short(v)) + "”" }
+func quoted(v jsontext.Value) string {
+	var text string
+	if json.Unmarshal(v, &text) != nil {
+		text = string(v)
+	}
+	if text = strings.Join(strings.Fields(text), " "); text == "" {
+		text = "nothing"
+	}
+	if all := []rune(text); len(all) > most {
+		text = string(all[:most-1]) + "…"
+	}
+	return "“" + text + "”"
+}
 
 // A figure is a number as it stands in a text.
 type figure struct {

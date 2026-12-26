@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/gotry-io/webb/internal/compare"
+	"github.com/gotry-io/webb/internal/number"
 )
 
 // A Reading is what is known of a page when it was read.
@@ -301,7 +302,7 @@ func (s *statement) of(ctx context.Context, v jsontext.Value, page *side, mark j
 	if v == nil {
 		return no, ""
 	}
-	n, err := numberIn(v, s.written)
+	n, err := number.Of(v, s.written)
 	if err != nil {
 		return unclear, err.Error()
 	}
@@ -365,7 +366,7 @@ func (s *statement) numberOf(v jsontext.Value) *big.Rat {
 	if v == nil || !s.numeric() {
 		return nil
 	}
-	n, err := numberIn(v, s.written)
+	n, err := number.Of(v, s.written)
 	if err != nil {
 		return nil
 	}

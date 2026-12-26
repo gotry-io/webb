@@ -96,7 +96,8 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/diff` | Where two sequences differ, for texts by line and pictures by row |
 | `internal/picture` | Screenshots: where two differ, what two of three agree on, and the one a person is shown |
 | `internal/compare` | Whether a page has changed, and the difference |
-| `internal/condition` | What a monitor's user waits for: conditions on values and texts, and the numbers in them |
+| `internal/condition` | What a monitor's user waits for: conditions on values and texts |
+| `internal/number` | The numbers in what programs and people write |
 | `internal/schedule` | When a check is due: phrases and cron expressions in a time zone |
 | `internal/notify` | Telling programs and people: destinations, messages, signatures, mail, pauses between attempts |
 | `internal/store` | The data directory; the only package that touches the database |

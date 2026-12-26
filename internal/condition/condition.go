@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/number"
 )
 
 // The limits of a monitor's conditions.
@@ -338,11 +339,10 @@ func (w word) is(text string) bool { return !w.quoted && strings.EqualFold(w.tex
 
 // number is the number a word is, nil when it is none.
 func (w word) number() *big.Rat {
-	if w.quoted || len(w.text) > maxDigits || !plain.MatchString(w.text) {
+	if w.quoted {
 		return nil
 	}
-	n, _ := new(big.Rat).SetString(w.text)
-	return n
+	return number.Plain(w.text)
 }
 
 // wordsOf takes a condition apart. A mark that is written twice between marks of its kind

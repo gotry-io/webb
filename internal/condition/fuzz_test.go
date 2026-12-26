@@ -14,6 +14,5 @@ func FuzzJudge(f *testing.F) {
 		was, is := fields(before), fields(now)
 		was.Markdown, is.Markdown = before, now
 		c.Judge(t.Context(), Reading{Before: &was, Now: is, Named: true})
-		inText(now)
 	})
 }
