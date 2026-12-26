@@ -245,6 +245,8 @@ chromium --headless --remote-debugging-port=9222 --user-data-dir=/tmp/browser \
 
 Google's `chrome-headless-shell` and Debian's `chromium-headless-shell`, which is in the image, ask nothing of Google and leave `http` as it is. They need `host-resolver-rules` and the option for WebRTC.
 
+Every page webb opens there names webb. For the windows a page opens itself, its service workers and its shared workers to do so too, start the browser with `--user-agent` as well: its own, which `navigator.userAgent` tells, and `webb/` with the version behind it.
+
 ## Behind a tunnel
 
 VPN clients such as Surge and Clash can give every name an address they made up, from 198.18.0.0/15, and look the name up themselves once something connects to it (`fake-ip`, enhanced mode). webb cannot tell there whether a name is public or leads to your own machine, so `webb serve` and `webb mcp` refuse it as `address_not_allowed` ([why](adr/0006-addresses-it-may-reach.md)). Two ways lead on:

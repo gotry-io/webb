@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -18,6 +20,7 @@ import (
 	"github.com/chromedp/chromedp"
 
 	"github.com/gotry-io/webb/internal/address"
+	"github.com/gotry-io/webb/internal/fetch"
 	"github.com/gotry-io/webb/internal/scrape"
 )
 
@@ -177,6 +180,73 @@ func TestTheBrowserSendsNothingOfItsOwn(t *testing.T) {
 			if len(e.Endpoints) > 0 {
 				t.Errorf("the browser looked up %s itself", e.Hostname)
 			}
+		}
+	}
+}
+
+// Requests carry webb's name behind the browser's own, whatever part of a page makes them.
+func TestEveryRequestIsMadeInWebbsName(t *testing.T) {
+	t.Parallel()
+	paths := []string{"/", "/frame", "/popup", "/from/popup", "/worker.js", "/from/worker.js", "/shared.js", "/from/shared.js", "/service.js", "/from/service.js", "/fetch", "/socket"}
+	var mu sync.Mutex
+	names := map[string]string{}
+	missing := func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.DeleteFunc(slices.Clone(paths), func(path string) bool { return names[path] != "" })
+	}
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		names[r.URL.Path] = r.Header.Get("User-Agent")
+		mu.Unlock()
+		w.Header().Set("Content-Type", "text/html")
+		switch r.URL.Path {
+		case "/":
+			fmt.Fprint(w, `<iframe src="/frame"></iframe><button onclick="window.open('/popup')">open</button><script>
+				new Worker("/worker.js"); new SharedWorker("/shared.js"); navigator.serviceWorker.register("/service.js")
+				fetch("/fetch"); new WebSocket("ws://" + location.host + "/socket")
+				setInterval(async () => { if ((await fetch("/missing")).ok) document.body.id = "all" }, 1000)
+			</script>`)
+		case "/missing":
+			if len(missing()) > 0 {
+				w.WriteHeader(http.StatusNotFound)
+			}
+		case "/worker.js", "/shared.js", "/service.js":
+			w.Header().Set("Content-Type", "text/javascript")
+			fmt.Fprintf(w, `fetch("/from%s")`, r.URL.Path)
+		case "/popup":
+			fmt.Fprint(w, `<script>fetch("/from/popup")</script>`)
+		}
+	}))
+	defer s.Close()
+	for name, mobile := range map[string]bool{"at a desk": false, "a phone": true} {
+		b := local(t, &address.Guard{Private: true})
+		b.agent, b.version = "Mozilla/5.0 Chrome/1.0.0.0 webb/1.0", "Chrome/1.0.0.0" // before it was updated
+		o := scrape.Defaults()
+		o.Mobile = mobile
+		o.Actions = []scrape.Action{{Click: "button"}}
+		o.WaitFor = "#all"
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		defer cancel()
+		if _, err := b.Show(ctx, view(t, s.URL+"/", o)); err != nil {
+			t.Errorf("%s: %v; not asked for: %v", name, err, missing())
+		}
+		mu.Lock()
+		for path, agent := range names {
+			if !strings.Contains(agent, " Chrome/") || !strings.HasSuffix(agent, " webb/1.0") || strings.Contains(agent, "Chrome/1.0") {
+				t.Errorf("%s, %s: asked for by %q", name, path, agent)
+			}
+		}
+		clear(names)
+		mu.Unlock()
+	}
+}
+
+func TestTheNameIsGivenOnce(t *testing.T) {
+	b := New(Options{Client: fetch.New(fetch.Options{Version: "1.0"})})
+	for _, own := range []string{"Mozilla/5.0 HeadlessChrome/159.0.0.0 Safari/537.36", "Mozilla/5.0 Chrome/159.0.0.0 Safari/537.36 webb/0.9"} {
+		if got := b.named(own); got != "Mozilla/5.0 Chrome/159.0.0.0 Safari/537.36 webb/1.0" {
+			t.Errorf("%q becomes %q", own, got)
 		}
 	}
 }

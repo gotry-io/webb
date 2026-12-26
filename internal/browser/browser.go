@@ -52,12 +52,13 @@ type Browser struct {
 	pages chan struct{}
 	heard atomic.Uint64 // how often it told of a page
 
-	mu     sync.Mutex
-	ctx    context.Context // the browser, nil when none runs
-	stop   context.CancelFunc
-	agent  string // the browser's own User-Agent, with webb's name
-	open   int
-	unused context.CancelFunc // ends the wait to stop it
+	mu      sync.Mutex
+	ctx     context.Context // the browser, nil when none runs
+	stop    context.CancelFunc
+	agent   string // the browser's own User-Agent, with webb's name
+	version string // of the browser whose it is
+	open    int
+	unused  context.CancelFunc // ends the wait to stop it
 }
 
 // New returns a Browser. It starts nothing yet.
@@ -187,42 +188,90 @@ var unwanted = []string{
 }
 
 // start starts or connects to the browser, for as long as ctx allows; b.mu is held.
+//
+// A page can be given its name when it opens. A window that it opens itself, or a worker that
+// several pages may share, has the name the browser was started with, so webb has to know
+// the browser's own before. It is asked for by a first start, and again after an update.
 func (b *Browser) start(ctx context.Context) error {
-	var root context.Context
-	var end context.CancelFunc
 	if b.o.URL != "" {
-		root, end = remote.NewAllocator(context.Background(), b.o.URL)
-	} else {
-		options := append(chromedp.DefaultExecAllocatorOptions[:],
-			chromedp.ExecPath(b.o.Path),
-			chromedp.ProxyServer(nowhere),
-			// The gate looks names up. A page could have the browser ask for one of a mail
-			// or call server by itself.
-			chromedp.Flag("host-resolver-rules", "MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"),
-			chromedp.Flag("disable-component-update", true),
-			// WebRTC would otherwise send UDP past the gate. The first is for Chrome, the
-			// second for a headless shell.
-			chromedp.Flag("webrtc-ip-handling-policy", "disable_non_proxied_udp"),
-			chromedp.Flag("force-webrtc-ip-handling-policy", "disable_non_proxied_udp"),
-			chromedp.Flag("disable-features", strings.Join(unwanted, ",")),
-			chromedp.Flag("hide-scrollbars", true),
-			chromedp.Flag("mute-audio", true))
-		if b.o.NoSandbox {
-			options = append(options, chromedp.NoSandbox)
-		}
-		root, end = chromedp.NewExecAllocator(context.Background(), options...)
+		agent, _, err := b.run(ctx, func() (context.Context, context.CancelFunc) {
+			return remote.NewAllocator(context.Background(), b.o.URL)
+		})
+		b.agent = b.named(agent)
+		return err
 	}
+	for {
+		options := b.options()
+		if b.agent != "" {
+			options = append(options, chromedp.UserAgent(b.agent))
+		}
+		agent, version, err := b.run(ctx, func() (context.Context, context.CancelFunc) {
+			return chromedp.NewExecAllocator(context.Background(), options...)
+		})
+		switch {
+		case err != nil:
+			return err
+		case b.agent == "":
+			b.agent, b.version = b.named(agent), version
+		case b.version == version:
+			return nil
+		default:
+			b.agent = ""
+		}
+		b.halt()
+	}
+}
+
+// named is the browser's own User-Agent with webb's name behind it, also when it was started
+// with that.
+func (b *Browser) named(agent string) string {
+	product := b.o.Client.Product()
+	name, _, _ := strings.Cut(product, "/")
+	agent, _, _ = strings.Cut(agent, " "+name+"/")
+	return strings.Replace(agent, "HeadlessChrome/", "Chrome/", 1) + " " + product
+}
+
+// options are those of the browser webb starts.
+func (b *Browser) options() []chromedp.ExecAllocatorOption {
+	options := append(chromedp.DefaultExecAllocatorOptions[:],
+		chromedp.ExecPath(b.o.Path),
+		chromedp.ProxyServer(nowhere),
+		// The gate looks names up. A page could have the browser ask for one of a mail
+		// or call server by itself.
+		chromedp.Flag("host-resolver-rules", "MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"),
+		chromedp.Flag("disable-component-update", true),
+		// WebRTC would otherwise send UDP past the gate. The first is for Chrome, the
+		// second for a headless shell.
+		chromedp.Flag("webrtc-ip-handling-policy", "disable_non_proxied_udp"),
+		chromedp.Flag("force-webrtc-ip-handling-policy", "disable_non_proxied_udp"),
+		chromedp.Flag("disable-features", strings.Join(unwanted, ",")),
+		chromedp.Flag("hide-scrollbars", true),
+		chromedp.Flag("mute-audio", true))
+	if b.o.NoSandbox {
+		options = append(options, chromedp.NoSandbox)
+	}
+	return options
+}
+
+// run opens a browser and asks for its User-Agent and version.
+func (b *Browser) run(ctx context.Context, open func() (context.Context, context.CancelFunc)) (agent, version string, err error) {
+	root, end := open()
 	running, shut := chromedp.NewContext(root)
 	stop := func() { shut(); end() }
 	started := context.AfterFunc(ctx, stop)
-	agent, err := chromedp.Run(running, chromedp.Evaluate[string]("navigator.userAgent"))
+	agent, err = chromedp.Run(running, chromedp.Evaluate[string]("navigator.userAgent"))
+	if err == nil {
+		var is devbrowser.GetVersionResult
+		if is, err = chromedp.CallBrowser(running, devbrowser.GetVersion, cdp.Empty{}); err == nil {
+			version = is.Product
+		}
+	}
 	if !started() || err != nil {
 		stop()
-		return cmp.Or(err, ctx.Err())
+		return "", "", cmp.Or(err, ctx.Err())
 	}
-	b.agent = strings.Replace(agent, "HeadlessChrome/", "Chrome/", 1) + " " + b.o.Client.Product()
 	b.ctx, b.stop = running, stop
-	return nil
+	return agent, version, nil
 }
 
 // place is where webb and the browser reach each other: the two ends of a connection to
