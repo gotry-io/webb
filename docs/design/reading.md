@@ -116,11 +116,20 @@ Scores and lists of names find more of the frame on the pages they were made wit
 | `links` | The addresses the content links to, each once, in order |
 | `screenshot` | A PNG of the window, of the whole page with `full_page`, or of the elements in `include` ([screenshots.md](screenshots.md#taking-one)) |
 
-A response that is Markdown or plain text is its own Markdown. JSON and XML become a fenced block. PDF and Office documents, CSV files and feeds become pages ([documents.md](documents.md)).
+[How Markdown is written](#markdown) is said below. A response that is Markdown or plain text is its own Markdown. JSON and XML become a fenced block. PDF and Office documents, CSV files and feeds become pages ([documents.md](documents.md)).
 
 With them comes [what the page says about itself](api.md#reading-a-page): its title, description, language, author, the site's name, an image. When it was `published` and `modified` is given as the page writes it, in Open Graph, in JSON-LD or under one of the names libraries and news sites use.
 
 A link that leads nowhere else is none, in each format: one to the place where it stands, such as the text of a heading, one to the page as it is, and one to a script. Its text stays. One that is only a sign goes, as do the `¶` at a heading and the `↑` that leads from a note back to where it is mentioned.
+
+### Markdown
+
+The Markdown says what a reader of the page sees, as a person would write it down. Most elements have a form of their own in it. For the others:
+
+| On the page | In the Markdown |
+|---|---|
+| A block of code | A fence with the language that the block or an element around it alone names, in `data-lang` or in the class names that highlighters use (`language-go`, `highlight-source-shell`, `brush: js`). Its lines are those seen, also when each is an element. The buttons beside it, such as one that copies it, are left out, and so are the numbers of its lines and a label that repeats the language |
+| A text field that is only to be read | A block of code, in the `html` too. Pages that show files have the whole of one in it, and a picture of it for the eye (`aria-hidden`), which is left out |
 
 ### Characters
 

@@ -215,7 +215,7 @@ func ofHTML(ctx context.Context, body []byte, contentType, address string, s Sel
 	if c.HTML, err = render(b, roots); err != nil {
 		return nil, err
 	}
-	if c.Markdown, err = markdown(b, roots, keepImages); err != nil {
+	if c.Markdown, err = markdown(b, doc, roots, keepImages); err != nil {
 		return nil, err
 	}
 	return c, nil
@@ -246,6 +246,7 @@ func (s Selection) of(ctx context.Context, doc *html.Node, page, title string) (
 	for _, m := range s.Exclude {
 		remove(outermost(ctx, doc, m))
 	}
+	fieldsToRead(doc)
 	var out []*html.Node
 	for n := range doc.Descendants() {
 		if n.Type == html.CommentNode || unseen[n.DataAtom] {
@@ -269,7 +270,6 @@ func (s Selection) of(ctx context.Context, doc *html.Node, page, title string) (
 	// titled are they with the page's title in front, when they are without one.
 	titled := func(found []*html.Node) []*html.Node {
 		if n := titleOf(titles, found, title); n != nil {
-			remove([]*html.Node{n})
 			return append([]*html.Node{n}, found...)
 		}
 		return found
@@ -299,6 +299,7 @@ func (s Selection) of(ctx context.Context, doc *html.Node, page, title string) (
 	remove(around)
 	remove(skipping(doc, page))
 	if found := titled([]*html.Node{doc}); len(found) > 1 {
+		remove(found[:1])
 		body := cascadia.Query(doc, cascadia.MustCompile("body"))
 		body.InsertBefore(found[0], body.FirstChild)
 	}

@@ -17,8 +17,9 @@ import (
 	"github.com/gotry-io/webb/internal/failure"
 )
 
-// markdown writes the elements as Markdown. It changes them.
-func markdown(b *Budget, roots []*html.Node, keepImages bool) (string, error) {
+// markdown writes elements of a page as Markdown. It changes the page.
+func markdown(b *Budget, doc *html.Node, roots []*html.Node, keepImages bool) (string, error) {
+	readyCode(b, doc)
 	if len(roots) != 1 || roots[0].Type != html.DocumentNode {
 		roots = standing(roots)
 	}
