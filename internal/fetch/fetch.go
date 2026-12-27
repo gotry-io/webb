@@ -413,7 +413,7 @@ func Broken(ctx context.Context, host string, err error) error {
 	}
 	if cert, ok := errors.AsType[*tls.CertificateVerificationError](err); ok {
 		if known, err := x509.SystemCertPool(); err == nil && known.Equal(x509.NewCertPool()) {
-			return failure.New(failure.Network, "no certificate can be checked, since this machine does not know who signs them; on most systems the package ca-certificates says so")
+			return failure.New(failure.Network, "no certificate can be checked, since this machine has no list of who signs them; on most systems it is in the package ca-certificates")
 		}
 		return failure.New(failure.Network, "%s has a certificate that cannot be trusted: %w", host, cert.Err)
 	}
