@@ -401,6 +401,36 @@ func TestAnotherHostsPageDoesNotUseTheHeaders(t *testing.T) {
 	}
 }
 
+// The end of what a worker is loaded from is told to nobody.
+func TestAWorkerHoldsNoPageUp(t *testing.T) {
+	t.Parallel()
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/worker.js" {
+			w.Header().Set("Content-Type", "text/javascript")
+			fmt.Fprint(w, "postMessage(1)")
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, `<p id="all"></p><script>
+			for (const at of ["/worker.js", URL.createObjectURL(new Blob(["postMessage(1)"]))])
+				new Worker(at).onmessage = () => all.append("one ");</script>`)
+	}))
+	defer s.Close()
+	p := open(t, local(t, &address.Guard{Private: true}), s.URL)
+	if _, err := run[bool](p.ctx, `new Promise((done) => (function look() {
+		all.innerText === "one one" ? done(true) : setTimeout(look, 10);
+	})())`); err != nil {
+		t.Errorf("the workers did not run: %v", err)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, r := range p.underWay {
+		if !r.aside {
+			t.Error("a worker holds the page up")
+		}
+	}
+}
+
 // A part of a page that never comes does not keep the page from being read, or not for
 // longer than the page may take.
 func TestAPageThatNeverSettles(t *testing.T) {

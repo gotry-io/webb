@@ -8,6 +8,7 @@ import (
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/network"
 	devpage "github.com/chromedp/cdproto/page"
+	"github.com/chromedp/cdproto/runtime"
 
 	"github.com/gotry-io/webb/internal/clock"
 	"github.com/gotry-io/webb/internal/scrape"
@@ -42,9 +43,9 @@ func TestWhatHoldsAPageUp(t *testing.T) {
 			at := clock.NewFake(time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC))
 			p := &page{
 				View: scrape.View{Image: image}, ctx: t.Context(), heard: &atomic.Uint64{}, clock: at,
-				known: map[cdp.LoaderID]*document{}, shown: &document{}, underWay: map[network.RequestID]time.Time{},
-				frames: map[cdp.FrameID]bool{}, asking: map[network.RequestID]cdp.FrameID{},
-				idle: func(time.Duration) bool { return true },
+				known: map[cdp.LoaderID]*document{}, shown: &document{}, underWay: map[network.RequestID]request{},
+				frames: map[cdp.FrameID]bool{}, asking: map[network.RequestID]cdp.FrameID{}, sites: map[string]bool{},
+				idle: func(time.Duration) (rest, bare bool) { return true, false },
 			}
 			p.listen(&network.EventRequestWillBeSent{RequestID: "1", LoaderID: "1", FrameID: "main", Type: network.ResourceTypeDocument, Request: &network.Request{URL: "https://example.com/"}})
 			p.listen(&devpage.EventFrameNavigated{Frame: &cdp.Frame{ID: "main", LoaderID: "1"}})
@@ -73,6 +74,99 @@ func TestWhatHoldsAPageUp(t *testing.T) {
 	}
 }
 
+// Of what a page asks for once it is there, only what is its own matter holds it up, unless it
+// shows next to nothing by then.
+func TestWhoseRequestsHoldAPageUp(t *testing.T) {
+	t.Parallel()
+	const (
+		app     = "https://example.com/app.js"
+		library = "https://cdn.example.net/library.js" // the HTML names it
+		counter = "https://count.example.org/count.js" // another script brought it
+
+		high, low, lowest = network.ResourcePriorityHigh, network.ResourcePriorityLow, network.ResourcePriorityVeryLow
+	)
+	for _, c := range []struct {
+		name   string
+		kind   network.ResourceType
+		at     string
+		by     []string // the scripts that were at work, the last one first
+		level  network.ResourcePriority
+		waited bool // for as long as anything that never ends
+	}{
+		{"data of its own", network.ResourceTypeFetch, "https://api.example.com/prices", []string{app}, high, true},
+		{"data of another's for its own script", network.ResourceTypeFetch, "https://search.example.org/", []string{app}, high, true},
+		{"for a library that the HTML names", network.ResourceTypeXHR, "https://search.example.org/", []string{library}, high, true},
+		{"for a counter that calls the page's script", network.ResourceTypeXHR, "https://search.example.org/", []string{counter, app}, high, true},
+		{"for a counter", network.ResourceTypeXHR, "https://count.example.org/visit", []string{counter}, high, false},
+		{"for a counter, from the page's own host", network.ResourceTypeXHR, "https://example.com/prices", []string{counter}, high, true},
+		{"a script for a counter", network.ResourceTypeScript, "https://more.example.org/", []string{"", counter}, high, false},
+		{"for a script that nobody can name", network.ResourceTypeFetch, "https://count.example.org/visit", []string{"webpack:///x.js"}, high, true},
+		{"for a script that the page made up", network.ResourceTypeFetch, "https://count.example.org/visit", []string{"blob:https://example.com/1"}, high, true},
+		{"for no script", network.ResourceTypeFetch, "https://count.example.org/visit", nil, high, true},
+		{"a page that its links lead to", network.ResourceTypeFetch, "https://example.com/next", []string{app}, low, false},
+		{"a script that may come late", network.ResourceTypeScript, "https://example.com/part.js", []string{app}, low, true},
+		{"a worker", network.ResourceTypeScript, "blob:https://example.com/2", nil, lowest, false},
+	} {
+		for _, bare := range []bool{false, true} {
+			at := clock.NewFake(time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC))
+			p := &page{
+				ctx: t.Context(), heard: &atomic.Uint64{}, clock: at,
+				known: map[cdp.LoaderID]*document{}, shown: &document{}, underWay: map[network.RequestID]request{},
+				frames: map[cdp.FrameID]bool{}, asking: map[network.RequestID]cdp.FrameID{}, sites: map[string]bool{},
+				idle: func(time.Duration) (bool, bool) { return true, bare },
+			}
+			ask := func(id network.RequestID, kind network.ResourceType, at string, i network.Initiator, priority network.ResourcePriority) {
+				p.listen(&network.EventRequestWillBeSent{RequestID: id, LoaderID: "1", FrameID: "main", Type: kind, Initiator: &i, Request: &network.Request{URL: at, InitialPriority: priority}})
+			}
+			ask("1", network.ResourceTypeDocument, "https://www.example.com/", network.Initiator{Type: network.InitiatorTypeOther}, network.ResourcePriorityVeryHigh)
+			p.listen(&devpage.EventFrameNavigated{Frame: &cdp.Frame{ID: "main", LoaderID: "1"}})
+			p.listen(&network.EventLoadingFinished{RequestID: "1"})
+			ask("2", network.ResourceTypeScript, library, network.Initiator{Type: network.InitiatorTypeParser, URL: "https://www.example.com/"}, network.ResourcePriorityLow)
+			p.listen(&network.EventLoadingFinished{RequestID: "2"})
+			by := network.Initiator{Type: network.InitiatorTypeScript}
+			if c.by != nil {
+				by.Stack = &runtime.StackTrace{}
+				for _, script := range c.by {
+					by.Stack.CallFrames = append(by.Stack.CallFrames, &runtime.CallFrame{URL: script})
+				}
+			}
+			ask("3", c.kind, c.at, by, c.level)
+			p.listen(&devpage.EventDomContentEventFired{})
+			began := at.Now()
+			if err := p.settle(quiet); err != nil {
+				t.Fatal(err)
+			}
+			want := quiet
+			if c.waited || bare {
+				want = stuck
+			}
+			if took := at.Now().Sub(began); took != want {
+				t.Errorf("%s, bare %v: ready after %v, not %v", c.name, bare, took, want)
+			}
+		}
+	}
+}
+
+// An answer that says no is an end, whether a script reads the rest of it or not.
+func TestADeniedRequestHoldsNoPageUp(t *testing.T) {
+	t.Parallel()
+	at := clock.NewFake(time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC))
+	p := &page{
+		ctx: t.Context(), heard: &atomic.Uint64{}, clock: at, shown: &document{complete: at.Now()},
+		underWay: map[network.RequestID]request{"1": {heard: at.Now()}},
+		idle:     func(time.Duration) (rest, bare bool) { return true, false },
+	}
+	at.Advance(time.Second)
+	p.listen(&network.EventResponseReceived{RequestID: "1", Type: network.ResourceTypeFetch, Response: &network.Response{Status: 401}})
+	began := at.Now()
+	if err := p.settle(quiet); err != nil {
+		t.Fatal(err)
+	}
+	if took := at.Now().Sub(began); took != quiet {
+		t.Errorf("ready after %v, not %v", took, quiet)
+	}
+}
+
 // Scripts that are at work without a request hold a page up too.
 func TestScriptsHoldAPageUp(t *testing.T) {
 	t.Parallel()
@@ -90,18 +184,18 @@ func TestScriptsHoldAPageUp(t *testing.T) {
 		{name: "some that never end", work: []time.Duration{time.Hour}, ready: settling},
 	} {
 		at := clock.NewFake(time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC))
-		p := &page{ctx: t.Context(), heard: &atomic.Uint64{}, clock: at, shown: &document{complete: at.Now()}, quietAt: at.Now(), underWay: map[network.RequestID]time.Time{}}
-		p.idle = func(within time.Duration) bool {
+		p := &page{ctx: t.Context(), heard: &atomic.Uint64{}, clock: at, shown: &document{complete: at.Now()}, quietAt: at.Now(), underWay: map[network.RequestID]request{}}
+		p.idle = func(within time.Duration) (rest, bare bool) {
 			if len(c.work) == 0 {
-				return true
+				return true, false
 			}
 			if c.asks {
-				p.underWay["1"] = at.Now()
+				p.underWay["1"] = request{heard: at.Now()}
 			}
 			work := c.work[0]
 			c.work = c.work[1:]
 			at.Advance(min(work, within))
-			return work <= within
+			return work <= within, false
 		}
 		began := at.Now()
 		if err := p.settle(quiet); err != nil {

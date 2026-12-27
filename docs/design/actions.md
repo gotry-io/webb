@@ -68,7 +68,7 @@ What `with` holds is never named there, since it may be a password.
 
 ## After an action
 
-A click can load another page, bring more entries, or change nothing. webb does not guess: after each action but `wait`, it waits until the page is [ready](reading.md#chromium) as after opening it. The document is complete, and there was no request for 500 ms, counted from the action, for at most 10 seconds.
+A click can load another page, bring more entries, or change nothing. webb does not guess: after each action but `wait`, it waits until the page is [ready](reading.md#when-a-page-is-ready) as after opening it. The document is complete, and there was no request for 500 ms, counted from the action, for at most 10 seconds.
 
 - **A page that an action leads to** is the page that is read. `final_url` and `status` are its own, and when it is a refusal or an error, that is the failure.
 - What opens in another window is not followed, and nothing is downloaded.

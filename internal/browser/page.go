@@ -22,6 +22,7 @@ import (
 	"github.com/chromedp/cdproto/security"
 	"github.com/chromedp/chromedp"
 
+	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/clock"
 	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/failure"
@@ -34,6 +35,7 @@ const (
 	stuck    = 4 * time.Second        // a request that brought nothing for this long is not waited for
 	settling = 10 * time.Second       // the longest a page is given to
 	poll     = 100 * time.Millisecond
+	few      = 200 // letters, under which a page shows next to nothing
 )
 
 // The windows a page is shown in unless its options say otherwise.
@@ -65,7 +67,7 @@ type page struct {
 	asked  bool     // the browser was told the address
 	short  []string // what actions that ended at their number left, for who reads the page
 	gate   *fetch.Gate
-	idle   func(within time.Duration) bool // waits for the page's scripts, and reports whether they rest
+	idle   func(within time.Duration) (rest, bare bool) // waits for the page's scripts: whether they rest, and leave it next to nothing
 
 	mu       sync.Mutex
 	unnamed  []string // hosts that were asked for data without the session, which does not name them
@@ -75,9 +77,17 @@ type page struct {
 	shown    *document                         // what the browser shows
 	coming   *document                         // what is to take its place, nil when nothing is
 	acted    time.Time                         // when the last action was done, zero when none was
-	underWay map[network.RequestID]time.Time   // requests that the page is not ready without, and when each last brought something
+	sites    map[string]bool                   // that the page is made of: its own, and those its HTML has scripts or styles from
+	underWay map[network.RequestID]request     // that can add to it
 	asking   map[network.RequestID]cdp.FrameID // the frames within it that ask for some of them
-	quietAt  time.Time                         // when the last of them ended
+	quietAt  time.Time                         // when the last of those ended that the page is not ready without
+	asideAt  time.Time                         // and when the last of the others did
+}
+
+// A request is one that the page or a frame of its own has sent.
+type request struct {
+	heard time.Time // when it last brought something
+	aside bool      // the page is ready without it
 }
 
 // A document is what the main frame shows, or is about to.
@@ -94,8 +104,8 @@ type document struct {
 // page is a page that is to be shown in a tab, whose context end ends.
 func (b *Browser) page(tab context.Context, end context.CancelFunc, v scrape.View) *page {
 	p := &page{View: v, ctx: tab, end: end, heard: &b.heard, large: b.large, clock: b.o.Clock, client: b.o.Client,
-		underWay: map[network.RequestID]time.Time{}, asking: map[network.RequestID]cdp.FrameID{},
-		known: map[cdp.LoaderID]*document{}, frames: map[cdp.FrameID]bool{}}
+		underWay: map[network.RequestID]request{}, asking: map[network.RequestID]cdp.FrameID{},
+		sites: map[string]bool{}, known: map[cdp.LoaderID]*document{}, frames: map[cdp.FrameID]bool{}}
 	p.shown, p.idle = &document{origin: p.origin()}, p.rests
 	return p
 }
@@ -315,6 +325,7 @@ func (p *page) listen(ev any) {
 			p.frame, p.coming = e.FrameID, &document{} // or the same one, redirected
 			if to, err := url.Parse(e.Request.URL); err == nil {
 				p.coming.host, p.coming.origin = to.Hostname(), to.Scheme+"://"+to.Host
+				p.sites[address.Site(to.Hostname())] = true
 			}
 			p.known[e.LoaderID] = p.coming
 		} else if e.Type == network.ResourceTypeDocument {
@@ -322,7 +333,10 @@ func (p *page) listen(ev any) {
 			p.frames[e.FrameID] = err == nil && to.Scheme+"://"+to.Host == p.shown.origin
 		}
 		if p.awaits(e) {
-			p.underWay[e.RequestID] = p.clock.Now()
+			if e.Initiator != nil && e.Initiator.Type == network.InitiatorTypeParser && e.Type != network.ResourceTypeDocument {
+				p.sites[siteOf(e.Request.URL)] = true
+			}
+			p.underWay[e.RequestID] = request{heard: p.clock.Now(), aside: p.aside(e)}
 			if p.frames[e.FrameID] {
 				p.asking[e.RequestID] = e.FrameID
 			}
@@ -340,9 +354,14 @@ func (p *page) listen(ev any) {
 		if d := p.known[e.LoaderID]; d != nil && e.Type == network.ResourceTypeDocument && e.FrameID == p.frame {
 			d.response = e.Response
 		}
+		if e.Response.Status >= 400 {
+			// A script that has seen this often leaves the rest unread, and it never ends.
+			p.done(e.RequestID)
+		}
 	case *network.EventDataReceived:
-		if _, ok := p.underWay[e.RequestID]; ok {
-			p.underWay[e.RequestID] = p.clock.Now()
+		if r, ok := p.underWay[e.RequestID]; ok {
+			r.heard = p.clock.Now()
+			p.underWay[e.RequestID] = r
 		}
 	case *network.EventLoadingFinished:
 		p.done(e.RequestID)
@@ -391,10 +410,57 @@ func (p *page) awaits(e *network.EventRequestWillBeSent) bool {
 	return false
 }
 
+// aside reports whether the page is ready without what it asks for here (docs/design/reading.md,
+// When a page is ready): something it says itself is of low priority, or what a script of
+// somebody else's asks of others for its own ends. After an action all of it counts, since that
+// can have been done to such a part of the page.
+func (p *page) aside(e *network.EventRequestWillBeSent) bool {
+	if p.Image || !p.acted.IsZero() {
+		return false
+	}
+	switch e.Request.InitialPriority {
+	case network.ResourcePriorityVeryLow: // a style for print, or a worker's script, whose end is told to nobody here
+		return true
+	case network.ResourcePriorityLow:
+		if e.Type == network.ResourceTypeFetch {
+			return true
+		}
+	}
+	if e.Initiator == nil || e.Initiator.Stack == nil || p.sites[siteOf(e.Request.URL)] {
+		return false
+	}
+	others := false
+	for _, f := range e.Initiator.Stack.CallFrames {
+		if f.URL == "" { // the browser's own functions, and what a script made up
+			continue
+		}
+		if by := siteOf(f.URL); by == "" || p.sites[by] {
+			return false
+		}
+		others = true
+	}
+	return others
+}
+
+// siteOf is the site of an address in the page, empty when it is of none.
+func siteOf(at string) string {
+	u, err := url.Parse(strings.TrimPrefix(at, "blob:"))
+	if err != nil {
+		return ""
+	}
+	return address.Site(u.Hostname())
+}
+
 func (p *page) done(id network.RequestID) {
-	if _, ok := p.underWay[id]; ok {
-		delete(p.underWay, id)
-		delete(p.asking, id)
+	r, ok := p.underWay[id]
+	if !ok {
+		return
+	}
+	delete(p.underWay, id)
+	delete(p.asking, id)
+	if r.aside {
+		p.asideAt = p.clock.Now()
+	} else {
 		p.quietAt = p.clock.Now()
 	}
 }
@@ -449,38 +515,51 @@ func (p *page) passed(e *devfetch.EventRequestPaused, mine bool) {
 	chromedp.Call(p.ctx, devfetch.ContinueRequest, on)
 }
 
-// settle waits until the page's document is complete, no request that can add to it was
-// under way for a time, which is counted from the last action, and its scripts rest. A request
-// that brings nothing, as those do that a page keeps open to be told news, does not hold it up.
+// settle waits until the page's document is complete, no request that it is not ready without
+// was under way for a time, which is counted from the last action, and its scripts rest. A
+// request that brings nothing, as those do that a page keeps open to be told news, does not
+// hold it up. A page that shows next to nothing waits for every request that can add to it.
 func (p *page) settle(still time.Duration) error {
-	for rest := false; ; {
+	for rest, bare := false, false; ; {
 		if err := p.failed(); err != nil {
 			return err
 		}
 		p.mu.Lock()
 		now, complete := p.clock.Now(), p.coming == nil && !p.shown.complete.IsZero()
-		waits := false
-		for _, last := range p.underWay {
-			waits = waits || now.Sub(last) < stuck
+		waits, quietAt := false, p.quietAt
+		for _, r := range p.underWay {
+			waits = waits || (bare || !r.aside) && now.Sub(r.heard) < stuck
+		}
+		if bare && p.asideAt.After(quietAt) {
+			quietAt = p.asideAt
 		}
 		since := now.Sub(p.shown.complete)
 		if !p.acted.IsZero() {
 			since = min(since, now.Sub(p.acted))
 		}
-		settled := complete && !waits && now.Sub(p.quietAt) >= still && since >= still
+		quietFor := min(now.Sub(quietAt), since)
+		settled := complete && !waits && quietFor >= still
 		p.mu.Unlock()
 		if settled && rest || complete && since >= settling {
 			return nil
 		}
 		if !settled {
 			rest = false
-			if err := p.clock.Sleep(p.ctx, poll); err != nil {
+			nap := poll
+			if complete && !waits {
+				nap = min(poll, still-quietFor)
+			}
+			if err := p.clock.Sleep(p.ctx, nap); err != nil {
 				return err
 			}
 			continue
 		}
 		// They may ask for something as they end, which is seen above.
-		rest = p.idle(settling - since)
+		was := bare
+		if rest, bare = p.idle(settling - since); bare && !was {
+			rest = false
+			continue
+		}
 		if then := p.clock.Now(); !rest || then.Sub(now) >= poll {
 			rest = false
 			p.mu.Lock()
@@ -490,14 +569,26 @@ func (p *page) settle(still time.Duration) error {
 	}
 }
 
+// atRest is the promise of what a page shows once its scripts rest: how many letters, as far
+// as few.
+var atRest = fmt.Sprintf(`new Promise((done) => requestIdleCallback(() => {
+	const texts = document.createTreeWalker(document.body ?? document, NodeFilter.SHOW_TEXT);
+	let letters = 0;
+	while (letters < %d && texts.nextNode()) {
+		const {data, parentNode: within} = texts.currentNode;
+		if (!/^(script|style|noscript|template)$/i.test(within.nodeName)) letters += data.replace(/\s+/g, "").length;
+	}
+	done(letters);
+}))`, few)
+
 // rests waits until the page's scripts leave its browser something else to do, for a time at
 // most. Those that came last can be at work for seconds without a request: a framework builds
 // the whole page then, in pieces between which the page would answer anything it is asked.
-func (p *page) rests(within time.Duration) bool {
+func (p *page) rests(within time.Duration) (rest, bare bool) {
 	ctx, end := context.WithTimeout(p.ctx, within)
 	defer end()
-	rest, err := run[bool](ctx, "new Promise((done) => requestIdleCallback(() => done(true)))")
-	return rest && err == nil
+	letters, err := run[int](ctx, atRest)
+	return err == nil, err == nil && letters < few
 }
 
 // wait waits for the element and then for the time the options name.

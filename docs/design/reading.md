@@ -140,12 +140,42 @@ webb scrape https://docs.example.com/install --headers "Accept: text/markdown"
 - What a browser that webb started tells by itself of a page is in the page's words, such as an address it asks for or what it sends there. A text of it is cut after 64 KB, and what is over 256 KB even so is left out.
 - The page's requests go through a proxy inside webb, its only way out. What Chrome would ask Google by itself, such as for updates, goes nowhere.
 - No page starts another program. Chrome asks before it does, and nobody is there to answer. Only an address for a mail program (`mailto:`) it hands on at once, even when a script opens it, and a window of the user's mail program would come up. webb starts Chrome with such addresses blocked.
-- A page is ready when its document is complete, its requests have been quiet for 500 ms and its scripts are at rest, for at most 10 seconds. Scripts that came last can be at work for seconds without a request, while they build the page. Only those count that can add to what is read: documents, scripts, styles and data that the page itself or a [frame of its own](#frames) asks for, and for a screenshot also its images and fonts and what its other frames ask for. A request that brought nothing for 4 seconds, such as one a page keeps open to be told news, is not waited for. Then the [`actions`](actions.md) are done, `wait_for` waits for a selector to match, and `wait` for a time to pass.
+- What is read is the page once it is [ready](#when-a-page-is-ready). Then the [`actions`](actions.md) are done, `wait_for` waits for a selector to match, and `wait` for a time to pass.
 - A page that leads on by itself, by a script or a refresh, is read where it ends. When it ends nowhere, that is its failure and not a page: `address_not_allowed` for an address webb may not reach, `network` for one that cannot be opened or a page that is cut short, `browser` for `about:blank`, a mail (`mailto:`), or a page that a script made up under an address of its own (`blob:`). One that leaves for a download is read as it was.
 - A page that fails on the way is the failure it is at once, whatever was being done. One whose scripts take everything out of it has 3 seconds to put something in its place; then it is `empty`.
 - When the browser gives a page up, as it does when the machine is short of memory, the page fails with `browser` at once. A browser that has ended, or answers nothing when a page's time is over, is replaced: the next page is shown in a new one.
 - Images, fonts and media are loaded only for a screenshot, for which the page is also made to [hold still](screenshots.md#a-picture-that-holds-still).
 - Two pages are open at a time, or as many as `--browser-pages` says.
+
+### When a page is ready
+
+A page is ready when its document is complete, its requests have been quiet for 500 ms and its scripts are at rest, for at most 10 seconds. Scripts that came last can be at work for seconds without a request, while they build the page.
+
+Only requests count that can add to what is read:
+
+| Counts | Does not |
+|---|---|
+| documents, scripts, styles and data that the page or a [frame of its own](#frames) asks for | images, fonts and media, and what the frames of other sites ask for |
+| what goes to the page's sites, and what their scripts ask of anybody. The page's sites are its own and those from which its HTML loads scripts or styles | what a script of somebody else's asks of somebody else: a tag manager's measuring, advertisements, chats |
+| | data that the page asks for with low priority: what a visitor may want next |
+| | what has the lowest priority: a style for print, and the script of a worker, whose end Chromium tells nobody |
+| a request while it brings something | one that brought nothing for 4 seconds, such as one a page keeps open to be told news, or that was answered with an error |
+
+There are two exceptions. A page that shows under 200 letters without what does not count waits for that too, since a script of somebody else's may write it: a shop's catalog, a status page. And for a screenshot, or after an [action](actions.md), everything counts, images and fonts and the frames of other sites included in a screenshot.
+
+This was chosen by a recording of 115 pages of documentation, prices, shops and news in December 2026, each watched for 5 seconds longer than it was waited for. Their text was there 2.8 seconds (median) before every request had ended.
+
+| What is waited for | Median | Mean | One in ten takes over | Pages that lose text |
+|---|---|---|---|---|
+| every request for documents, scripts, styles and data | 4.7 s | 5.1 s | 10.2 s | |
+| the same without low priority and without other sites' own | 3.1 s | 4.1 s | 8.4 s | none but widgets: a chat, a banner that asks for consent, an advertisement |
+| no request | 1.3 s | 1.6 s | 2.8 s | 48 |
+
+A [monitor](monitoring.md) waits by the same rule, though it compares a page with itself. Of 92 pages of prices, news, projects and shops that it watched, each read three times by each rule in turns, 18 differed from themselves by this one, and 19 by the one that waits for every request. No page showed the same three times by each of them and yet something else by the other. What differed was the sites' own: rankings, clocks, and versions of a page that take turns.
+
+Quiet for 200 or 300 ms in place of 500 lost text on three pages. A text that stood still for 3 seconds went on after it on others.
+
+What comparable tools do, by their documentation in December 2026: Playwright has the 500 ms without any request too, as `networkidle`, and discourages it: whoever tests a page is to wait for what it should hold. A reader does not know that. Crawl4AI takes a page when its document is complete, and Firecrawl after a time of its own choosing; whoever misses something names a selector or a time to wait. Jina Reader waits, when asked for content, until what affects it has come and half a second was quiet.
 
 ## Main content
 
