@@ -33,6 +33,8 @@ Tasks people have, each complete. Put your own addresses in place of `example.co
 
 **[Use webb from a program](programs.md)**
 
+- [Read a page in Python or Node](programs.md#read-a-page)
+- [An index that stays current](programs.md#an-index-that-stays-current)
 - [Receive changes in Python or Node](programs.md#receive-changes)
 - [Follow changes without a webhook](programs.md#follow-changes-without-a-webhook)
 - [A client in Python](programs.md#a-client-in-python) or [in TypeScript](programs.md#a-client-in-typescript)

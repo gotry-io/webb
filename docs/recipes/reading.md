@@ -32,7 +32,7 @@ webb crawl https://docs.example.com/guide --limit 500 |
 - Many such sites offer Markdown themselves, which `--headers "Accept: text/markdown"` asks for. It often has [more in it than the page](../design/reading.md#markdown-that-a-site-offers), such as orders to AI agents.
 - From `/guide`, only that page and those below it are read. `--exclude-paths '/archive/'` leaves some of them out.
 - A page that could not be read is a line with its `url` and `error`, which `select` leaves out here. Standard error names it for you, and webb's exit status is then 1. In a pipe, a shell sees that with `set -o pipefail`.
-- To keep the index current, [watch the site](watching.md#terms-a-policy-or-documentation-change) and read again what changed.
+- [A monitor keeps the index current](programs.md#an-index-that-stays-current): it says which pages are new, changed or gone.
 
 ## A PDF, a spreadsheet or a Word file
 

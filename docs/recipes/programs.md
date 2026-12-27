@@ -2,6 +2,84 @@
 
 webb gives a program what it gives a person: over HTTP, with [the same options](../design/api.md). These use a [server that runs](../guide.md#5-run-a-server) on the same machine without a token. With one, send `Authorization: Bearer <token>`.
 
+## Read a page
+
+It is one request, and no library is needed.
+
+**Python,** `read.py`:
+
+```python
+import json, sys, urllib.error, urllib.request
+
+options = json.dumps({"url": sys.argv[1]}).encode()
+try:
+    with urllib.request.urlopen("http://127.0.0.1:9322/v1/scrape", options, timeout=90) as answer:
+        page = json.load(answer)
+except urllib.error.HTTPError as error:
+    failure = json.load(error)["error"]
+    raise SystemExit(f"{failure['code']}: {failure['message']}")
+print(page["title"], page["markdown"], sep="\n\n")
+```
+
+**Node,** `read.mjs`:
+
+```js
+const answer = await fetch("http://127.0.0.1:9322/v1/scrape", {
+  method: "POST",
+  body: JSON.stringify({ url: process.argv[2] }),
+});
+const { error, ...page } = await answer.json();
+if (error) throw new Error(`${error.code}: ${error.message}`);
+console.log(page.title + "\n\n" + page.markdown);
+```
+
+A page that could not be read is an answer with an `error`, whose `code` is one of a [short list](../design/reading.md#failures). [The other options](../design/api.md#reading-a-page), such as `fields`, stand beside `url`.
+
+## An index that stays current
+
+What a search index or a model knows of a site is to follow the site. A monitor reads it again and again, and says which pages are new, changed or gone:
+
+```bash
+webb monitor add docs https://docs.example.com/guide --site --limit 500 --schedule "daily at 4:00"
+```
+
+This program takes what came since it last ran. The first time that is every page, so it fills the index as well. Run it after the first check, and then whenever you like, `index.py`:
+
+```python
+import json, pathlib, urllib.request
+
+KEPT = pathlib.Path("cursor")
+
+
+def webb(path):
+    with urllib.request.urlopen("http://127.0.0.1:9322/v1" + path, timeout=90) as answer:
+        return json.load(answer)
+
+
+cursor = KEPT.read_text() if KEPT.exists() else ""
+while True:
+    part = webb(f"/changes?monitor=docs&cursor={cursor}")
+    for change in part["changes"]:
+        if change["kind"] in ("initial", "new", "changed"):
+            page = webb(f"/changes/{change['id']}").get("after")
+            if page:  # what an old change held may be gone, and a newer one has it
+                print("write", change["url"], len(page["markdown"]))
+        elif change["kind"] == "removed":
+            print("delete", change["url"])
+    cursor = part["next_cursor"]
+    KEPT.write_text(cursor)
+    if not part["changes"]:
+        break
+```
+
+```text
+write https://docs.example.com/guide 1204
+write https://docs.example.com/guide/install 3377
+…
+```
+
+Put your index in place of the two `print`. Changes are kept for 30 days, or as long as `--keep-days` says, so run it more often than that. `webb monitor show --pages docs` lists the pages with why one could not be read.
+
 ## Receive changes
 
 A webhook is sent each change as it is found, one after the other. The receiver and webb share a secret, by which the receiver knows that a change comes from webb. Make one, and keep it in a file:

@@ -36,7 +36,7 @@ curl -fsSLO https://github.com/gotry-io/webb/releases/latest/download/seccomp.js
 docker compose up --detach --wait
 ```
 
-webb now answers on `http://127.0.0.1:9322`, to whoever shows the token:
+If it does not start, `docker compose logs webb` says why. webb now answers on `http://127.0.0.1:9322`, to whoever shows the token:
 
 ```bash
 . ./.env
@@ -46,7 +46,7 @@ curl http://127.0.0.1:9322/v1/scrape -H "Authorization: Bearer $WEBB_TOKEN" -d '
 | In `compose.yaml` | Meaning |
 |---|---|
 | `WEBB_TOKEN` | Needed: inside a container webb listens to all of its network, and does not start without a token |
-| `ports` | This machine only. For others, put a proxy that speaks HTTPS before it: the token is sent with each request |
+| `ports` | This machine only. For others, put [a proxy that speaks HTTPS](#behind-a-proxy) before it: the token is sent with each request |
 | `data` | The volume that holds everything webb keeps. A directory in its place must belong to user 10001 |
 | `seccomp.json` | Lets Chromium set up [its sandbox](#the-sandbox) |
 | `mem_limit` | 2 GB are plenty for the two pages webb shows at a time, and the two PDFs it reads. Heavy pages, or more of them (`--browser-pages`), need more |
@@ -180,6 +180,18 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.gotry.webb.plist
 ```
 
 `launchctl bootout gui/$(id -u)/io.gotry.webb` stops it, as is needed for a change of this file to count.
+
+### Behind a proxy
+
+To reach the server from other machines, let it have a token, listen on `127.0.0.1` as before, and stand behind a proxy with a certificate. This is all [Caddy](https://caddyserver.com) needs, which gets the certificate itself:
+
+```text
+webb.example.com {
+	reverse_proxy 127.0.0.1:9322
+}
+```
+
+A proxy that gives up on an answer after a minute, as nginx does, needs longer: a page may take that long (`proxy_read_timeout 180s`). Other machines then name the server with `WEBB_SERVER=https://webb.example.com`, and give its token in `WEBB_TOKEN`.
 
 ### What the server reads from its environment
 

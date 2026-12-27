@@ -98,7 +98,7 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://quotes.toscrape.com"}'
 {"url": "https://quotes.toscrape.com", "status": 200, "title": "Quotes to Scrape", "markdown": "# [Quotes to Scrape](https://quotes.toscrape.com/)\n\n…"}
 ```
 
-[Everything the API has](docs/design/api.md), a [client in Python or TypeScript](docs/recipes/programs.md#a-client-in-python), and how to [run it as a service](docs/install.md#running-as-a-service). To reach it from other machines, give it a token, which they then send with each request:
+[Everything the API has](docs/design/api.md), [programs in Python and JavaScript](docs/recipes/programs.md), and how to [run it as a service](docs/install.md#running-as-a-service). To reach it from other machines, give it a token, which they then send with each request:
 
 ```bash
 export WEBB_TOKEN=$(openssl rand -hex 32)
@@ -108,14 +108,20 @@ webb serve --listen 0.0.0.0:9322
 
 ### Watch pages
 
-A [server](#run-a-server) keeps reading what a monitor names, and tells what changed:
+A [server](#run-a-server) keeps reading what you name, and tells you what changed. Start it with a place to tell it to, such as a topic of [ntfy](https://ntfy.sh), whose app shows messages on a phone:
 
 ```bash
-webb monitor add pricing https://example.com/pricing --schedule "every 30m" --notify phone
-webb changes
+WEBB_NOTIFY_PHONE=ntfy://ntfy.sh/my-topic webb serve
 ```
 
-with an address of your own in place of `https://example.com/pricing`, shows once it has changed:
+In a second terminal, send a first message there, and name a page and how often to read it:
+
+```bash
+webb destination test phone
+webb monitor add pricing https://example.com/pricing --schedule "every 30m" --notify phone
+```
+
+You get a message when the page has changed, and `webb changes` shows it:
 
 ```
 2026-12-01 09:30  pricing  changed  Plans and prices
@@ -126,7 +132,7 @@ with an address of your own in place of `https://example.com/pricing`, shows onc
   + $25 a month
 ```
 
-`phone` is a name for a place that the server knows, such as `WEBB_NOTIFY_PHONE=ntfy://ntfy.sh/my-topic` in its environment. `webb destination test phone` sends a message there, to see that it arrives. Email, Slack, Telegram, Discord, Gotify, signed webhooks and [any service Apprise knows](docs/recipes/watching.md#to-any-other-service) are [named the same way](docs/design/notifications.md#destinations).
+Whoever knows a topic of ntfy can read along, so take a name that nobody guesses. Email, Slack, Telegram, Discord, Gotify, signed webhooks and [any service Apprise knows](docs/recipes/watching.md#to-any-other-service) are [named the same way](docs/design/notifications.md#destinations).
 
 | To | Add |
 |---|---|
