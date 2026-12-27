@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/andybalholm/cascadia"
@@ -40,6 +41,9 @@ type condition struct {
 	chains []chain
 }
 
+// anXPath tells what browsers and other tools may have copied in place of a selector.
+var anXPath = regexp.MustCompile(`^\s*(xpath1?:|\(*\.?/)`)
+
 // ParseSelector reads a selector.
 func ParseSelector(text string) (*Selector, error) {
 	if len(text) > maxSelector {
@@ -47,6 +51,9 @@ func ParseSelector(text string) (*Selector, error) {
 	}
 	// cascadia tells what is wrong with it, and what follows takes a right one apart.
 	if _, err := cascadia.ParseGroup(text); err != nil {
+		if anXPath.MatchString(text) {
+			return nil, errors.New("it is an XPath, and webb takes CSS, such as h1 or .price")
+		}
 		return nil, err
 	}
 	p := selectorParser{text: text}

@@ -72,7 +72,7 @@ func TestWhatIsWrongWithRulesIsNamed(t *testing.T) {
 		`{"fields": {"a": {"selectr": "h1"}}}`: `webb has no option "fields.a.selectr"`,
 		`{"fields": {"a": {"selector": "h1", "required": 1}}}`:                                 "fields.a.required: this option takes true or false",
 		`{"fields": {"a": "h1["}}`:                                                             `fields.a: "h1[" is not a selector`,
-		`{"fields": {"a": "//h1"}}`:                                                            `fields.a: "//h1" is not a selector`,
+		`{"fields": {"a": "//h1"}}`:                                                            `fields.a: "//h1" is not a selector: it is an XPath, and webb takes CSS`,
 		`{"fields": {"a": "h1@"}}`:                                                             `fields.a: "h1@" is not a selector`,
 		`{"fields": {"a": "@href"}}`:                                                           "fields.a: a field needs a selector",
 		`{"fields": {"a": {"selector": "a@href"}}}`:                                            `fields.a: "a@href" is not a selector`,

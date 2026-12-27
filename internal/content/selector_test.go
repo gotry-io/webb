@@ -70,7 +70,7 @@ func TestSelectorsAreReadAsCascadiaReadsThem(t *testing.T) {
 		}
 	}
 	for text, says := range map[string]string{
-		"": "", "a >": "", "> a": "", "a,,b": "", "//a": "", ":scope": "", "a@href": "", "a::before": "", ":has(": "", "a)": "",
+		"": "", "a >": "", "> a": "", "a,,b": "", "//a": "XPath", "(//a)[1]": "XPath", "xpath:a": "XPath", ":scope": "", "a@href": "", "a::before": "", ":has(": "", "a)": "",
 		":has(a:has(b))": "holds another", ":has(a:not(:has(b)))": "holds another", strings.Repeat("a", 2001): "more than 2000 characters",
 	} {
 		if s, err := ParseSelector(text); err == nil || !strings.Contains(err.Error(), says) {
