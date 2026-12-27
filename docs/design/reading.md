@@ -176,13 +176,15 @@ A page's `main` holds more than its content. Left out of it, in each case above,
 | What has the attribute `hidden` | nobody sees it, such as a message for a form that was sent |
 | The list of the page's other languages: the element around links that name a language each in `hreflang`, which holds nothing else but links, labels and buttons | it is the same page once more |
 | A link that opens the page's own source for editing, by its address (`action=edit` with the page's name, or `/edit/` before the name of a file), when it stands in a heading or in a block of its own | it is for the page's authors. One within a sentence stays, and so does one to a page that a wiki is still to have |
+| The buttons to share the page: links that each hand its address to another site in their query, where there are several and they stand on lines without anything else. `?share=` on the page's own address is one too | they are for a reader in a browser, and their addresses are longer than the paragraphs beside them |
 | On a page without a `main`, the links before everything else that lead further down on it | they skip a menu that is not there |
 
 Losing content is worse than keeping some of the frame. So each rule has its limits:
 
 - **What opens in its place is content:** a tab, an answer below its question. A `hidden` element stays when it is a `tabpanel` or `until-found`, when a control (`aria-controls`, `data-target`) or a link of the page names it, or when it follows an element with `aria-expanded`. One hidden by a style stays too, since that alone does not tell an answer from a message.
+- **A link to share the page is one that a button could be.** One with a sentence to be passed on is text, and one that also names a page of another site is a way to a shop, which learns where its readers come from.
 - **None but that for navigation takes most of a page.** When what a rule would leave out is more than nine tenths of the text, the rule is not for this page: one that its scripts are to show is hidden whole, and an index of translations is a list of languages.
-- **What only words tell is kept,** such as "Was this page helpful?", the buttons to share a page, or a list of related ones. So is an `aside` within the content: it is a note as often as an advertisement. `exclude` is for those.
+- **What only words tell is kept,** such as "Was this page helpful?" or a list of related pages. So is an `aside` within the content: it is a note as often as an advertisement. `exclude` is for those.
 
 Compared in December 2026, from their documentation:
 

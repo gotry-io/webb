@@ -26,6 +26,7 @@ func leaveOut(ctx context.Context, doc *html.Node, page, canonical string) {
 		func() []*html.Node { return hidden(doc, page) },
 		func() []*html.Node { return translations(doc) },
 		func() []*html.Node { return editing(doc, nameIn(page), nameIn(canonical)) },
+		func() []*html.Node { return sharing(doc, page, canonical) },
 	} {
 		if ctx.Err() != nil {
 			return
@@ -201,12 +202,12 @@ func clusters(doc *html.Node, kind, loose func(*html.Node) bool, may func(cluste
 		case n.DataAtom == atom.A && kind(n):
 			found = append(found, n)
 			return cluster{links: 1}
+		case n.Type == html.ElementNode && loose(n):
+			return cluster{}
 		case n.DataAtom == atom.A:
 			return cluster{others: 1}
 		case n.DataAtom == atom.Img:
 			return cluster{words: attribute(n, "alt") != ""}
-		case n.Type == html.ElementNode && loose(n):
-			return cluster{}
 		}
 		before := len(found)
 		for child := range n.ChildNodes() {
@@ -261,9 +262,12 @@ func editing(doc *html.Node, names ...string) []*html.Node {
 	none := func(*html.Node) bool { return false }
 	found := clusters(doc, edits, none, func(c cluster) bool { return !c.words && c.others == 0 })
 	return slices.DeleteFunc(found, func(n *html.Node) bool {
-		return !within(n, headings...) && !blocks[n.DataAtom] && !(ends(n, before) && ends(n, after))
+		return !within(n, headings...) && !isAlone(n)
 	})
 }
+
+// isAlone reports whether nothing stands on the line beside an element.
+func isAlone(n *html.Node) bool { return blocks[n.DataAtom] || ends(n, before) && ends(n, after) }
 
 // nameIn is the name a wiki's address gives a page: its title, or the end of its path.
 func nameIn(address string) string {
