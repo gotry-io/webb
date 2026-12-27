@@ -333,8 +333,12 @@ func TestNothingIsFound(t *testing.T) {
 		"webb: no address that was found holds \"zebra\", and no title; without --search all are listed\n":                    {"map", at, "--search", "zebra"},
 		"webb: --browser-path, or WEBB_BROWSER_PATH, names /none/chrome: no such file or directory\nRun \"webb help scrape\"": {"scrape", at, "--browser-path", "/none/chrome"},
 	} {
-		if out, errs, _ := webb(t, args...); out != "" || !strings.HasPrefix(errs, want) {
+		out, errs, status := webb(t, args...)
+		if out != "" || !strings.HasPrefix(errs, want) {
 			t.Errorf("%v: %q, %q, want %q", args, out, errs, want)
+		}
+		if want := map[string]int{"crawl": failed, "map": done, "scrape": mistaken}[args[0]]; status != want {
+			t.Errorf("%v: ends with %d, not %d", args, status, want)
 		}
 	}
 	missing := filepath.Join(t.TempDir(), "missing")[1:]

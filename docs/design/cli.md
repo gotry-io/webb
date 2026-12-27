@@ -275,6 +275,8 @@ The requests go through `internal/fetch`, as all do, to this server and to no ot
 
 `webb monitor add` ends with 1 when its first check could not read a page, as `check` does. The monitor is there and goes on trying, but a script that sets monitors up should not take a mistyped address for one that is watched. When the check takes longer than the command waits, nothing has failed yet, and it ends with 0.
 
+A crawl that read no page ends with 1 whatever kept it from them, such as `robots.txt` or `--include-paths`, so that a script does not go on with nothing.
+
 A command that is ended early says no more, leaves nothing of the browser behind, and ends with 1: by Ctrl-C, by `kill`, with its terminal, or when whoever reads its output has enough, as in `webb crawl https://example.com | head`.
 
 A failure is one line on standard error: `webb: https://example.com/a: refused: example.com refused the request: status 403`. Where webb knows what helps, a line below says it: how to start a server that does not answer, whether `WEBB_TOKEN` is missing or wrong, which command lists the names there are.

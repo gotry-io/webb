@@ -286,7 +286,7 @@ func crawlSite(ctx context.Context, c *call) error {
 	if err == nil && p.left == 0 {
 		c.narrow(start, p.read+p.failed, p.outside)
 	}
-	if err == nil && p.failed > 0 || p.toldLast(err) {
+	if err == nil && (p.failed > 0 || p.read == 0) || p.toldLast(err) {
 		return errReported
 	}
 	return err
