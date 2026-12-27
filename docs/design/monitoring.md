@@ -26,7 +26,7 @@ A monitor reads pages on a schedule and tells what changed. What it reads is ask
 | `removed` | The page is gone: `not_found` on two checks in a row |
 | `error` | The page could not be read. What the monitor holds stays |
 
-- **From the beginning:** the pages of a monitor's first check are `new`, and nobody is told of them. Neither is anybody of a page that is added to a list.
+- **From the beginning:** the pages of a monitor's first check are `new` to it, and so is a page that is added to a list. Nobody is told of them: what the history has of them is of the [kind](api.md#changes) `initial`, so that a program which looks for what is `new` finds only what came later.
 - **An address with nothing there yet** can be watched too. A page that was `not_found` when it was looked for the first time is told as `new` when it appears, whether that is a page of a list, the start page of a site, or one behind a broken link. Whoever watched an address that was not there wants to hear that it is there now, and once: such a page is `new`, and not `recovered` too. After any other failure nobody can say whether the page was there, so what is read then is what the monitor begins with.
 - **A page that loads in parts** is asked for with `wait_for`, which names an element it must hold. Without that element it is an `error` and never a change.
 - **A page behind a login** is read with a [session](sessions.md). When that has run out, the page is an `error` with the code `session`, where a [sign](sessions.md#a-session-that-ran-out) shows it. `wait_for` or a required field that only a logged-in reader is shown makes sure of it on every site.

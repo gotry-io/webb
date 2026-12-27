@@ -411,13 +411,16 @@ func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) err
 		p.Whole = page.Whole
 	}
 	if p.Held == nil || r.Difference != nil {
-		change := &store.Change{URL: p.URL, At: page.ReadAt, Kind: store.PageNew, First: p.First, Title: page.Title, Original: page.Original, Type: page.ContentType, Final: page.FinalURL, Shows: shows}
+		change := &store.Change{URL: p.URL, At: page.ReadAt, Kind: store.PageNew, Title: page.Title, Original: page.Original, Type: page.ContentType, Final: page.FinalURL, Shows: shows}
 		p.Status = store.New
 		if change.After, err = written(r.Held.Content); err != nil {
 			return err
 		}
-		if p.Held != nil {
-			p.Status, p.Changed, change.Kind, change.First = store.Changed, page.ReadAt, store.PageChanged, false
+		switch {
+		case p.Held == nil && p.First:
+			change.Kind = store.PageInitial
+		case p.Held != nil:
+			p.Status, p.Changed, change.Kind = store.Changed, page.ReadAt, store.PageChanged
 			change.Was = p.Picture
 			if change.Before, err = written(before); err != nil {
 				return err
@@ -427,12 +430,12 @@ func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) err
 			}
 		}
 		if c.def.when != nil {
-			change.HeldBack = !change.First && !judged.Told
+			change.HeldBack = change.Kind != store.PageInitial && !judged.Told
 			if change.Conditions, err = written(judged.Findings); err != nil {
 				return err
 			}
 		}
-		if !change.First {
+		if change.Kind != store.PageInitial {
 			if err := c.reflect(change, &r); err != nil {
 				return err
 			}

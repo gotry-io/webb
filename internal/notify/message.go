@@ -56,7 +56,7 @@ type Change struct {
 	Name       string // its id for a program, which no other server's change has
 	URL        string
 	Title      string         // the page's, "" when it has none
-	Kind       string         // new, changed, removed, failed, recovered or unclear
+	Kind       string         // as in GET /v1/changes, but for initial, of which nobody is told
 	At         time.Time      // shown to a person in its own time zone
 	Conditions jsontext.Value // for a program: what became of the monitor's; nil when it has none
 	Model      jsontext.Value // for a program: what a language model said of it, nil when none was asked

@@ -45,6 +45,7 @@ type Kind string
 
 // The kinds of changes.
 const (
+	PageInitial   Kind = "initial" // it is watched from now on, and this is what it says
 	PageNew       Kind = "new"
 	PageChanged   Kind = "changed"
 	PageRemoved   Kind = "removed"
@@ -94,7 +95,6 @@ type Change struct {
 	URL        string
 	At         time.Time
 	Kind       Kind
-	First      bool // it is of the monitor's first check
 	HeldBack   bool // it is not told: it meets no condition, or does not matter to its user
 	Title      string
 	Conditions json.RawMessage // what became of each
@@ -420,9 +420,9 @@ func (s *Store) add(tx *sql.Tx, monitor string, c *Change) error {
 	}
 	before, after, original := s.pack(c.Before), s.pack(c.After), s.pack(c.Original)
 	size := len(c.Title) + len(c.Conditions) + len(c.Model) + len(c.Difference) + len(before) + len(after) + len(original)
-	done, err := tx.Exec(`INSERT INTO changes (size, monitor, url, at, kind, first, held_back, title, conditions, model, difference, error, before, after, original, type, final, was, shows)
-		VALUES (?1 + coalesce((SELECT length(png) FROM pictures WHERE digest = ?19), 0), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, nullif(?18, ''), nullif(?19, ''))`,
-		size, monitor, c.URL, c.At.UnixMilli(), c.Kind, c.First, c.HeldBack, c.Title, text(c.Conditions), text(c.Model), text(c.Difference), why, before, after, original, c.Type, c.Final, c.Was, c.Shows)
+	done, err := tx.Exec(`INSERT INTO changes (size, monitor, url, at, kind, held_back, title, conditions, model, difference, error, before, after, original, type, final, was, shows)
+		VALUES (?1 + coalesce((SELECT length(png) FROM pictures WHERE digest = ?18), 0), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, nullif(?17, ''), nullif(?18, ''))`,
+		size, monitor, c.URL, c.At.UnixMilli(), c.Kind, c.HeldBack, c.Title, text(c.Conditions), text(c.Model), text(c.Difference), why, before, after, original, c.Type, c.Final, c.Was, c.Shows)
 	if err != nil {
 		return err
 	}
@@ -541,13 +541,13 @@ func (s *Store) sweep(ctx context.Context, before bool) error {
 	return err
 }
 
-const changeColumns = "id, monitor, url, at, kind, first, held_back, title, expired, conditions, model, difference, error, coalesce(was, ''), coalesce(shows, '')"
+const changeColumns = "id, monitor, url, at, kind, held_back, title, expired, conditions, model, difference, error, coalesce(was, ''), coalesce(shows, '')"
 
 func scanChange(row interface{ Scan(...any) error }, more ...any) (*Change, error) {
 	var c Change
 	var at int64
 	var conditions, model, difference, why sql.NullString
-	if err := row.Scan(append([]any{&c.ID, &c.Monitor, &c.URL, &at, &c.Kind, &c.First, &c.HeldBack, &c.Title, &c.Expired, &conditions, &model, &difference, &why, &c.Was, &c.Shows}, more...)...); err != nil {
+	if err := row.Scan(append([]any{&c.ID, &c.Monitor, &c.URL, &at, &c.Kind, &c.HeldBack, &c.Title, &c.Expired, &conditions, &model, &difference, &why, &c.Was, &c.Shows}, more...)...); err != nil {
 		return nil, err
 	}
 	c.At = timeOf(at)
@@ -597,7 +597,7 @@ func (s *Store) changes(ctx context.Context, most int, where string, args ...any
 // front, so many of them and so many bytes together at most, but at least one. more says that
 // there are older ones.
 func (s *Store) Latest(ctx context.Context, monitor string, number, most int) (found []*Change, more bool, err error) {
-	const told = "first = 0 AND held_back = 0 AND (?1 = '' OR monitor = ?1)"
+	const told = "kind <> 'initial' AND held_back = 0 AND (?1 = '' OR monitor = ?1)"
 	if found, err = s.changes(ctx, most, told+" ORDER BY id DESC LIMIT ?2", monitor, number); err != nil || len(found) == 0 {
 		return nil, false, err
 	}
@@ -641,7 +641,7 @@ func (s *Store) Change(ctx context.Context, id int64) (*Change, error) {
 func (s *Store) ExpireChanges(ctx context.Context, monitor string, before, untold time.Time, most int) error {
 	done, err := s.write.ExecContext(ctx, `DELETE FROM changes WHERE monitor = ?1 AND at < ?2
 		AND id NOT IN (SELECT known FROM pages WHERE monitor = ?1)
-		AND (at < ?3 OR first OR held_back OR id <= (SELECT coalesce(min(change), 1 << 62) FROM destinations WHERE monitor = ?1))`,
+		AND (at < ?3 OR kind = 'initial' OR held_back OR id <= (SELECT coalesce(min(change), 1 << 62) FROM destinations WHERE monitor = ?1))`,
 		monitor, before.UnixMilli(), untold.UnixMilli())
 	if err != nil {
 		return err

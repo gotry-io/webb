@@ -153,7 +153,6 @@ type Change struct {
 	URL        string              `json:"url"`
 	At         time.Time           `json:"at"`
 	Kind       string              `json:"kind"`
-	First      bool                `json:"first"` // it is of the monitor's first check
 	Title      string              `json:"title"`
 	HeldBack   bool                `json:"held_back"` // it was not told
 	Expired    bool                `json:"expired"`   // what it held is gone

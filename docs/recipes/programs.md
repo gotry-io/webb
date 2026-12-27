@@ -175,7 +175,7 @@ while True:
         time.sleep(10)
         continue
     for change in page["changes"]:
-        if change.get("first") or change.get("held_back"):
+        if change["kind"] == "initial" or change.get("held_back"):
             continue
         print(change["at"], change["monitor"], change["kind"], change["url"], flush=True)
     cursor = page["next_cursor"]

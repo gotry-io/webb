@@ -88,7 +88,7 @@ func TestChanges(t *testing.T) {
 		check(t, s.Watch(t.Context(), monitor, &Watched{Key: "example.com", URL: "https://example.com/", Status: Changed}, &c))
 		return c.ID
 	}
-	first := add("a", Change{Kind: PageNew, First: true, Title: "T", After: json.RawMessage(`"x"`), Original: []byte("<p>x"), Type: "text/html"})
+	first := add("a", Change{Kind: PageInitial, Title: "T", After: json.RawMessage(`"x"`), Original: []byte("<p>x"), Type: "text/html"})
 	now.Advance(time.Hour)
 	other := add("b", Change{Kind: PageFailed, Failure: failure.New(failure.Refused, "no")})
 	last := add("a", Change{Kind: PageChanged, HeldBack: true, Conditions: json.RawMessage(`[]`), Model: json.RawMessage(`{"matters":false}`), Difference: json.RawMessage(`{"lines":1}`), Before: json.RawMessage(`"x"`), After: json.RawMessage(`"y"`)})
@@ -104,7 +104,7 @@ func TestChanges(t *testing.T) {
 		}
 	}
 	all, err := s.Changes(t.Context(), "", 0, 1<<20)
-	if err != nil || len(all) != 3 || !all[0].First || all[0].After != nil || all[1].Failure.Code != failure.Refused || string(all[2].Difference) != `{"lines":1}` || !all[2].HeldBack || string(all[2].Conditions) != "[]" || string(all[2].Model) != `{"matters":false}` || all[1].HeldBack || all[1].Conditions != nil || all[1].Model != nil {
+	if err != nil || len(all) != 3 || all[0].Kind != PageInitial || all[0].After != nil || all[1].Failure.Code != failure.Refused || string(all[2].Difference) != `{"lines":1}` || !all[2].HeldBack || string(all[2].Conditions) != "[]" || string(all[2].Model) != `{"matters":false}` || all[1].HeldBack || all[1].Conditions != nil || all[1].Model != nil {
 		t.Errorf("%+v, %v", all, err)
 	}
 	if some, err := s.Changes(t.Context(), "a", first, 1<<20); err != nil || len(some) != 1 || some[0].ID != last {

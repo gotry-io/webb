@@ -329,9 +329,9 @@ func (r *reading) changes(all []client.Change) {
 	for i := 0; i < len(all); {
 		k := &all[i]
 		i++
-		if k.First && (k.Conditions == nil && k.After == nil || i > maxFound) {
+		if k.Kind == "initial" && (k.Conditions == nil && k.After == nil || i > maxFound) {
 			n := 1
-			for i < len(all) && all[i].First && all[i].Monitor == k.Monitor {
+			for i < len(all) && all[i].Kind == "initial" && all[i].Monitor == k.Monitor {
 				i, n = i+1, n+1
 			}
 			r.say(fmt.Sprintf("%s, %s: %s of its first check.", when(all[i-1].At), k.Monitor, count(n, "page", "pages")))
@@ -356,7 +356,7 @@ func (r *reading) change(k *client.Change) {
 	if k.Title != "" {
 		theirs = append(theirs, "title: "+oneLine(k.Title))
 	}
-	if k.First && k.After != nil {
+	if k.Kind == "initial" && k.After != nil {
 		theirs = append(theirs, k.After.Taken()...)
 	}
 	if k.Error != nil {
@@ -541,7 +541,7 @@ func (c *call) checked(ctx context.Context, name, did string, check func(ctx con
 	if err := c.aside(ctx, r, name, k); err != nil {
 		return nil, err
 	}
-	if len(found) > 0 && found[0].First {
+	if len(found) > 0 && found[0].Kind == "initial" {
 		one, err := c.Monitors.Change(ctx, found[0].ID)
 		if err != nil {
 			return nil, err

@@ -296,7 +296,6 @@ type change struct {
 	URL        string         `json:"url"`
 	At         time.Time      `json:"at"`
 	Kind       store.Kind     `json:"kind"`
-	First      bool           `json:"first,omitzero"`
 	HeldBack   bool           `json:"held_back,omitzero"`
 	Expired    bool           `json:"expired,omitzero"`
 	Title      string         `json:"title,omitzero"`
@@ -311,7 +310,7 @@ type change struct {
 }
 
 func (s *Server) changeOf(c *store.Change) change {
-	return change{s.Store.Name(c.ID), c.Monitor, c.URL, c.At, c.Kind, c.First, c.HeldBack, c.Expired, c.Title, jsontext.Value(c.Conditions), jsontext.Value(c.Model), jsontext.Value(c.Difference), c.Failure, jsontext.Value(c.Before), jsontext.Value(c.After)}
+	return change{s.Store.Name(c.ID), c.Monitor, c.URL, c.At, c.Kind, c.HeldBack, c.Expired, c.Title, jsontext.Value(c.Conditions), jsontext.Value(c.Model), jsontext.Value(c.Difference), c.Failure, jsontext.Value(c.Before), jsontext.Value(c.After)}
 }
 
 type changeList struct {

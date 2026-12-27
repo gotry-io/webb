@@ -16,7 +16,7 @@ func hotel(price string, looking int, about string) map[string]string {
 func TestLinesThatDoNotCount(t *testing.T) {
 	b := newBench(t, hotel("$90", 3, "A garden"))
 	b.put("m", `{"urls": ["@/a"], "schedule": "every 1h", "notify": ["`+chat+`"], "page": {"exclude_lines": ["/^\\d+ people/"]}}`)
-	b.want("the first check", b.comes("m"), "new /a*")
+	b.want("the first check", b.comes("m"), "initial /a")
 	b.show(hotel("$90", 12, "A garden"))
 	b.want("only such a line changed", b.comes("m"), "")
 	b.want("the page is the same", b.stands("m"), "/a same")
@@ -47,7 +47,7 @@ func TestOnlyLinesThatCount(t *testing.T) {
 	}
 	b := newBench(t, jobs("Cook"))
 	b.put("m", `{"urls": ["@/a"], "schedule": "every 1h", "notify": ["`+chat+`"], "page": {"include_lines": ["engineer"]}}`)
-	b.want("the first check", b.comes("m"), "new /a*")
+	b.want("the first check", b.comes("m"), "initial /a")
 	if p, err := b.store.WatchedPage(t.Context(), "m", b.site+"/a"); err != nil || p.Warnings.String() != "no line of the page has what include_lines names" {
 		t.Errorf("it is warned of %q, %v", p.Warnings.String(), err)
 	}
@@ -101,7 +101,7 @@ func TestLinesOfAWholePage(t *testing.T) {
 	}
 	b := newBench(t, page("Pro"))
 	b.put("m", `{"urls": ["@/a"], "schedule": "every 1h", "page": {"include_lines": ["costs"]}}`)
-	b.want("the first check", b.comes("m"), "new /a*")
+	b.want("the first check", b.comes("m"), "initial /a")
 	b.show(page(strings.Repeat("Pro ", 200)))
 	b.want("its main content counts now", b.comes("m"), "")
 	if p, err := b.store.WatchedPage(t.Context(), "m", b.site+"/a"); err != nil || p.Warnings.String() != "" || !p.Whole {

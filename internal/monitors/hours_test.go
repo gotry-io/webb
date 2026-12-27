@@ -29,7 +29,7 @@ func TestHours(t *testing.T) {
 	b := newBench(t, map[string]string{"/a": "one"})
 	b.moves("1 6:00")
 	b.put("m", `{"urls": ["@/a"], "schedule": "every 10m from 8:00 to 18:00 on weekdays"}`)
-	b.want("the first check is made at once", b.comes("m"), "new /a*")
+	b.want("the first check is made at once", b.comes("m"), "initial /a")
 	b.want("it was", b.now.Now().Format("15:04"), "06:00")
 	b.want("the second", b.next("m"), "Tue 08:00")
 

@@ -34,7 +34,7 @@ const looking = `{"urls": ["@/a"], "schedule": "every 1h", "page": {"formats": [
 func TestWhatAPageLooksLike(t *testing.T) {
 	b := newGallery(t, map[string]string{"/a": "<p>one<p>two<p>three"})
 	b.put("m", looking+`, "notify": ["`+chat+`"]}`)
-	b.want("the first check", b.comes("m"), "new /a*")
+	b.want("the first check", b.comes("m"), "initial /a")
 	if c := b.change(); c.Was != "" || c.Shows == "" || !strings.Contains(string(c.After), `"screenshot":{"digest":"`+c.Shows+`","width":200,"height":160,"at":"2026-12-01T`) {
 		t.Errorf("the first one: %q, %q, %s", c.Was, c.Shows, c.After)
 	}
@@ -208,7 +208,7 @@ func TestPicturesThatNothingCanBeAskedOf(t *testing.T) {
 func TestASiteOfPictures(t *testing.T) {
 	b := newGallery(t, map[string]string{"/": `<p>one<a href="/b">more</a>`, "/b": "<p>two"})
 	b.put("m", `{"site": "@/", "schedule": "every 1h", "page": {"formats": ["screenshot"]}}`)
-	b.want("the first check", b.comes("m"), "new /*, new /b*")
+	b.want("the first check", b.comes("m"), "initial /, initial /b")
 	b.show(map[string]string{"/b": "<p>three"})
 	b.want("one changed", b.comes("m"), "changed /b")
 	pages, _, err := b.store.Watched(t.Context(), "m", 0, 10)

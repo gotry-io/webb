@@ -12,9 +12,9 @@ func TestHowFarADestinationWasTold(t *testing.T) {
 		_, err := s.PutMonitor(t.Context(), "a", json.RawMessage(`{}`), start, false, to)
 		check(t, err)
 	}
-	find := func(kind Kind, first bool) int64 {
+	find := func(kind Kind) int64 {
 		t.Helper()
-		c := Change{URL: "https://example.com/", Kind: kind, First: first, At: now.Now()}
+		c := Change{URL: "https://example.com/", Kind: kind, At: now.Now()}
 		check(t, s.Watch(t.Context(), "a", &Watched{Key: "k", URL: c.URL, Status: Same}, &c))
 		return c.ID
 	}
@@ -30,7 +30,7 @@ func TestHowFarADestinationWasTold(t *testing.T) {
 	}
 
 	write("x")
-	find(PageNew, true)
+	find(PageInitial)
 	end()
 	if d := untold(); len(d) != 0 {
 		t.Errorf("the first pages are to be told: %+v", d)
@@ -41,13 +41,13 @@ func TestHowFarADestinationWasTold(t *testing.T) {
 	if d := untold(); len(d) != 0 {
 		t.Errorf("what is held back is to be told: %+v", d)
 	}
-	first := find(PageChanged, false)
+	first := find(PageChanged)
 	if d := untold(); len(d) != 0 {
 		t.Errorf("a change is to be told before its check has ended: %+v", d)
 	}
 	end()
 	write("x", "y") // y is told of what comes
-	second := find(PageChanged, false)
+	second := find(PageChanged)
 	end()
 	d := untold()
 	if len(d) != 2 || d[0].ID != "x" || d[1].ID != "y" {

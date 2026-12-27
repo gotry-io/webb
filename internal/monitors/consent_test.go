@@ -39,7 +39,7 @@ func TestAnUpdateThatKnowsABanner(t *testing.T) {
 				browser := &clearer{Fake: &scrape.Fake{Client: b.crawler.Client}}
 				b.crawler.Reader = scrape.NewReader(b.crawler.Client, browser)
 				b.put("m", `{"urls": ["@/a"], "schedule": "every 1h", "page": `+test.page+`}`)
-				b.want("the first check", b.comes("m"), "new /a*")
+				b.want("the first check", b.comes("m"), "initial /a")
 				update := func() {
 					t.Helper()
 					p, err := b.store.WatchedPage(t.Context(), "m", b.site+"/a")

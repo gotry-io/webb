@@ -11,7 +11,7 @@ import (
 func TestJSON(t *testing.T) {
 	b := newBench(t, map[string]string{"/v1.json": `{"plan":"pro","price":20,"seats":5,"regions":["eu","us"]}`})
 	b.put("m", `{"urls": ["@/v1.json"], "schedule": "every 1h", "notify": ["`+chat+`"]}`)
-	b.want("the first check", b.comes("m"), "new /v1.json*")
+	b.want("the first check", b.comes("m"), "initial /v1.json")
 	b.show(map[string]string{"/v1.json": "{\"price\": 20, \"plan\": \"pro\",\n \"seats\": 5, \"regions\": [\"\\u0065u\", \"us\"]}\n"})
 	b.want("written in another way", b.comes("m"), "")
 	served := `{"seats":5,"plan":"pro","price":25,"regions":["eu","us"]}`
@@ -34,7 +34,7 @@ func TestJSON(t *testing.T) {
 func TestFiles(t *testing.T) {
 	b := newBench(t, map[string]string{"/fw.zip": "PK\x03\x04 one", "/bad.pdf": "%PDF-1.7 nothing", "/": `<a href="/fw">Firmware</a>`, "/fw": ">/fw.zip"})
 	b.put("m", `{"urls": ["@/fw.zip"], "schedule": "every 12h", "notify": ["`+chat+`"]}`)
-	b.want("the first check", b.comes("m"), "new /fw.zip*")
+	b.want("the first check", b.comes("m"), "initial /fw.zip")
 	warned := func() string {
 		p, err := b.store.WatchedPage(t.Context(), "m", b.site+"/fw.zip")
 		if err != nil {

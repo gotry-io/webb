@@ -180,7 +180,7 @@ func (c *call) firstCheck(ctx context.Context, s *client.Client, name string, la
 		return err
 	}
 	first := 0
-	for first < len(changes) && changes[first].First {
+	for first < len(changes) && changes[first].Kind == "initial" {
 		first++
 	}
 	if first > 0 {

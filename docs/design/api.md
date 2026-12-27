@@ -348,7 +348,7 @@ The answer to a `PUT` also says its `outcome`: `created`, `changed`, or `unchang
 ```
 
 - `id` is the change's own: it holds the name webb gave its data directory, and so is never that of another server's.
-- `kind` is `new`, `changed`, `removed`, `failed` when a page cannot be read, `recovered` when it can again, or `unclear` when a condition [cannot be judged](monitoring.md#numbers) on it. The pages of a monitor's first check are `new` with `"first": true`, and are not sent anywhere. One that [was not there](monitoring.md#a-check) then is `new` without it when it appears.
+- `kind` is `new`, `changed`, `removed`, `failed` when a page cannot be read, `recovered` when it can again, or `unclear` when a condition [cannot be judged](monitoring.md#numbers) on it. It is `initial` for what the monitor [begins with](monitoring.md#a-check), as the pages of its first check: nothing has happened on them, and nobody is told.
 - `conditions` says what became of each of the monitor's [conditions](monitoring.md#what-is-held-back). A change that meets none has `"held_back": true`, and is not sent anywhere either.
 - `model` is what a [language model](language-models.md#a-monitor) said of the change, when the monitor asks one: its `name`, whether the change `matters` with the `reason`, the `summary`, the `error` that kept it from judging, and the tokens it used. A change that does not matter has `"held_back": true` too.
 - `difference` is [what changed](monitoring.md#what-is-compared), and `error` why a page cannot be read.

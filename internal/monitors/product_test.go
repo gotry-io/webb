@@ -16,7 +16,7 @@ func TestAProduct(t *testing.T) {
 	const page = `"schedule": "every 1h", "notify": ["` + chat + `"], "page": {"product": true}`
 	b := newBench(t, offered("64", "EUR", "OutOfStock"))
 	b.put("m", `{"urls": ["@/a"], `+page+`}`)
-	b.want("the first check", b.comes("m"), "new /a*")
+	b.want("the first check", b.comes("m"), "initial /a")
 	b.want("nothing happened", b.comes("m"), "")
 	b.show(offered("49.5", "EUR", "InStock"))
 	b.want("it is there, and cheaper", b.comes("m"), "changed /a")
@@ -34,7 +34,7 @@ func TestConditionsOnAProduct(t *testing.T) {
 	const page = `"schedule": "every 1h", "notify": ["` + chat + `"], "page": {"product": true}`
 	b := newBench(t, offered("64", "EUR", "OutOfStock"))
 	b.put("m", `{"urls": ["@/a"], `+page+`, "notify_when": ["price falls by 5%", "availability has 'in stock'"]}`)
-	b.want("the first check", b.comes("m"), "new /a*")
+	b.want("the first check", b.comes("m"), "initial /a")
 	b.want("how they stand", b.judged("m"), "price falls by 5%: 64 EUR; availability has 'in stock': out of stock")
 	b.show(offered("63", "EUR", "OutOfStock"))
 	b.want("a little cheaper", b.comes("m"), "(changed /a)")
@@ -67,7 +67,7 @@ func TestAConditionOnWhatAShopDoesNotSay(t *testing.T) {
 	const page = `"schedule": "every 1h", "notify": ["` + chat + `"], "page": {"product": true}`
 	b := newBench(t, offered("64", "EUR", ""))
 	b.put("m", `{"urls": ["@/a"], `+page+`, "notify_when": ["availability has 'in stock'", "availability lacks 'in stock'", "price below 50 and availability has 'in stock'"]}`)
-	b.want("the first check", b.comes("m"), "new /a*, unclear /a")
+	b.want("the first check", b.comes("m"), "initial /a, unclear /a")
 	b.tells()
 	b.want("it is told", b.reads(), "availability has 'in stock': there is nothing where availability was looked for\navailability lacks 'in stock': there is nothing where availability was looked for")
 	b.want("once", b.comes("m"), "")
@@ -81,7 +81,7 @@ func TestAConditionOnWhatAShopDoesNotSay(t *testing.T) {
 func TestAFieldInPlaceOfAProductsValue(t *testing.T) {
 	b := newBench(t, map[string]string{"/a": offered("64", "EUR", "InStock")["/a"] + `<b>$20</b>`})
 	b.put("m", `{"urls": ["@/a"], "schedule": "every 1h", "notify": ["`+chat+`"], "page": {"product": true, "fields": {"price": "b"}}, "notify_when": ["price below 15"]}`)
-	b.want("the first check", b.comes("m"), "new /a*")
+	b.want("the first check", b.comes("m"), "initial /a")
 	b.show(map[string]string{"/a": offered("60", "EUR", "InStock")["/a"] + `<b>$12</b>`})
 	b.want("the field's", b.comes("m"), "changed /a")
 	b.tells()

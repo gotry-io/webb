@@ -56,7 +56,7 @@ func TestWhatMatters(t *testing.T) {
 	b := newBench(t, map[string]string{"/a": "<p>$20</p>", "/b": "<p>$20</p><p>A month.</p>"})
 	m := thinking(b)
 	b.put("m", `{"urls": ["@/a", "@/b"], "schedule": "every 1h", "notify": ["`+chat+`"], "notify_about": "prices", "notify_summary": true}`)
-	b.want("the first check", b.comes("m"), "new /a*, new /b*")
+	b.want("the first check", b.comes("m"), "initial /a, initial /b")
 	b.want("nothing happened", b.comes("m"), "")
 	if told := m.Told(); len(told) != 0 {
 		t.Errorf("without a change the model was told %q", told)

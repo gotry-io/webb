@@ -181,13 +181,13 @@ func (c *call) showAll(changes []client.Change, files map[string]string) {
 	for i := 0; i < len(changes); {
 		k := &changes[i]
 		n := 1
-		if k.First {
-			for i+n < len(changes) && changes[i+n].First && changes[i+n].Monitor == k.Monitor {
+		if k.Kind == "initial" {
+			for i+n < len(changes) && changes[i+n].Kind == "initial" && changes[i+n].Monitor == k.Monitor {
 				n++
 			}
 		}
 		i += n
-		if k.First {
+		if k.Kind == "initial" {
 			fmt.Fprintf(c.out, "%s  %s  %s of its first check\n", at(changes[i-1].At), k.Monitor, count(n, "page"))
 			continue
 		}

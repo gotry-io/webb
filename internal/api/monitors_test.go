@@ -92,7 +92,7 @@ func TestAMonitor(t *testing.T) {
 	}
 
 	_, all := ask(t, "GET", s.URL+"/v1/changes", "")
-	if first := list(all, "changes"); len(first) != 1 || first[0].(object)["kind"] != "new" || first[0].(object)["first"] != true {
+	if first := list(all, "changes"); len(first) != 1 || first[0].(object)["kind"] != "initial" {
 		t.Fatalf("%v", all)
 	}
 	p.write("two")

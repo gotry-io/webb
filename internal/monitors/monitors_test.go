@@ -165,7 +165,7 @@ func (b *bench) comes(name string) string {
 }
 
 // found are the changes since they were last looked at, as in "changed /a, new /b". Those
-// that are not sent have an asterisk, and are in brackets when they are held back.
+// that are held back are in brackets.
 func (b *bench) found(name string) string {
 	b.t.Helper()
 	changes, err := b.store.Changes(b.t.Context(), name, b.seen, 1<<20)
@@ -178,9 +178,6 @@ func (b *bench) found(name string) string {
 		what := string(c.Kind) + " " + strings.TrimPrefix(c.URL, b.site)
 		if c.Failure != nil {
 			what += " " + string(c.Failure.Code)
-		}
-		if c.First {
-			what += "*"
 		}
 		if c.HeldBack {
 			what = "(" + what + ")"
@@ -216,7 +213,7 @@ func (b *bench) want(what, got, want string) {
 func TestAListedPage(t *testing.T) {
 	b := newBench(t, map[string]string{"/a": "one", "/b": "one"})
 	b.put("m", `{"urls": ["@/a", "@/b"], "schedule": "every 30m"}`)
-	b.want("the first check", b.comes("m"), "new /a*, new /b*")
+	b.want("the first check", b.comes("m"), "initial /a, initial /b")
 	b.want("nothing happened", b.comes("m"), "")
 	if p, err := b.store.WatchedPage(t.Context(), "m", b.site+"/a"); err != nil || !p.Changed.IsZero() || p.Read.IsZero() {
 		t.Errorf("a page that never changed: %+v, %v", p, err)
@@ -415,7 +412,7 @@ func TestAPageThatCannotBeRead(t *testing.T) {
 	b := newBench(t, map[string]string{"/a": "one"})
 	b.put("m", `{"urls": ["@/a", "@/never"], "schedule": "every 30m"}`)
 	b.show(map[string]string{"/never": "403"})
-	b.want("the first check", b.comes("m"), "new /a*")
+	b.want("the first check", b.comes("m"), "initial /a")
 	b.show(map[string]string{"/a": "500"})
 	b.want("once", b.comes("m"), "")
 	b.want("a page that was never read, the third time", b.comes("m"), "failed /never refused")
@@ -433,7 +430,7 @@ func TestAPageThatCannotBeRead(t *testing.T) {
 	}
 	b.show(map[string]string{"/a": "two", "/never": "one"})
 	b.now.Advance(24 * time.Hour)
-	b.want("they can be read", b.comes("m"), "changed /a, new /never*, recovered /a, recovered /never")
+	b.want("they can be read", b.comes("m"), "changed /a, initial /never, recovered /a, recovered /never")
 	last = b.now.Now()
 	b.comes("m")
 	if waited := b.now.Now().Sub(last); waited > 30*time.Minute {
@@ -445,7 +442,7 @@ func TestAPageThatCannotBeRead(t *testing.T) {
 func TestAPageThatIsTooLargeToCompare(t *testing.T) {
 	b := newBench(t, map[string]string{"/a": "one"})
 	b.put("m", `{"urls": ["@/a"], "schedule": "every 30m"}`)
-	b.want("the first check", b.comes("m"), "new /a*")
+	b.want("the first check", b.comes("m"), "initial /a")
 	b.show(map[string]string{"/a": `<base href="https://example.com/` + strings.Repeat("a", 2000) + `/">` + strings.Repeat("<a href=b>c</a> ", compare.MaxMarkdown/2000)})
 	b.want("once", b.comes("m"), "")
 	if p, err := b.store.WatchedPage(t.Context(), "m", b.site+"/a"); err != nil || !strings.Contains(p.Failure.Message, "Markdown is larger than 10 MB") {
@@ -501,10 +498,10 @@ func TestAPageThatAppears(t *testing.T) {
 	b := newBench(t, map[string]string{"/b": "one"})
 	b.put("m", `{"urls": ["@/a", "@/b", "@/c"], "schedule": "every 30m", "notify": ["`+hook+`"]}`)
 	b.show(map[string]string{"/c": "500"})
-	b.want("the first check", b.comes("m"), "new /b*")
+	b.want("the first check", b.comes("m"), "initial /b")
 	b.want("they stand", b.stands("m"), "/a error, /b new, /c error")
 	b.show(map[string]string{"/a": "one", "/c": "one"})
-	b.want("one was not there, and of the other nobody knows", b.comes("m"), "new /a, new /c*")
+	b.want("one was not there, and of the other nobody knows", b.comes("m"), "initial /c, new /a")
 	b.want("it is told", b.tells(), "hook.example: new /a")
 
 	// It is looked for at each time of the schedule, however long that takes.
@@ -524,7 +521,7 @@ func TestAPageThatAppears(t *testing.T) {
 	b.put("s", `{"site": "@/site/", "schedule": "every 1h"}`)
 	b.want("no site yet", b.comes("s")+b.comes("s")+b.comes("s"), "failed /site/ not_found")
 	b.show(map[string]string{"/site/": `<p>Start</p><a href="/site/a">a</a> <a href="/site/b">b</a>`, "/site/a": "one"})
-	b.want("a site appears", b.comes("s"), "new /site/, new /site/a*")
+	b.want("a site appears", b.comes("s"), "new /site/, initial /site/a")
 	b.show(map[string]string{"/site/b": "one"})
 	b.want("what a link led to", b.comes("s"), "new /site/b")
 }
@@ -535,7 +532,7 @@ func TestASite(t *testing.T) {
 		"/a": "one", "/b": "one",
 	})
 	b.put("m", `{"site": "@/", "schedule": "daily at 9:00"}`)
-	b.want("the first check", b.comes("m"), "new /*, new /a*, new /b*")
+	b.want("the first check", b.comes("m"), "initial /, initial /a, initial /b")
 	for range 4 {
 		b.want("a broken link is not told of", b.comes("m"), "")
 	}
@@ -586,9 +583,9 @@ func TestASiteThatCannotBeRead(t *testing.T) {
 func TestASiteLargerThanItsLimit(t *testing.T) {
 	b := newBench(t, map[string]string{"/": `<p>Start</p><a href="/a">a</a> <a href="/b">b</a>`, "/a": "one", "/b": "one", "/c": "one"})
 	b.put("m", `{"site": "@/", "schedule": "every 1h", "limit": 2}`)
-	b.want("the first check", b.comes("m"), "new /*, new /a*")
+	b.want("the first check", b.comes("m"), "initial /, initial /a")
 	b.show(map[string]string{"/": `<p>Start</p><a href="/c">c</a> <a href="/a">a</a>`})
-	b.want("another page is among the first", b.comes("m"), "changed /, new /c*")
+	b.want("another page is among the first", b.comes("m"), "changed /, initial /c")
 	if checks, err := b.store.Checks(t.Context(), "m"); err != nil || checks[0].Left != 1 {
 		t.Errorf("%+v, %v", checks[0], err)
 	}
@@ -621,7 +618,7 @@ func TestADefinitionIsWrittenAgain(t *testing.T) {
 	b.put("l", `{"urls": ["@/a"], "schedule": "every 1h"}`)
 	b.comes("l")
 	b.put("l", `{"urls": ["@/b"], "schedule": "every 1h"}`)
-	b.want("another list", b.comes("l"), "new /b*")
+	b.want("another list", b.comes("l"), "initial /b")
 	b.want("they stand", b.stands("l"), "/b new")
 }
 
@@ -635,7 +632,7 @@ func TestChangesExpire(t *testing.T) {
 		b.seen = 0
 		return b.found("m")
 	}
-	b.want("the last change of a page stays", left(), "new /a*")
+	b.want("the last change of a page stays", left(), "initial /a")
 	b.show(map[string]string{"/a": "two"})
 	b.want("the page is still held", b.comes("m"), "changed /a")
 	b.show(map[string]string{"/a": "three"})
@@ -688,7 +685,7 @@ func TestAClockThatWasAhead(t *testing.T) {
 	}
 	b.want("the destination", b.tells(), "chat.example: changed /a, failed /b")
 	b.show(map[string]string{"/a": "three", "/b": "one"})
-	b.want("all of its pages", b.comes("m"), "changed /a, new /b*, recovered /b")
+	b.want("all of its pages", b.comes("m"), "changed /a, initial /b, recovered /b")
 }
 
 // What a page said is made again when webb or the options make something else of the same
@@ -798,7 +795,7 @@ func TestAPageBehindALogin(t *testing.T) {
 		t.Errorf("for another host: %v", err)
 	}
 	b.put("m", definition)
-	b.want("the first check", b.comes("m"), "new /a*")
+	b.want("the first check", b.comes("m"), "initial /a")
 	if pages, _, err := b.store.Watched(t.Context(), "m", 0, 10); err != nil || len(pages) != 1 || !strings.Contains(pages[0].Warnings.String(), "local storage") {
 		t.Errorf("%+v, %v; want one that says what only a browser can use", pages, err)
 	}

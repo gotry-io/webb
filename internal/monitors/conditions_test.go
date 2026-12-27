@@ -56,7 +56,7 @@ func (b *bench) reads() string {
 func TestConditions(t *testing.T) {
 	b := newBench(t, product("$100", "Sold out"))
 	b.put("m", `{"urls": ["@/a"], `+watched+`, "notify_when": ["price falls by 5%", "stock has 'In stock'"]}`)
-	b.want("the first check", b.comes("m"), "new /a*")
+	b.want("the first check", b.comes("m"), "initial /a")
 	b.want("how they stand", b.judged("m"), "price falls by 5%: $100; stock has 'In stock': Sold out")
 	b.want("nothing happened", b.comes("m"), "")
 
@@ -101,7 +101,7 @@ func TestConditions(t *testing.T) {
 func TestAConditionThatCannotBeJudged(t *testing.T) {
 	b := newBench(t, product("Contact us", "In stock"))
 	b.put("m", `{"urls": ["@/a"], `+watched+`, "notify_when": ["price falls"]}`)
-	b.want("from the beginning", b.comes("m"), "new /a*, unclear /a")
+	b.want("from the beginning", b.comes("m"), "initial /a, unclear /a")
 	b.want("it is told", b.tells(), "chat.example: unclear /a")
 	b.want("in these words", b.reads(), "price falls: there is no number in “Contact us”")
 	b.want("once", b.comes("m"), "")
@@ -138,7 +138,7 @@ func TestConditionsOnEntries(t *testing.T) {
 	}
 	b := newBench(t, list("Go 1.26"))
 	b.put("m", `{"urls": ["@/a"], "schedule": "every 1h", "notify": ["`+hook+`", "`+chat+`"], "notify_when": ["title has '/^Go /'"], "page": {"entries": {"selector": "a", "key": "url", "fields": {"url": {"attribute": "href"}, "title": {}}}}}`)
-	b.want("the first check", b.comes("m"), "new /a*")
+	b.want("the first check", b.comes("m"), "initial /a")
 	b.show(list("Rust 2", "Zig 1", "Go 1.26"))
 	b.want("none of them", b.comes("m"), "(changed /a)")
 	b.show(list("Rust 3", "Zig 2", "Go 1.27", "Rust 2", "Zig 1", "Go 1.26"))
@@ -169,7 +169,7 @@ func TestEntriesThatComeToMeetACondition(t *testing.T) {
 		b.put("m", `{"urls": ["@/a"], "schedule": "every 1h", "notify": ["`+chat+`"], "notify_when": [`+conditions+`], `+listed+`}`)
 	}
 	put(`"price below 9"`)
-	b.want("the first check", b.comes("m"), "new /a*")
+	b.want("the first check", b.comes("m"), "initial /a")
 	b.want("how they stand", b.judged("m"), "price below 9, met")
 	b.want("votes move", func() string { b.show(goods("desk $20 7; lamp $10 8; bulb $3 1")); return b.comes("m") }(), "")
 	b.show(goods("desk $20 9; lamp $5 9; bulb $3 2"))
@@ -237,7 +237,7 @@ func TestEntriesAreMadeAgain(t *testing.T) {
 func TestConditionsOnASite(t *testing.T) {
 	b := newBench(t, map[string]string{"/": `<p>Start</p><a href="/a">a</a>`, "/a": "<p>A lamp</p>"})
 	b.put("m", `{"site": "@/", "schedule": "every 1h", "notify_when": ["page has 'recall'"]}`)
-	b.want("the first check", b.comes("m"), "new /*, new /a*")
+	b.want("the first check", b.comes("m"), "initial /, initial /a")
 	b.show(map[string]string{"/": `<p>Start</p><a href="/a">a</a> <a href="/b">b</a> <a href="/c">c</a>`, "/b": "<p>Recall of a lamp</p>", "/c": "<p>A chair</p>"})
 	b.want("new pages", b.comes("m"), "(changed /), (new /c), new /b")
 	b.show(map[string]string{"/a": "<p>A lamp</p><p>There is a <b>re</b>call.</p>", "/b": "", "/c": "<p>Two chairs</p>"})
@@ -260,7 +260,7 @@ func TestWhatAPageAdds(t *testing.T) {
 		b.put("m", `{"site": "@/", "schedule": "every 1h", "notify": ["`+chat+`"], "notify_when": ["page adds 'engineer'", "page removes 'cook'"]`+more+`}`)
 	}
 	put("")
-	b.want("the first check", b.comes("m"), "new /*, new /a*")
+	b.want("the first check", b.comes("m"), "initial /, initial /a")
 	b.want("nothing was added", b.judged("m"), "page adds 'engineer'; page removes 'cook'")
 	put(`, "page": {"exclude_lines": ["Jobs"]}`)
 	b.want("read in another way", b.comes("m"), "")
