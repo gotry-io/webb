@@ -44,6 +44,9 @@ func dropIcons(doc *html.Node) {
 			return
 		}
 		if n.DataAtom == atom.Img {
+			if namesFile(attribute(n, "alt"), attribute(n, "src")) {
+				setAttribute(n, "alt", "")
+			}
 			small := min(size(n, "width"), size(n, "height"))
 			unsaid := strings.TrimSpace(attribute(n, "alt")) == ""
 			switch {
@@ -67,10 +70,7 @@ func dropIcons(doc *html.Node) {
 	}
 	walk(doc)
 	ends()
-	for _, n := range out {
-		n.Parent.InsertBefore(&html.Node{Type: html.TextNode, Data: " "}, n)
-	}
-	remove(out)
+	inPlace(out, " ")
 }
 
 // shortText is how many bytes a text has that is compared with the same one for the ear.

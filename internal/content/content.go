@@ -369,7 +369,7 @@ func showsBut(n *html.Node, not func(*html.Node) bool) bool {
 		return strings.TrimSpace(n.Data) != ""
 	}
 	if n.DataAtom == atom.Img {
-		return attribute(n, "src") != ""
+		return attribute(n, "src") != "" || strings.TrimSpace(attribute(n, "alt")) != ""
 	}
 	if unseen[n.DataAtom] || not(n) {
 		return false
@@ -509,20 +509,11 @@ func baseOf(doc *html.Node, address string) *url.URL {
 // addresses are the attributes that hold one.
 var addresses = []string{"href", "src", "poster", "action", "formaction", "cite"}
 
-// lateSource is where a page that loads images and frames late holds their addresses
-// meanwhile.
-const lateSource = "data-src"
-
 // absolute writes the addresses in a page's attributes in full, as long as there is a
 // budget for it: each may take over what its base says.
 func absolute(b *Budget, doc *html.Node, base *url.URL) {
 	for n := range doc.Descendants() {
-		if n.DataAtom == atom.Img || isFrame(n) {
-			src := strings.TrimSpace(attribute(n, "src"))
-			if late := strings.TrimSpace(attribute(n, lateSource)); late != "" && (src == "" || strings.HasPrefix(src, "data:") || src == "about:blank") {
-				setAttribute(n, "src", late)
-			}
-		}
+		place(n)
 		for i, a := range n.Attr {
 			if text := strings.TrimSpace(a.Val); text != "" && a.Namespace == "" && slices.Contains(addresses, a.Key) {
 				if to, err := base.Parse(text); err == nil {

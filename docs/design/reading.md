@@ -297,13 +297,25 @@ The Markdown says what a reader of the page sees, as a person would write it dow
 | Where a [page of a PDF](documents.md#its-pages) begins | A comment with its number, `<!-- page 12 -->` |
 | `<` and `>` in a text | Themselves, escaped where Markdown would take them for a tag or a quotation |
 
+[Images](#images) have a section of their own below.
+
 Formulas are written with dollar signs because GitHub, notebooks and most programs that show Markdown read them so, and language models write them so.
+
+### Images
+
+An image is written with its address and with the words that stand for it, its `alt`. One page in ten says one of them in a way of its own:
+
+- **Where it is.** Many pages load an image once it is looked at. Until then they hold its address in `data-src`, `data-lazy-src`, `data-original` or `data-lazy`, or those of several sizes in `data-srcset` or `data-lazy-srcset`, and `src` is empty or names a grey square that stands in for every image. So these come first, when what they hold is an address. Then comes `src`, then the largest in `srcset`, then that in the `picture` around it. What is found is the image's `src` in the `html` and for [rules](extraction.md#fields) too.
+- **Nowhere yet,** when a script is to say it. Then the image is what HTML says it is without one: the words of its `alt`.
+- **An `alt` that names the image's own file** was written by a program. It is left out, as it says no more than the address.
+- **Without a word about it, an image is shown once.** The second one with the same address is the grey square again, the sign of a video or a face beside each comment. In a cell of a table it stays, where it is a value, and where it is all there is of a link.
+- **Words that a line of the page says as well,** such as the title of a story below its picture, are left out where an image is written [without its address](#addresses-in-the-markdown), if they are 20 bytes long or longer. What is shorter, such as "Yes", means something in each place.
 
 ### Addresses in the Markdown
 
 An address is written as the page has it, in full, and is the one that [`links`](#links) gives. Its query is left alone, since an address that is signed, or hands over another one, may lead somewhere only as it is. What would end it in Markdown is encoded as in any address: spaces, `<`, `>`, `[`, `]`, `\`, the `|` between the cells of a table, and `(` and `)`, since many programs take the first `)` for its end.
 
-Of what a page's Markdown costs a language model, more than a third is addresses in the middle: where links lead, and where images are. `addresses` says which of them the Markdown has. **Every word stays.** What a link says and what an image shows, by its `alt`, stand in the text without the address:
+Of what a page's Markdown costs a language model, more than a third is addresses in the middle: where links lead, and where images are. `addresses` says which of them the Markdown has. **Every word stays.** What a link says and what an image shows, by its `alt`, stand in the text without the address, unless [a line of the page](#images) says the same:
 
 | `addresses` | A link | An image |
 |---|---|---|

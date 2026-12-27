@@ -38,7 +38,7 @@ func parseHTML(ctx context.Context, text []byte, others int) (*html.Node, int, e
 		for i := range n.Attr {
 			a := &n.Attr[i]
 			a.Key = chars.Clean(a.Key)
-			if slices.Contains(addresses, a.Key) || a.Key == lateSource {
+			if slices.Contains(addresses, a.Key) || slices.Contains(lateSources, a.Key) {
 				a.Val = chars.CleanAddress(a.Val)
 			} else {
 				a.Val = chars.Clean(a.Val)

@@ -30,10 +30,10 @@ func markdown(b *Budget, doc *html.Node, roots []*html.Node, s Selection, keepIm
 		roots = standing(roots)
 	}
 	var parts []string
+	shown := map[string]bool{}
 	for _, root := range roots {
-		if !keepImages {
-			inWords(root, s.Unlinked, s.Unpictured)
-		}
+		showOnce(root, shown)
+		inWords(b, root, s, keepImages)
 		if readyTables(b, root); b.Err() != nil {
 			return "", b.Err()
 		}
@@ -293,26 +293,5 @@ func joinTexts(root *html.Node) {
 			n.Parent.RemoveChild(next)
 		}
 		n.Data = all.String()
-	}
-}
-
-// inWords writes images and links as what they say, without their addresses: each image
-// that is held in the page itself, whose data is long and means nothing in a text, and all
-// of them when asked.
-func inWords(root *html.Node, links, images bool) {
-	var found []*html.Node
-	for n := range root.Descendants() {
-		switch {
-		case n.DataAtom == atom.Img && (images || strings.HasPrefix(attribute(n, "src"), "data:")):
-			found = append(found, n)
-		case n.DataAtom == atom.A && links:
-			n.Attr = nil
-		}
-	}
-	for _, n := range found {
-		if alt := strings.TrimSpace(attribute(n, "alt")); alt != "" {
-			n.Parent.InsertBefore(&html.Node{Type: html.TextNode, Data: " " + alt + " "}, n)
-		}
-		n.Parent.RemoveChild(n)
 	}
 }
