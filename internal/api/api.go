@@ -65,9 +65,10 @@ type Server struct {
 	Readers  string // the token that opens the feed to its readers, empty for none
 	Log      *slog.Logger
 
-	slots chan struct{}
-	here  context.Context // ends when the server stops
-	leave context.CancelFunc
+	slots     chan struct{}
+	receiving chan struct{}   // taken by the large requests that are being sent
+	here      context.Context // ends when the server stops
+	leave     context.CancelFunc
 }
 
 // Leave has the requests answered that wait for something to happen.
@@ -124,10 +125,8 @@ func (r route) takes(query url.Values) error {
 	return nil
 }
 
-// Handler returns what answers the API's requests.
-func (s *Server) Handler() http.Handler {
-	s.slots = make(chan struct{}, maxAtOnce)
-	s.here, s.leave = context.WithCancel(context.Background())
+// operations answers the API's requests. It asks nobody who they are.
+func (s *Server) operations() http.Handler {
 	mux := http.NewServeMux()
 	var has []string
 	for _, r := range s.routes() {
@@ -145,11 +144,18 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusNotFound, unknownRoute, fmt.Sprintf("webb has no %s %s; it has %s", r.Method, r.URL.Path, strings.Join(has, ", ")))
 	})
+	return mux
+}
+
+// Handler returns what answers the server's requests.
+func (s *Server) Handler() http.Handler {
+	s.slots, s.receiving = make(chan struct{}, maxAtOnce), make(chan struct{}, maxLarge)
+	s.here, s.leave = context.WithCancel(context.Background())
 	foreign := http.NewCrossOriginProtection()
 	foreign.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		refuse(w, http.StatusForbidden, forbidden, "requests from other sites' pages are not answered")
 	}))
-	known := s.known(foreign.Handler(mux))
+	known := s.known(foreign.Handler(s.receive(s.operations())))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/health" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
 			send(w, http.StatusOK, map[string]string{"status": "ok"})
