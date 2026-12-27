@@ -209,3 +209,57 @@ func TestTheMemoryOfAPDF(t *testing.T) {
 		fails(t, hungryPDF(times), "", failure.TooLarge, "the PDF document needs more than 256 MB of memory")
 	}
 }
+
+// Whatever a text repeats, it is a page or a failure soon after its time is up. So long is
+// one part of it that is not interrupted, on a machine that does something else as well.
+func TestMarkdownMadeToTakeLong(t *testing.T) {
+	repeat := strings.Repeat
+	const size = maxMarkdown - 1000
+	numbered := func(of string) string {
+		var b strings.Builder
+		for i := 0; b.Len() < size; i++ {
+			fmt.Fprintf(&b, of, i)
+		}
+		return b.String()
+	}
+	for name, text := range map[string]string{
+		"brackets":                 repeat("[", size),
+		"brackets in brackets":     repeat("[", size/2) + repeat("]", size/2),
+		"images that do not end":   repeat("![[]()", size/6),
+		"images in images":         repeat("![", size/7) + repeat("](b)", size/7),
+		"links":                    repeat("[a](b)", size/6),
+		"links that do not end":    repeat("[a](<b", size/6),
+		"names of links":           numbered("[a%d]: /b\n"),
+		"one name for many links":  "[a]: /" + repeat("x", size/2) + "\n\n" + repeat("[a] ", size/8),
+		"quotations in quotations": repeat("> ", size/2) + "a",
+		"lists in lists":           repeat("- ", size/2) + "a",
+		"many lists in lists":      repeat(repeat("- ", 900)+"a\n\n", size/1802),
+		"emphasis in emphasis":     repeat("*a ", size/6) + repeat("a* ", size/6),
+		"emphasis that opens":      repeat("*a _b ", size/6),
+		"code that does not end":   numbered("e%[1]d`" + repeat("`", 50)),
+		"a table of many columns":  repeat("|a", size/8) + "|\n" + repeat("|-", size/8) + "|\n" + repeat("|a\n", size/6),
+		"tables":                   repeat("|a|\n|-|\n\n", size/10),
+		"paragraphs":               repeat("a\n\n", size/3),
+		"tasks":                    repeat("- [ ] a\n", size/8),
+		"comments":                 repeat("a <!-- ", size/7),
+		"elements":                 repeat("<a b='", size/6),
+		"backslashes":              repeat("\\", size),
+		"signs of a character":     repeat("&", size),
+		"addresses":                repeat("www.a.b/c ", size/10),
+		"more than is read":        repeat("a", maxMarkdown+1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			defer cancel()
+			started := time.Now()
+			page, err := OfMarkdown(ctx, []byte(text))
+			if err != nil && !failure.Is(err, failure.TooLarge) && !failure.Is(err, failure.Timeout) {
+				t.Errorf("%d bytes, %v", len(page), err)
+			}
+			if took := time.Since(started); took > 12*time.Second {
+				t.Errorf("it took %s", took)
+			}
+			t.Logf("%s, %d bytes, %v", time.Since(started).Round(time.Millisecond), len(page), err)
+		})
+	}
+}
