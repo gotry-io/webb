@@ -32,6 +32,7 @@ func (own) Init(conv *converter.Converter) error {
 	conv.Register.RendererFor("blockquote", converter.TagTypeBlock, writeQuote, ahead)
 	conv.Register.RendererFor("ul", converter.TagTypeBlock, writeList, ahead)
 	conv.Register.RendererFor("ol", converter.TagTypeBlock, writeList, ahead)
+	conv.Register.RendererFor("dl", converter.TagTypeBlock, writeTerms, ahead)
 	for _, name := range []string{"h1", "h2", "h3", "h4", "h5", "h6"} {
 		conv.Register.RendererFor(name, converter.TagTypeBlock, writeHeading, ahead)
 	}

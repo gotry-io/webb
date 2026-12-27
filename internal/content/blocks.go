@@ -103,6 +103,52 @@ func aNumber(n *html.Node, key string) (int, bool) {
 	return number, err == nil && number >= 0 && number < 1e8
 }
 
+// writeTerms writes a list of terms and what is said of each. A term and what follows it are
+// lines of one paragraph, so that it can be seen which of them belong together.
+func writeTerms(ctx converter.Context, w converter.Writer, n *html.Node) converter.RenderStatus {
+	w.WriteString("\n\n")
+	defer w.WriteString("\n\n")
+	begun, told := false, false // whether a term is written, and whether anything is said of it
+	single := false             // whether the last thing written is one line
+	var walk func(n *html.Node)
+	walk = func(n *html.Node) {
+		for c := range n.ChildNodes() {
+			if c.Data == "div" {
+				begun = false
+				walk(c)
+				begun = false
+				continue
+			}
+			text := said(ctx, c)
+			if len(text) == 0 {
+				continue
+			}
+			if c.Data == "dt" && told {
+				begun = false
+			}
+			end := bytes.Index(text, []byte("\n\n"))
+			if end < 0 {
+				end = len(text)
+			}
+			if begun && single && isPlain(text[:end]) {
+				w.WriteString("  \n")
+			} else {
+				w.WriteString("\n\n")
+			}
+			w.Write(text)
+			begun, told, single = true, c.Data != "dt", end == len(text) && isPlain(text)
+		}
+	}
+	walk(n)
+	return converter.RenderSuccess
+}
+
+// isPlain reports whether a block is a paragraph, and nothing that Markdown has a sign for.
+func isPlain(block []byte) bool {
+	p := prefixOf(block)
+	return p == prefix{} && !bytes.HasPrefix(block, []byte("```")) && !bytes.HasPrefix(block, []byte("$$"))
+}
+
 // said is what elements say, without the lines around it on which nothing is seen.
 func said(ctx converter.Context, nodes ...*html.Node) []byte {
 	var out bytes.Buffer

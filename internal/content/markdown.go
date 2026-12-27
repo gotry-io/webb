@@ -114,7 +114,7 @@ func (m *meter) need(bytes int) {
 
 // copied are the elements that the library writes on their own and then into what they are
 // in, most of them with something added to each line.
-var copied = map[string]bool{"blockquote": true, "ul": true, "ol": true, "li": true, "a": true, "table": true,
+var copied = map[string]bool{"blockquote": true, "ul": true, "ol": true, "li": true, "dl": true, "a": true, "table": true,
 	"b": true, "strong": true, "i": true, "em": true, "s": true, "strike": true, "del": true,
 	"h1": true, "h2": true, "h3": true, "h4": true, "h5": true, "h6": true}
 

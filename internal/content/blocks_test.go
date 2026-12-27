@@ -55,3 +55,15 @@ func TestLinesOnWhichNothingIsSeen(t *testing.T) {
 		"a space that is in a line": {"<p>10&nbsp;km&nbsp;<b>a</b></p>", "10\u00a0km\u00a0**a**"},
 	}.try(t)
 }
+
+func TestTermsAndWhatIsSaidOfThem(t *testing.T) {
+	inMarkdown{
+		"pairs": {`<dl><dt>Weight</dt><dd>2 kg</dd><dt>Colors</dt><dd>red</dd><dd><p>blue</p></dd></dl><p>a`,
+			"Weight  \n2 kg\n\nColors  \nred  \nblue\n\na"},
+		"groups": {`<dl><div><dt><b>a</b></dt><dt>b</dt><dd>c</dd></div><div><dt>d</dt></div><div><dt></dt><dd>e</dd></div></dl>`,
+			"**a**  \nb  \nc\n\nd\n\ne"},
+		"longer ones": {`<dl><dt>a<dd><p>b<p>c<dd>d<dt><h3>e</h3><dd>f<dt>g<dd><ul><li>h</ul><dd>- i<dt>j<dd><pre>k</pre></dl>`,
+			"a  \nb\n\nc\n\nd\n\n### e\n\nf\n\ng\n\n- h\n\n\\- i\n\nj\n\n```\nk\n```"},
+		"in one another": {`<dl><dt>a<dd>b<dl><dt>c<dd>d</dl></dl>`, "a  \nb\n\nc  \nd"},
+	}.try(t)
+}

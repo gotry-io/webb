@@ -297,6 +297,7 @@ The Markdown says what a reader of the page sees, as a person would write it dow
 | Numbers that are raised or lowered | The characters for them, as in x², 10⁻³ and H₂O. As plain digits, 10⁶ would be 106 |
 | A table | [A table](#tables), without the columns and the rows that hold nothing in any cell. One that says it is for presentation, holds a table or a displayed formula, or has one column then, lays out the page: its cells become blocks |
 | A numbered list | The numbers that the page shows: `start`, `reversed` and an item's own `value` count, since a text says "see step 7" |
+| Terms and what is said of each (`dl`), such as the data of a product | Lines of one paragraph for a term and what follows it, and an empty line before the next term: "Colors", "red" and "blue" as three paragraphs do not say which of them is the name. What is longer than a paragraph stands below the term |
 | Lines on which nothing is seen, such as a paragraph with a no-break space in it that an editor wrote for the distance | One empty line. In a block of code each line stays |
 | Where a [page of a PDF](documents.md#its-pages) begins | A comment with its number, `<!-- page 12 -->` |
 | A character that Markdown has for a sign, such as `*`, `_`, `[` or `<` | Itself, with a backslash [where it would be one](#signs-in-a-text) |
