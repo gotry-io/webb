@@ -155,11 +155,11 @@ gives `{"version": "2.1", "month": "December 2026", "text": "Version 2.1 Exports
 
 | List | Fields | Key |
 |---|---|---|
-| RSS, Atom and JSON feeds | `id`, `url`, `title`, `author`, `published`, `modified`, `description` | `id`, or else `url`, or else `title` and `published` |
+| RSS, Atom and JSON feeds | `id`, `url`, `title`, `author`, `tags`, `published`, `modified`, `description` | `id`, or else `url`, or else `title` and `published` |
 | Sitemap | `url`, `modified` | `url` |
 | `llms.txt` | `url`, `title`, `description`, `section` | `url` |
 
-- `description` is text: a feed's summary of the entry, or its content when there is none. Times are as the list writes them.
+- `description` is text: a feed's summary of the entry, or its content when there is none. Times are as the list writes them. `tags` is a list, of what a feed calls categories or subjects.
 - An index of sitemaps lists sitemaps, and these are its entries.
 - `llms.txt` is known by its form and not by its name: Markdown or plain text that begins with a heading. Its entries are the list items that begin with a link, and `section` is the heading of the second level they stand under.
 - `key` may name others of these fields, for a feed that gives its entries a new identifier each time.

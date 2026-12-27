@@ -9,6 +9,7 @@ import (
 	"html"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -42,6 +43,7 @@ func isFeed(body []byte) bool {
 type Entry struct {
 	ID, Link            string
 	Title, Author       string
+	Tags                []string // each once
 	Published, Modified string
 	Summary, Content    string // HTML
 }
@@ -156,7 +158,7 @@ func xmlFeed(ctx context.Context, body []byte) (*feed, error) {
 			f.entries = append(f.entries, Entry{
 				ID: line(e.at("id")), Link: atomLink(e),
 				Title: plain(atomText(e.at("title"))), Author: plain(e.at("author", "name").content()),
-				Published: line(e.at("published")), Modified: line(e.at("updated")),
+				Tags: atomTags(e), Published: line(e.at("published")), Modified: line(e.at("updated")),
 				Summary: markup(e.at("summary")), Content: markup(e.at("content")),
 			})
 		}
@@ -175,11 +177,42 @@ func xmlFeed(ctx context.Context, body []byte) (*feed, error) {
 		f.entries = append(f.entries, Entry{
 			ID: cmp.Or(line(e.at("guid")), e.get("about")), Link: rssLink(e),
 			Title: plain(e.at("title").content()), Author: plain(cmp.Or(line(e.at("creator")), line(e.at("author")))),
-			Published: cmp.Or(line(e.at("pubDate")), line(e.at("date"))),
-			Summary:   e.at("description").content(), Content: e.at("encoded").content(),
+			Tags: rssTags(e), Published: cmp.Or(line(e.at("pubDate")), line(e.at("date"))),
+			Summary: e.at("description").content(), Content: e.at("encoded").content(),
 		})
 	}
 	return f, nil
+}
+
+// rssTags are an item's categories, which RDF calls its subjects.
+func rssTags(n *node) []string {
+	var tags []string
+	for _, name := range []string{"category", "subject"} {
+		for c := range n.all(name) {
+			tags = append(tags, plain(c.content()))
+		}
+	}
+	return each(tags)
+}
+
+// atomTags are an entry's categories as people are to read them.
+func atomTags(n *node) []string {
+	var tags []string
+	for c := range n.all("category") {
+		tags = append(tags, oneLine(cmp.Or(c.get("label"), c.get("term"))))
+	}
+	return each(tags)
+}
+
+// each are the tags that say something, each once however it is written.
+func each(tags []string) []string {
+	seen := map[string]bool{"": true}
+	return slices.DeleteFunc(tags, func(tag string) bool {
+		tag = strings.ToLower(tag)
+		had := seen[tag]
+		seen[tag] = true
+		return had
+	})
 }
 
 // line is an element's text without the space around it.
@@ -295,6 +328,7 @@ func jsonFeed(body []byte) (*feed, error) {
 			Authors   list[struct {
 				Name string `json:"name"`
 			}] `json:"authors"`
+			Tags list[string] `json:"tags"`
 		}] `json:"items"`
 	}
 	if err := json.Unmarshal(body, &read); err != nil {
@@ -316,6 +350,10 @@ func jsonFeed(body []byte) (*feed, error) {
 			names = append(names, a.Name)
 		}
 		e.Author = oneLine(strings.Join(names, ", "))
+		for _, tag := range i.Tags {
+			e.Tags = append(e.Tags, oneLine(tag))
+		}
+		e.Tags = each(e.Tags)
 		f.entries = append(f.entries, e)
 	}
 	return f, nil

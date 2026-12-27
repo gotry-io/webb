@@ -11,9 +11,9 @@ func TestListsThatNeedNoRule(t *testing.T) {
 	for _, c := range []struct{ name, body, contentType, want, keys string }{
 		{"RSS", `<rss><channel><title>News</title>
 			<item><guid isPermaLink="false">17</guid><link>/1</link><title>One</title><pubDate>Wed, 04 Mar 2026 10:00:00 GMT</pubDate><description>&lt;p&gt;In&lt;/p&gt;&lt;p&gt;short&lt;/p&gt;</description></item>
-			<item><link>https://example.com/2</link></item>
+			<item><link>https://example.com/2</link><category>API</category><category>A &amp;amp; B</category></item>
 			<item><title>Down</title><pubDate>today</pubDate></item><item><title>Down</title></item></channel></rss>`, "application/rss+xml",
-			`[{"description":"In short","id":"17","published":"Wed, 04 Mar 2026 10:00:00 GMT","title":"One","url":"https://example.com/1"},{"url":"https://example.com/2"},{"published":"today","title":"Down"},{"title":"Down"}]`,
+			`[{"description":"In short","id":"17","published":"Wed, 04 Mar 2026 10:00:00 GMT","title":"One","url":"https://example.com/1"},{"tags":["API","A & B"],"url":"https://example.com/2"},{"published":"today","title":"Down"},{"title":"Down"}]`,
 			"17\nhttps://example.com/2\n" + `["Down","today"]` + "\n" + `["Down",null]`},
 		{"Atom", `<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>tag:1</id><title>v1.0</title><link href="/v1"/><updated>2026-03-04</updated><author><name>Ann</name></author><content type="html">&lt;b&gt;New&lt;/b&gt;</content></entry></feed>`, "text/xml",
 			`[{"author":"Ann","description":"New","id":"tag:1","modified":"2026-03-04","title":"v1.0","url":"https://example.com/v1"}]`, "tag:1"},

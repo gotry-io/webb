@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -19,20 +20,21 @@ func TestEntriesOfFeeds(t *testing.T) {
 	}{
 		{"RSS", `<rss xmlns:dc="d" xmlns:content="c"><channel><item><title>A &amp;amp;
 			B</title><link> https://example.com/1 </link><guid isPermaLink="false"> 17 </guid>
-			<pubDate>Wed, 04 Mar 2026 10:00:00 GMT</pubDate><dc:creator>Ann</dc:creator><description>Short</description><content:encoded>&lt;p&gt;Long&lt;/p&gt;</content:encoded></item></channel></rss>`,
-			Entry{ID: "17", Link: "https://example.com/1", Title: "A & B", Author: "Ann", Published: "Wed, 04 Mar 2026 10:00:00 GMT", Summary: "Short", Content: "<p>Long</p>"}},
+			<pubDate>Wed, 04 Mar 2026 10:00:00 GMT</pubDate><dc:creator>Ann</dc:creator><category> New
+			models </category><category domain="d">AI &amp;amp; You</category><category/><category>new models</category><dc:subject>API</dc:subject><description>Short</description><content:encoded>&lt;p&gt;Long&lt;/p&gt;</content:encoded></item></channel></rss>`,
+			Entry{ID: "17", Link: "https://example.com/1", Title: "A & B", Author: "Ann", Tags: []string{"New models", "AI & You", "API"}, Published: "Wed, 04 Mar 2026 10:00:00 GMT", Summary: "Short", Content: "<p>Long</p>"}},
 		{"Atom", `<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>tag:1</id><title>1 &lt; 2</title><link rel="self" href="/x"/><link href="/1"/>
-			<published>2026-03-04</published><updated>2026-03-05</updated><author><name>Ann</name></author><summary>a &lt; b</summary><content type="html">&lt;p&gt;Long&lt;/p&gt;</content></entry></feed>`,
-			Entry{ID: "tag:1", Link: "/1", Title: "1 < 2", Author: "Ann", Published: "2026-03-04", Modified: "2026-03-05", Summary: "a &lt; b", Content: "<p>Long</p>"}},
+			<published>2026-03-04</published><updated>2026-03-05</updated><author><name>Ann</name></author><category term="new-models" label="New models"/><category term="API"/><summary>a &lt; b</summary><content type="html">&lt;p&gt;Long&lt;/p&gt;</content></entry></feed>`,
+			Entry{ID: "tag:1", Link: "/1", Title: "1 < 2", Author: "Ann", Tags: []string{"New models", "API"}, Published: "2026-03-04", Modified: "2026-03-05", Summary: "a &lt; b", Content: "<p>Long</p>"}},
 		{"RDF", `<rdf:RDF xmlns:rdf="r" xmlns:dc="d"><channel/><item rdf:about="https://example.com/1"><title>One</title><dc:date>2026</dc:date></item></rdf:RDF>`,
 			Entry{ID: "https://example.com/1", Title: "One", Published: "2026"}},
-		{"JSON Feed", `{"version":"https://jsonfeed.org/version/1.1","items":[{"id":"a","url":"https://example.com/1","title":"<One>","summary":"a < b","content_text":"c","date_modified":"2026-03-05","authors":[{"name":"Ann"},{"name":"Bo"}]}]}`,
-			Entry{ID: "a", Link: "https://example.com/1", Title: "<One>", Author: "Ann, Bo", Modified: "2026-03-05", Summary: "<p>a &lt; b</p>", Content: "<p>c</p>"}},
+		{"JSON Feed", `{"version":"https://jsonfeed.org/version/1.1","items":[{"id":"a","url":"https://example.com/1","title":"<One>","summary":"a < b","content_text":"c","date_modified":"2026-03-05","authors":[{"name":"Ann"},{"name":"Bo"}],"tags":["API",""," b "]}]}`,
+			Entry{ID: "a", Link: "https://example.com/1", Title: "<One>", Author: "Ann, Bo", Tags: []string{"API", "b"}, Modified: "2026-03-05", Summary: "<p>a &lt; b</p>", Content: "<p>c</p>"}},
 		{"JSON Feed with a number for an identifier", `{"version":"https://jsonfeed.org/version/1","items":[{"id":12345678901234567890}]}`,
 			Entry{ID: "12345678901234567890"}},
 	} {
 		got, err := EntriesOf(t.Context(), []byte(c.body), KindOf([]byte(c.body), ""))
-		if err != nil || len(got) != 1 || got[0] != c.want {
+		if err != nil || len(got) != 1 || !reflect.DeepEqual(got[0], c.want) {
 			t.Errorf("%s: got %+v, %v, want %+v", c.name, got, err, c.want)
 		}
 	}
