@@ -56,8 +56,11 @@ func (c Crawler) Map(ctx context.Context, start *url.URL, o MapOptions) (*Listin
 			links = append(links, content.Link{URL: u.String()})
 		}
 	}
-	if err != nil && len(links) == 1 {
+	if err != nil && len(r.unique(links[1:])) == 0 {
 		return nil, err
+	}
+	if failure.Is(err, failure.NotFound) {
+		links = links[1:] // which a mistyped address is none of
 	}
 	if page != nil {
 		links = append(links, page.Anchors...)

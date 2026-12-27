@@ -739,6 +739,17 @@ func TestMap(t *testing.T) {
 			t.Errorf("%s: %d are left, want %d", name, found.Left, test.left)
 		}
 	}
+	o := MapDefaults()
+	if err := o.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := c.Map(t.Context(), parse(t, f.URL+"/lost"), o); !failure.Is(err, failure.NotFound) {
+		t.Errorf("a page that is not there: %+v, %v", found, err)
+	}
+	o.Scope = ScopeHost
+	if found, err := c.Map(t.Context(), parse(t, f.URL+"/lost"), o); err != nil || len(found.Links) != 2 {
+		t.Errorf("the host of a page that is not there: %+v, %v; want what the sitemap lists", found, err)
+	}
 }
 
 func TestOptions(t *testing.T) {
