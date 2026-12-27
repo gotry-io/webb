@@ -169,9 +169,9 @@ func (c Crawler) Read(ctx context.Context, at string, o scrape.Options) (*scrape
 	if err != nil {
 		return nil, err
 	}
-	page.Model, err = c.Model.Page(ctx, page.Title, page.Markdown, o.Ask, o.Summary)
+	page.Model, err = c.Model.Page(ctx, page.Title, page.Text(), o.Ask, o.Summary)
 	if !slices.Contains(o.Formats, scrape.Markdown) {
-		page.Markdown = ""
+		page.Markdown = nil
 	}
 	return page, err
 }

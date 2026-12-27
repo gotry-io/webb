@@ -178,7 +178,7 @@ func write(w io.Writer, d scrape.Document, parts []string) error {
 	if len(parts) != 1 {
 		return writeJSON(w, d)
 	}
-	text := d.Markdown
+	text := d.Text()
 	switch parts[0] {
 	case productPart:
 		return writeJSON(w, d.Product)

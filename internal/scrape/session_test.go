@@ -114,7 +114,7 @@ func TestAPageThatLedToALogin(t *testing.T) {
 	s, _ := members(t)
 	for path, warned := range map[string]bool{"/ended": true, "/users/sign_in": false, "/ended/2": false, "/old": false, "/reports": false} {
 		page, err := read(t, nil, s.URL+path, nil)
-		if err != nil || page.Markdown == "" {
+		if err != nil || page.Text() == "" {
 			t.Errorf("%s: %+v, %v", path, page, err)
 			continue
 		}
@@ -137,14 +137,14 @@ func TestWhosePageItIs(t *testing.T) {
 	}
 
 	page, l, err := get(s.URL+"/reports", with("work"))
-	if err != nil || page.Session != "work" || !strings.Contains(page.Markdown, "for sid=s1") {
+	if err != nil || page.Session != "work" || !strings.Contains(page.Text(), "for sid=s1") {
 		t.Fatalf("a page of the session's: %+v, %v", page, err)
 	}
 	if now := l.sends(t, "work", s.URL+"/"); now != "sid=s2" {
 		t.Errorf("renewed, it sends %q", now)
 	}
 	page, _, err = get(s.URL+"/reports", nil)
-	if err != nil || page.Session != "" || strings.Contains(page.Markdown, "sid") {
+	if err != nil || page.Session != "" || strings.Contains(page.Text(), "sid") {
 		t.Errorf("a page without one: %+v, %v", page, err)
 	}
 	for _, path := range []string{"/old", "/settings", "/form", "/users/sign_in"} {
@@ -179,7 +179,7 @@ func TestWhosePageItIs(t *testing.T) {
 		t.Errorf("a page of another host: %v", err)
 	}
 	page, _, err = get(elsewhere+"/reports", func(o *Options) { o.Session, o.Found = "work", true })
-	if err != nil || page.Session != "" || strings.Contains(page.Markdown, "sid") {
+	if err != nil || page.Session != "" || strings.Contains(page.Text(), "sid") {
 		t.Errorf("a page of another host that was found: %+v, %v", page, err)
 	}
 	if _, _, err := get(s.URL+"/reports", with("none")); !failure.Is(err, failure.Session) {
@@ -204,7 +204,7 @@ func TestAProxyByName(t *testing.T) {
 		return o
 	}
 	page, err := readWith(t, r, s.URL+"/page", func(o *Options) { o.Proxy = "berlin" })
-	if err != nil || page.Markdown != "from Berlin" {
+	if err != nil || page.Text() != "from Berlin" {
 		t.Errorf("%+v, %v", page, err)
 	}
 	if err := r.Allows(t.Context(), with("berlin"), s.URL); err != nil {
@@ -309,11 +309,11 @@ func TestASessionInTwoWays(t *testing.T) {
 	const mine = "<h1>From the browser</h1><p>Text of mine</p>"
 
 	b := &shower{show: shows(s.URL+"/reports", mine, nil, nil)}
-	if page, err := get(local, b, "/reports"); err != nil || b.shown != 1 || !strings.Contains(page.Markdown, "From the browser") {
+	if page, err := get(local, b, "/reports"); err != nil || b.shown != 1 || !strings.Contains(page.Text(), "From the browser") {
 		t.Errorf("with local storage: shown %d times, %+v, %v", b.shown, page, err)
 	}
 	b = &shower{show: shows(s.URL+"/reports", mine, nil, nil)}
-	if page, err := get("", b, "/reports"); err != nil || b.shown != 0 || !strings.Contains(page.Markdown, "Reports") {
+	if page, err := get("", b, "/reports"); err != nil || b.shown != 0 || !strings.Contains(page.Text(), "Reports") {
 		t.Errorf("without: shown %d times, %+v, %v", b.shown, page, err)
 	}
 	if page, err := get(local, nil, "/reports"); err != nil || !strings.Contains(page.Warning, "local storage") {

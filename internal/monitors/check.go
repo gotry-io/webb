@@ -253,7 +253,7 @@ func (c *check) took(r site.Result) error {
 	if r.Err != nil {
 		return c.failed(p, r.Err)
 	}
-	if len(r.Page.Markdown) > compare.MaxMarkdown {
+	if len(r.Page.Text()) > compare.MaxMarkdown {
 		return c.failed(p, failure.New(failure.TooLarge, "the page's Markdown is larger than %d MB, and is not compared", compare.MaxMarkdown>>20))
 	}
 	if p.Held != nil && p.Asked == c.asked && p.Made != c.made {
@@ -354,7 +354,7 @@ func (c *check) whole(page *scrape.Page) error {
 	if err != nil {
 		return c.ctx.Err()
 	}
-	if page.Markdown == "" {
+	if page.Text() == "" {
 		page.Warning = all.Warning // which said that there is none
 	}
 	page.Markdown, page.Whole = all.Markdown, all.Whole

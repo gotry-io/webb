@@ -222,7 +222,7 @@ func words(d *scrape.Document) string {
 	if b.Len() > 0 {
 		b.WriteString("\n")
 	}
-	return b.String() + d.Markdown
+	return b.String() + d.Text()
 }
 
 func scrapePage(ctx context.Context, c *call) ([]block, error) {

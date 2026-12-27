@@ -78,7 +78,7 @@ func TestTheFilesForgetACrawlsOptions(t *testing.T) {
 }
 
 func result(url, final, markdown string) site.Result {
-	return site.Result{Target: site.Target{URL: url}, Page: &scrape.Page{Document: scrape.Document{URL: url, FinalURL: final, Markdown: markdown}}}
+	return site.Result{Target: site.Target{URL: url}, Page: &scrape.Page{Document: scrape.Document{URL: url, FinalURL: final, Markdown: &markdown}}}
 }
 
 func check(t *testing.T, err error) {

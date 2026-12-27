@@ -36,7 +36,7 @@ type Document struct {
 	ReadAt      time.Time `json:"read_at"`
 	content.Metadata
 	PDFPages   int      `json:"pdf_pages,omitempty"` // that a PDF has
-	Markdown   string   `json:"markdown,omitempty"`
+	Markdown   *string  `json:"markdown,omitzero"`   // nil when it was not asked for
 	HTML       string   `json:"html,omitempty"`
 	Raw        string   `json:"raw,omitempty"`
 	Links      []string `json:"links,omitzero"` // empty and not nil when a page has none
@@ -52,6 +52,14 @@ type Document struct {
 
 	Session string `json:"session,omitempty"` // that it was read with
 	Warning string `json:"warning,omitempty"`
+}
+
+// Text is the Markdown, empty when it is or when none was asked for.
+func (d *Document) Text() string {
+	if d.Markdown == nil {
+		return ""
+	}
+	return *d.Markdown
 }
 
 // A PNG is a data URL in JSON.
@@ -549,6 +557,9 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 		page.HTML = c.HTML
 	}
 	if o.wants(Raw) {
+		if len(resp.Body) == 0 {
+			return nil, h, failure.New(failure.Empty, "the answer holds nothing").WithStatus(resp.Status)
+		}
 		if kind != "" && !kind.Text() {
 			page.Raw = string(body)
 		} else {
@@ -607,10 +618,11 @@ func place(u *url.URL) string {
 // choose gives the page those lines of its Markdown that count. That no line has what is to be
 // included is an answer, and that nothing is left of a page is none.
 func (p *Page) choose(ctx context.Context, markdown string, lines *content.Choice) (err error) {
-	if p.Markdown = markdown; lines == nil {
+	p.Markdown = &markdown
+	if lines == nil {
 		return nil
 	}
-	if p.Markdown, p.Lines, err = lines.Of(ctx, markdown); err != nil || p.Markdown != "" {
+	if markdown, p.Lines, err = lines.Of(ctx, markdown); err != nil || markdown != "" {
 		return err
 	}
 	if !lines.Includes() {

@@ -14,7 +14,7 @@ import (
 
 // said is what a page says, in the form it is compared in.
 func said(page *scrape.Page) compare.Content {
-	c := compare.Content{At: page.ReadAt, Markdown: page.Markdown, Fields: valuesOf(page)}
+	c := compare.Content{At: page.ReadAt, Markdown: page.Text(), Fields: valuesOf(page)}
 	if page.Entries != nil {
 		c.Entries = make([]compare.Entry, len(page.Entries))
 	}
@@ -28,7 +28,7 @@ func said(page *scrape.Page) compare.Content {
 // what it said when it was read for the first time in this check, nil when it was not. What
 // nothing is held of has changed. An error that is a failure is the page's.
 func (c *check) compared(p *store.Watched, before jsontext.Value, page *scrape.Page) (now compare.Content, r compare.Result, err error) {
-	if page.Picture != nil || len(p.Held)+len(before)+len(page.Markdown) > content.LargeBytes {
+	if page.Picture != nil || len(p.Held)+len(before)+len(page.Text()) > content.LargeBytes {
 		done, err := c.turn(c.ctx)
 		if err != nil {
 			return now, r, err

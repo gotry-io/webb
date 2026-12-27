@@ -34,12 +34,12 @@ func TestAPageWithAConsentBanner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page.ConsentBanner != "#cookies" || page.Warning != "" || strings.Contains(page.Markdown+page.HTML, "cookies") || len(page.Links) != 0 || !strings.Contains(page.Raw, banner) {
-		t.Errorf("%q, %q, %q, %s", page.ConsentBanner, page.Warning, page.Links, page.Markdown)
+	if page.ConsentBanner != "#cookies" || page.Warning != "" || strings.Contains(page.Text()+page.HTML, "cookies") || len(page.Links) != 0 || !strings.Contains(page.Raw, banner) {
+		t.Errorf("%q, %q, %q, %s", page.ConsentBanner, page.Warning, page.Links, page.Text())
 	}
 
 	page, err = read(t, &asker{stub{page: part + banner}}, at, func(o *Options) { all(o); o.Banners = true })
-	if err != nil || !strings.Contains(page.Markdown, "We use cookies.") {
+	if err != nil || !strings.Contains(page.Text(), "We use cookies.") {
 		t.Errorf("a banner that belongs to the page: %v, %+v", err, page)
 	}
 

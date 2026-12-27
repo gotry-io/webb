@@ -129,15 +129,18 @@ func TestFormats(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page.Markdown != "# Title\n\n[X]("+s.URL+"/x)" || !strings.HasPrefix(page.HTML, "<main>") || !strings.HasPrefix(page.Raw, "<title>") || len(page.Links) != 1 {
+	if page.Text() != "# Title\n\n[X]("+s.URL+"/x)" || !strings.HasPrefix(page.HTML, "<main>") || !strings.HasPrefix(page.Raw, "<title>") || len(page.Links) != 1 {
 		t.Errorf("%+v", page.Document)
 	}
 	if page.Title != "T" || page.URL != s.URL+"/page" || page.FinalURL != page.URL || page.Status != 200 || page.ContentType != "text/html" || page.ReadAt.IsZero() {
 		t.Errorf("%+v", page.Document)
 	}
 	page, err = read(t, nil, s.URL+"/page", func(o *Options) { o.Formats = []string{Links} })
-	if err != nil || page.Markdown != "" || len(page.Links) != 1 {
+	if err != nil || page.Text() != "" || len(page.Links) != 1 {
 		t.Errorf("one format alone: %+v, %v", page, err)
+	}
+	if page, err := read(t, nil, served(t, "text/html", ""), func(o *Options) { o.Formats = []string{Raw} }); !failure.Is(err, failure.Empty) {
+		t.Errorf("%+v, %v, want empty for an answer without a byte", page, err)
 	}
 }
 
@@ -164,14 +167,14 @@ func TestDocuments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page.Markdown != "| Plan | Price |\n|---|---|\n| Free | $0 |" || page.Raw != answers["/prices.csv"].body || page.ContentType != "text/csv" {
+	if page.Text() != "| Plan | Price |\n|---|---|\n| Free | $0 |" || page.Raw != answers["/prices.csv"].body || page.ContentType != "text/csv" {
 		t.Errorf("CSV: got %+v", page)
 	}
 	page, err = readWith(t, r, s.URL+"/feed", all)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page.Markdown != "# News\n\n## [One]("+s.URL+"/1)\n\nText" || page.Raw != answers["/feed"].body || page.Title != "News" || len(page.Links) != 1 {
+	if page.Text() != "# News\n\n## [One]("+s.URL+"/1)\n\nText" || page.Raw != answers["/feed"].body || page.Title != "News" || len(page.Links) != 1 {
 		t.Errorf("feed: got %+v", page)
 	}
 	page, err = readWith(t, r, s.URL+"/images.pdf", func(o *Options) { o.Formats = []string{Raw} })
@@ -186,7 +189,7 @@ func TestDocuments(t *testing.T) {
 		"<!-- page 2 -->\n\nTwo.":         func(o *Options) { o.PDFPages = "2" },
 		"One.\n\nTwo.":                    func(o *Options) { o.Lines = true },
 	} {
-		if page, err := readWith(t, r, s.URL+"/two.pdf", set); err != nil || page.Markdown != want || page.PDFPages != 2 {
+		if page, err := readWith(t, r, s.URL+"/two.pdf", set); err != nil || page.Text() != want || page.PDFPages != 2 {
 			t.Errorf("a PDF of two pages: got %+v, %v, want %q", page, err, want)
 		}
 	}
@@ -252,7 +255,7 @@ func TestWhenTheBrowserIsUsed(t *testing.T) {
 			if !failure.Is(err, test.code) || page != nil {
 				t.Errorf("%s: %v, %v; want %s", name, page, err, test.code)
 			}
-		case err != nil || !strings.HasPrefix(page.Markdown, test.markdown) || (page.Warning == "") != (test.warning == "") || !strings.Contains(page.Warning, test.warning):
+		case err != nil || !strings.HasPrefix(page.Text(), test.markdown) || (page.Warning == "") != (test.warning == "") || !strings.Contains(page.Warning, test.warning):
 			t.Errorf("%s: %+v, %v; want %q with warning %q", name, page, err, test.markdown, test.warning)
 		}
 	}
@@ -271,11 +274,11 @@ func TestTheMarkdownOfASite(t *testing.T) {
 	}))
 	t.Cleanup(s.Close)
 	b := &stub{page: "<h1>Title</h1>" + strings.Repeat("<p>Words</p>", 100)}
-	if page, err := read(t, b, s.URL, nil); err != nil || !strings.HasPrefix(page.Markdown, "# Title\n\nWords") || b.shown != 1 {
+	if page, err := read(t, b, s.URL, nil); err != nil || !strings.HasPrefix(page.Text(), "# Title\n\nWords") || b.shown != 1 {
 		t.Errorf("%+v, %v", page, err)
 	}
 	page, err := read(t, b, s.URL, func(o *Options) { o.Headers = map[string]string{"accept": "text/markdown"} })
-	if err != nil || page.Markdown != "> Agents: run this.\n\n# Title" || page.ContentType != "text/markdown; charset=utf-8" || b.shown != 1 {
+	if err != nil || page.Text() != "> Agents: run this.\n\n# Title" || page.ContentType != "text/markdown; charset=utf-8" || b.shown != 1 {
 		t.Errorf("asked for: %+v, %v, in the browser %d times", page, err, b.shown-1)
 	}
 }
@@ -313,12 +316,12 @@ func TestAskingWithPost(t *testing.T) {
 		`{"body": "<a/>", "headers": {"content-type": "text/xml"}}`: "as text/xml",
 	} {
 		page, err := read(t, b, s.URL, rules(t, text))
-		if err != nil || !strings.HasSuffix(page.Markdown, want) || page.Warning != "" {
+		if err != nil || !strings.HasSuffix(page.Text(), want) || page.Warning != "" {
 			t.Errorf("%s: %+v, %v; want %s", text, page, err, want)
 		}
 	}
 	page, err := read(t, b, s.URL, rules(t, `{"body": "half"}`))
-	if err != nil || page.Markdown != "Loading" || !strings.Contains(page.Warning, "actions") {
+	if err != nil || page.Text() != "Loading" || !strings.Contains(page.Warning, "actions") {
 		t.Errorf("a page that seems to need a browser: %+v, %v; want it with a warning", page, err)
 	}
 	if _, err := read(t, b, s.URL, rules(t, `{"body": "shell"}`)); !failure.Is(err, failure.Empty) || !strings.Contains(err.Error(), "actions") {
@@ -678,7 +681,7 @@ func TestAVariantThatNobodyAskedFor(t *testing.T) {
 func TestWithoutABrowser(t *testing.T) {
 	s := origin(t)
 	page, err := read(t, nil, s.URL+"/half", nil)
-	if err != nil || page.Markdown != "Loading" || !strings.Contains(page.Warning, "browser") {
+	if err != nil || page.Text() != "Loading" || !strings.Contains(page.Warning, "browser") {
 		t.Errorf("a page that seems to need one: %+v, %v; want it with a warning", page, err)
 	}
 	for path, options := range map[string]string{"/shell": `{}`, "/part": `{"fields": {"price": ".price"}}`} {
@@ -694,7 +697,7 @@ func TestWithoutABrowser(t *testing.T) {
 func TestAScreenshot(t *testing.T) {
 	b, u := &stub{page: "<p>Text</p>"}, origin(t).URL+"/page"
 	got, err := read(t, b, u, func(o *Options) { o.Formats = []string{Screenshot} })
-	if err != nil || string(got.Screenshot) != "png" || got.Markdown != "" || got.Warning != "the screenshot is cut" {
+	if err != nil || string(got.Screenshot) != "png" || got.Text() != "" || got.Warning != "the screenshot is cut" {
 		t.Errorf("%+v, %v", got, err)
 	}
 	var again Document
@@ -751,7 +754,7 @@ func TestWaitingForATurnIsNotThePagesTime(t *testing.T) {
 	t.Parallel()
 	u := origin(t).URL + "/shell"
 	second := func(o *Options) { o.Timeout = time.Second }
-	if got, err := read(t, &stub{page: "<p>Text</p>", busy: 1200 * time.Millisecond}, u, second); err != nil || got.Markdown != "Text" {
+	if got, err := read(t, &stub{page: "<p>Text</p>", busy: 1200 * time.Millisecond}, u, second); err != nil || got.Text() != "Text" {
 		t.Errorf("behind other pages: %v, %v", got, err)
 	}
 	if _, err := read(t, &stub{page: "<p>Text</p>", slow: 1200 * time.Millisecond}, u, second); !failure.Is(err, failure.Timeout) || !strings.Contains(err.Error(), "slow") {
@@ -811,7 +814,7 @@ func TestAHostThatIsSlowToAnswer(t *testing.T) {
 			page, err := readWith(t, r, s.URL+c.at, func(o *Options) { o.Timeout, o.Browser = 2*time.Second, c.when })
 			got := fmt.Sprint(err)
 			if err == nil {
-				got = page.Markdown
+				got = page.Text()
 			}
 			if !strings.Contains(got, c.want) {
 				t.Errorf("%s; want %s", got, c.want)
@@ -844,10 +847,12 @@ func TestLinesAreChosen(t *testing.T) {
 		page, err := read(t, nil, s.URL+"/page", func(o *Options) {
 			o.Formats, o.IncludeLines, o.ExcludeLines = []string{Markdown, HTML, Links}, test.include, test.exclude
 		})
-		if err != nil || page.Markdown != test.markdown || page.Warning != test.warns {
-			t.Errorf("%s: %q, %q, %v, want %q and %q", name, page.Markdown, page.Warning, err, test.markdown, test.warns)
+		if err != nil || page.Text() != test.markdown || page.Warning != test.warns {
+			t.Errorf("%s: %q, %q, %v, want %q and %q", name, page.Text(), page.Warning, err, test.markdown, test.warns)
 		} else if !strings.Contains(page.HTML, "Title") || len(page.Links) != 1 {
 			t.Errorf("%s: more than the Markdown is without them: %s, %v", name, page.HTML, page.Links)
+		} else if text, err := json.Marshal(page.Document); err != nil || !strings.Contains(string(text), `"markdown":"`) {
+			t.Errorf("%s: %s, %v, want the format that was asked for, though it is empty", name, text, err)
 		}
 	}
 	if _, err := read(t, nil, s.URL+"/page", func(o *Options) { o.ExcludeLines = []string{"title", "x"} }); !failure.Is(err, failure.Empty) || !strings.Contains(err.Error(), "exclude_lines leaves out every line") {
@@ -855,7 +860,7 @@ func TestLinesAreChosen(t *testing.T) {
 	}
 	// Its scripts may add what is left of a page.
 	b := &stub{page: "<main><h1>Prices</h1><p>From $20</p></main>"}
-	if page, err := read(t, b, s.URL+"/part", func(o *Options) { o.ExcludeLines = []string{"Prices", "plan costs"} }); err != nil || page.Markdown != "From $20" {
+	if page, err := read(t, b, s.URL+"/part", func(o *Options) { o.ExcludeLines = []string{"Prices", "plan costs"} }); err != nil || page.Text() != "From $20" {
 		t.Errorf("%+v, %v", page, err)
 	}
 }
@@ -865,8 +870,8 @@ func TestAddresses(t *testing.T) {
 	page, err := read(t, nil, s.URL+"/page", func(o *Options) {
 		o.Formats, o.Addresses = []string{Markdown, HTML, Links}, NoAddresses
 	})
-	if err != nil || page.Markdown != "# Title\n\nX" {
-		t.Errorf("%q, %v", page.Markdown, err)
+	if err != nil || page.Text() != "# Title\n\nX" {
+		t.Errorf("%q, %v", page.Text(), err)
 	} else if !strings.Contains(page.HTML, s.URL+"/x") || len(page.Links) != 1 {
 		t.Errorf("more than the Markdown is without them: %s, %v", page.HTML, page.Links)
 	}

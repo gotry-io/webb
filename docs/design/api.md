@@ -162,7 +162,7 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
 | `title`, `description`, `language`, `author`, `site_name`, `image`, `canonical_url` | What the page says about itself, if it does |
 | `published`, `modified` | When the page says it was, in the page's own writing |
 | `pdf_pages` | How many pages a PDF has |
-| `markdown`, `html`, `raw`, `links`, `screenshot` | The formats asked for. A screenshot is a PNG as a `data:` address |
+| `markdown`, `html`, `raw`, `links`, `screenshot` | The formats asked for, each there even when it is empty. A screenshot is a PNG as a `data:` address |
 | `product` | The page's [product](products.md): its `name`, `price`, `price_to`, `currency` and `availability`, as far as the page says them |
 | `fields` | The values asked for, by name. One that the page does not have is `null` |
 | `entries` | The list asked for, in the page's order, each entry with its fields |

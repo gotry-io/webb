@@ -867,13 +867,13 @@ func TestAPageAndAModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if said := page.Model; said == nil || said.Name != model.FakeName || string(said.Answer) != `{"asked":"The price"}` || said.Summary != "About Plans" || said.Tokens() != 107 || page.Markdown != "" || page.Title != "Plans" {
+	if said := page.Model; said == nil || said.Name != model.FakeName || string(said.Answer) != `{"asked":"The price"}` || said.Summary != "About Plans" || said.Tokens() != 107 || page.Text() != "" || page.Title != "Plans" {
 		t.Errorf("%+v, %+v", page.Document, said)
 	}
 	if told := fake.Told(); len(told) != 1 || told[0] != "# Plans\n\n$20 a month" {
 		t.Errorf("the model was told %q", told)
 	}
-	if page, err := c.Read(t.Context(), f.URL, of(scrape.Markdown)); err != nil || page.Markdown == "" || page.Model.Answer != nil {
+	if page, err := c.Read(t.Context(), f.URL, of(scrape.Markdown)); err != nil || page.Text() == "" || page.Model.Answer != nil {
 		t.Errorf("with the page's Markdown: %+v, %v", page, err)
 	}
 
@@ -926,7 +926,7 @@ func TestACrawlAndAModel(t *testing.T) {
 		t.Errorf("failures: %v, and the model was told %q", failed, m.Told())
 	}
 	for _, r := range log.results {
-		if r.Page.Model == nil || r.Page.Markdown != "" {
+		if r.Page.Model == nil || r.Page.Text() != "" {
 			t.Errorf("%+v", r.Page.Document)
 		}
 	}
