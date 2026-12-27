@@ -2366,8 +2366,8 @@
             "properties": {
               "name": {"type": "string"},
               "state": {"type": "string", "enum": ["active", "checking", "paused"]},
-              "page_count": {"type": "integer", "description": "How many pages it holds"},
-              "failed_count": {"type": "integer", "description": "How many pages could not be read the last time, those among them that it does not hold yet"},
+              "page_count": {"type": "integer", "description": "How many pages it watches"},
+              "failed_count": {"type": "integer", "description": "How many of them could not be read the last time"},
               "error": {"$ref": "#/components/schemas/Failure", "description": "Why its site could not be read at all"},
               "undelivered": {
                 "type": "array",

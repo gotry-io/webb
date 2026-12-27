@@ -417,7 +417,7 @@ func TestAPageThatCannotBeRead(t *testing.T) {
 	b.want("once", b.comes("m"), "")
 	b.want("a page that was never read, the third time", b.comes("m"), "failed /never refused")
 	b.want("the third time", b.comes("m"), "failed /a http_error")
-	if m := b.monitor("m"); m.Failing != 2 || m.Pages != 1 {
+	if m := b.monitor("m"); m.Failing != 2 || m.Pages != 2 {
 		t.Errorf("%+v", m)
 	}
 	// Both are read less and less often, up to once a day, and the monitor waits for them.

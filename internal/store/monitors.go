@@ -22,8 +22,8 @@ type Monitor struct {
 	Found      int64     // the last change its checks have found that ended
 
 	// How it stands.
-	Pages   int
-	Failing int
+	Pages   int            // it watches, without those removed
+	Failing int            // of these, could not be read the last time
 	Checked time.Time      // when its last check ended, zero before the first
 	Failure *failure.Error // why its site could not be read in that
 }
@@ -197,7 +197,7 @@ func (s *Store) PutMonitor(ctx context.Context, name string, definition json.Raw
 }
 
 const monitorColumns = `SELECT name, definition, paused, created, due, settled, failures, found,
-	(SELECT count(*) FROM pages WHERE monitor = name AND held IS NOT NULL AND state <> 'removed'),
+	(SELECT count(*) FROM pages WHERE monitor = name AND state <> 'removed'),
 	(SELECT count(*) FROM pages WHERE monitor = name AND state = 'failed'),
 	coalesce((SELECT ended FROM checks WHERE monitor = name ORDER BY id DESC LIMIT 1), 0),
 	(SELECT error FROM checks WHERE monitor = name ORDER BY id DESC LIMIT 1)

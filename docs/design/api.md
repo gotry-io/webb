@@ -299,7 +299,7 @@ The answer, and that of `GET`, is the monitor as it was written, without the val
 ```
 
 - `state` is `active`, `checking` or `paused`.
-- `page_count` is how many pages it holds, and `failed_count` how many could not be read the last time, those among them that it does not hold yet. `error` is why a site could not be read at all.
+- `page_count` is how many pages it watches, and `failed_count` how many of them could not be read the last time. `error` is why a site could not be read at all.
 - `undelivered` lists the destinations that could not be told the last time, each with `to`, the `error` with the code `undelivered`, and `next_try_at`.
 
 The names of headers are shown with `…` for their values, and so are the `body` and what [actions](actions.md) type, and destinations [without their secrets](notifications.md#secrets). A definition that holds this mark in one of these places, or in an address, is refused, so that one that was shown is not written back without its secrets.

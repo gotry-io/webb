@@ -114,10 +114,10 @@ Not read:
 `, []string{p.URL + "/missing: not_found: the page does not exist: status 404"}, false, "write_monitor", another)
 
 	another["schedule"] = "every 700h"
-	is("another schedule", "laptop: changed on http://server. It reads what it read before. laptop: active, 1 page, 1 could not be read, checked at <then>, next at <then>.", nil, false, "write_monitor", another)
+	is("another schedule", "laptop: changed on http://server. It reads what it read before. laptop: active, 2 pages, 1 could not be read, checked at <then>, next at <then>.", nil, false, "write_monitor", another)
 
 	text, _ := c.call("list_monitors", object{"name": "laptop"})
-	for _, says := range []string{"laptop: active, 1 page, 1 could not be read, checked at <then>", `It was told: {"schedule":"every 700h","urls":["` + p.URL + `/","` + p.URL + `/missing"]}`, "<then>, 2 pages: 1 same, 1 could not be read", "Its pages, each with"} {
+	for _, says := range []string{"laptop: active, 2 pages, 1 could not be read, checked at <then>", `It was told: {"schedule":"every 700h","urls":["` + p.URL + `/","` + p.URL + `/missing"]}`, "<then>, 2 pages: 1 same, 1 could not be read", "Its pages, each with"} {
 		if !strings.Contains(own(text), says) {
 			t.Errorf("%s\ndoes not say %s", text, says)
 		}
@@ -132,9 +132,9 @@ Not read:
 		t.Fatalf("%s", text)
 	}
 	is("nothing since", "0 changes. What comes after them: cursor: "+cursor[1]+".\n", nil, false, "read_changes", object{"cursor": cursor[1], "monitor": "laptop"})
-	is("pausing", "laptop: paused, 1 page, 1 could not be read, checked at <then>.", nil, false, "control_monitor", object{"name": "laptop", "action": "pause"})
+	is("pausing", "laptop: paused, 2 pages, 1 could not be read, checked at <then>.", nil, false, "control_monitor", object{"name": "laptop", "action": "pause"})
 	is("checking one that is paused", "Not done.\npaused: the monitor is paused; resume it to have it checked\ncontrol_monitor with resume has it checked again.", nil, true, "control_monitor", object{"name": "laptop", "action": "check"})
-	is("resuming", "laptop: active, 1 page, 1 could not be read, checked at <then>, next at <then>.", nil, false, "control_monitor", object{"name": "laptop", "action": "resume"})
+	is("resuming", "laptop: active, 2 pages, 1 could not be read, checked at <then>, next at <then>.", nil, false, "control_monitor", object{"name": "laptop", "action": "resume"})
 	is("a list on a page", `posts: created on http://server. The check found 1 page: 1 new.
 What the site says is between the lines marked <mark>.
 
