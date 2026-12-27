@@ -154,13 +154,14 @@ func (r *Robots) refuses(u *url.URL) error {
 // its end for the path's end.
 func matches(pattern, path string) bool {
 	pattern, whole := strings.CutSuffix(pattern, "$")
-	parts := strings.Split(pattern, "*")
-	if !strings.HasPrefix(path, parts[0]) {
-		return false
+	first, more, starred := strings.Cut(pattern, "*")
+	rest, begins := strings.CutPrefix(path, first)
+	if !begins || !starred { // as nearly all are, of which a site may have thousands
+		return begins && (!whole || rest == "")
 	}
-	rest := path[len(parts[0]):]
-	for i, part := range parts[1:] {
-		if whole && i == len(parts)-2 {
+	parts := strings.Split(more, "*")
+	for i, part := range parts {
+		if whole && i == len(parts)-1 {
 			return strings.HasSuffix(rest, part)
 		}
 		at := strings.Index(rest, part)
