@@ -75,7 +75,7 @@ func Read(text []byte, into any) error {
 	name := strings.Join(names, ".")
 	switch {
 	case errors.Is(err, json.ErrUnknownName):
-		return failure.New(failure.InvalidRequest, "webb has no option %q", name)
+		return failure.New(failure.InvalidRequest, "webb has no option %q%s", name, probably(into, names))
 	case name == "":
 		return failure.New(failure.InvalidRequest, "%s", noObject)
 	}

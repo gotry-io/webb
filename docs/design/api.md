@@ -42,7 +42,7 @@ One API for everything webb does, designed for it ([ADR 0004](../adr/0004-one-ap
 ## Conventions
 
 - Names are in `snake_case`, and options have the names they have on the [command line](cli.md#options): `include_paths` is `--include-paths`.
-- An option that is left out has its default, and so has one that is `null`, as many clients write it for what they leave out. One that webb does not know, or that cannot work with the others, is refused by name.
+- An option that is left out has its default, and so has one that is `null`, as many clients write it for what they leave out. One that webb does not know, or that cannot work with the others, is refused by name, with the one that was probably meant: `page.formats` for a `formats` that stands beside `page`.
 - A duration is a string with its unit: `"500ms"`, `"30s"`, `"5m"`, `"1h30m"`. A time is in UTC, as RFC 3339 writes it.
 - An answer holds what there is. A member with nothing to say is left out, and so is a mark such as `held_back` that is not true. `null` stands where a value was asked for by name and the page has none, as in `fields`.
 - The number of what an answer has a list of elsewhere ends in `_count`, as `page_count`: `pages` is a list of pages wherever it stands.
@@ -422,7 +422,7 @@ Writing a name again puts another login in its place, and monitors that name it 
 | 400 | `invalid_request`, `address_not_allowed` | The request asks for something webb cannot do, or an address it may not reach |
 | 401 | `unauthorized` | The token is missing or wrong |
 | 403 | `forbidden` | The request came from another site's page, or by a name that is not the server's |
-| 404 | `unknown_route`, `unknown_crawl`, `unknown_monitor`, `unknown_change`, `unknown_session`, `unknown_destination` | There is none; for a route, the message names those there are |
+| 404 | `unknown_route`, `unknown_crawl`, `unknown_monitor`, `unknown_change`, `unknown_session`, `unknown_destination` | There is none; for a route, the message names the one that was probably meant, or [the description](openapi.md) of all |
 | 409 | `ended`, `paused` | The crawl to cancel has ended; the monitor to check is paused |
 | 422 | [the failure's](reading.md#failures), `undelivered` | The page could not be read; the destination did not take the test message |
 | 429 | `busy` | The server has as much to do as it takes: 100 pages, maps and calls of assistants at a time, or 1,000 unfinished crawls. `Retry-After` says when to ask again |

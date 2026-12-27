@@ -24,6 +24,7 @@ import (
 	"github.com/gotry-io/webb/internal/clock"
 	"github.com/gotry-io/webb/internal/crawls"
 	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/meant"
 	"github.com/gotry-io/webb/internal/monitors"
 	"github.com/gotry-io/webb/internal/scrape"
 	"github.com/gotry-io/webb/internal/site"
@@ -130,9 +131,10 @@ func (r route) takes(query url.Values) error {
 // was called. It asks nobody who they are.
 func (s *Server) Operations() http.Handler {
 	mux := http.NewServeMux()
-	var has []string
+	var paths []string
 	for _, r := range s.routes() {
-		has = append(has, r.pattern)
+		_, path, _ := strings.Cut(r.pattern, " ")
+		paths = append(paths, path)
 		mux.HandleFunc(r.pattern, func(w http.ResponseWriter, req *http.Request) {
 			err := r.takes(req.URL.Query())
 			if err == nil {
@@ -144,13 +146,30 @@ func (s *Server) Operations() http.Handler {
 		})
 	}
 	if s.Assistants != nil {
-		has = append(has, "POST "+assistantsPath)
 		mux.Handle(assistantsPath, s.Assistants)
 	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		refuse(w, http.StatusNotFound, unknownRoute, fmt.Sprintf("webb has no %s %s; it has %s", r.Method, r.URL.Path, strings.Join(has, ", ")))
+		has := methods(mux, r.URL.Path)
+		if has == nil {
+			has = methods(mux, meant.Of(r.URL.Path, paths))
+		}
+		text := "GET /v1/openapi.json describes what it has"
+		if has != nil {
+			text = "it has " + strings.Join(has, " and ")
+		}
+		refuse(w, http.StatusNotFound, unknownRoute, fmt.Sprintf("webb has no %s %s; %s", r.Method, r.URL.Path, text))
 	})
 	return mux
+}
+
+// methods are the routes for a path, one for each method it takes.
+func methods(mux *http.ServeMux, path string) (has []string) {
+	for _, method := range []string{"GET", "POST", "PUT", "DELETE"} {
+		if _, pattern := mux.Handler(&http.Request{Method: method, URL: &url.URL{Path: path}}); strings.HasPrefix(pattern, method+" ") {
+			has = append(has, pattern)
+		}
+	}
+	return has
 }
 
 // assistantsPath is where assistants ask. It is no operation of the API.
@@ -185,7 +204,7 @@ func (s *Server) known(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.Token == "" {
 			if !Loopback(r.Host) {
-				refuse(w, http.StatusForbidden, forbidden, "without a token, the server answers to localhost only")
+				refuse(w, http.StatusForbidden, forbidden, "without a token, the server answers to localhost only; it takes one from WEBB_TOKEN")
 				return
 			}
 			next.ServeHTTP(w, r)

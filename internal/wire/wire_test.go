@@ -89,6 +89,35 @@ func TestWhatIsWrongIsNamed(t *testing.T) {
 	}
 }
 
+func TestWhatWasMeant(t *testing.T) {
+	type rule struct {
+		Selector string `json:"selector"`
+	}
+	type crawl struct {
+		request
+		Depth  int             `json:"max_depth"`
+		Rules  map[string]rule `json:"rules"`
+		Hidden string          `json:"-"`
+	}
+	for text, want := range map[string]string{
+		`{"limt": 1}`:                         `; did you mean "limit"?`,
+		`{"maxDepth": 1}`:                     `; did you mean "max_depth"?`,
+		`{"depth": 1}`:                        `; did you mean "max_depth"?`,
+		`{"formats": ["html"]}`:               `; did you mean "page.formats"?`,
+		`{"format": "html"}`:                  `; did you mean "page.formats"?`,
+		`{"page": {"limit": 1}}`:              `; did you mean "limit"?`,
+		`{"page": {"header": {}}}`:            `; did you mean "page.headers"?`,
+		`{"rules": {"a": {"selectr": "h1"}}}`: `; did you mean "rules.a.selector"?`,
+		`{"colour": "red"}`:                   `webb has no option "colour"`,
+		`{"Hidden": "red"}`:                   `webb has no option "Hidden"`,
+		`{"rules": {"a": {"colour": "red"}}}`: `webb has no option "rules.a.colour"`,
+	} {
+		if err := Read([]byte(text), &crawl{}); err == nil || !strings.HasSuffix(err.Error(), want) {
+			t.Errorf("%s: %v, want what ends with %s", text, err, want)
+		}
+	}
+}
+
 func TestWhatIsWrittenIsRead(t *testing.T) {
 	in := defaults()
 	in.Page.Timeout = 1500 * time.Millisecond

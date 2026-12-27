@@ -160,6 +160,21 @@ func TestWhoIsAnswered(t *testing.T) {
 	}
 }
 
+func TestWhatWasMeant(t *testing.T) {
+	s := server(t, "")
+	for _, c := range [][4]string{
+		{"GET", "/v1/scrape", "", "webb has no GET /v1/scrape; it has POST /v1/scrape"},
+		{"POST", "/v1/monitors/plans", "{}", "webb has no POST /v1/monitors/plans; it has GET /v1/monitors/{name} and PUT /v1/monitors/{name} and DELETE /v1/monitors/{name}"},
+		{"POST", "/v1/crawl", "{}", "webb has no POST /v1/crawl; it has GET /v1/crawls and POST /v1/crawls"},
+		{"GET", "/", "", "webb has no GET /; GET /v1/openapi.json describes what it has"},
+		{"POST", "/v1/crawls", `{"url": "https://example.com/", "formats": ["html"]}`, `webb has no option "formats"; did you mean "page.formats"?`},
+	} {
+		if _, body := ask(t, c[0], s.URL+c[1], c[2]); why(body)["message"] != c[3] {
+			t.Errorf("%s %s: %v, want %q", c[0], c[1], body, c[3])
+		}
+	}
+}
+
 func TestScrape(t *testing.T) {
 	at, s := origin(t), server(t, "")
 	status, page := ask(t, "POST", s.URL+"/v1/scrape", fmt.Sprintf(`{"url":%q,"headers":{"X-Key":"k"},"formats":["markdown","links"]}`, at+"/a"))
