@@ -58,6 +58,7 @@ type Change struct {
 	Name       string // its id for a program, which no other server's change has
 	URL        string
 	Final      string         // for a program: where it was read from after redirects, "" when it was not read
+	Type       string         // for a program: the type of what was read, "" when nothing was
 	Title      string         // the page's, "" when it has none
 	Kind       string         // as in GET /v1/changes, but for initial, of which nobody is told
 	At         time.Time      // shown to a person in its own time zone

@@ -120,6 +120,10 @@ func TestAMonitor(t *testing.T) {
 		t.Errorf("sent %v, want %v", hooks, change)
 	}
 
+	if change["content_type"] != "text/html" {
+		t.Errorf("the type of what it was found in: %v", change)
+	}
+
 	one := s.URL + "/v1/changes/" + change["id"].(string)
 	if status, body := ask(t, "GET", one, ""); status != http.StatusOK || !strings.Contains(fmt.Sprint(body["before"]), "one") || !strings.Contains(fmt.Sprint(body["after"]), "two") {
 		t.Errorf("%d %v", status, body)

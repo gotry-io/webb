@@ -96,6 +96,7 @@ type Change struct {
 	Monitor    string
 	URL        string
 	Final      string // where the response came from after redirects, "" when there was none
+	Type       string // the response's, "" when there was none
 	At         time.Time
 	Kind       Kind
 	HeldBack   bool // it is not told: it meets no condition, or does not matter to its user
@@ -111,7 +112,6 @@ type Change struct {
 	// What Changes leaves out and Change gives.
 	Before, After json.RawMessage
 	Original      []byte
-	Type          string
 }
 
 // A Check is one reading of a monitor's pages.
@@ -544,13 +544,13 @@ func (s *Store) sweep(ctx context.Context, before bool) error {
 	return err
 }
 
-const changeColumns = "id, monitor, url, coalesce(final, ''), at, kind, held_back, title, expired, conditions, model, difference, error, coalesce(was, ''), coalesce(shows, ''), screenshot"
+const changeColumns = "id, monitor, url, coalesce(final, ''), coalesce(type, ''), at, kind, held_back, title, expired, conditions, model, difference, error, coalesce(was, ''), coalesce(shows, ''), screenshot"
 
 func scanChange(row interface{ Scan(...any) error }, more ...any) (*Change, error) {
 	var c Change
 	var at int64
 	var conditions, model, difference, why, screenshot sql.NullString
-	if err := row.Scan(append([]any{&c.ID, &c.Monitor, &c.URL, &c.Final, &at, &c.Kind, &c.HeldBack, &c.Title, &c.Expired, &conditions, &model, &difference, &why, &c.Was, &c.Shows, &screenshot}, more...)...); err != nil {
+	if err := row.Scan(append([]any{&c.ID, &c.Monitor, &c.URL, &c.Final, &c.Type, &at, &c.Kind, &c.HeldBack, &c.Title, &c.Expired, &conditions, &model, &difference, &why, &c.Was, &c.Shows, &screenshot}, more...)...); err != nil {
 		return nil, err
 	}
 	c.At = timeOf(at)
@@ -634,15 +634,13 @@ func (s *Store) Before(ctx context.Context, monitor string, urls []string, newes
 // Change is one change whole, or ErrNotFound.
 func (s *Store) Change(ctx context.Context, id int64) (*Change, error) {
 	var before, after, original []byte
-	var kind string
-	c, err := scanChange(s.reads.QueryRowContext(ctx, "SELECT "+changeColumns+", before, after, original, coalesce(type, '') FROM changes WHERE id = ?", id), &before, &after, &original, &kind)
+	c, err := scanChange(s.reads.QueryRowContext(ctx, "SELECT "+changeColumns+", before, after, original FROM changes WHERE id = ?", id), &before, &after, &original)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
-	c.Type = kind
 	if c.Before, err = s.unpack(before); err != nil {
 		return nil, err
 	}

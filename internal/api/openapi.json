@@ -2566,6 +2566,7 @@
           "monitor": {"type": "string", "description": "The monitor's name"},
           "url": {"type": "string"},
           "final_url": {"type": "string", "description": "The address it was read from after redirects. There is none where nothing was read, as for the kinds `failed` and `removed`"},
+          "content_type": {"type": "string", "description": "The type of the page's answer, of which `/v1/changes/{id}/original` gives the whole. There is none where nothing was read"},
           "at": {"type": "string", "format": "date-time", "description": "When it was found"},
           "kind": {
             "type": "string",
