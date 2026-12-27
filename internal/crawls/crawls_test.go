@@ -285,6 +285,19 @@ func TestAListOfPages(t *testing.T) {
 	}
 }
 
+// What only pages that are named can be asked for with holds until they are read.
+func TestAListThatSendsSomething(t *testing.T) {
+	at, s := newSite(t, 0), newStore(t)
+	r, g := gated(t, s)
+	close(g.open)
+	c := crawl(t, r, func(q *site.Request) {
+		q.URLs, q.Page.Actions = []string{at}, []scrape.Action{{Fill: "#q", With: "lamp"}}
+	})
+	if c = until(t, s, c.ID, ended); c.State != store.Completed || c.Failed != 1 { // there is no browser
+		t.Errorf("%+v", c)
+	}
+}
+
 func TestACrawlIsCancelled(t *testing.T) {
 	at, s := newSite(t, 3), newStore(t)
 	r, g := gated(t, s)

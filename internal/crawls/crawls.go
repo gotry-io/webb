@@ -212,11 +212,14 @@ func (r *Runner) read(ctx context.Context, c *store.Crawl) (err error) {
 	if err := wire.Read(c.Options, &o); err != nil {
 		return err
 	}
+	if c.URL == "" {
+		if err := o.Reading.Compile(); err != nil {
+			return err
+		}
+		return r.crawler.List(ctx, from.Waiting, o.Reading, r.store.Log(c.ID))
+	}
 	if err := o.Compile(); err != nil {
 		return err
-	}
-	if c.URL == "" {
-		return r.crawler.List(ctx, from.Waiting, o.Reading, r.store.Log(c.ID))
 	}
 	start, err := address.Parse(c.URL)
 	if err != nil {
