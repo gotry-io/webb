@@ -69,11 +69,12 @@ func TestFields(t *testing.T) {
 		<select><option>S</option><option selected value="m">Medium</option></select><input name="q" value="typed"><textarea>Text
 			area</textarea>
 		<table><tr><th>Weight</th><td>2 kg</td></tr><tr><th>Price in all</th><td>$22</td></tr></table>
-		<p id="empty"> <span></span></p><p id="broken">open <b>bold<p>next</body></html>`
+		<p id="empty"> <span></span></p><div id="mixed">One<p>Two</p>Three<b>4</b></div><p id="broken">open <b>bold<p>next</body></html>`
 	for rule, want := range map[string]string{
 		`".price"`: `"$20 a month"`,
 		`".gone"`:  `null`,
 		`"#empty"`: `null`,
+		`"#mixed"`: `"One Two Three4"`,
 		`"title"`:  `"Plans"`,
 		`"meta"`:   `null`,
 		`{"selector": "meta[itemprop=price]", "attribute": "content"}`: `"20"`,

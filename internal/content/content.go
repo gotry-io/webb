@@ -435,6 +435,7 @@ func textOf(n *html.Node, most int) string {
 	gap := false // white space stands before what comes next
 	var walk func(*html.Node)
 	walk = func(n *html.Node) {
+		gap = gap || blocks[n.DataAtom]
 		if n.Type == html.TextNode {
 			for text := n.Data; text != "" && out.Len() <= most; {
 				word := strings.TrimLeftFunc(text, unicode.IsSpace)
