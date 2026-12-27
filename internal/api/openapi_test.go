@@ -348,7 +348,7 @@ func TestTheSetsOfValuesAreDescribed(t *testing.T) {
 		look(name, s)
 	}
 	same(t, "the sets of values", slices.Collect(maps.Keys(found)), slices.Collect(maps.Keys(sets)))
-	same(t, "the states a check counts", slices.Collect(maps.Keys(d.Parts.Schemas["Check"].Properties["pages"].Properties)), d.Parts.Schemas["PageState"].Enum)
+	same(t, "the states a check counts", slices.Collect(maps.Keys(d.Parts.Schemas["Check"].Properties["page_counts"].Properties)), d.Parts.Schemas["PageState"].Enum)
 }
 
 // constants are the texts of the group of constants in a package that has a name.

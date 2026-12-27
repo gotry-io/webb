@@ -60,11 +60,11 @@ type Judgment struct {
 
 // A Finding is what became of a condition.
 type Finding struct {
-	Condition string  `json:"condition"`
-	Met       bool    `json:"met"`
-	Unclear   string  `json:"unclear,omitzero"` // why it cannot be judged
-	Values    []Value `json:"values,omitzero"`  // that it is about
-	Entries   int     `json:"entries,omitzero"` // of a list, how many meet it
+	Condition  string  `json:"condition"`
+	Met        bool    `json:"met"`
+	Unclear    string  `json:"unclear,omitzero"`     // why it cannot be judged
+	Values     []Value `json:"values,omitzero"`      // that it is about
+	EntryCount int     `json:"entry_count,omitzero"` // of a list, how many entries meet it
 }
 
 // A Value is one that a condition looked at.
@@ -114,10 +114,10 @@ func (f Finding) line(numbers bool) string {
 		said = append(said, text)
 	}
 	switch {
-	case numbers && f.Entries == 1:
+	case numbers && f.EntryCount == 1:
 		said = []string{"1 entry"}
-	case numbers && f.Entries > 1:
-		said = []string{strconv.Itoa(f.Entries) + " entries"}
+	case numbers && f.EntryCount > 1:
+		said = []string{strconv.Itoa(f.EntryCount) + " entries"}
 	case said == nil:
 		return f.Condition
 	}

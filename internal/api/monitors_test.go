@@ -87,7 +87,7 @@ func TestAMonitor(t *testing.T) {
 		t.Errorf("written again: %d", status)
 	}
 	checked := func(m object) bool { return m["checked_at"] != nil && m["state"] == "active" }
-	if body := until(t, at, checked); body["pages"] != 1.0 || body["failing"] != 0.0 || body["next_check_at"] == nil || body["error"] != nil {
+	if body := until(t, at, checked); body["page_count"] != 1.0 || body["failed_count"] != 0.0 || body["next_check_at"] == nil || body["error"] != nil {
 		t.Errorf("after its first check: %v", body)
 	}
 
@@ -143,7 +143,7 @@ func TestAMonitor(t *testing.T) {
 	if _, body := ask(t, "GET", at+"/pages", ""); len(list(body, "pages")) != 1 || list(body, "pages")[0].(object)["state"] != "changed" {
 		t.Errorf("%v", body)
 	}
-	if _, body := ask(t, "GET", at+"/checks", ""); len(list(body, "checks")) != 2 || list(body, "checks")[0].(object)["pages"].(object)["changed"] != 1.0 {
+	if _, body := ask(t, "GET", at+"/checks", ""); len(list(body, "checks")) != 2 || list(body, "checks")[0].(object)["page_counts"].(object)["changed"] != 1.0 {
 		t.Errorf("%v", body)
 	}
 	if _, body := ask(t, "GET", s.URL+"/v1/changes?last=1", ""); len(list(body, "changes")) != 1 {

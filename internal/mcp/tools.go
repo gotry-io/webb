@@ -273,8 +273,8 @@ func scrapePage(ctx context.Context, c *call) ([]block, error) {
 		if at.Fragment = ""; at.String() != page.FinalURL {
 			r.head += fmt.Sprintf(" It was asked for as %s.", written(at.String()))
 		}
-		if page.PDFPages > 0 {
-			r.head += fmt.Sprintf(" It is a PDF of %d pages.", page.PDFPages)
+		if page.PageCount > 0 {
+			r.head += fmt.Sprintf(" It is a PDF of %d pages.", page.PageCount)
 		}
 		if page.Warnings != nil {
 			r.head += "\nNote: " + page.Warnings.String() + "."

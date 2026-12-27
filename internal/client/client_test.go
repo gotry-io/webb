@@ -49,7 +49,7 @@ func aMonitor(t *testing.T, c *Client) {
 		t.Fatalf("%+v, %v", m, err)
 	}
 	first, found, err := c.Wait(ctx, "plans", time.Time{}, "")
-	if err != nil || len(found) != 1 || found[0].Kind != "initial" || first.Pages["new"] != 1 || first.Pages["failed"] != 1 || !strings.Contains(string(first.Raw), `"started_at"`) {
+	if err != nil || len(found) != 1 || found[0].Kind != "initial" || first.PageCounts["new"] != 1 || first.PageCounts["failed"] != 1 || !strings.Contains(string(first.Raw), `"started_at"`) {
 		t.Fatalf("%+v, %v", first, err)
 	}
 	if m, err := c.Monitor(ctx, "plans"); err != nil || !c.Due(m, time.Time{}) || c.Due(m, m.CheckedAt) {
@@ -62,7 +62,7 @@ func aMonitor(t *testing.T, c *Client) {
 		t.Errorf("a change that is none: %+v, %v", one, err)
 	}
 	p.Write("two")
-	if k, found, err := c.Check(ctx, "plans"); err != nil || len(found) != 1 || found[0].Kind != "changed" || k.Pages["changed"] != 1 || !k.StartedAt.After(first.StartedAt) {
+	if k, found, err := c.Check(ctx, "plans"); err != nil || len(found) != 1 || found[0].Kind != "changed" || k.PageCounts["changed"] != 1 || !k.StartedAt.After(first.StartedAt) {
 		t.Fatalf("%+v, %v", k, err)
 	}
 	pages, err := c.Pages(ctx, "plans")

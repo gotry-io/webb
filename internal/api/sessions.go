@@ -12,13 +12,13 @@ import (
 // A holding is what is told of a session: for which hosts it is, and nothing that would
 // log anyone in.
 type holding struct {
-	Name         string    `json:"name"`
-	Hosts        []string  `json:"hosts"`
-	Cookies      int       `json:"cookies"`
-	LocalStorage int       `json:"local_storage"`
-	CreatedAt    time.Time `json:"created_at"`
-	RenewedAt    time.Time `json:"renewed_at,omitzero"`
-	ExpiresAt    time.Time `json:"expires_at,omitzero"`
+	Name              string    `json:"name"`
+	Hosts             []string  `json:"hosts"`
+	CookieCount       int       `json:"cookie_count"`
+	LocalStorageCount int       `json:"local_storage_count"`
+	CreatedAt         time.Time `json:"created_at"`
+	RenewedAt         time.Time `json:"renewed_at,omitzero"`
+	ExpiresAt         time.Time `json:"expires_at,omitzero"`
 }
 
 func holdingOf(s *store.Session) *holding {

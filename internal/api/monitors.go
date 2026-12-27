@@ -60,8 +60,8 @@ type watching struct {
 	Name        string               `json:"name"`
 	Definition  jsontext.Value       `json:",embed"`
 	State       string               `json:"state"`
-	Pages       int                  `json:"pages"`
-	Failing     int                  `json:"failing"`
+	PageCount   int                  `json:"page_count"`
+	FailedCount int                  `json:"failed_count"`
 	Error       *failure.Error       `json:"error,omitzero"`
 	Undelivered []notify.Undelivered `json:"undelivered,omitzero"`
 	CreatedAt   time.Time            `json:"created_at"`
@@ -81,7 +81,7 @@ type trial struct {
 }
 
 func (s *Server) watchingOf(r *http.Request, m *store.Monitor) (*watching, error) {
-	out := &watching{Name: m.Name, State: active, Pages: m.Pages, Failing: m.Failing, Error: m.Failure, CreatedAt: m.Created, CheckedAt: m.Checked, NextCheckAt: m.Due}
+	out := &watching{Name: m.Name, State: active, PageCount: m.Pages, FailedCount: m.Failing, Error: m.Failure, CreatedAt: m.Created, CheckedAt: m.Checked, NextCheckAt: m.Due}
 	switch {
 	case m.Paused:
 		out.State, out.NextCheckAt = atRest, time.Time{}
@@ -262,11 +262,11 @@ func (s *Server) monitorPages(w http.ResponseWriter, r *http.Request) error {
 
 // A checked is a check that ended: how many pages had each state.
 type checked struct {
-	StartedAt time.Time               `json:"started_at"`
-	EndedAt   time.Time               `json:"ended_at"`
-	Pages     map[store.PageState]int `json:"pages"`
-	Left      int                     `json:"left"`
-	Error     *failure.Error          `json:"error,omitzero"`
+	StartedAt  time.Time               `json:"started_at"`
+	EndedAt    time.Time               `json:"ended_at"`
+	PageCounts map[store.PageState]int `json:"page_counts"`
+	Left       int                     `json:"left"`
+	Error      *failure.Error          `json:"error,omitzero"`
 }
 
 type checkList struct {

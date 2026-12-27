@@ -32,7 +32,7 @@ func TestSessions(t *testing.T) {
 		t.Errorf("before there is one: %d %v", status, body)
 	}
 	status, body := ask(t, "PUT", at, login("hush"))
-	if status != http.StatusCreated || body["name"] != "work" || body["cookies"] != 1.0 || body["local_storage"] != 0.0 || body["expires_at"] != "2100-01-01T00:00:00Z" || !reflect.DeepEqual(body["hosts"], []any{members.URL}) {
+	if status != http.StatusCreated || body["name"] != "work" || body["cookie_count"] != 1.0 || body["local_storage_count"] != 0.0 || body["expires_at"] != "2100-01-01T00:00:00Z" || !reflect.DeepEqual(body["hosts"], []any{members.URL}) {
 		t.Errorf("a new one: %d %v", status, body)
 	}
 	if status, body := ask(t, "PUT", s.URL+"/v1/sessions/home", login("wrong")); status != http.StatusCreated {
@@ -64,7 +64,7 @@ func TestSessions(t *testing.T) {
 	}
 
 	status, body = ask(t, "GET", at, "")
-	if status != http.StatusOK || body["cookies"] != 2.0 || body["renewed_at"] == nil || body["expires_at"] != nil || strings.Contains(fmt.Sprint(body), "hush") {
+	if status != http.StatusOK || body["cookie_count"] != 2.0 || body["renewed_at"] == nil || body["expires_at"] != nil || strings.Contains(fmt.Sprint(body), "hush") {
 		t.Errorf("one that a site gave another cookie: %d %v", status, body)
 	}
 	_, body = ask(t, "GET", s.URL+"/v1/sessions", "")

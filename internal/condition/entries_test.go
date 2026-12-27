@@ -287,7 +287,7 @@ func TestHowManyEntriesMeetIt(t *testing.T) {
 	c := parse(t, shelfNames, "price below 9", "entry appears", "price falls")
 	now := goods(time.Time{}, "lamp $5; desk $20; bulb $3")
 	got, _ := json.Marshal(c.Judge(t.Context(), Reading{Now: now, Entries: now.Entries}).Findings)
-	if want := `[{"condition":"price below 9","met":true,"entries":2},{"condition":"entry appears","met":false},{"condition":"price falls","met":false}]`; string(got) != want {
+	if want := `[{"condition":"price below 9","met":true,"entry_count":2},{"condition":"entry appears","met":false},{"condition":"price falls","met":false}]`; string(got) != want {
 		t.Errorf("%s, want %s", got, want)
 	}
 	if f := c.Judge(t.Context(), Reading{Now: now, Entries: now.Entries}).Findings[0]; f.String() != "price below 9" || f.WithNumbers() != "price below 9: 2 entries" {

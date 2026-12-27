@@ -35,8 +35,8 @@ type Document struct {
 	ContentType string    `json:"content_type,omitempty"`
 	ReadAt      time.Time `json:"read_at"`
 	content.Metadata
-	PDFPages   int            `json:"pdf_pages,omitempty"` // that a PDF has
-	Markdown   *string        `json:"markdown,omitzero"`   // nil when it was not asked for
+	PageCount  int            `json:"page_count,omitempty"` // of the whole document, when it is a PDF
+	Markdown   *string        `json:"markdown,omitzero"`    // nil when it was not asked for
 	HTML       string         `json:"html,omitempty"`
 	Raw        string         `json:"raw,omitempty"`
 	Links      []content.Link `json:"links,omitzero"` // empty and not nil when a page has none
@@ -518,7 +518,7 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 	}
 	h := held{Scripts: c.Scripts && kind == "", Shell: c.Shell, Frames: c.Unfinished && kind == "", Letters: c.Letters}
 	page := &Page{Anchors: c.Anchors, Original: resp.Body, Whole: c.Whole, Document: Document{
-		FinalURL: resp.URL, Status: resp.Status, ContentType: resp.Type, Metadata: c.Metadata, PDFPages: pages, ConsentBanner: shown.Banner, Warnings: warnings,
+		FinalURL: resp.URL, Status: resp.Status, ContentType: resp.Type, Metadata: c.Metadata, PageCount: pages, ConsentBanner: shown.Banner, Warnings: warnings,
 	}}
 	if c.Empty && (o.wants(Markdown) || o.wants(HTML) || o.wants(Links)) {
 		what := "the page holds no content"

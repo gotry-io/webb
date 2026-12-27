@@ -245,7 +245,7 @@ func (l *list) judge(r Reading) (findings map[*condition]Finding, wanted []bool,
 			switch is {
 			case yes:
 				f.Met = true
-				f.Entries++
+				f.EntryCount++
 			case unclear:
 				f.Unclear = cmp.Or(f.Unclear, why)
 			}

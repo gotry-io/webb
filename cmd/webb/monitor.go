@@ -415,7 +415,7 @@ func listMonitors(ctx context.Context, c *call) error {
 	}
 	t := c.table("NAME", "STATE", "PAGES", "CHECKED", "NEXT", "")
 	for _, m := range all {
-		t.line(m.Name, m.State, fmt.Sprint(m.Pages), at(m.CheckedAt), at(m.NextCheckAt), strings.Join(troubles(&m), "; "))
+		t.line(m.Name, m.State, fmt.Sprint(m.PageCount), at(m.CheckedAt), at(m.NextCheckAt), strings.Join(troubles(&m), "; "))
 	}
 	return t.Flush()
 }
@@ -425,8 +425,8 @@ func troubles(m *client.Monitor) (out []string) {
 	if m.Error != nil {
 		out = append(out, oneLine(m.Error.Error()))
 	}
-	if m.Failing > 0 {
-		out = append(out, count(m.Failing, "page")+" could not be read")
+	if m.FailedCount > 0 {
+		out = append(out, count(m.FailedCount, "page")+" could not be read")
 	}
 	for _, u := range m.Undelivered {
 		line := oneLine(u.To) + " could not be told: " + oneLine(u.Error.Message)
@@ -501,7 +501,7 @@ func showMonitors(ctx context.Context, c *call) error {
 
 // standing is how a monitor is doing, on one line.
 func standing(m *client.Monitor) string {
-	out := m.State + ", " + count(m.Pages, "page")
+	out := m.State + ", " + count(m.PageCount, "page")
 	if !m.CheckedAt.IsZero() {
 		out += ", checked " + at(m.CheckedAt)
 	}
@@ -624,7 +624,7 @@ func (c *call) checked(ctx context.Context, s *client.Client, name string, k *cl
 	if expected {
 		fmt.Fprintln(c.err, "A page that was never there is told as new when it appears.")
 	}
-	if k.Error != nil || k.Pages["failed"] > 0 {
+	if k.Error != nil || k.PageCounts["failed"] > 0 {
 		return errReported
 	}
 	return nil

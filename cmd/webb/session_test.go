@@ -110,7 +110,7 @@ func TestSessionsOfAServer(t *testing.T) {
 		}
 	}
 	webb("session", "set", "work", work)
-	if out, _, _ := webb("session", "list", "--json"); !strings.HasPrefix(out, `{"name":"work","hosts":["https://app.example.com"],"cookies":1,`) || strings.Contains(out, "hush") {
+	if out, _, _ := webb("session", "list", "--json"); !strings.HasPrefix(out, `{"name":"work","hosts":["https://app.example.com"],"cookie_count":1,`) || strings.Contains(out, "hush") {
 		t.Errorf("as JSON: %s", out)
 	}
 }

@@ -41,8 +41,8 @@ type Monitor struct {
 	Name        string         `json:"name"`
 	Definition  jsontext.Value `json:",embed"`
 	State       string         `json:"state"`
-	Pages       int            `json:"pages"`
-	Failing     int            `json:"failing"`
+	PageCount   int            `json:"page_count"`
+	FailedCount int            `json:"failed_count"`
 	Error       *failure.Error `json:"error"`
 	Undelivered []Undelivered  `json:"undelivered"`
 	CreatedAt   time.Time      `json:"created_at"`
@@ -56,13 +56,13 @@ type Monitor struct {
 
 // A Session is what a server tells of a login it holds: nothing that would log anyone in.
 type Session struct {
-	Name         string    `json:"name"`
-	Hosts        []string  `json:"hosts"`
-	Cookies      int       `json:"cookies"`
-	LocalStorage int       `json:"local_storage"`
-	CreatedAt    time.Time `json:"created_at"`
-	RenewedAt    time.Time `json:"renewed_at"`
-	ExpiresAt    time.Time `json:"expires_at"`
+	Name              string    `json:"name"`
+	Hosts             []string  `json:"hosts"`
+	CookieCount       int       `json:"cookie_count"`
+	LocalStorageCount int       `json:"local_storage_count"`
+	CreatedAt         time.Time `json:"created_at"`
+	RenewedAt         time.Time `json:"renewed_at"`
+	ExpiresAt         time.Time `json:"expires_at"`
 
 	Raw jsontext.Value `json:"-"`
 }
@@ -114,11 +114,11 @@ func (p *Page) Expected() bool {
 
 // A Check is one that ended: how many pages had each state.
 type Check struct {
-	StartedAt time.Time      `json:"started_at"`
-	EndedAt   time.Time      `json:"ended_at"`
-	Pages     map[string]int `json:"pages"`
-	Left      int            `json:"left"`
-	Error     *failure.Error `json:"error"`
+	StartedAt  time.Time      `json:"started_at"`
+	EndedAt    time.Time      `json:"ended_at"`
+	PageCounts map[string]int `json:"page_counts"`
+	Left       int            `json:"left"`
+	Error      *failure.Error `json:"error"`
 
 	Raw jsontext.Value `json:"-"`
 }
@@ -128,7 +128,7 @@ func (k *Check) String() string {
 	total := 0
 	var counts []string
 	for _, state := range []struct{ name, words string }{{"same", "same"}, {"changed", "changed"}, {"new", "new"}, {"removed", "removed"}, {"failed", "could not be read"}} {
-		if n := k.Pages[state.name]; n > 0 {
+		if n := k.PageCounts[state.name]; n > 0 {
 			total += n
 			counts = append(counts, fmt.Sprintf("%d %s", n, state.words))
 		}

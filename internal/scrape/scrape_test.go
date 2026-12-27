@@ -189,7 +189,7 @@ func TestDocuments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page.PDFPages != 1 || !strings.HasPrefix(page.Raw, "<!doctype html>") {
+	if page.PageCount != 1 || !strings.HasPrefix(page.Raw, "<!doctype html>") {
 		t.Errorf("PDF: got %+v", page)
 	}
 	for want, set := range map[string]func(*Options){
@@ -197,7 +197,7 @@ func TestDocuments(t *testing.T) {
 		"<!-- page 2 -->\n\nTwo.":         func(o *Options) { o.PDFPages = "2" },
 		"One.\n\nTwo.":                    func(o *Options) { o.Lines = true },
 	} {
-		if page, err := readWith(t, r, s.URL+"/two.pdf", set); err != nil || page.Text() != want || page.PDFPages != 2 {
+		if page, err := readWith(t, r, s.URL+"/two.pdf", set); err != nil || page.Text() != want || page.PageCount != 2 {
 			t.Errorf("a PDF of two pages: got %+v, %v, want %q", page, err, want)
 		}
 	}

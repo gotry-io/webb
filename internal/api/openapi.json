@@ -476,7 +476,7 @@
                           "timezone": "Europe/Berlin",
                           "notify": ["https://example.com/…"],
                           "state": "active",
-                          "pages": 214, "failing": 0,
+                          "page_count": 214, "failed_count": 0,
                           "error": {"code": "network", "message": "docs.example.com does not answer"},
                           "undelivered": [
                             {"to": "https://example.com/…", "error": {"code": "undelivered", "message": "example.com answered with status 502"}, "next_try_at": "2026-12-01T08:35:00Z"}
@@ -565,7 +565,7 @@
                       "schedule": "every 30m",
                       "notify": ["team"],
                       "state": "checking",
-                      "pages": 0, "failing": 0,
+                      "page_count": 0, "failed_count": 0,
                       "created_at": "2026-11-20T10:12:00Z",
                       "next_check_at": "2026-11-20T10:12:00Z",
                       "outcome": "created"
@@ -694,7 +694,7 @@
                         {
                           "started_at": "2026-12-01T08:00:00Z",
                           "ended_at": "2026-12-01T08:01:12Z",
-                          "pages": {"same": 212, "changed": 1, "failed": 1},
+                          "page_counts": {"same": 212, "changed": 1, "failed": 1},
                           "left": 0
                         }
                       ]
@@ -840,7 +840,7 @@
                       "urls": ["https://example.com/pricing"],
                       "schedule": "every 30m",
                       "state": "paused",
-                      "pages": 1, "failing": 0,
+                      "page_count": 1, "failed_count": 0,
                       "created_at": "2026-11-20T10:12:00Z",
                       "checked_at": "2026-12-01T08:00:00Z"
                     }
@@ -1178,7 +1178,7 @@
                         {
                           "name": "work",
                           "hosts": ["https://app.example.com"],
-                          "cookies": 3, "local_storage": 0,
+                          "cookie_count": 3, "local_storage_count": 0,
                           "created_at": "2026-12-01T08:00:00Z",
                           "renewed_at": "2026-12-02T08:00:00Z",
                           "expires_at": "2026-12-31T08:00:00Z"
@@ -1453,7 +1453,7 @@
           "schedule": "every 30m",
           "notify": ["team"],
           "state": "active",
-          "pages": 1, "failing": 0,
+          "page_count": 1, "failed_count": 0,
           "created_at": "2026-11-20T10:12:00Z",
           "checked_at": "2026-12-01T08:00:00Z",
           "next_check_at": "2026-12-01T08:30:00Z"
@@ -1464,7 +1464,7 @@
         "value": {
           "name": "work",
           "hosts": ["https://app.example.com"],
-          "cookies": 3, "local_storage": 0,
+          "cookie_count": 3, "local_storage_count": 0,
           "created_at": "2026-12-01T08:00:00Z",
           "expires_at": "2026-12-31T08:00:00Z"
         }
@@ -1999,7 +1999,7 @@
           "canonical_url": {"type": "string", "description": "The address the page says is its own"},
           "published": {"type": "string", "description": "When the page says it was published, in its own writing"},
           "modified": {"type": "string", "description": "When the page says it was modified, in its own writing"},
-          "pdf_pages": {"type": "integer", "description": "How many pages a PDF has"},
+          "page_count": {"type": "integer", "description": "How many pages a PDF has, also when the option `pdf_pages` had only some of them read"},
           "markdown": {"type": "string", "description": "The content as GitHub-flavored Markdown, with absolute links"},
           "html": {"type": "string", "description": "The content as HTML, without scripts and styles, with absolute links"},
           "raw": {"type": "string", "description": "The page as it was sent, or as Chromium rendered it"},
@@ -2366,8 +2366,8 @@
             "properties": {
               "name": {"type": "string"},
               "state": {"type": "string", "enum": ["active", "checking", "paused"]},
-              "pages": {"type": "integer", "description": "How many pages it holds"},
-              "failing": {"type": "integer", "description": "How many of them could not be read the last time"},
+              "page_count": {"type": "integer", "description": "How many pages it holds"},
+              "failed_count": {"type": "integer", "description": "How many pages could not be read the last time, those among them that it does not hold yet"},
               "error": {"$ref": "#/components/schemas/Failure", "description": "Why its site could not be read at all"},
               "undelivered": {
                 "type": "array",
@@ -2379,7 +2379,7 @@
               "next_check_at": {"type": "string", "format": "date-time", "description": "When it is due next, unless it is paused"},
               "outcome": {"$ref": "#/components/schemas/Outcome", "description": "What writing it did, in the answer to that"}
             },
-            "required": ["name", "state", "pages", "failing", "created_at"]
+            "required": ["name", "state", "page_count", "failed_count", "created_at"]
           }
         ]
       },
@@ -2499,7 +2499,7 @@
         "properties": {
           "started_at": {"type": "string", "format": "date-time"},
           "ended_at": {"type": "string", "format": "date-time"},
-          "pages": {
+          "page_counts": {
             "type": "object",
             "description": "How many pages had each state, for those that any had",
             "properties": {
@@ -2513,7 +2513,7 @@
           "left": {"type": "integer", "description": "How many pages the limit left out"},
           "error": {"$ref": "#/components/schemas/Failure", "description": "Why the site could not be read at all"}
         },
-        "required": ["started_at", "ended_at", "pages", "left"]
+        "required": ["started_at", "ended_at", "page_counts", "left"]
       },
       "ChangeList": {
         "type": "object",
@@ -2579,7 +2579,7 @@
             "items": {"$ref": "#/components/schemas/ComparedValue"},
             "description": "The fields it is about. One about the text of the page or about entries has none"
           },
-          "entries": {"type": "integer", "description": "How many entries of a list meet it"}
+          "entry_count": {"type": "integer", "description": "How many entries of a list meet it"}
         },
         "required": ["condition", "met"]
       },
@@ -2809,13 +2809,13 @@
         "properties": {
           "name": {"type": "string", "description": "The name it was given"},
           "hosts": {"type": "array", "items": {"type": "string"}, "description": "The hosts it is for"},
-          "cookies": {"type": "integer", "description": "How many cookies it holds"},
-          "local_storage": {"type": "integer", "description": "How many entries of local storage it holds"},
+          "cookie_count": {"type": "integer", "description": "How many cookies it holds"},
+          "local_storage_count": {"type": "integer", "description": "How many entries of local storage it holds"},
           "created_at": {"type": "string", "format": "date-time", "description": "When the server was given it"},
           "renewed_at": {"type": "string", "format": "date-time", "description": "When a site changed something in it the last time"},
           "expires_at": {"type": "string", "format": "date-time", "description": "When the last of its cookies ends, if each has an end and there is nothing else in it. A site may end a login before"}
         },
-        "required": ["name", "hosts", "cookies", "local_storage", "created_at"]
+        "required": ["name", "hosts", "cookie_count", "local_storage_count", "created_at"]
       },
       "SessionList": {
         "type": "object",

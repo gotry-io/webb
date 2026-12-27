@@ -45,6 +45,7 @@ One API for everything webb does, designed for it ([ADR 0004](../adr/0004-one-ap
 - An option that is left out has its default, and so has one that is `null`, as many clients write it for what they leave out. One that webb does not know, or that cannot work with the others, is refused by name.
 - A duration is a string with its unit: `"500ms"`, `"30s"`, `"5m"`, `"1h30m"`. A time is in UTC, as RFC 3339 writes it.
 - An answer holds what there is. A member with nothing to say is left out, and so is a mark such as `held_back` that is not true. `null` stands where a value was asked for by name and the page has none, as in `fields`.
+- A member that only says how many there are is named so, as `page_count`: `pages` is a list of pages wherever it stands.
 - A list that is too long for one answer comes in parts: `next_cursor` leads to the next one, given as `?cursor=`. What a cursor looks like is webb's own affair: a program hands it back as it came, and begins without one.
 - `/v1` changes [by addition](release.md#what-stays-as-it-is): an answer may get members, and a set of values such as the codes may get values, that a client does not know yet.
 - A request's body is at most 4 MB. Of those over 64 KB, the server receives 8 at a time, and the others wait.
@@ -163,7 +164,7 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
 | `session` | The [session](sessions.md#whose-page-it-is) it was read with, whose user's page it is |
 | `title`, `description`, `language`, `author`, `site_name`, `image`, `canonical_url` | What the page says about itself, if it does |
 | `published`, `modified` | When the page says it was, in the page's own writing |
-| `pdf_pages` | How many pages a PDF has |
+| `page_count` | How many pages a PDF has, also when `pdf_pages` had only [some of them](documents.md#its-pages) read |
 | `markdown`, `html`, `raw`, `links`, `screenshot` | The formats asked for, each there even when it is empty. A screenshot is a PNG as a `data:` address |
 | `product` | The page's [product](products.md): its `name`, `price`, `price_to`, `currency` and `availability`, as far as the page says them |
 | `fields` | The values asked for, by name. One that the page does not have is `null` |
@@ -290,7 +291,7 @@ The answer, and that of `GET`, is the monitor as it was written, without the val
   "schedule": "every 30m",
   "notify": ["team"],
   "state": "active",
-  "pages": 1, "failing": 0,
+  "page_count": 1, "failed_count": 0,
   "created_at": "2026-11-20T10:12:00Z",
   "checked_at": "2026-12-01T08:00:00Z",
   "next_check_at": "2026-12-01T08:30:00Z"
@@ -298,7 +299,7 @@ The answer, and that of `GET`, is the monitor as it was written, without the val
 ```
 
 - `state` is `active`, `checking` or `paused`.
-- `pages` counts those it holds, and `failing` those of them that could not be read the last time. `error` is why a site could not be read at all.
+- `page_count` is how many pages it holds, and `failed_count` how many could not be read the last time, those among them that it does not hold yet. `error` is why a site could not be read at all.
 - `undelivered` lists the destinations that could not be told the last time, each with `to`, the `error` with the code `undelivered`, and `next_try_at`.
 
 The names of headers are shown with `…` for their values, and so are the `body` and what [actions](actions.md) type, and destinations [without their secrets](notifications.md#secrets). A definition that holds this mark in one of these places, or in an address, is refused, so that one that was shown is not written back without its secrets.
@@ -324,7 +325,7 @@ The answer to a `PUT` also says its `outcome`: `created`, `changed`, or `unchang
 ### Pages and checks
 
 - `GET /v1/monitors/{name}/pages` lists each page under `pages`, in the order in which they were first read, with its `url`, `title`, `state` ([as in its last check](monitoring.md#a-check)), `read_at`, `changed_at`, the `error` when it could not be read, and `set_aside`: [what differed and was not told](monitoring.md#what-is-compared), with the reason. `warnings` are there as with a [page that is read once](#reading-a-page).
-- `GET /v1/monitors/{name}/checks` lists the last hundred checks under `checks`, the newest first, with `started_at`, `ended_at`, under `pages` how many had each state, how many the limit `left` out, and the `error` that kept a site from being read at all.
+- `GET /v1/monitors/{name}/checks` lists the last hundred checks under `checks`, the newest first, with `started_at`, `ended_at`, under `page_counts` how many pages had each state, how many the limit `left` out, and the `error` that kept a site from being read at all.
 
 ### Changes
 
@@ -384,14 +385,14 @@ The file holds `hosts`, `cookies` and `origins` ([its form](sessions.md#what-a-s
 {
   "name": "work",
   "hosts": ["https://app.example.com"],
-  "cookies": 3, "local_storage": 0,
+  "cookie_count": 3, "local_storage_count": 0,
   "created_at": "2026-12-01T08:00:00Z",
   "renewed_at": "2026-12-02T08:00:00Z",
   "expires_at": "2026-12-31T08:00:00Z"
 }
 ```
 
-- `cookies` and `local_storage` count what it holds.
+- `cookie_count` and `local_storage_count` say how much it holds.
 - `renewed_at` is when a site [changed something in it](sessions.md#a-session-that-is-renewed) the last time.
 - `expires_at` is when the last of its cookies ends, if each has an end and there is no local storage. A site may end a login before.
 

@@ -159,9 +159,9 @@ func text(words string) []block { return []block{{Type: "text", Text: words}} }
 
 // standing is how a monitor is doing, in webb's words.
 func standing(m *client.Monitor) string {
-	out := m.Name + ": " + m.State + ", " + count(m.Pages, "page", "pages")
-	if m.Failing > 0 {
-		out += fmt.Sprintf(", %d could not be read", m.Failing)
+	out := m.Name + ": " + m.State + ", " + count(m.PageCount, "page", "pages")
+	if m.FailedCount > 0 {
+		out += fmt.Sprintf(", %d could not be read", m.FailedCount)
 	}
 	if m.CheckedAt.IsZero() {
 		out += ", not checked yet"

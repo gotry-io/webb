@@ -293,7 +293,7 @@ Every change of a monitor with conditions says under `conditions` what became of
 }
 ```
 
-`old` is what the condition compares with, for `falls` and `rises` the highest or the lowest, and `number` what was taken from the new value. The price of a product has its `currency` beside it. The `difference` is that to the change before, held back or not. A condition about a list has in place of `values` under `entries` how many of them meet it.
+`old` is what the condition compares with, for `falls` and `rises` the highest or the lowest, and `number` what was taken from the new value. The price of a product has its `currency` beside it. The `difference` is that to the change before, held back or not. A condition about a list has in place of `values` an `entry_count`, which says how many of its entries meet it.
 
 ### Numbers
 
