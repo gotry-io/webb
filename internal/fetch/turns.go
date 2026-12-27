@@ -76,7 +76,7 @@ func (t *turns) wait(ctx context.Context, host string) error {
 	t.mu.Lock()
 	h, now := t.of(host), t.clock.Now()
 	until := max(h.free().Sub(now), 0) + time.Duration(len(h.line))*t.spacing
-	if held := h.held; held.Sub(now) > left(ctx) {
+	if held := h.held; held.Sub(now) >= left(ctx) {
 		t.mu.Unlock()
 		return heldUntil(host, held)
 	}
@@ -98,7 +98,7 @@ func (t *turns) wait(ctx context.Context, host string) error {
 			return nil
 		}
 		t.mu.Unlock()
-		if held.Sub(now) > left(ctx) {
+		if held.Sub(now) >= left(ctx) {
 			return heldUntil(host, held)
 		}
 		var err error
