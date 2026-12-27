@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"strings"
+	"unicode"
 )
 
 // speaks says whether a line says something by itself, wherever it stands under its
@@ -55,9 +56,17 @@ func places(lines []line) []place {
 		last    form
 		in      outline
 	)
+	loose, ends := unordered(lines)
 	for i, l := range lines {
 		f, before := in.next(l.said), i-1
 		out[i] = of(l.said, before) // what says little, and code, goes with what is before it
+		if items := ends[before]; f != item && items != nil {
+			var all uint64 // the same in any order
+			for _, at := range items {
+				all += out[at].id
+			}
+			out[i].id = digest(all, l.said)
+		}
 		if starts := f != last && (f == item || f == row); starts {
 			list, items = label, nil
 			if last == prose {
@@ -72,11 +81,11 @@ func places(lines []line) []place {
 			headings = append(headings, parent{level, i})
 			section, label = i, i
 		case item:
-			depth := len(l.text) - len(strings.TrimLeft(l.text, " \t"))
+			depth := depthOf(l)
 			var owner int
 			items, owner = above(items, depth)
 			// The place of a numbered item is part of what it says.
-			if speaks(l.said) && !numbered.MatchString(l.said) {
+			if loose[i] || speaks(l.said) && !numbered.MatchString(l.said) {
 				if owner == none {
 					out[i] = of(l.said, section, list)
 				} else {
@@ -103,6 +112,66 @@ func places(lines []line) []place {
 	}
 	return out
 }
+
+// unordered finds the lists whose order says nothing, such as the tags of a post. These
+// have no numbers before their items, each item says another thing, and says it in words:
+// where there is a figure, or the same thing twice, an item may speak of the one before
+// it, as "$20" does and "Not supported". It marks their items, and gives those of a list
+// by the last line of it.
+func unordered(lines []line) (loose []bool, ends map[int][]int) {
+	type list struct {
+		depth  int
+		items  []int
+		said   map[string]bool
+		orders bool
+	}
+	loose, ends = make([]bool, len(lines)), map[int][]int{}
+	var open []list
+	end := func(depth, last int) { // of the lists that are deeper than this
+		for len(open) > 0 && open[len(open)-1].depth > depth {
+			l := open[len(open)-1]
+			open = open[:len(open)-1]
+			if l.orders || len(l.items) < 2 {
+				continue
+			}
+			for _, i := range l.items {
+				loose[i] = true
+			}
+			if len(open) == 0 {
+				ends[last] = l.items
+			}
+		}
+	}
+	var in outline
+	for i, l := range lines {
+		f, depth := in.next(l.said), depthOf(l)
+		if f != item {
+			if depth == 0 {
+				end(-1, i-1)
+			}
+			continue
+		}
+		end(depth, i-1)
+		if len(open) == 0 || open[len(open)-1].depth < depth {
+			open = append(open, list{depth: depth, said: map[string]bool{}})
+		}
+		in := &open[len(open)-1]
+		in.orders = in.orders || in.said[l.said] || figures(l.said)
+		in.said[l.said] = true
+		in.items = append(in.items, i)
+	}
+	end(-1, len(lines)-1)
+	return loose, ends
+}
+
+// figures says whether a line has a number or an amount outside of its addresses.
+func figures(said string) bool {
+	return strings.ContainsFunc(target.ReplaceAllString(said, "]"), func(r rune) bool {
+		return unicode.IsDigit(r) || unicode.Is(unicode.Sc, r)
+	})
+}
+
+func depthOf(l line) int { return len(l.text) - len(strings.TrimLeft(l.text, " \t")) }
 
 // A mark is what a line is remembered by when it comes and goes.
 type mark struct {

@@ -377,6 +377,48 @@ func TestAChangeThatIsNotEverywhereYet(t *testing.T) {
 	}
 }
 
+// The tags of a post say the same in any order, and what stands below them does too.
+func TestTagsInAnyOrder(t *testing.T) {
+	random := rand.New(rand.NewPCG(1, 2))
+	posts := func(first string) Content {
+		var b strings.Builder
+		b.WriteString("# Blog\n")
+		for i := range 5 {
+			tags := []string{"HTML", "CSS", "JavaScript"}
+			if i == 0 {
+				tags[0] = first
+			}
+			random.Shuffle(3, func(i, j int) { tags[i], tags[j] = tags[j], tags[i] })
+			fmt.Fprintf(&b, "\n### Post %c\n\nWhat is new.\n\n- %s\n\nAnn Bell\n\nMay 3, 2026\n", 'A'+i, strings.Join(tags, "\n- "))
+		}
+		return page(b.String())
+	}
+	w := watching(t, posts("HTML"))
+	for range 48 {
+		w.tells(w.check(time.Hour, posts("HTML"), posts("HTML")), "")
+	}
+	r := w.check(time.Hour, posts("Tools"), posts("Tools"))
+	if got := textOf(r); !strings.Contains(got, "+ - Tools") || !strings.Contains(got, "- - HTML") {
+		t.Errorf("told %q, want another tag", got)
+	}
+}
+
+// Where items speak of those before them, their order says something.
+func TestItemsThatBelongTogether(t *testing.T) {
+	for was, is := range map[string]string{
+		"- Pro\n- $20\n- Team\n- $50":                                      "- Pro\n- $50\n- Team\n- $20",
+		"- Login by Google\n- Yes\n- Audit log\n- No\n- Own domain\n- Yes": "- Login by Google\n- No\n- Audit log\n- Yes\n- Own domain\n- Yes",
+		"- Pro\n\nIn stock\n\n- Team\n\nSold out":                          "- Pro\n\nSold out\n\n- Team\n\nIn stock",
+		"1. Install it\n2. Run it\n3. Read this":                           "1. Read this\n2. Install it\n3. Run it",
+		"- Pro\n- Team\n\nIn stock\n\n- Basic\n- Home\n\nSold out":         "- Pro\n- Team\n\nSold out\n\n- Basic\n- Home\n\nIn stock",
+	} {
+		w := watching(t, page("# Plans\n\n"+was))
+		if r := w.check(time.Hour, page("# Plans\n\n"+is)); r.Verdict != Changed {
+			t.Errorf("%q after %q is %s: %+v", is, was, r.Verdict, r.Aside)
+		}
+	}
+}
+
 func TestAListInRandomOrder(t *testing.T) {
 	list := func(names ...string) Content { return page("# Friends\n\n- " + strings.Join(names, "\n- ")) }
 	w := watching(t, list("Ant", "Bee", "Cat", "Dog", "Eel"))
