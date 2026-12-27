@@ -72,6 +72,7 @@ func TestWhatAConditionIs(t *testing.T) {
 		"price below 500 or stock has 'a'": `write them as two`,
 		"stock has In stock":               "the text behind has stands in quotation marks, as in 'In stock'",
 		"stock has":                        "the text behind has stands in quotation marks",
+		`stock has /in stock/i`:            "the pattern behind has stands in quotation marks too",
 		"stock has ''":                     "the text behind has: it is empty",
 		"stock has '  '":                   "it is empty",
 		`stock has '^v2\.'`:                "it looks like a pattern, which stands between slashes",

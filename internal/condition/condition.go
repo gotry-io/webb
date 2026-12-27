@@ -278,7 +278,11 @@ func (s *statement) by(words []word) (rest []word, why string) {
 
 // words reads what is looked for.
 func (s *statement) words(words []word) (rest []word, why string) {
-	if len(words) == 0 || !words[0].quoted {
+	switch {
+	case len(words) > 0 && words[0].quoted:
+	case len(words) > 0 && strings.HasPrefix(words[0].text, "/"):
+		return nil, "the pattern behind " + string(s.verb) + " stands in quotation marks too, as in '/in stock/i'"
+	default:
 		return nil, "the text behind " + string(s.verb) + " stands in quotation marks, as in 'In stock'"
 	}
 	what, err := pattern.Parse(words[0].text)
