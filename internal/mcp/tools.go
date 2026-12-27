@@ -337,10 +337,13 @@ func mapSite(ctx context.Context, c *call) ([]block, error) {
 		if found.Left > 0 {
 			r.head += fmt.Sprintf(" %d more were found than the limit of %d.", found.Left, q.Limit)
 		}
+		if len(found.Links) == 0 {
+			r.head += " Other words may find some, or scope: host. Without search all are listed."
+		} else if found.Left == 0 && q.Search == "" && found.Outside > len(found.Links) {
+			r.head += narrow
+		}
 		if len(found.Links) > 0 {
 			r.add("", "addresses", addresses(found.Links))
-		} else {
-			r.head += " Other words may find some, or scope: host. Without search all are listed."
 		}
 		r.end("")
 		return r, nil
@@ -423,8 +426,11 @@ type pages struct {
 	steps chan step
 	err   error // of the crawl, once steps is closed
 
-	read, failed, disallowed, left int
+	read, failed, disallowed, left, outside int
 }
+
+// narrow is said when most links lead to pages that only the scope leaves out.
+const narrow = " Most links lead to pages that are not below the address; scope: host takes them too."
 
 // A step is what a crawl did: it found pages, or read one that led to them.
 type step struct {
@@ -459,6 +465,7 @@ func (p *pages) next(ctx context.Context, tell func(string)) error {
 			return nil
 		}
 		p.left--
+		p.outside += s.read.Outside
 		switch r := s.read; {
 		case failure.Is(r.Err, failure.Robots):
 			p.disallowed++
@@ -515,7 +522,11 @@ func (p *pages) over() error {
 			last += ", which a higher limit reads"
 		}
 	}
-	p.end(last + ".")
+	last += "."
+	if p.left == 0 && p.err == nil && p.outside > p.read+p.failed {
+		last += narrow
+	}
+	p.end(last)
 	return nil
 }
 

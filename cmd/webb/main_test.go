@@ -50,6 +50,8 @@ func origin(t *testing.T) string {
 			fmt.Fprint(w, `<h1>Arc</h1><script type="application/ld+json">{"@type":"Product","name":"Arc","offers":{"price":"64.00","priceCurrency":"EUR"}}</script>`)
 		case "/long":
 			fmt.Fprintf(w, `<main><h1>Long</h1><a href="/%s">a</a></main>`, strings.Repeat("長", 50))
+		case "/tags/go":
+			fmt.Fprint(w, `<main><h1>Go</h1><a href="/docs/a">A</a><a href="/docs/a#more">A</a><a href="/list">L</a><a href="https://example.com/">E</a></main>`)
 		case "/docs/a", "/docs/", "/list", "/" + strings.Repeat("長", 50):
 			fmt.Fprintf(w, "<main><h1>%s</h1></main>", r.URL.RequestURI())
 		default:
@@ -301,6 +303,14 @@ func TestCrawlOfValues(t *testing.T) {
 		t.Errorf("%q, %q, %d", out, errs, status)
 	}
 	host := strings.NewReplacer("http://", "", ":", "-").Replace(at)
+	dir := t.TempDir()
+	webb(t, "crawl", at+"/docs/", "--output", dir, "--json")
+	if got, err := os.ReadFile(filepath.Join(dir, host, "docs", "index.json")); err != nil || !strings.HasPrefix(string(got), `{"url":"`+at+`/docs/",`) {
+		t.Errorf("the API's JSON in a file: %q, %v", got, err)
+	}
+	if printed, _, status := webb(t, "crawl", at+"/docs/", "--json"); !strings.HasPrefix(printed, `{"url":"`+at+`/docs/",`) || status != done {
+		t.Errorf("the API's JSON: %q", printed)
+	}
 	for name, c := range map[string]struct{ option, value, want string }{
 		"index.json":  {"--fields", "title=h1", "{\"title\":\"/docs/\"}\n"},
 		"index.jsonl": {"--entries", `{"selector": "h1", "fields": {"title": {}}}`, "{\"title\":\"/docs/\"}\n"},
@@ -329,6 +339,26 @@ func TestNothingIsFound(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing")[1:]
 	if _, errs, status := webb(t, "scrape", missing); !strings.HasSuffix(errs, "\nThere is no file "+missing+" here either.\n") || status != failed {
 		t.Errorf("a file that is not there: %q, %d", errs, status)
+	}
+}
+
+// The posts of a list are often not below it.
+func TestANarrowStart(t *testing.T) {
+	at := origin(t)
+	const said = "webb: most links lead to pages that are not below /tags/go; --scope host takes them too\n"
+	for _, c := range []struct {
+		args []string
+		errs string
+	}{
+		{[]string{"crawl", at + "/tags/go"}, said},
+		{[]string{"map", at + "/tags/go"}, said},
+		{[]string{"crawl", at + "/tags/go", "--scope", "host"}, ""},
+		{[]string{"map", at + "/tags/go", "--scope", "host"}, ""},
+		{[]string{"crawl", at + "/tags/go", "--exclude-paths", "/list"}, ""},
+	} {
+		if _, errs, status := webb(t, c.args...); errs != c.errs || status != done {
+			t.Errorf("%v: %q, %d, want %q", c.args, errs, status, c.errs)
+		}
 	}
 }
 

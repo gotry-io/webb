@@ -17,7 +17,7 @@ An address is taken when all of these hold:
 
 - it is `http` or `https`, and its path does not end in an extension of images, media, archives, fonts, styles or scripts;
 - it is on the start address's host; or on another host of its domain with the `domain` scope; or anywhere, one step out, with `external_links`;
-- its path is the start address's or below it, unless the `scope` is `host` or `domain`: from `/docs`, `/docs/intro` belongs and `/pricing` does not. From the site's root everything on the host belongs. Pages from the sitemap obey this too;
+- its path is the start address's or below it, unless the `scope` is `host` or `domain`: from `/docs`, `/docs/intro` belongs and `/pricing` does not. From the site's root everything on the host belongs. Pages from the sitemap obey this too. The posts of a blog's `/tags/go` are often not below it, so when a crawl or a map ends and more of the host's pages that were linked to lie outside than it has, the command and the assistant's tools say so and name the scope;
 - it matches one of `include_paths`, if there are any, and none of `exclude_paths`. Both are regular expressions in the syntax of RE2, that match anywhere in the path, or in the whole address with `match_full_url`. The start page is read for its links even if it does not match, and is then not among the results;
 - `robots.txt` allows it (crawls only);
 - it is no logout, when the crawl has a [session](sessions.md#in-a-crawl).

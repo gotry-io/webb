@@ -248,6 +248,7 @@ func crawlSite(ctx context.Context, c *call) error {
 	o := site.Defaults()
 	c.crawling(&o)
 	output := c.flags.String("output", "", "write a file for each page to this `directory`, and print its name")
+	asJSON := c.flags.Bool("json", false, "write the API's JSON to these files, as is printed without --output")
 	args, err := c.parse(1, 1)
 	if err != nil {
 		return err
@@ -277,8 +278,14 @@ func crawlSite(ctx context.Context, c *call) error {
 		return err
 	}
 	p := &printer{call: c, parts: asked(o.Page), directory: *output, names: map[string]bool{}}
+	if *asJSON {
+		p.parts = nil
+	}
 	err = t.crawler(t.reader).Crawl(ctx, start, o, nil, p)
 	p.sum(err == nil)
+	if err == nil && p.left == 0 {
+		c.narrow(start, p.read+p.failed, p.outside)
+	}
 	if err == nil && p.failed > 0 || p.toldLast(err) {
 		return errReported
 	}
@@ -294,6 +301,7 @@ type printer struct {
 	read, failed int
 	disallowed   int // by robots.txt
 	left         int // found and not read
+	outside      int // linked to, and left out by the scope
 	last         error
 	model        string // that was asked
 	use          model.Use
@@ -306,6 +314,7 @@ func (p *printer) Found(pages []site.Target) error {
 
 func (p *printer) Read(r site.Result) error {
 	p.left += len(r.Found) - 1
+	p.outside += r.Outside
 	switch {
 	case failure.Is(r.Err, failure.Robots):
 		// What a site asks to be left alone is no failure of the crawl.
@@ -339,6 +348,14 @@ func (p *printer) lost(r site.Result) error {
 		return nil
 	}
 	return writeJSON(p.out, unread(r.URL, r.Err))
+}
+
+// narrow says that the start address may be a narrower one than was meant, such as that of a
+// list whose posts are not below it.
+func (c *call) narrow(start *url.URL, pages, outside int) {
+	if outside > pages {
+		fmt.Fprintf(c.err, "webb: most links lead to pages that are not below %s; --scope host takes them too\n", start.EscapedPath())
+	}
 }
 
 // toldLast reports whether an error is the failure that was told last.
@@ -481,6 +498,8 @@ func mapSite(ctx context.Context, c *call) error {
 	}
 	if found.Left > 0 {
 		fmt.Fprintf(c.err, "webb: %s found; --limit lists more\n", count(found.Left, "more address"))
+	} else if o.Search == "" {
+		c.narrow(start, len(found.Links), found.Outside)
 	}
 	if len(found.Links) > 0 {
 		_, err = fmt.Fprintln(c.out, lines(found.Links))

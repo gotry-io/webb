@@ -125,6 +125,12 @@ func addMonitor(ctx context.Context, c *call) error {
 		d.Page.Formats = nil // they follow from the other options
 	}
 	name := args[0]
+	for _, at := range args[1:] {
+		// A schedule without quotation marks leaves its second word here.
+		if !strings.ContainsAny(at, ".:/") && at != "localhost" {
+			return usageError{fmt.Sprintf(`%q is no address; what has spaces is written in quotation marks, as in --schedule "every 30m", and a name without a dot as http://%s`, at, at)}
+		}
+	}
 	switch {
 	case d.Schedule == "":
 		return usageError{`monitor add needs --schedule, such as --schedule "every 30m"`}

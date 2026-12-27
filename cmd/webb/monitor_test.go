@@ -367,6 +367,8 @@ func TestWhatMonitorAddRefuses(t *testing.T) {
 		"monitor add needs <name> <url>...": {"plans"},
 		`monitor add needs --schedule`:      {"plans", "https://example.com/"},
 		"--site takes the address of one":   {"plans", "https://example.com/", "https://example.com/a", "--site", "--schedule", "daily at 9:00"},
+		`"30m" is no address; what has`:     {"plans", "https://example.com/", "--schedule", "every", "30m"},
+		`"falls" is no address; what has`:   {"plans", "https://example.com/", "--schedule", "daily at 9:00", "--notify-when", "price", "falls"},
 		`"sometimes" is not a schedule`:     {"plans", "https://example.com/", "--schedule", "sometimes"},
 		"the name of a monitor is":          {"a/b", "https://example.com/", "--schedule", "daily at 9:00"},
 		"notify_when: ":                     {"plans", "https://example.com/", "--schedule", "daily at 9:00", "--notify-when", "price falls"},

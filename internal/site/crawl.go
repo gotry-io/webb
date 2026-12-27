@@ -33,6 +33,9 @@ type Result struct {
 	// that outlives the crawl keeps them with the page, or an interrupted crawl would take
 	// the page for read and never learn of them.
 	Found []Target
+	// Outside is how many other pages of the host it links to that only the scope of the
+	// crawl leaves out, those of earlier results not among them.
+	Outside int
 }
 
 // A Log keeps a crawl's progress, so that a crawl can go on after it was interrupted.
@@ -185,7 +188,8 @@ type crawl struct {
 	log    Log
 	robots map[string]*Robots // by host and port, nil while it is asked for them
 	seen   map[string]bool
-	known  int // how many bytes those take
+	known  int             // how many bytes those take
+	aside  map[string]bool // pages of the host that the scope leaves out, up to maxAside
 	queue  []Target
 	pages  int
 	anew   bool                 // the log's pages are being read
@@ -598,7 +602,8 @@ func (r *crawl) took(ctx context.Context, result Result) error {
 	if !result.Silent {
 		r.pages++
 	}
-	result.Found = r.fresh(r.links(result))
+	links := r.links(result)
+	result.Found, result.Outside = r.fresh(links), r.outside(links)
 	if err := r.keep(result); err != nil {
 		return err
 	}
@@ -646,6 +651,32 @@ func (r *crawl) fresh(targets []Target) (fresh []Target) {
 		fresh = append(fresh, Target{URL: at, Depth: t.Depth})
 	}
 	return fresh
+}
+
+// maxAside is how many pages outside of the scope are counted. A crawl that reads more than
+// that has not been given too narrow a one.
+const maxAside = 1000
+
+// outside counts the pages of the host that links lead to and only the scope leaves out,
+// each once.
+func (r *crawl) outside(links []Target) (n int) {
+	if r.Scope != ScopePath {
+		return 0
+	}
+	for _, l := range links {
+		u, err := address.Parse(l.URL)
+		if err != nil || isFile(u) || !r.chosen(u) || r.external(u) || r.below(u) {
+			continue
+		}
+		if key := Key(u, r.IgnoreQuery); !r.aside[key] && len(r.aside) < maxAside {
+			if r.aside == nil {
+				r.aside = map[string]bool{}
+			}
+			r.aside[key] = true
+			n++
+		}
+	}
+	return n
 }
 
 // wait queues targets that were found, but for those of which it is known that they may
@@ -696,9 +727,11 @@ func (r *crawl) belongs(u *url.URL) bool {
 	if r.external(u) {
 		return r.ExternalLinks
 	}
-	if r.Scope != ScopePath {
-		return true
-	}
+	return r.Scope != ScopePath || r.below(u)
+}
+
+// below reports whether an address is the start's or below it.
+func (r *crawl) below(u *url.URL) bool {
 	top := strings.TrimSuffix(strings.TrimSuffix(r.start.EscapedPath(), "index.html"), "/")
 	path := u.EscapedPath()
 	return top == "" || path == top || strings.HasPrefix(path, top+"/")

@@ -57,6 +57,8 @@ func (w *website) answer(out http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(out, `<title>Page A</title><meta property="article:published_time" content="2026-12-01"><main><h1>A</h1><p class="x">One</p><p>Two</p></main>`)
 	case path == "/lamps/":
 		fmt.Fprint(out, `<h1>Lamps</h1><p><a href="/a">Small</a> <img src="/small.png" alt="A small lamp"></p>`)
+	case path == "/tags/go":
+		fmt.Fprint(out, `<h1>Go</h1><a href="/a">A</a> <a href="/long">Long</a>`)
 	case path == "/moved":
 		http.Redirect(out, r, "/a", http.StatusFound)
 	case path == "/robots.txt":

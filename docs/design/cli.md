@@ -41,7 +41,7 @@ The first three read by themselves, and a [session](#a-login) is a file they tak
 - Results go to standard output, and everything else to standard error, so output can be piped.
 - `webb scrape` prints Markdown, or the one thing it was asked for instead: another format, the [`--product`](products.md) or the [`--fields`](extraction.md) as a line of JSON, the `--entries` as a line of JSON each, or what a [language model](language-models.md) made of the page, the answer to `--ask` as a line of JSON and the `--summary` as text. Asked for several, or with `--json`, it prints JSON as the API gives it, an object a line. With `--output <file>` it writes that to a file, which stays as it is when no page can be read.
 - **A page that could not be read** has a line of its own among the JSON of `webb scrape --json` and `webb crawl`, with its `url`, `read_at` and `error`, as among [the pages of a crawl](api.md#its-pages). So a program that reads the lines knows of each page what became of it, and need not read what standard error says to people. Without `--json`, `webb scrape` prints what it was asked for and nothing else.
-- `webb crawl` prints one JSON object per line as pages are read. With `--output <directory>` it writes a file per page instead, in folders that follow the addresses: Markdown, or what `webb scrape` would print. It then prints the name of each file once it is written.
+- `webb crawl` prints one JSON object per line as pages are read. With `--output <directory>` it writes a file per page instead, in folders that follow the addresses: Markdown, or what `webb scrape` would print, and with `--json` what is printed without `--output`. It then prints the name of each file once it is written.
 - `webb map` prints one address per line.
 - When a limit leaves pages or addresses out, a line on standard error says how many. When there is nothing to print, one says why: what the paths or the search left out, or `robots.txt`.
 - A picture is not printed into a terminal: `--output` names a file for it.
@@ -279,7 +279,7 @@ A command that is ended early says no more, leaves nothing of the browser behind
 
 A failure is one line on standard error: `webb: https://example.com/a: refused: example.com refused the request: status 403`. Where webb knows what helps, a line below says it: how to start a server that does not answer, whether `WEBB_TOKEN` is missing or wrong, which command lists the names there are.
 
-A mistake is said as it was typed, with what was probably meant when that is plain: `webb: there is no option --field; did you mean --fields?`. That is a name webb has that is nearly the same, or that holds the word given, as `--max-depth` holds `--depth`. A few words that other programs have for the same are known as well, such as curl's `-H` and `fetch`, and an address alone is taken for one to `scrape`. webb asks and does not guess: nothing is done.
+A mistake is said as it was typed, with what was probably meant when that is plain: `webb: there is no option --field; did you mean --fields?`. That is a name webb has that is nearly the same, or that holds the word given, as `--max-depth` holds `--depth`. A few words that other programs have for the same are known as well, such as curl's `-H` and `fetch`, and an address alone is taken for one to `scrape`. A word that is no address behind those of `monitor add` is taken for the rest of a `--schedule every 30m` without its quotation marks. webb asks and does not guess: nothing is done.
 
 ## Options
 
@@ -290,10 +290,10 @@ Options have the API's names, defaults and [meaning](api.md), in the form of the
 - of what a [language model](language-models.md) makes of a page: `--ask`, `--summary`.
 - which addresses belong: `--scope path|host|domain`, `--external-links`, `--include-paths`, `--exclude-paths`, `--match-full-url`, `--sitemap include|only|skip`, `--ignore-query`.
 - `scrape`: those of a page, and `--json`, `--output`.
-- `crawl`: those of a page and of which addresses belong, and `--limit`, `--max-depth`, `--ignore-robots`, `--delay`, `--concurrency`, `--output`.
+- `crawl`: those of a page and of which addresses belong, and `--limit`, `--max-depth`, `--ignore-robots`, `--delay`, `--concurrency`, `--json`, `--output`.
 - `map`: those of which addresses belong, and `--search`, `--limit`, `--timeout`, `--json`.
 - `session login`: `--output`; `session import`: `--output`; `session list`: `--json`.
-- `monitor add`: those of a page and of `crawl` but `--output`, and `--site`, `--schedule`, `--timezone`, `--notify`, `--notify-when`, `--notify-about`, `--notify-summary`, `--keep-days`, `--replace`, `--dry-run`. `--notify` and `--notify-when` are repeated for several, since commas belong to what they take.
+- `monitor add`: those of a page and of `crawl` but `--json` and `--output`, and `--site`, `--schedule`, `--timezone`, `--notify`, `--notify-when`, `--notify-about`, `--notify-summary`, `--keep-days`, `--replace`, `--dry-run`. `--notify` and `--notify-when` are repeated for several, since commas belong to what they take.
 - `monitor show`: `--pages`, `--checks`, `--json`; `monitor list`: `--json`.
 - `monitor apply`: `--dry-run`, `--delete-others`.
 - `import changedetection`: none.

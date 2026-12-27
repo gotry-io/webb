@@ -447,6 +447,11 @@ func TestCrawl(t *testing.T) {
 	if !strings.Contains(text, "The crawl has ended: 1 page was read, 1 left out by robots.txt, and 2 more found, which a higher limit reads.") {
 		t.Errorf("up to a limit: %s", text)
 	}
+	for _, tool := range []string{"crawl", "map"} {
+		if text, _ := c.call(tool, object{"url": w.URL + "/tags/go"}); !strings.Contains(text, "not below the address; scope: host") {
+			t.Errorf("%s of a list whose entries are not below it: %s", tool, text)
+		}
+	}
 }
 
 func TestACrawlIsReadAsItIsAskedFor(t *testing.T) {

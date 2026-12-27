@@ -17,6 +17,10 @@ import (
 type Listing struct {
 	Links []content.Link `json:"links"` // each with what a link to it says, and the start page with its title
 	Left  int            `json:"left"`  // how many more there are than the limit allows
+
+	// Outside is how many other pages of the host the start page links to that only the
+	// scope leaves out.
+	Outside int `json:"-"`
 }
 
 // Map lists a site's addresses from its sitemaps and its start page, with options that
@@ -62,12 +66,16 @@ func (c Crawler) Map(ctx context.Context, start *url.URL, o MapOptions) (*Listin
 	if failure.Is(err, failure.NotFound) {
 		links = links[1:] // which a mistyped address is none of
 	}
+	outside := 0
 	if page != nil {
 		links = append(links, page.Anchors...)
+		for _, a := range page.Anchors {
+			outside += r.outside([]Target{{URL: a.URL}})
+		}
 	}
 	links = search(r.unique(links), o.Search)
 	shown := min(len(links), o.Limit)
-	return &Listing{Links: links[:shown:shown], Left: len(links) - shown}, nil
+	return &Listing{Links: links[:shown:shown], Left: len(links) - shown, Outside: outside}, nil
 }
 
 // unique are the links that belong to the site, each page once, with what the first of
