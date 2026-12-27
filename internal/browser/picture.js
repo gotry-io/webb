@@ -81,9 +81,11 @@ async (ask) => {
 			const range = document.createRange();
 			range.selectNodeContents(node);
 			const r = range.getBoundingClientRect();
-			if (!seen(r)) continue;
-			const line = lines.get(block) ?? {text: "", left: Infinity, top: Infinity, right: 0, bottom: 0};
 			const [first, ...more] = range.getClientRects(), last = more.at(-1) ?? first;
+			// A font's letters have room above and below them that reaches into the next lines.
+			const room = (first?.height ?? 0) / 4;
+			if (!seen({left: r.left, right: r.right, width: r.width, top: r.top + room, bottom: r.bottom - room, height: r.height})) continue;
+			const line = lines.get(block) ?? {text: "", left: Infinity, top: Infinity, right: 0, bottom: 0};
 			// Two that stand apart are words of their own, with or without a space between them.
 			const apart = line.last && (first.left - line.last.right > 2 || first.top >= line.last.bottom);
 			lines.set(block, {

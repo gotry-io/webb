@@ -315,7 +315,7 @@ func TestPictureOfAPart(t *testing.T) {
 func TestPictureOfAPageThatLies(t *testing.T) {
 	t.Parallel()
 	b := local(t, &address.Guard{Private: true})
-	s := gallery(t, map[string]string{"/": `<div class="plan" style="width:100px;height:100px;background:blue"></div><p style="margin:0;font:16px/20px sans-serif">$20 a month</p>
+	s := gallery(t, map[string]string{"/": `<div class="plan" style="width:100px;height:100px;background:blue"></div><p style="margin:0;font:16px/12px sans-serif">$20 a month</p>
 		<script>
 			const none = () => { throw new Error("no") };
 			for (const of of [Document, Element, ShadowRoot]) of.prototype.querySelectorAll = () => [];
@@ -329,9 +329,10 @@ func TestPictureOfAPageThatLies(t *testing.T) {
 			document.addEventListener("scroll", (e) => e.stopImmediatePropagation(), true);
 		</script>`})
 	got, img := shot(t, b, s.URL, whole)
-	if img.Bounds() != image.Rect(0, 0, 800, 600) || !is(img, 50, 50, blue) || len(got.Lines) != 1 || got.Lines[0].Text != "$20 a month" || got.Lines[0].Y/10 != 10 || got.Lacks != nil {
+	if img.Bounds() != image.Rect(0, 0, 800, 600) || !is(img, 50, 50, blue) || len(got.Lines) != 1 || got.Lines[0].Text != "$20 a month" || got.Lines[0].Y < 90 || got.Lines[0].Y > 105 || got.Lacks != nil {
 		t.Errorf("%v, %v, %d lines, %q", img.Bounds(), img.At(50, 50), len(got.Lines), got.Lacks)
 	}
+	// The letters of a font reach beyond their line, into what stands above it.
 	got, img = shot(t, b, s.URL, func(o *scrape.Options) { o.Include = []string{".plan"} })
 	if img.Bounds() != image.Rect(0, 0, 100, 100) || len(got.Lines) != 0 {
 		t.Errorf("a part of it: %v, %d lines", img.Bounds(), len(got.Lines))
