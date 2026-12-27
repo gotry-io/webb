@@ -458,7 +458,7 @@ func TestAnOutageOfItsOwn(t *testing.T) {
 	other := httptest.NewServer(http.HandlerFunc(b.serve))
 	defer other.Close()
 	b.put("a", `{"urls": ["@/a"], "schedule": "every 1h"}`)
-	b.put("s", `{"url": "@/", "schedule": "every 1h"}`)
+	b.put("s", `{"site": "@/", "schedule": "every 1h"}`)
 	b.put("o", `{"urls": ["`+other.URL+`/a"], "schedule": "every 1h"}`)
 	for _, name := range []string{"a", "s", "o"} {
 		b.comes(name)
@@ -521,7 +521,7 @@ func TestAPageThatAppears(t *testing.T) {
 	b.show(map[string]string{"/d": "We are open"})
 	b.want("it is there", b.comes("n"), "new /d")
 
-	b.put("s", `{"url": "@/site/", "schedule": "every 1h"}`)
+	b.put("s", `{"site": "@/site/", "schedule": "every 1h"}`)
 	b.want("no site yet", b.comes("s")+b.comes("s")+b.comes("s"), "failed /site/ not_found")
 	b.show(map[string]string{"/site/": `<p>Start</p><a href="/site/a">a</a> <a href="/site/b">b</a>`, "/site/a": "one"})
 	b.want("a site appears", b.comes("s"), "new /site/, new /site/a*")
@@ -534,7 +534,7 @@ func TestASite(t *testing.T) {
 		"/":  `<p>Start</p><a href="/a">a</a> <a href="/b">b</a> <a href="/gone">gone</a>`,
 		"/a": "one", "/b": "one",
 	})
-	b.put("m", `{"url": "@/", "schedule": "daily at 9:00"}`)
+	b.put("m", `{"site": "@/", "schedule": "daily at 9:00"}`)
 	b.want("the first check", b.comes("m"), "new /*, new /a*, new /b*")
 	for range 4 {
 		b.want("a broken link is not told of", b.comes("m"), "")
@@ -565,7 +565,7 @@ func TestASite(t *testing.T) {
 
 func TestASiteThatCannotBeRead(t *testing.T) {
 	b := newBench(t, map[string]string{"/": `<p>Start</p><a href="/a">a</a>`, "/a": "one"})
-	b.put("m", `{"url": "@/", "schedule": "every 1h"}`)
+	b.put("m", `{"site": "@/", "schedule": "every 1h"}`)
 	b.comes("m")
 	b.show(map[string]string{"/": "500"})
 	b.want("once", b.comes("m")+b.comes("m"), "")
@@ -585,7 +585,7 @@ func TestASiteThatCannotBeRead(t *testing.T) {
 
 func TestASiteLargerThanItsLimit(t *testing.T) {
 	b := newBench(t, map[string]string{"/": `<p>Start</p><a href="/a">a</a> <a href="/b">b</a>`, "/a": "one", "/b": "one", "/c": "one"})
-	b.put("m", `{"url": "@/", "schedule": "every 1h", "limit": 2}`)
+	b.put("m", `{"site": "@/", "schedule": "every 1h", "limit": 2}`)
 	b.want("the first check", b.comes("m"), "new /*, new /a*")
 	b.show(map[string]string{"/": `<p>Start</p><a href="/c">c</a> <a href="/a">a</a>`})
 	b.want("another page is among the first", b.comes("m"), "changed /, new /c*")
@@ -596,22 +596,22 @@ func TestASiteLargerThanItsLimit(t *testing.T) {
 
 func TestADefinitionIsWrittenAgain(t *testing.T) {
 	b := newBench(t, map[string]string{"/": `<p>Start</p><a href="/a">a</a> <a href="/b">b</a>`, "/a": "<p class=x>one</p><p>two</p>", "/b": "one"})
-	b.put("m", `{"url": "@/", "schedule": "every 1h"}`)
+	b.put("m", `{"site": "@/", "schedule": "every 1h"}`)
 	b.comes("m")
 	due := b.monitor("m").Due
 	b.now.Advance(time.Minute)
-	b.put("m", `{ "url": "@/",  "schedule": "every 1h" }`)
+	b.put("m", `{ "site": "@/",  "schedule": "every 1h" }`)
 	if m := b.monitor("m"); !m.Due.Equal(due) {
 		t.Errorf("written as it was, it is due %s, not %s", m.Due, due)
 	}
-	if outcome, err := b.Try(t.Context(), "m", []byte(`{"url": "`+b.site+`/", "schedule": "every 1h", "timezone": null}`)); err != nil || outcome != Unchanged {
+	if outcome, err := b.Try(t.Context(), "m", []byte(`{"site": "`+b.site+`/", "schedule": "every 1h", "timezone": null}`)); err != nil || outcome != Unchanged {
 		t.Errorf("with an option that is null: %s, %v", outcome, err)
 	}
-	b.put("m", `{"url": "@/", "schedule": "every 1h", "keep_days": 3}`)
+	b.put("m", `{"site": "@/", "schedule": "every 1h", "keep_days": 3}`)
 	if m := b.monitor("m"); !m.Due.Equal(due) {
 		t.Errorf("with the same pages, it is due %s, not %s", m.Due, due)
 	}
-	b.put("m", `{"url": "@/", "schedule": "every 1h", "exclude_paths": ["^/b"], "page": {"exclude": [".x"]}}`)
+	b.put("m", `{"site": "@/", "schedule": "every 1h", "exclude_paths": ["^/b"], "page": {"exclude": [".x"]}}`)
 	if m := b.monitor("m"); !m.Due.Equal(b.now.Now()) {
 		t.Errorf("to read something else, it is due %s", m.Due)
 	}
@@ -827,7 +827,9 @@ func TestWhatIsNoDefinition(t *testing.T) {
 		`{"urls": ["@/a"]}`: "schedule",
 		`{"urls": ["@/a"], "schedule": "every 1h", "keep_days": 0}`:                    "keep_days",
 		`{"urls": ["@/a"], "schedule": "every 1h", "timezone": "Mars"}`:                "time zone",
-		`{"schedule": "every 1h"}`:                                                     "url",
+		`{"schedule": "every 1h"}`:                                                     "site: this names a site, and urls name pages",
+		`{"url": "@/a", "schedule": "every 1h"}`:                                       "url: a monitor names its pages in urls, or in site",
+		`{"site": "@/a", "urls": ["@/a"], "schedule": "every 1h"}`:                     "site: ",
 		`{"urls": ["ftp://x"], "schedule": "every 1h"}`:                                "ftp",
 		`{"urls": ["http://169.254.169.254/latest"], "schedule": "every 1h"}`:          "169.254.169.254",
 		`{"urls": ["@/a"], "schedule": "every 1h", "page": {"timeout": "9h"}}`:         "timeout",
@@ -866,7 +868,7 @@ func TestADefinitionAsItWasShownIsRefused(t *testing.T) {
 		`{"urls": ["@/a"], "schedule": "every 1h", "page": {"actions": [{"fill": "#q", "with": "…"}]}}`: "page.actions.0.with: ",
 		`{"urls": ["@/a"], "schedule": "every 1h", "page": {"body": "…"}}`:                              "page.body: ",
 		`{"urls": ["@/a", "@/a?key=…"], "schedule": "every 1h"}`:                                        "urls.1: ",
-		`{"url": "@/a?key=…", "schedule": "every 1h"}`:                                                  "url: ",
+		`{"site": "@/a?key=…", "schedule": "every 1h"}`:                                                 "site: ",
 	} {
 		_, err := b.Put(t.Context(), "m", []byte(strings.ReplaceAll(definition, "@", b.site)))
 		if !failure.Is(err, failure.InvalidRequest) || !strings.HasPrefix(failure.Of(err).Message, want) {

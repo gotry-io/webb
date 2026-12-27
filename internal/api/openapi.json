@@ -471,7 +471,7 @@
                       "monitors": [
                         {
                           "name": "guide",
-                          "url": "https://docs.example.com/guide",
+                          "site": "https://docs.example.com/guide",
                           "schedule": "daily at 9:00",
                           "timezone": "Europe/Berlin",
                           "notify": ["https://example.com/…"],
@@ -533,7 +533,7 @@
                 },
                 "site": {
                   "summary": "A site, on weekdays",
-                  "value": {"url": "https://docs.example.com/guide", "limit": 1000, "schedule": "weekdays at 9:00", "timezone": "Europe/Berlin", "keep_days": 90}
+                  "value": {"site": "https://docs.example.com/guide", "limit": 1000, "schedule": "weekdays at 9:00", "timezone": "Europe/Berlin", "keep_days": 90}
                 }
               }
             }
@@ -2164,12 +2164,17 @@
         "required": ["url"]
       },
       "CrawlRequest": {
-        "description": "What to read, and who is told when that is done",
+        "description": "What to read, one of `url` and `urls`, and who is told when that is done",
         "allOf": [
           {"$ref": "#/components/schemas/ReadingOptions"},
           {
             "type": "object",
             "properties": {
+              "url": {
+                "type": "string",
+                "description": "Where to start on a site",
+                "examples": ["https://docs.example.com/guide"]
+              },
               "notify": {
                 "type": "array",
                 "items": {"type": "string"},
@@ -2182,16 +2187,11 @@
         ]
       },
       "ReadingOptions": {
-        "description": "A site, or a list of pages, and how to read them. It names one of `url` and `urls`; with `urls`, only `delay`, `concurrency` and `page` apply",
+        "description": "Which pages to read, and how. With `urls`, only `delay`, `concurrency` and `page` apply",
         "allOf": [
           {
             "type": "object",
             "properties": {
-              "url": {
-                "type": "string",
-                "description": "Where to start on a site",
-                "examples": ["https://docs.example.com/guide"]
-              },
               "urls": {
                 "type": "array",
                 "items": {"type": "string"},
@@ -2305,12 +2305,17 @@
         "required": ["url", "read_at", "error"]
       },
       "MonitorRequest": {
-        "description": "What to read, as in a crawl, and when. A monitor compares Markdown, screenshots, a product, fields and entries, so `formats` names only `markdown` and `screenshot`, and `ask` and `summary` are refused",
+        "description": "What to read, one of `site` and `urls`, and when. A monitor compares Markdown, screenshots, a product, fields and entries, so `formats` names only `markdown` and `screenshot`, and `ask` and `summary` are refused",
         "allOf": [
           {"$ref": "#/components/schemas/ReadingOptions"},
           {
             "type": "object",
             "properties": {
+              "site": {
+                "type": "string",
+                "description": "The address of a site whose pages webb finds, as a crawl does from its `url`",
+                "examples": ["https://docs.example.com/guide"]
+              },
               "schedule": {
                 "type": "string",
                 "description": "[When](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#schedules) to check: `every 30m`, `every 15m from 8:00 to 18:00 on weekdays`, `daily at 9:00`, `weekdays at 9:00`, `mondays at 9:00`, or a cron expression such as `0 9 1 * *`",

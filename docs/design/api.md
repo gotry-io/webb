@@ -265,10 +265,11 @@ curl -X PUT http://127.0.0.1:9322/v1/monitors/pricing -d '{
 }'
 ```
 
-It takes the options of a [crawl](#reading-many-pages), and:
+It takes the options of a [crawl](#reading-many-pages), but for `url`, and:
 
 | Option | Default | Meaning |
 |---|---|---|
+| `site` | | The address of a site whose pages webb finds, as a crawl does from its `url` |
 | `schedule` | | [When](monitoring.md#schedules) to check |
 | `timezone` | `"UTC"` | The time zone the schedule's times of day are in, as in `"Europe/Berlin"` |
 | `notify` | | [Where](notifications.md) to send changes |
@@ -276,6 +277,8 @@ It takes the options of a [crawl](#reading-many-pages), and:
 | `notify_about` | | [In plain words](language-models.md#a-monitor), up to 1,000 characters, which changes matter. Your language model judges each that meets no condition, and one that does not matter is recorded and not sent |
 | `notify_summary` | `false` | Have your language model summarize each change |
 | `keep_days` | `30` | How long the history is kept, up to 3,650 days, and [500 MB](monitoring.md#history) |
+
+It names one of `site` and `urls`. Everywhere else a `url` alone is one page or where a crawl starts, and a monitor that took it for a site would watch all that is below a page somebody meant by itself. So it is refused here, and the message names the two.
 
 The answer, and that of `GET`, is the monitor as it was written, without the values that may be secret, and how it stands:
 

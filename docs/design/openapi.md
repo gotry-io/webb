@@ -62,7 +62,7 @@ The API speaks JSON, Go reads it without a library, and every tool takes it. YAM
 - **Requests are closed, answers are open.** An option webb does not know is refused, and the schemas of requests say so. An answer may get members, and those of answers leave room for them: `/v1` changes by addition.
 - **Sets of values are listed,** those of answers too, though they may grow. A client that is to outlive an addition is generated to let through what it does not know (`enumUnknownDefaultCase` of openapi-generator).
 - **Defaults are values that can be sent,** since some clients send them: `max_depth` is -1 unless said otherwise.
-- **Some rules are in words only:** that a crawl names one of `url` and `urls`, that options exclude each other, how long a duration may be. JSON Schema could say the first with `oneOf`, and generators make two types of it.
+- **Some rules are in words only:** that a crawl names one of `url` and `urls` and a monitor one of `site` and `urls`, that options exclude each other, how long a duration may be. JSON Schema could say the first with `oneOf`, and generators make two types of it.
 - **An error is one schema,** `ErrorAnswer`, whatever the status, so that a client has one type to handle. Each response has an example for each code that comes with it.
 - **Its version** is that of `/v1`, in the three numbers package managers ask for.
 

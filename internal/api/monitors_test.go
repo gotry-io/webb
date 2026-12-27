@@ -344,7 +344,7 @@ func TestWhatAMonitorWouldRead(t *testing.T) {
 		return body["reading"].(object)
 	}
 	const conditions = `, "notify_when": ["price below 1300", "price falls by 5%", "name rises"]`
-	for _, more := range []string{`"urls": ["%s/a", "http://127.0.0.1:1/"]`, `"url": "%s/a"`} {
+	for _, more := range []string{`"urls": ["%s/a", "http://127.0.0.1:1/"]`, `"site": "%s/a"`} {
 		read := try(more+strings.ReplaceAll(conditions, "%", "%%"), "")
 		found := list(read, "conditions")
 		if read["url"] != p.URL+"/a" || read["title"] != "Plans" || read["error"] != nil || len(found) != 3 {

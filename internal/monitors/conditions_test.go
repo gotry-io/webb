@@ -236,7 +236,7 @@ func TestEntriesAreMadeAgain(t *testing.T) {
 
 func TestConditionsOnASite(t *testing.T) {
 	b := newBench(t, map[string]string{"/": `<p>Start</p><a href="/a">a</a>`, "/a": "<p>A lamp</p>"})
-	b.put("m", `{"url": "@/", "schedule": "every 1h", "notify_when": ["page has 'recall'"]}`)
+	b.put("m", `{"site": "@/", "schedule": "every 1h", "notify_when": ["page has 'recall'"]}`)
 	b.want("the first check", b.comes("m"), "new /*, new /a*")
 	b.show(map[string]string{"/": `<p>Start</p><a href="/a">a</a> <a href="/b">b</a> <a href="/c">c</a>`, "/b": "<p>Recall of a lamp</p>", "/c": "<p>A chair</p>"})
 	b.want("new pages", b.comes("m"), "(changed /), (new /c), new /b")
@@ -257,7 +257,7 @@ func TestWhatAPageAdds(t *testing.T) {
 	const engineers, cooks = "Engineer in Berlin, for at least two years and maybe more", "Cook in Berlin, for the whole of the summer and the autumn"
 	b := newBench(t, map[string]string{"/": jobs(engineers, cooks) + `<a href="/a">a</a>`, "/a": "<p>Engineers wanted</p>"})
 	put := func(more string) {
-		b.put("m", `{"url": "@/", "schedule": "every 1h", "notify": ["`+chat+`"], "notify_when": ["page adds 'engineer'", "page removes 'cook'"]`+more+`}`)
+		b.put("m", `{"site": "@/", "schedule": "every 1h", "notify": ["`+chat+`"], "notify_when": ["page adds 'engineer'", "page removes 'cook'"]`+more+`}`)
 	}
 	put("")
 	b.want("the first check", b.comes("m"), "new /*, new /a*")

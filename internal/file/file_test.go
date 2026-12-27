@@ -24,7 +24,7 @@ monitors:
 
   docs:
     <<: *usual
-    url: "https://docs.example.com/guide" # and what is below it
+    site: "https://docs.example.com/guide" # and what is below it
     limit: 5_00
     concurrency: 0x10
     max_depth: -1
@@ -39,7 +39,7 @@ func TestAFile(t *testing.T) {
 	}
 	for i, want := range []string{
 		`pricing {"urls":["https://example.com/pricing"],"page":{"include":["#price","*[data-price]"],"timeout":"1m30s","headers":{"X-Day":"2026-12-01"},"full_page":false},"schedule":"*/15 9-17 * * 1-5","notify":["team"]}`,
-		`docs {"url":"https://docs.example.com/guide","limit":500,"concurrency":16,"max_depth":-1,"schedule":"daily at 9:00","page":{},"urls":["https://example.com/pricing"],"notify":["team"]}`,
+		`docs {"site":"https://docs.example.com/guide","limit":500,"concurrency":16,"max_depth":-1,"schedule":"daily at 9:00","page":{},"urls":["https://example.com/pricing"],"notify":["team"]}`,
 	} {
 		if got := all[i].Name + " " + string(all[i].Definition); got != want {
 			t.Errorf("%s\nwant\n%s", got, want)
@@ -117,19 +117,19 @@ func TestWhereAMistakeStands(t *testing.T) {
 		t.Fatal(wrong)
 	}
 	for what, line := range map[string]int{
-		`webb has no option "limt"`:                                                        10,
-		`webb has no option "page.headers.X-Key.b"`:                                        9,
-		`timeout: 1s is not between 5s and 5m`:                                             7,
-		`page.timeout: this option takes a duration such as "30s"`:                         7,
-		`urls.1: this option takes a text`:                                                 5,
-		`notify_when: "price fals": "fals" is none of falls`:                               13,
-		`notify_when: at most 20 conditions`:                                               11,
-		`"https://intranet.example.com/b" is an address of a private network`:              5,
-		`intranet.example.com is not a public address`:                                     5,
-		`schedule: "often" is no schedule`:                                                 14,
-		`the name of a monitor is at most 100 letters`:                                     2,
-		`url: the request names no address`:                                                2,
-		`"" is nothing`:                                                                    2,
+		`webb has no option "limt"`:                                           10,
+		`webb has no option "page.headers.X-Key.b"`:                           9,
+		`timeout: 1s is not between 5s and 5m`:                                7,
+		`page.timeout: this option takes a duration such as "30s"`:            7,
+		`urls.1: this option takes a text`:                                    5,
+		`notify_when: "price fals": "fals" is none of falls`:                  13,
+		`notify_when: at most 20 conditions`:                                  11,
+		`"https://intranet.example.com/b" is an address of a private network`: 5,
+		`intranet.example.com is not a public address`:                        5,
+		`schedule: "often" is no schedule`:                                    14,
+		`the name of a monitor is at most 100 letters`:                        2,
+		`site: this names a site, and urls name pages`:                        2,
+		`"" is nothing`: 2,
 		`page.headers.X-Key: … stands for a value that webb does not show; write "itself"`: 9,
 	} {
 		if got := all[0].Mistake(what); got.Line != line || got.Error() != fmt.Sprintf("f.yaml:%d: a: %s", line, what) {

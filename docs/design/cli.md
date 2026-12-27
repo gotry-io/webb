@@ -185,7 +185,7 @@ monitors:
     notify: [team]
 
   docs:
-    url: https://docs.example.com/guide
+    site: https://docs.example.com/guide
     limit: 500
     schedule: daily at 9:00
     timezone: Europe/Berlin

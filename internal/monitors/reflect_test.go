@@ -148,7 +148,7 @@ func TestEntriesThatMatter(t *testing.T) {
 func TestANewPageThatMatters(t *testing.T) {
 	b := newBench(t, map[string]string{"/robots.txt": "404", "/": `<h1>Home</h1><a href="/a">A</a>`, "/a": "<h1>One</h1>"})
 	m := thinking(b)
-	b.put("m", `{"url": "@/", "schedule": "every 1h", "page": {"fields": {"of": "h1"}, "formats": ["markdown"]}, "notify_about": "news"}`)
+	b.put("m", `{"site": "@/", "schedule": "every 1h", "page": {"fields": {"of": "h1"}, "formats": ["markdown"]}, "notify_about": "news"}`)
 	b.comes("m")
 	b.show(map[string]string{"/b": "<h1>Prices</h1><p>They fall.</p>", "/a": `<h1>One</h1><p>More.</p><a href="/b">B</a>`})
 	b.want("a page that is new", b.comes("m"), "changed /a, new /b")

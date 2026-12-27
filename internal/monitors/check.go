@@ -400,7 +400,7 @@ func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) err
 		return err
 	}
 	appears := p.Held == nil && !p.First && p.Status == store.CouldNot
-	c.begun = c.begun || appears && !c.list() && p.Key == c.def.of(c.def.URL)
+	c.begun = c.begun || appears && !c.list() && p.Key == c.def.of(c.def.Site)
 	c.def.inCurrency(&r.Held.Content, r.Difference)
 	var changes []*store.Change
 	if c.told(p) && !appears {
@@ -598,10 +598,10 @@ func (c *check) end(why *failure.Error) error {
 	}
 	var changes []*store.Change
 	tell := func(kind store.Kind) {
-		changes = append(changes, &store.Change{URL: c.def.URL, At: now, Kind: kind, Failure: why})
+		changes = append(changes, &store.Change{URL: c.def.Site, At: now, Kind: kind, Failure: why})
 	}
 	switch {
-	case why != nil && c.offline(c.def.URL, why):
+	case why != nil && c.offline(c.def.Site, why):
 	case why != nil:
 		if m.Failures++; m.Failures == patience {
 			tell(store.PageFailed)

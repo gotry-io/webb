@@ -67,7 +67,7 @@ func TestFiles(t *testing.T) {
 	b.put("r", `{"urls": ["@/fw.zip"], "schedule": "every 1h", "page": {"fields": {"a": "h1"}}}`)
 	b.comes("r")
 	b.want("rules for a file", b.stands("r"), "/fw.zip error")
-	b.put("s", `{"url": "@/", "schedule": "every 1h"}`)
+	b.put("s", `{"site": "@/", "schedule": "every 1h"}`)
 	b.comes("s")
 	b.want("a file of a site", b.stands("s"), "/ new, /fw error")
 }

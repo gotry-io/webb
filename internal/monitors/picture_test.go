@@ -207,7 +207,7 @@ func TestPicturesThatNothingCanBeAskedOf(t *testing.T) {
 
 func TestASiteOfPictures(t *testing.T) {
 	b := newGallery(t, map[string]string{"/": `<p>one<a href="/b">more</a>`, "/b": "<p>two"})
-	b.put("m", `{"url": "@/", "schedule": "every 1h", "page": {"formats": ["screenshot"]}}`)
+	b.put("m", `{"site": "@/", "schedule": "every 1h", "page": {"formats": ["screenshot"]}}`)
 	b.want("the first check", b.comes("m"), "new /*, new /b*")
 	b.show(map[string]string{"/b": "<p>three"})
 	b.want("one changed", b.comes("m"), "changed /b")

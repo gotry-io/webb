@@ -119,7 +119,7 @@ func addMonitor(ctx context.Context, c *call) error {
 	case *ofSite && len(args) > 2:
 		return usageError{"--site takes the address of one site"}
 	case *ofSite:
-		d.URL = args[1]
+		d.Site = args[1]
 	default:
 		d.URLs = args[1:]
 	}

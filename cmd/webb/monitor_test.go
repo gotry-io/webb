@@ -342,7 +342,7 @@ func TestASiteIsWatched(t *testing.T) {
 		t.Fatalf("%s %s", out, errs)
 	}
 	out, _, _ := webb("monitor", "show", "docs", "--json")
-	if !strings.HasSuffix(out, `"url":"`+p.URL+`/docs/","include_paths":["^/docs/a{1,2}"],"limit":5,"schedule":"daily at 9:00","notify":["team"]}`+"\n") {
+	if !strings.HasSuffix(out, `"site":"`+p.URL+`/docs/","include_paths":["^/docs/a{1,2}"],"limit":5,"schedule":"daily at 9:00","notify":["team"]}`+"\n") {
 		t.Errorf("%s", out)
 	}
 }

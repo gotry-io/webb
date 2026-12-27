@@ -36,7 +36,8 @@ func invalid(format string, args ...any) error {
 // A Definition is a monitor as its user writes it: the pages, as a crawl asks for them,
 // and when they are checked. Its JSON is the API's (docs/design/api.md, Monitoring).
 type Definition struct {
-	site.Request
+	Site string `json:"site,omitempty"` // where one is whose pages are found, empty for a list
+	site.Pages
 	Schedule      string   `json:"schedule"`
 	Timezone      string   `json:"timezone"`
 	Notify        []string `json:"notify"`
@@ -53,7 +54,7 @@ type Definition struct {
 
 // Defaults are a definition that says nothing.
 func Defaults() Definition {
-	return Definition{Request: site.NewRequest(), Timezone: "UTC", KeepDays: defaultKeepDays}
+	return Definition{Pages: site.NewRequest().Pages, Timezone: "UTC", KeepDays: defaultKeepDays}
 }
 
 // read reads a definition and checks it whole, but for its destinations, which the
@@ -61,9 +62,15 @@ func Defaults() Definition {
 func read(text []byte) (*Definition, error) {
 	d := new(Defaults())
 	if err := wire.Read(text, d); err != nil {
+		var asked struct {
+			URL jsontext.Value `json:"url"`
+		}
+		if json.Unmarshal(text, &asked) == nil && asked.URL != nil {
+			return nil, invalid("url: a monitor names its pages in urls, or in site one whose pages it finds")
+		}
 		return nil, err
 	}
-	if err := d.Request.Compile(); err != nil {
+	if err := d.Pages.Compile("site", d.Site); err != nil {
 		return nil, err
 	}
 	d.Page.Lines, d.Page.Files = true, d.Start == nil
@@ -96,7 +103,7 @@ func read(text []byte) (*Definition, error) {
 	if d.zone, err = time.LoadLocation(d.Timezone); err != nil {
 		return nil, err
 	}
-	d.asks, err = digest(d.Request)
+	d.asks, err = digest([]any{d.Site, d.Pages})
 	return d, err
 }
 

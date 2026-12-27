@@ -77,13 +77,18 @@ type Options struct {
 	Reading
 }
 
-// A Request asks for the pages of the site at an address, or for the pages it lists.
-type Request struct {
-	URL  string   `json:"url,omitempty"`
+// Pages say which pages are read, a site's or those listed, and how.
+type Pages struct {
 	URLs []string `json:"urls,omitempty"`
 	Options
 
 	Start *url.URL `json:"-"` // of the site, nil for a list; set by Compile
+}
+
+// A Request asks for a crawl: of the pages of the site at an address, or of those it lists.
+type Request struct {
+	URL string `json:"url,omitempty"`
+	Pages
 }
 
 // MapOptions say which addresses of a site are listed.
@@ -107,23 +112,27 @@ func MapDefaults() MapOptions {
 }
 
 // NewRequest returns a request with the options of one that names none.
-func NewRequest() Request { return Request{Options: Defaults()} }
+func NewRequest() Request { return Request{Pages: Pages{Options: Defaults()}} }
 
 // Compile checks the request whole and readies it for use.
-func (q *Request) Compile() error {
+func (q *Request) Compile() error { return q.Pages.Compile("url", q.URL) }
+
+// Compile checks which pages are read and how, and readies it for use. option is the name of
+// the one that says where a site is, and at what it says, empty for a list.
+func (q *Pages) Compile(option, at string) error {
 	if q.URLs == nil {
-		if q.URL == "" {
-			return invalid("url: the request names no address")
+		if at == "" {
+			return invalid("%s: this names a site, and urls name pages; give one of the two", option)
 		}
 		if err := q.Options.Compile(); err != nil {
 			return err
 		}
 		var err error
-		q.Start, err = address.Parse(q.URL)
+		q.Start, err = address.Parse(at)
 		return err
 	}
-	if q.URL != "" {
-		return invalid("url: this is a site's and urls are pages by themselves; name one of the two")
+	if at != "" {
+		return invalid("%s: this is a site's and urls are pages by themselves; name one of the two", option)
 	}
 	if len(q.URLs) == 0 || len(q.URLs) > maxURLs {
 		return invalid("urls: 1 to %d addresses can be listed, not %d", maxURLs, len(q.URLs))
@@ -141,7 +150,7 @@ func (q *Request) Compile() error {
 }
 
 // Targets are the pages listed, each address once.
-func (q *Request) Targets() []Target {
+func (q *Pages) Targets() []Target {
 	var pages []Target
 	seen := map[string]bool{}
 	for _, at := range q.URLs {

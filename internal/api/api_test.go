@@ -355,7 +355,7 @@ func TestACrawlOfListedPages(t *testing.T) {
 		`{"urls":["a.example"],"limit":1}`:                "limit: this is for a site",
 		`{"urls":["a.example"],"url":"a"}`:                "name one of the two",
 		`{"urls":["a.example"],"page":{"formats":["x"]}}`: "formats",
-		`{"limit":1}`:                                     "names no address",
+		`{"limit":1}`:                                     "give one of the two",
 		`{"url":"a.example","limit":0}`:                   "limit",
 	} {
 		if status, body := ask(t, "POST", s.URL+"/v1/crawls", request); status != 400 || !strings.Contains(why(body)["message"].(string), says) {

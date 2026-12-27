@@ -58,7 +58,7 @@ var monitorTools = []tool{
 	tool{
 		Name:        "write_monitor",
 		Title:       "Watch pages",
-		Description: "Have the user's webb server read pages again and again and keep what changes, also after this conversation. Give urls for pages, or url for a site. The answer says what the first check found: if it could not read the page, or a value is not the one that was meant, correct the monitor. Try selectors with scrape first.",
+		Description: "Have the user's webb server read pages again and again and keep what changes, also after this conversation. Give urls for pages, or site for a whole site. The answer says what the first check found: if it could not read the page, or a value is not the one that was meant, correct the monitor. Try selectors with scrape first.",
 		Annotations: jsontext.Value(`{"readOnlyHint":false,"destructiveHint":true,"idempotentHint":true,"openWorldHint":true}`),
 		needs:       []string{"name", "schedule"},
 		run:         writeMonitor,
@@ -66,7 +66,7 @@ var monitorTools = []tool{
 	}.with(
 		[2]string{"name", monitorName},
 		[2]string{"urls", texts + `"The pages to watch"}`},
-		[2]string{"url", `{"type":"string","description":"In place of urls: the address of a site, whose pages below it are watched"}`},
+		[2]string{"site", `{"type":"string","description":"In place of urls: the address of a site, whose pages below it are found and watched"}`},
 		[2]string{"schedule", `{"type":"string","description":"When to check: every 30m, daily at 9:00, weekdays at 9:00, mondays at 9:00, or a cron expression"}`},
 		[2]string{"timezone", `{"type":"string","default":"UTC","description":"The time zone of the schedule's times of day, such as Europe/Berlin"}`},
 		[2]string{"page", `{"type":"object","description":"What of each page is watched, when that is not its whole main content","additionalProperties":false,"properties":{` +
@@ -85,11 +85,11 @@ var monitorTools = []tool{
 		[2]string{"notify_summary", `{"type":"boolean","default":false,"description":"Have the server's language model summarize each change in its message"}`},
 		[2]string{"notify", texts + `"Where to send changes: names of destinations the server has, never addresses. list_monitors gives the names"}`},
 		[2]string{"keep_days", `{"type":"integer","minimum":1,"maximum":3650,"default":30,"description":"Keep the history so many days"}`},
-		[2]string{"limit", `{"type":"integer","minimum":1,"default":100,"description":"With url: watch at most so many pages"}`},
-		[2]string{"scope", `{"type":"string","enum":["path","host","domain"],"default":"path","description":"With url: watch what is below it, everything on its host, or on its domain"}`},
-		[2]string{"include_paths", texts + `"With url: regular expressions of the only paths to watch, such as ^/docs/"}`},
-		[2]string{"exclude_paths", texts + `"With url: regular expressions of paths to leave out"}`},
-		[2]string{"max_depth", `{"type":"integer","minimum":0,"description":"With url: follow links at most so many steps from it"}`},
+		[2]string{"limit", `{"type":"integer","minimum":1,"default":100,"description":"With site: watch at most so many pages"}`},
+		[2]string{"scope", `{"type":"string","enum":["path","host","domain"],"default":"path","description":"With site: watch what is below it, everything on its host, or on its domain"}`},
+		[2]string{"include_paths", texts + `"With site: regular expressions of the only paths to watch, such as ^/docs/"}`},
+		[2]string{"exclude_paths", texts + `"With site: regular expressions of paths to leave out"}`},
+		[2]string{"max_depth", `{"type":"integer","minimum":0,"description":"With site: follow links at most so many steps from it"}`},
 		[2]string{"replace", `{"type":"boolean","default":false,"description":"Replace the monitor of this name whole, if there is one. Its history stays"}`},
 	),
 	tool{
@@ -403,7 +403,7 @@ type watch struct {
 	Replace bool   `json:"replace"`
 
 	URLs     []string `json:"urls"`
-	URL      string   `json:"url"`
+	Site     string   `json:"site"`
 	Schedule string   `json:"schedule"`
 	Timezone string   `json:"timezone"`
 	Page     struct {

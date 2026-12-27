@@ -74,7 +74,7 @@ var forms = map[string]form{
 	"SiteOptions":     {site.Defaults().Choice, true},
 	"ScrapeRequest":   {scrapeRequest(), true},
 	"MapRequest":      {mapRequest(), true},
-	"ReadingOptions":  {site.NewRequest(), true},
+	"ReadingOptions":  {site.NewRequest().Pages, true},
 	"CrawlRequest":    {crawlRequest{Request: site.NewRequest()}, true},
 	"MonitorRequest":  {monitors.Defaults(), true},
 	"SessionRequest":  {session.State{}, true},
@@ -479,7 +479,10 @@ func TestTheLimitsAreDescribed(t *testing.T) {
 			}
 			request := func(v any) object {
 				out := maps.Clone(test.least)
-				if option == "urls" {
+				switch option { // one takes the place of the other
+				case "site":
+					delete(out, "urls")
+				case "urls":
 					delete(out, "url")
 				}
 				maps.Copy(out, with[option])
