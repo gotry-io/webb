@@ -23,7 +23,7 @@ const MaxMarkdown = 10 << 20
 // its entries and its looks, each where it is asked for. Fields and entries for which there are
 // rules are not nil, even when they are empty.
 type Content struct {
-	At       time.Time `json:"at"` // when it was read
+	At       time.Time `json:"read_at"`
 	Markdown string    `json:"markdown,omitzero"`
 	Fields   Values    `json:"fields,omitzero"`
 	Entries  []Entry   `json:"entries,omitzero"`

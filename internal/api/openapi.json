@@ -776,7 +776,7 @@
                       "reading": {
                         "url": "https://example.com/laptop",
                         "title": "Example Laptop",
-                        "content": {"at": "2026-12-01T08:00:00Z", "fields": {"price": "$1,299.00"}},
+                        "content": {"read_at": "2026-12-01T08:00:00Z", "fields": {"price": "$1,299.00"}},
                         "conditions": [{"condition": "price falls by 5%", "met": false, "values": [{"name": "price", "after": "$1,299.00", "number": 1299}]}]
                       }
                     }
@@ -1035,8 +1035,8 @@
                       "kind": "changed",
                       "title": "Pricing",
                       "difference": {"fields": [{"name": "price", "before": "$20", "after": "$25"}]},
-                      "before": {"at": "2026-12-01T08:00:00Z", "fields": {"price": "$20", "buy": "https://example.com/buy/pro"}},
-                      "after": {"at": "2026-12-01T08:30:00Z", "fields": {"price": "$25", "buy": "https://example.com/buy/pro"}}
+                      "before": {"read_at": "2026-12-01T08:00:00Z", "fields": {"price": "$20", "buy": "https://example.com/buy/pro"}},
+                      "after": {"read_at": "2026-12-01T08:30:00Z", "fields": {"price": "$25", "buy": "https://example.com/buy/pro"}}
                     }
                   },
                   "held back": {
@@ -1057,8 +1057,8 @@
                         }
                       ],
                       "difference": {"fields": [{"name": "price", "before": "$1,259.00", "after": "$1,249.00"}]},
-                      "before": {"at": "2026-12-01T09:00:00Z", "fields": {"price": "$1,259.00"}},
-                      "after": {"at": "2026-12-01T10:00:00Z", "fields": {"price": "$1,249.00"}}
+                      "before": {"read_at": "2026-12-01T09:00:00Z", "fields": {"price": "$1,259.00"}},
+                      "after": {"read_at": "2026-12-01T10:00:00Z", "fields": {"price": "$1,249.00"}}
                     }
                   },
                   "judged": {
@@ -1084,8 +1084,8 @@
                         "added": 1,
                         "removed": 1
                       },
-                      "before": {"at": "2026-12-01T10:30:00Z", "markdown": "It just works."},
-                      "after": {"at": "2026-12-01T11:00:00Z", "markdown": "We saved weeks."}
+                      "before": {"read_at": "2026-12-01T10:30:00Z", "markdown": "It just works."},
+                      "after": {"read_at": "2026-12-01T11:00:00Z", "markdown": "We saved weeks."}
                     }
                   }
                 }
@@ -2733,13 +2733,13 @@
         "type": "object",
         "description": "What a page said, in the forms it is compared in: its Markdown, its fields, its entries and its screenshot, each where the monitor asks for it",
         "properties": {
-          "at": {"type": "string", "format": "date-time", "description": "When it was read"},
+          "read_at": {"type": "string", "format": "date-time", "description": "When it was read"},
           "markdown": {"type": "string"},
           "fields": {"type": "object", "additionalProperties": {"description": "Any JSON value"}, "description": "Values by name, each any JSON value"},
           "entries": {"type": "array", "items": {"$ref": "#/components/schemas/Entry"}},
           "screenshot": {"$ref": "#/components/schemas/Screenshot"}
         },
-        "required": ["at"]
+        "required": ["read_at"]
       },
       "Screenshot": {
         "type": "object",
@@ -2748,10 +2748,10 @@
           "digest": {"type": "string", "description": "The SHA-256 of the PNG, the same for the same picture"},
           "width": {"type": "integer", "description": "In pixels"},
           "height": {"type": "integer"},
-          "at": {"type": "string", "format": "date-time", "description": "When it was taken"},
+          "read_at": {"type": "string", "format": "date-time", "description": "When it was taken"},
           "consent_banner": {"type": "string", "description": "The [consent banner](https://github.com/gotry-io/webb/blob/main/docs/design/consent.md) that was left out of it, as a CSS selector"}
         },
-        "required": ["digest", "width", "height", "at"]
+        "required": ["digest", "width", "height", "read_at"]
       },
       "SessionRequest": {
         "type": "object",

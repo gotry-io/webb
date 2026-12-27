@@ -35,7 +35,7 @@ func TestWhatAPageLooksLike(t *testing.T) {
 	b := newGallery(t, map[string]string{"/a": "<p>one<p>two<p>three"})
 	b.put("m", looking+`, "notify": ["`+chat+`"]}`)
 	b.want("the first check", b.comes("m"), "initial /a")
-	if c := b.change(); c.Was != "" || c.Shows == "" || !strings.Contains(string(c.After), `"screenshot":{"digest":"`+c.Shows+`","width":200,"height":160,"at":"2026-12-01T`) {
+	if c := b.change(); c.Was != "" || c.Shows == "" || !strings.Contains(string(c.After), `"screenshot":{"digest":"`+c.Shows+`","width":200,"height":160,"read_at":"2026-12-01T`) {
 		t.Errorf("the first one: %q, %q, %s", c.Was, c.Shows, c.After)
 	}
 	b.want("nothing happened", b.comes("m"), "")

@@ -22,7 +22,7 @@ type Screenshot struct {
 	Digest string    `json:"digest"` // of the PNG
 	Width  int       `json:"width"`
 	Height int       `json:"height"`
-	At     time.Time `json:"at"` // when it was taken
+	At     time.Time `json:"read_at"` // when it was taken
 
 	ConsentBanner string `json:"consent_banner,omitzero"` // that is not in it, as a selector
 

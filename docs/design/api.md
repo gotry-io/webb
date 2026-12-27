@@ -312,7 +312,7 @@ The answer to a `PUT` also says its `outcome`: `created`, `changed`, or `unchang
 "reading": {
   "url": "https://example.com/laptop",
   "title": "Example Laptop",
-  "content": {"at": "2026-12-01T08:00:00Z", "markdown": "# Example Laptop\n\nIn stock", "fields": {"price": "$1,299.00"}},
+  "content": {"read_at": "2026-12-01T08:00:00Z", "markdown": "# Example Laptop\n\nIn stock", "fields": {"price": "$1,299.00"}},
   "lines": [{"option": "exclude_lines", "text": "/\\d+ people/", "found": 2, "first": ["12 people are looking at this", "3 people bought it today"]}],
   "conditions": [{"condition": "price falls by 5%", "met": false, "values": [{"name": "price", "after": "$1,299.00", "number": 1299}]}]
 }
