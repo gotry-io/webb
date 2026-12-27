@@ -64,7 +64,7 @@ Reporting a problem: [SECURITY.md](../SECURITY.md).
 | Language | Go, without cgo; the version is in `go.mod` |
 | HTTP | The standard library |
 | HTML | `golang.org/x/net/html`, `github.com/andybalholm/cascadia` for what a selector asks of an element |
-| Markdown | `github.com/JohannesKaufmann/html-to-markdown` |
+| Markdown | `github.com/JohannesKaufmann/html-to-markdown` goes through the page; blocks, links and signs are webb's own ([why](design/reading.md#who-writes-it)) |
 | Documents | PDFium in WebAssembly, `github.com/klippa-app/go-pdfium` with `github.com/tetratelabs/wazero`; `github.com/xuri/excelize` ([why](design/documents.md#why-pdfium)) |
 | Browser | Chromium over the DevTools protocol, `github.com/chromedp/chromedp` |
 | Storage | SQLite through `modernc.org/sqlite`; `github.com/klauspost/compress` for zstd, and for screenshots in memory |

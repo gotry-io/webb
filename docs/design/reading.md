@@ -307,6 +307,10 @@ The Markdown says what a reader of the page sees, as a person would write it dow
 
 Formulas are written with dollar signs because GitHub, notebooks and most programs that show Markdown read them so, and language models write them so.
 
+#### Who writes it
+
+The library brings a page into order, with its spaces and with elements that are nested as they should not be, and goes through it. What it would write is right for a page made for it. On those of the web it moved the rows of a table, numbered a list from 01 and escaped every `_`, so webb writes these itself: headings, lists, quotations, code, tables, links, images and the signs in a text. It is the library's own way to do so, by a function for each element, and a budget goes with it: the library alone knows no limit for what a page makes it write.
+
 ### Emphasis
 
 Strong, emphasized and struck texts are written with `**`, `*` and `~~`. In a page they are elements, which may be around anything. In Markdown they are signs in a line, which mean something only beside certain characters: a program shows the stars of `**Note:**now`, and nothing is strong. So webb looks at a line as a whole and puts the signs where they count.
