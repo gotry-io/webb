@@ -2565,6 +2565,7 @@
           "id": {"type": "string", "description": "It is never that of another server's change. As `?cursor=` it leads to the changes after this one: a program that keeps it goes on there, whatever came in the same answer"},
           "monitor": {"type": "string", "description": "The monitor's name"},
           "url": {"type": "string"},
+          "final_url": {"type": "string", "description": "The address it was read from after redirects. There is none where nothing was read, as for the kinds `failed` and `removed`"},
           "at": {"type": "string", "format": "date-time", "description": "When it was found"},
           "kind": {
             "type": "string",
