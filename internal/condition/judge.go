@@ -70,9 +70,9 @@ type Finding struct {
 // A Value is one that a condition looked at.
 type Value struct {
 	Name   string         `json:"name"`
-	Old    jsontext.Value `json:"old,omitzero"` // what it was compared with, nil when that is nothing
-	New    jsontext.Value `json:"new"`
-	Number *float64       `json:"number,omitzero"` // taken from New, where the condition is about one
+	Before jsontext.Value `json:"before,omitzero"` // what it is compared with, nil when that is nothing
+	After  jsontext.Value `json:"after"`
+	Number *float64       `json:"number,omitzero"` // taken from After, where the condition is about one
 	// Currency is the one that a product's price is in.
 	Currency string `json:"currency,omitzero"`
 }
@@ -99,13 +99,13 @@ func (f Finding) line(numbers bool) string {
 	}
 	var said []string
 	for _, v := range f.Values {
-		text := compare.Priced(v.New, v.Currency)
-		if v.Old != nil {
-			if old := compare.ValueText(v.Old); old != compare.ValueText(v.New) {
+		text := compare.Priced(v.After, v.Currency)
+		if v.Before != nil {
+			if old := compare.ValueText(v.Before); old != compare.ValueText(v.After) {
 				text = old + " → " + text
 			}
 		}
-		if number := v.ReadAs(); numbers && number != "" && v.New.Kind() != '0' {
+		if number := v.ReadAs(); numbers && number != "" && v.After.Kind() != '0' {
 			text += " (read as " + number + ")"
 		}
 		if len(f.Values) > 1 {
@@ -246,15 +246,15 @@ func (c *condition) ofPage(ctx context.Context, before, now *side, r Reading, wa
 		at := slices.IndexFunc(f.Values, func(v Value) bool { return v.Name == s.name })
 		if at < 0 {
 			at = len(f.Values)
-			f.Values = append(f.Values, Value{Name: s.name, New: short(v)})
+			f.Values = append(f.Values, Value{Name: s.name, After: short(v)})
 			if compared {
-				f.Values[at].Old = short(old)
+				f.Values[at].Before = short(old)
 			}
 			if s.price && v != nil {
 				f.Values[at].Currency = currency
 			}
 		} else if s.moves() && compared {
-			f.Values[at].Old = short(old)
+			f.Values[at].Before = short(old)
 		}
 		if n != nil {
 			number, _ := n.Float64()

@@ -284,22 +284,22 @@ func TestWhatIsSaidOfAFinding(t *testing.T) {
 	w.says(fields("$1,299.00"))
 	j := w.says(fields("$1,249.00"))
 	got, err := json.Marshal(j.Findings)
-	if want := `[{"condition":"price falls by 5%","met":false,"values":[{"name":"price","old":"$1,299.00","new":"$1,249.00","number":1249}]}]`; err != nil || string(got) != want {
+	if want := `[{"condition":"price falls by 5%","met":false,"values":[{"name":"price","before":"$1,299.00","after":"$1,249.00","number":1249}]}]`; err != nil || string(got) != want {
 		t.Errorf("%s, %v, want %s", got, err, want)
 	}
 	w = watching(t, shop, "stock has 'end'")
 	j = w.says(fields("stock="+strings.Repeat("ä", 5000)+" end"), "stock has 'end': "+strings.Repeat("ä", 199)+"…")
-	if len(j.Findings[0].Values[0].New) > 500 || j.Findings[0].Values[0].Old != nil {
-		t.Errorf("%.600s", j.Findings[0].Values[0].New)
+	if len(j.Findings[0].Values[0].After) > 500 || j.Findings[0].Values[0].Before != nil {
+		t.Errorf("%.600s", j.Findings[0].Values[0].After)
 	}
 }
 
 func TestAFindingInWords(t *testing.T) {
 	number := func(n float64) *float64 { return &n }
 	value := func(name, old, is string, n *float64) Value {
-		v := Value{Name: name, New: jsontext.Value(is), Number: n}
+		v := Value{Name: name, After: jsontext.Value(is), Number: n}
 		if old != "" {
-			v.Old = jsontext.Value(old)
+			v.Before = jsontext.Value(old)
 		}
 		return v
 	}
@@ -378,7 +378,7 @@ func TestAPriceIsShownWithItsCurrency(t *testing.T) {
 		}
 	}
 	number := 1299.5
-	f := Finding{Condition: "price below 1300", Values: []Value{{Name: "price", Old: jsontext.Value(`1310`), New: jsontext.Value(`1299.5`), Number: &number, Currency: "EUR"}}}
+	f := Finding{Condition: "price below 1300", Values: []Value{{Name: "price", Before: jsontext.Value(`1310`), After: jsontext.Value(`1299.5`), Number: &number, Currency: "EUR"}}}
 	if got := f.WithNumbers(); got != "price below 1300: 1310 → 1299.50 EUR" {
 		t.Errorf("got %s", got)
 	}

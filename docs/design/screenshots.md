@@ -103,7 +103,7 @@ This picture is also the one `after` the change, and the one `before` the next.
 ```
 
 - `areas` are the places that look different, from the top of the page down: where they are in the picture `before` and in the one `after`, in pixels. What came in has no height before, and what is gone none after. Here a banner of 64 pixels came in at the top, and something below it changed, which nothing else did.
-- A difference holds at most 100 of them, and `cut` counts the others.
+- A difference holds at most 100 of them, and `cut_count` counts the others.
 - [`GET /v1/changes/{id}/screenshots/difference`](api.md#changes) shows them, `…/before` and `…/after` the whole pictures. The JSON holds none, so that it stays small enough to be sent.
 - Beside them stand `parts`, `fields` and `entries` when the monitor compares these too.
 - [Conditions](monitoring.md#conditions) are about texts and values, and so is what a [language model](language-models.md#a-monitor) is given. A monitor that asks for either and compares pictures alone is refused. With fields or Markdown beside the picture, a change of the picture alone meets no condition, so it is held back, and is one that a model cannot judge, so it is sent.

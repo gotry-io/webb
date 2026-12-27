@@ -114,14 +114,14 @@ func TestADifferenceIsBounded(t *testing.T) {
 		"long values and entries":       {many(1000, "a"), many(1000, "b")},
 	} {
 		d := watching(t, c[0]).check(time.Hour, c[1]).Difference
-		if d == nil || d.Cut == 0 {
+		if d == nil || d.CutCount == 0 {
 			t.Fatalf("%s: nothing is left out of %+v", name, d)
 		}
 		out, err := json.Marshal(d)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if t.Logf("%s: %d bytes, %d changes left out", name, len(out), d.Cut); len(out) > 80_000 {
+		if t.Logf("%s: %d bytes, %d changes left out", name, len(out), d.CutCount); len(out) > 80_000 {
 			t.Errorf("%s: a difference of %d bytes", name, len(out))
 		}
 	}

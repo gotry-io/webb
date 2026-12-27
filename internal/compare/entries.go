@@ -16,8 +16,8 @@ type Entry struct {
 
 	// What a difference says of it: whether it came, is another one or is gone, and of one
 	// that is another the values waited for that are others now, as they were.
-	Op  Fate   `json:"op,omitzero"`
-	Was Values `json:"was,omitzero"`
+	Op     Fate   `json:"op,omitzero"`
+	Before Values `json:"before,omitzero"`
 	// HeldBack is set for an entry that nobody waits for.
 	HeldBack bool `json:"held_back,omitzero"`
 }
@@ -127,7 +127,7 @@ func (c *comparison) listed() {
 			}
 		case now.Turned != "":
 			changed := e
-			changed.Was = now.Was
+			changed.Before = now.Was
 			told(&turned, changed, Turned)
 		}
 		seen[e.Key] = true

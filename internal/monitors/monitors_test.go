@@ -341,7 +341,7 @@ func TestValuesAndEntries(t *testing.T) {
 
 	b.show(map[string]string{"/a": page("$25", `<a href="/2">Two</a>`)})
 	b.want("the price changed", b.comes("price"), "changed /a")
-	b.want("from what to what", last("price"), `{"fields":[{"name":"price","old":"$20","new":"$25"}]}`)
+	b.want("from what to what", last("price"), `{"fields":[{"name":"price","before":"$20","after":"$25"}]}`)
 	b.want("a post that left", b.comes("posts"), "")
 
 	b.show(map[string]string{"/a": `<p>We are moving</p>`})
@@ -720,7 +720,7 @@ func TestWhatIsHeldIsMadeAgain(t *testing.T) {
 	b.show(map[string]string{"/a": fmt.Sprintf(page, "later", 30)})
 	put(`"fields": {"price": ".price"}`)
 	b.want("a value that was not asked for before", b.comes("m"), "changed /a")
-	if got := text(); !strings.Contains(got, `"name":"price","old":"$25","new":"$30"`) {
+	if got := text(); !strings.Contains(got, `"name":"price","before":"$25","after":"$30"`) {
 		t.Errorf("%s, want the price before and now", got)
 	}
 

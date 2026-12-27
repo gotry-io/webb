@@ -45,7 +45,7 @@ One API for everything webb does, designed for it ([ADR 0004](../adr/0004-one-ap
 - An option that is left out has its default, and so has one that is `null`, as many clients write it for what they leave out. One that webb does not know, or that cannot work with the others, is refused by name.
 - A duration is a string with its unit: `"500ms"`, `"30s"`, `"5m"`, `"1h30m"`. A time is in UTC, as RFC 3339 writes it.
 - An answer holds what there is. A member with nothing to say is left out, and so is a mark such as `held_back` that is not true. `null` stands where a value was asked for by name and the page has none, as in `fields`.
-- A member that only says how many there are is named so, as `page_count`: `pages` is a list of pages wherever it stands.
+- The number of what an answer has a list of elsewhere ends in `_count`, as `page_count`: `pages` is a list of pages wherever it stands.
 - A list that is too long for one answer comes in parts: `next_cursor` leads to the next one, given as `?cursor=`. What a cursor looks like is webb's own affair: a program hands it back as it came, and begins without one.
 - `/v1` changes [by addition](release.md#what-stays-as-it-is): an answer may get members, and a set of values such as the codes may get values, that a client does not know yet.
 - A request's body is at most 4 MB. Of those over 64 KB, the server receives 8 at a time, and the others wait.
@@ -314,7 +314,7 @@ The answer to a `PUT` also says its `outcome`: `created`, `changed`, or `unchang
   "title": "Example Laptop",
   "content": {"at": "2026-12-01T08:00:00Z", "markdown": "# Example Laptop\n\nIn stock", "fields": {"price": "$1,299.00"}},
   "lines": [{"option": "exclude_lines", "text": "/\\d+ people/", "found": 2, "first": ["12 people are looking at this", "3 people bought it today"]}],
-  "conditions": [{"condition": "price falls by 5%", "met": false, "values": [{"name": "price", "new": "$1,299.00", "number": 1299}]}]
+  "conditions": [{"condition": "price falls by 5%", "met": false, "values": [{"name": "price", "after": "$1,299.00", "number": 1299}]}]
 }
 ```
 

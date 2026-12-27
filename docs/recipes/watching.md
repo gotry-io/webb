@@ -451,7 +451,7 @@ Every change is kept, for 30 days unless `--keep-days` says otherwise. [`jq`](ht
 
 ```bash
 webb changes lamp --json --last 1000 |
-  jq -r '. as $c | .difference.fields[]? | [$c.at, $c.url, .name, .old, .new] | @csv' > changes.csv
+  jq -r '. as $c | .difference.fields[]? | [$c.at, $c.url, .name, .before, .after] | @csv' > changes.csv
 ```
 
 ```text

@@ -340,7 +340,7 @@ func (l *look) setAside(changed bool) {
 				p = l.differ.Back(p)
 			}
 			if len(a.Areas) == asideLines {
-				a.Cut++
+				a.CutCount++
 				continue
 			}
 			a.Areas = append(a.Areas, placed(p))
@@ -397,7 +397,7 @@ func (l *look) next() (*Screenshot, []picture.Area) {
 func (d *Difference) look(areas []picture.Area) {
 	for _, a := range areas {
 		if len(d.Areas) == mostAreas {
-			d.Cut++
+			d.CutCount++
 			continue
 		}
 		d.Areas = append(d.Areas, Area{placed(a.Before), placed(a.After)})

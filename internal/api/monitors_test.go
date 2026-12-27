@@ -244,7 +244,7 @@ func TestAChangeThatIsHeldBack(t *testing.T) {
 	cursor = first["next_cursor"].(string)
 	held := changes("$96")
 	result := list(held, "conditions")[0].(object)
-	if held["held_back"] != true || held["kind"] != "changed" || held["difference"] == nil || result["met"] != false || fmt.Sprint(result["values"]) != "[map[name:price new:$96 number:96 old:$100]]" {
+	if held["held_back"] != true || held["kind"] != "changed" || held["difference"] == nil || result["met"] != false || fmt.Sprint(result["values"]) != "[map[after:$96 before:$100 name:price number:96]]" {
 		t.Errorf("%v", held)
 	}
 	told := changes("$95")
@@ -356,7 +356,7 @@ func TestWhatAMonitorWouldRead(t *testing.T) {
 		if read["url"] != p.URL+"/a" || read["title"] != "Plans" || read["error"] != nil || len(found) != 3 {
 			t.Fatalf("%v", read)
 		}
-		if fmt.Sprint(found[0]) != "map[condition:price below 1300 met:true values:[map[name:price new:$1,249.00 number:1249]]]" {
+		if fmt.Sprint(found[0]) != "map[condition:price below 1300 met:true values:[map[after:$1,249.00 name:price number:1249]]]" {
 			t.Errorf("%v", found[0])
 		}
 		if fall, name := found[1].(object), found[2].(object); fall["met"] != false || fall["unclear"] != nil || name["unclear"] == nil {

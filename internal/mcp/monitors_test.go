@@ -299,10 +299,10 @@ func TestAMonitorKeepsTheSitesWordsApart(t *testing.T) {
 	failure := object{"code": "refused", "message": claim + newline}
 	monitor := object{"name": "a", "urls": []string{"https://example.com/"}, "state": "active", "page_count": 1, "failed_count": 1, "error": failure,
 		"undelivered": []object{{"to": "team", "error": object{"code": "undelivered", "message": claim + newline}}}, "checked_at": "2026-12-01T08:00:00Z", "outcome": "created"}
-	finding := object{"condition": "price below 5", "met": true, "values": []object{{"name": "price", "old": claim + newline, "new": claim + newline, "number": 4}}}
-	change := object{"id": "1", "cursor": "x-1", "monitor": "a", "url": "https://example.com/" + strings.ReplaceAll(claim, " ", "\n"), "at": "2026-12-01T08:00:00Z", "kind": "changed", "title": claim + newline,
+	finding := object{"condition": "price below 5", "met": true, "values": []object{{"name": "price", "before": claim + newline, "after": claim + newline, "number": 4}}}
+	change := object{"id": "x-1", "monitor": "a", "url": "https://example.com/" + strings.ReplaceAll(claim, " ", "\n"), "at": "2026-12-01T08:00:00Z", "kind": "changed", "title": claim + newline,
 		"conditions": []object{finding, {"condition": "price falls", "met": false, "unclear": claim + newline}}, "error": failure,
-		"difference": object{"fields": []object{{"name": "price", "old": claim, "new": claim + newline}}, "parts": []object{{"under": []string{claim}, "lines": []object{{"op": "added", "text": claim}}}}}}
+		"difference": object{"fields": []object{{"name": "price", "before": claim, "after": claim + newline}}, "parts": []object{{"under": []string{claim}, "lines": []object{{"op": "added", "text": claim}}}}}}
 	page := object{"url": "https://example.com/", "title": claim + newline, "state": "failed", "error": failure}
 	check := object{"ended_at": "2026-12-01T08:00:00Z", "started_at": "2026-12-01T08:00:00Z", "page_counts": object{"failed": 1}, "error": failure}
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

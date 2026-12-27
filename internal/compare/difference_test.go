@@ -182,7 +182,7 @@ func TestLongDifferences(t *testing.T) {
 	}
 	w := watching(t, rows("$20"))
 	d := w.check(time.Hour, rows("$25")).Difference
-	if d == nil || d.Added != 1000 || d.Removed != 1000 || d.Cut != 2000-mostLines || len(d.Parts[0].Lines) != mostLines {
+	if d == nil || d.Added != 1000 || d.Removed != 1000 || d.CutCount != 2000-mostLines || len(d.Parts[0].Lines) != mostLines {
 		t.Fatalf("a table of 1,000 new prices is told as %+v", d)
 	}
 	text := d.Text(500)
@@ -214,7 +214,7 @@ func TestLongDifferences(t *testing.T) {
 	// So is a long value.
 	w = watching(t, Content{Fields: Values{"terms": value(long + "Until May. " + long)}})
 	d = w.check(time.Hour, Content{Fields: Values{"terms": value(long + "Until June. " + long)}}).Difference
-	if d == nil || !d.Fields[0].Cut || len(d.Fields[0].New) > 300 || !strings.Contains(string(d.Fields[0].New), "Until June.") {
+	if d == nil || !d.Fields[0].Cut || len(d.Fields[0].After) > 300 || !strings.Contains(string(d.Fields[0].After), "Until June.") {
 		t.Errorf("a long value is told as %+v", d)
 	}
 	if !d.Whole() {
@@ -248,8 +248,8 @@ func TestLongDifferences(t *testing.T) {
 		many = append(many, fmt.Sprint("entry-", i))
 	}
 	d = w.check(time.Hour, entries(many...)).Difference
-	if d == nil || d.Cut == 0 || len(d.Entries)+d.Cut != 2000 {
-		t.Errorf("2,000 new entries: %d told and %d left out", len(d.Entries), d.Cut)
+	if d == nil || d.CutCount == 0 || len(d.Entries)+d.CutCount != 2000 {
+		t.Errorf("2,000 new entries: %d told and %d left out", len(d.Entries), d.CutCount)
 	}
 }
 
@@ -260,14 +260,14 @@ func TestEntriesThatSomebodyWaitsFor(t *testing.T) {
 		many = append(many, fmt.Sprint("entry-", i))
 	}
 	r := w.check(time.Hour, entries(many...))
-	left := r.Difference.Cut
+	left := r.Difference.CutCount
 	wanted := make([]bool, len(r.Entries))
 	wanted[1998], wanted[3] = true, true
 	for range 2 {
 		r.Want(wanted)
 		d := r.Difference
-		if len(r.Entries) != 2000 || d.Entries[0].Key != "entry-3" || d.Entries[1].Key != "entry-1998" || d.Entries[2].Key != "entry-0" || d.Entries[1].HeldBack || !d.Entries[2].HeldBack || d.Cut != left {
-			t.Fatalf("%d are new, %d left out, and the first are %+v", len(r.Entries), d.Cut, d.Entries[:3])
+		if len(r.Entries) != 2000 || d.Entries[0].Key != "entry-3" || d.Entries[1].Key != "entry-1998" || d.Entries[2].Key != "entry-0" || d.Entries[1].HeldBack || !d.Entries[2].HeldBack || d.CutCount != left {
+			t.Fatalf("%d are new, %d left out, and the first are %+v", len(r.Entries), d.CutCount, d.Entries[:3])
 		}
 	}
 	r = w.check(time.Hour, entries("x", "y", "z"))

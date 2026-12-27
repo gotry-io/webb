@@ -16,11 +16,11 @@ const (
 
 // An Aside is what was not told for one reason.
 type Aside struct {
-	Reason Reason    `json:"reason"`
-	Since  time.Time `json:"since,omitzero"` // for what waits: since when the first of it does
-	Lines  []Line    `json:"lines,omitzero"`
-	Areas  []Place   `json:"areas,omitzero"` // of the picture that is held
-	Cut    int       `json:"cut,omitzero"`   // lines and areas left out here
+	Reason   Reason    `json:"reason"`
+	Since    time.Time `json:"since,omitzero"` // for what waits: since when the first of it does
+	Lines    []Line    `json:"lines,omitzero"`
+	Areas    []Place   `json:"areas,omitzero"`     // of the picture that is held
+	CutCount int       `json:"cut_count,omitzero"` // lines and areas left out here
 }
 
 const (
@@ -36,7 +36,7 @@ func (c *comparison) setAside(why Reason, lines ...Line) *Aside {
 	}
 	for _, l := range lines {
 		if len(a.Lines) == asideLines {
-			a.Cut++
+			a.CutCount++
 			continue
 		}
 		l.Text, l.Cut = head(l.Text, asideText)

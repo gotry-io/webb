@@ -221,7 +221,7 @@ func TestChangesOfWhatAPageLooksLike(t *testing.T) {
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/pages"):
-			io.WriteString(w, `{"pages": [{"url": "https://example.com/", "state": "same", "set_aside": [{"reason": "unstable", "areas": [{"x": 0, "y": 40, "width": 300, "height": 200}], "cut": 2}]}]}`)
+			io.WriteString(w, `{"pages": [{"url": "https://example.com/", "state": "same", "set_aside": [{"reason": "unstable", "areas": [{"x": 0, "y": 40, "width": 300, "height": 200}], "cut_count": 2}]}]}`)
 		case r.URL.Path != "/v1/changes":
 			w.WriteHeader(http.StatusNotFound)
 			io.WriteString(w, `{"error": {"code": "not_found", "message": "no such picture"}}`)

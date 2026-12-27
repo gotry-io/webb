@@ -561,8 +561,8 @@ func (c *call) showPages(ctx context.Context, s *client.Client, name string, asJ
 			for _, area := range aside.Areas {
 				fmt.Fprintf(c.out, "           ~ %s\n", area.Text())
 			}
-			if aside.Cut > 0 {
-				fmt.Fprintf(c.out, "           … and %d more\n", aside.Cut)
+			if aside.CutCount > 0 {
+				fmt.Fprintf(c.out, "           … and %d more\n", aside.CutCount)
 			}
 		}
 	}

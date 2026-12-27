@@ -177,7 +177,7 @@ func TestEntriesThatComeToMeetACondition(t *testing.T) {
 	b.want("it is told", b.tells(), "chat.example: changed /a")
 	b.want("in these words", b.reads(), "price below 9\n~ lamp at "+b.site+"/lamp\nprice: $10 → $5")
 	all, _ := b.store.Changes(t.Context(), "m", 0, 1<<20)
-	if d := string(all[1].Difference); !strings.Contains(d, `"key":"`+b.site+`/lamp","fields":{`) || !strings.Contains(d, `"op":"changed","was":{"price":"$10"}`) {
+	if d := string(all[1].Difference); !strings.Contains(d, `"key":"`+b.site+`/lamp","fields":{`) || !strings.Contains(d, `"op":"changed","before":{"price":"$10"}`) {
 		t.Errorf("a program gets %s", d)
 	}
 	b.want("once", b.comes("m"), "")

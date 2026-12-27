@@ -128,7 +128,7 @@ func TestAChange(t *testing.T) {
 	}
 	w.tells(w.check(time.Hour, with(pricing, "$20", "$25")), "")
 	r = w.check(time.Hour, with(pricing, "$20", "$25", "## Team\n", "## Plus\n\n$30 a month\n\nUp to five people\n\n## Team\n"))
-	if d := r.Difference; d == nil || d.Added != 3 || d.Removed != 0 || d.Cut != 0 {
+	if d := r.Difference; d == nil || d.Added != 3 || d.Removed != 0 || d.CutCount != 0 {
 		t.Errorf("a new plan is told as %+v", d)
 	}
 }
@@ -367,7 +367,7 @@ func TestAChangeThatIsNotEverywhereYet(t *testing.T) {
 		for _, readings := range [][]Content{{now, old}, {old, now}} {
 			w := watching(t, old)
 			w.tells(w.check(time.Hour, readings...), "")
-			if r := w.check(time.Hour, now); r.Verdict != Changed || r.Difference.Cut != 0 {
+			if r := w.check(time.Hour, now); r.Verdict != Changed || r.Difference.CutCount != 0 {
 				t.Errorf("%s: the next check finds the page %s, set aside %+v", name, r.Verdict, r.Aside)
 			}
 			if w.held.Markdown != now.Markdown {
@@ -522,8 +522,8 @@ func TestEditions(t *testing.T) {
 	if r.Difference == nil {
 		t.Fatalf("a new price in the other edition is not told: %+v", r.Aside)
 	}
-	if text := r.Difference.Text(2000); !strings.Contains(text, "+ Cards: $1130") || strings.Contains(text, "$150") || r.Difference.Cut < 200 {
-		t.Errorf("told, leaving out %d:\n%s", r.Difference.Cut, text)
+	if text := r.Difference.Text(2000); !strings.Contains(text, "+ Cards: $1130") || strings.Contains(text, "$150") || r.Difference.CutCount < 200 {
+		t.Errorf("told, leaving out %d:\n%s", r.Difference.CutCount, text)
 	}
 }
 

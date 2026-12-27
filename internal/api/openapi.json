@@ -777,7 +777,7 @@
                         "url": "https://example.com/laptop",
                         "title": "Example Laptop",
                         "content": {"at": "2026-12-01T08:00:00Z", "fields": {"price": "$1,299.00"}},
-                        "conditions": [{"condition": "price falls by 5%", "met": false, "values": [{"name": "price", "new": "$1,299.00", "number": 1299}]}]
+                        "conditions": [{"condition": "price falls by 5%", "met": false, "values": [{"name": "price", "after": "$1,299.00", "number": 1299}]}]
                       }
                     }
                   }
@@ -1034,7 +1034,7 @@
                       "at": "2026-12-01T08:30:00Z",
                       "kind": "changed",
                       "title": "Pricing",
-                      "difference": {"fields": [{"name": "price", "old": "$20", "new": "$25"}]},
+                      "difference": {"fields": [{"name": "price", "before": "$20", "after": "$25"}]},
                       "before": {"at": "2026-12-01T08:00:00Z", "fields": {"price": "$20", "buy": "https://example.com/buy/pro"}},
                       "after": {"at": "2026-12-01T08:30:00Z", "fields": {"price": "$25", "buy": "https://example.com/buy/pro"}}
                     }
@@ -1053,10 +1053,10 @@
                         {
                           "condition": "price falls by 5%",
                           "met": false,
-                          "values": [{"name": "price", "old": "$1,299.00", "new": "$1,249.00", "number": 1249}]
+                          "values": [{"name": "price", "before": "$1,299.00", "after": "$1,249.00", "number": 1249}]
                         }
                       ],
-                      "difference": {"fields": [{"name": "price", "old": "$1,259.00", "new": "$1,249.00"}]},
+                      "difference": {"fields": [{"name": "price", "before": "$1,259.00", "after": "$1,249.00"}]},
                       "before": {"at": "2026-12-01T09:00:00Z", "fields": {"price": "$1,259.00"}},
                       "after": {"at": "2026-12-01T10:00:00Z", "fields": {"price": "$1,249.00"}}
                     }
@@ -2588,12 +2588,12 @@
         "description": "A value that a condition looked at",
         "properties": {
           "name": {"type": "string"},
-          "old": {"description": "What it is compared with, any JSON value: what it was, or for `falls` and `rises` the highest or the lowest since the condition was last met. It is left out for a page that is new"},
-          "new": {"description": "What it is, any JSON value"},
+          "before": {"description": "What it is compared with, any JSON value: what it was, or for `falls` and `rises` the highest or the lowest since the condition was last met. It is left out for a page that is new"},
+          "after": {"description": "What it is, any JSON value"},
           "number": {"type": "number", "description": "The number that was taken from it, where the condition is about one"},
           "currency": {"type": "string", "description": "Of a product's price, the currency it is in, by the three letters of ISO 4217"}
         },
-        "required": ["name", "new"]
+        "required": ["name", "after"]
       },
       "Difference": {
         "type": "object",
@@ -2621,7 +2621,7 @@
           },
           "added": {"type": "integer", "description": "How many lines of the Markdown came"},
           "removed": {"type": "integer", "description": "How many lines of the Markdown went"},
-          "cut": {"type": "integer", "description": "How many lines, fields, entries and areas changed and are left out here"}
+          "cut_count": {"type": "integer", "description": "How many lines, fields, entries and areas changed and are left out here"}
         }
       },
       "DifferencePart": {
@@ -2670,12 +2670,12 @@
         "description": "A value that changed",
         "properties": {
           "name": {"type": "string"},
-          "old": {"description": "What it was, any JSON value"},
-          "new": {"description": "What it is, any JSON value"},
+          "before": {"description": "What it was, any JSON value"},
+          "after": {"description": "What it is, any JSON value"},
           "cut": {"type": "boolean", "description": "A long text is shortened"},
           "currency": {"type": "string", "description": "Of a product's price, the currency it is in now, by the three letters of ISO 4217"}
         },
-        "required": ["name", "old", "new"]
+        "required": ["name", "before", "after"]
       },
       "Entry": {
         "type": "object",
@@ -2688,7 +2688,7 @@
             "enum": ["added", "changed", "removed"],
             "description": "What became of it, in a difference"
           },
-          "was": {"type": "object", "additionalProperties": {"description": "Any JSON value"}, "description": "In a difference, the values that are others now, as they were: of those that the monitor's conditions are about, since one of these last turned"},
+          "before": {"type": "object", "additionalProperties": {"description": "Any JSON value"}, "description": "In a difference, the values that are others now, as they were: of those that the monitor's conditions are about, since one of these last turned"},
           "held_back": {"type": "boolean", "description": "In a difference, that it meets none of the monitor's conditions. Such entries stand behind the others"}
         },
         "required": ["key", "fields"]
@@ -2725,7 +2725,7 @@
           "since": {"type": "string", "format": "date-time", "description": "Since when it has been `waiting`"},
           "lines": {"type": "array", "items": {"$ref": "#/components/schemas/Line"}, "description": "Of the Markdown and the values"},
           "areas": {"type": "array", "items": {"$ref": "#/components/schemas/Place"}, "description": "Of the screenshot that the monitor holds"},
-          "cut": {"type": "integer", "description": "How many lines and areas are left out here"}
+          "cut_count": {"type": "integer", "description": "How many lines and areas are left out here"}
         },
         "required": ["reason"]
       },

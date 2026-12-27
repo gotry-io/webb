@@ -190,10 +190,10 @@ To see less of something without losing it, there are [conditions](#conditions):
 ```
 
 - **`parts`** are the places in the Markdown that changed, with the headings they stand under and up to two lines around them. A line that took the place of one much like it comes right behind it, and `words` mark what differs.
-- **`fields`** are the values that changed, with `name`, `old` and `new`, and `currency` where one is the price of a [product](products.md#in-a-monitor).
-- **`entries`** are those of a list of which something is told, with `key`, `fields` and `op`: `added`, `changed` or `removed`. One that changed has under `was` the values that are others now, of those the [conditions](#conditions) are about. Those that meet no condition come last, with `held_back`.
+- **`fields`** are the values that changed, with `name`, `before` and `after`, and `currency` where one is the price of a [product](products.md#in-a-monitor).
+- **`entries`** are those of a list of which something is told, with `key`, `fields` and `op`: `added`, `changed` or `removed`. One that changed has under `before` the values that are others now, of those the [conditions](#conditions) are about. Those that meet no condition come last, with `held_back`.
 - **`areas`** are the places of a screenshot that [look different](screenshots.md#the-difference).
-- **`added` and `removed`** count the lines, all of them. A difference holds at most 300 lines and about 60 KB, and `cut` says how many changes it leaves out. A long line or value is shortened around what changed, with `…` and a `cut` of its own. The whole is in the page's content before and after.
+- **`added` and `removed`** count the lines, all of them. A difference holds at most 300 lines and about 60 KB, and `cut_count` says how many changes it leaves out. A long line or value is shortened around what changed, with `…` and `"cut": true`. The whole is in the page's content before and after.
 
 People get the same as text, and `… and 12 more changes` at its end where it is shortened:
 
@@ -286,14 +286,14 @@ Every change of a monitor with conditions says under `conditions` what became of
   "kind": "changed",
   "held_back": true,
   "conditions": [
-    {"condition": "price falls by 5%", "met": false, "values": [{"name": "price", "old": "$1,299.00", "new": "$1,249.00", "number": 1249}]},
-    {"condition": "stock has 'In stock'", "met": false, "values": [{"name": "stock", "old": "Sold out", "new": "Sold out"}]}
+    {"condition": "price falls by 5%", "met": false, "values": [{"name": "price", "before": "$1,299.00", "after": "$1,249.00", "number": 1249}]},
+    {"condition": "stock has 'In stock'", "met": false, "values": [{"name": "stock", "before": "Sold out", "after": "Sold out"}]}
   ],
-  "difference": {"fields": [{"name": "price", "old": "$1,259.00", "new": "$1,249.00"}]}
+  "difference": {"fields": [{"name": "price", "before": "$1,259.00", "after": "$1,249.00"}]}
 }
 ```
 
-`old` is what the condition compares with, for `falls` and `rises` the highest or the lowest, and `number` what was taken from the new value. The price of a product has its `currency` beside it. The `difference` is that to the change before, held back or not. A condition about a list has in place of `values` an `entry_count`, which says how many of its entries meet it.
+`before` is what the condition compares with, for `falls` and `rises` the highest or the lowest, and `number` what was taken from the new value. The price of a product has its `currency` beside it. The `difference` is that to the change before, held back or not. A condition about a list has in place of `values` an `entry_count`, which says how many of its entries meet it.
 
 ### Numbers
 

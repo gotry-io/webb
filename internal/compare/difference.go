@@ -19,13 +19,13 @@ type Difference struct {
 	Entries []Entry `json:"entries,omitzero"` // of which something is told, those held back last
 	Areas   []Area  `json:"areas,omitzero"`   // of the page's picture, from the top down
 
-	Added   int `json:"added,omitzero"`   // lines of the Markdown that came
-	Removed int `json:"removed,omitzero"` // and that went
-	Cut     int `json:"cut,omitzero"`     // lines, fields, entries and areas that changed and are left out here
+	Added    int `json:"added,omitzero"`     // lines of the Markdown that came
+	Removed  int `json:"removed,omitzero"`   // and that went
+	CutCount int `json:"cut_count,omitzero"` // lines, fields, entries and areas that changed and are left out here
 
 	size int  // in bytes
 	lost bool // a line or a value is shortened in what changed, and not only around it
-	// before are size and Cut without the entries, nil until these are listed.
+	// before are size and CutCount without the entries, nil until these are listed.
 	before *[2]int
 }
 
@@ -70,10 +70,10 @@ type Words struct {
 
 // A Field is a value that changed.
 type Field struct {
-	Name string         `json:"name"`
-	Old  jsontext.Value `json:"old"`
-	New  jsontext.Value `json:"new"`
-	Cut  bool           `json:"cut,omitzero"` // a long text is shortened, where it holds "…"
+	Name   string         `json:"name"`
+	Before jsontext.Value `json:"before"`
+	After  jsontext.Value `json:"after"`
+	Cut    bool           `json:"cut,omitzero"` // a long text is shortened, where it holds "…"
 	// Currency is the one that a product's price is in.
 	Currency string `json:"currency,omitzero"`
 }
@@ -171,7 +171,7 @@ func (d *Difference) show(held, now []line, changes []change) (edits []Edit) {
 		}
 		if !near[i] || lines == mostLines || d.size > mostText {
 			if s.op != Kept {
-				d.Cut++
+				d.CutCount++
 			}
 			open = false
 			continue
@@ -382,16 +382,16 @@ func headingText(said string) string {
 
 func (d *Difference) field(name string, was, is jsontext.Value) {
 	if d.size > mostText {
-		d.Cut++
+		d.CutCount++
 		return
 	}
-	f := Field{Name: name, Old: was, New: is}
+	f := Field{Name: name, Before: was, After: is}
 	if len(was)+len(is) > longLine {
 		var lost bool
-		f.Old, f.New, f.Cut, lost = shortValues(was, is)
+		f.Before, f.After, f.Cut, lost = shortValues(was, is)
 		d.lost = d.lost || lost
 	}
-	if d.fits(len(name) + len(f.Old) + len(f.New)) {
+	if d.fits(len(name) + len(f.Before) + len(f.After)) {
 		d.Fields = append(d.Fields, f)
 	}
 }
@@ -400,7 +400,7 @@ func (d *Difference) field(name string, was, is jsontext.Value) {
 // none, it and all that follow are left out.
 func (d *Difference) fits(size int) bool {
 	if d.size += size + bytesEach; d.size > mostText {
-		d.Cut++
+		d.CutCount++
 		return false
 	}
 	return true
@@ -430,9 +430,9 @@ func shortValues(was, is jsontext.Value) (old, now jsontext.Value, cut, lost boo
 // list puts entries into the difference, in place of any it has.
 func (d *Difference) list(entries []Entry) {
 	if d.before == nil {
-		d.before = &[2]int{d.size, d.Cut}
+		d.before = &[2]int{d.size, d.CutCount}
 	}
-	d.Entries, d.size, d.Cut = nil, d.before[0], d.before[1]
+	d.Entries, d.size, d.CutCount = nil, d.before[0], d.before[1]
 	for _, e := range entries {
 		d.entry(e)
 	}
@@ -440,7 +440,7 @@ func (d *Difference) list(entries []Entry) {
 
 func (d *Difference) entry(e Entry) {
 	if d.size > mostText {
-		d.Cut++
+		d.CutCount++
 		return
 	}
 	short := e
@@ -455,16 +455,16 @@ func (d *Difference) entry(e Entry) {
 		short.Fields[name] = value
 		size += len(name) + len(value)
 	}
-	if e.Was != nil {
-		short.Was = make(Values, len(e.Was))
+	if e.Before != nil {
+		short.Before = make(Values, len(e.Before))
 	}
-	for name, was := range e.Was {
+	for name, was := range e.Before {
 		if is := e.Fields[name]; len(was)+len(is) > longLine {
 			var lost bool
 			was, short.Fields[name], _, lost = shortValues(was, is)
 			d.lost = d.lost || lost
 		}
-		short.Was[name] = was
+		short.Before[name] = was
 		size += len(name) + len(was)
 	}
 	if d.fits(size) {
@@ -516,11 +516,11 @@ func (e Entry) news() News {
 	}
 	about := e.Fields
 	if e.Op == Turned {
-		about = e.Was
+		about = e.Before
 	}
 	for _, field := range slices.Sorted(maps.Keys(about)) {
 		value := ValueText(e.Fields[field])
-		if was, ok := e.Was[field]; ok {
+		if was, ok := e.Before[field]; ok {
 			n.About = append(n.About, field+": "+ValueText(was)+" → "+value)
 		} else if value != nothing && value != n.Name && value != n.URL {
 			n.About = append(n.About, field+": "+value)
@@ -623,7 +623,7 @@ func fieldLine(op Op, name, value string) Line {
 }
 
 // Whole reports whether the difference holds all that changed.
-func (d *Difference) Whole() bool { return d.Cut == 0 && !d.lost }
+func (d *Difference) Whole() bool { return d.CutCount == 0 && !d.lost }
 
 // Text shows the difference in at most so many characters, line by line as "diff" does:
 // "- " before what went, "+ " before what came, and "~ " before an entry or a place that is
@@ -642,7 +642,7 @@ func (d *Difference) Marked() string { return d.text(math.MaxInt, Unchanged) }
 func (d *Difference) text(limit int, kept string) string {
 	var t text
 	for _, f := range d.Fields {
-		t.add(1, f.Name+": "+ValueText(f.Old)+" → "+Priced(f.New, f.Currency))
+		t.add(1, f.Name+": "+ValueText(f.Before)+" → "+Priced(f.After, f.Currency))
 	}
 	for _, n := range d.News() {
 		t.add(1, n.Mark()+" "+n.Name)
@@ -687,7 +687,7 @@ func (d *Difference) text(limit int, kept string) string {
 			}
 		}
 	}
-	return t.within(limit, d.Cut)
+	return t.within(limit, d.CutCount)
 }
 
 // A text is made of lines, each with how many changes it tells.
