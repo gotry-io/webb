@@ -252,7 +252,7 @@ The Markdown says what a reader of the page sees, as a person would write it dow
 | A text area (`textarea`) that holds something | A block of code, in the `html` too: pages show files in one, and examples to try. The copy of it in color beside it is left out. So is one that can be written in and that [nobody sees](#text-areas) |
 | A formula in MathML | TeX, as `$…$`, or `$$…$$` on lines of its own: what the page gives with it (`annotation`, `alttext`), else made from the MathML. The picture of it for the eye (`aria-hidden`) is left out |
 | A link around several blocks, such as a card with a picture, a title and a price | The link on its heading, else on the first of its lines that has words; the others stand below it |
-| Links and buttons that touch, and words that are only heard (`sr-only`, `visually-hidden`) | A space between them: the page has the distance in its style. Not between words in a script without spaces, such as Chinese |
+| Links and buttons that touch, and words that are only heard (`sr-only`, `visually-hidden`) | A space between them: the page has the distance in its style. Not between words in a script without spaces, such as Chinese. Chromium shows [which others stand apart](#texts-that-stand-apart) |
 | An image that says it adds nothing (`alt=""`) and is smaller than 64 pixels, or gives no size and stands in a line with words; one without a word about it that is hidden from assistive technology; one a pixel wide or high | Nothing. It is in the `html`. A larger one, and one that stands alone or in a `figure`, stays, since many pages leave out what they should say of it |
 | Something said twice, once to be seen (`aria-hidden`) and once to be heard beside it; a `title` that repeats the text of its link or image | It once |
 | Numbers that are raised or lowered | The characters for them, as in x², 10⁻³ and H₂O. As plain digits, 10⁶ would be 106 |
@@ -310,6 +310,17 @@ What a script puts into a text area, such as the example code of a manual, is no
 - **What an action [typed](actions.md) is not taken,** since it may be a secret. What the page makes of it is.
 - **Nothing is taken from an `input`.** What it holds is a password, a hidden value, a word somebody searched for or the state of a control, such as today's date, and hardly ever something to read. A [rule](extraction.md#fields) can take what the page's HTML says of one: `input[name=amount]@value`.
 - **The browser fills in nothing by itself.** A page is shown in an empty profile that holds no names, addresses or passwords.
+
+### Texts that stand apart
+
+A page can set two texts apart by its style alone: the items of a row, a number in a badge, an arrow behind a link. In its HTML nothing is between them, and `<span>Endpoint</span><span>28</span>` would be read as "Endpoint28". So what Chromium renders is taken with a space at each place where a reader sees one, and it stands in `raw` as well.
+
+- **Where they can stand apart** is between two texts with only elements for a part of a line between them, such as `span`, `a` and `button`, of which one is laid out as a box of its own or taken out of the line. Any other element, such as `div` or `li`, keeps its text apart by its name.
+- **They do stand apart** when they are in different rows, when the distance between the last character of the one and the first of the other is an eighth of a line's height or more, or when one is not in the line at all: hidden, or placed over the page. A word whose letters are boxes that touch, as an animation makes them, stays one word.
+- **Not in code,** drawings and formulas, where a space is a part of what is written.
+- **Bounds:** the first 20,000 such places are looked at.
+
+A plain request knows no layout, and brings such texts as they are sent. Of 27 public pages with scripts in December 2026, 24 had words that ran together so: a model's name and the number behind it, a heading and its label, the items of a menu.
 
 ### Lines
 

@@ -1,10 +1,11 @@
 // What is read of a page (docs/design/reading.md, Frames): its HTML, in which each frame of
 // its own holds its page in `srcdoc` and each text area what it shows, and one that nobody
-// sees is `hidden`. ask is {most, looks, frames, deep, thinnest, advertisements, late, typed}:
-// the most HTML, how many frames and text areas are looked at, how many frames are filled and
-// how deep in one another, what is too thin to be seen, the sizes of advertisements, whether
-// frames that wait to be scrolled to may be loaded, and what actions typed into the page. The
-// answer is `Late` when some frames are being loaded.
+// sees is `hidden`, and texts that only its style sets apart have a space between them. ask
+// is {most, looks, texts, frames, deep, thinnest, advertisements, late, typed}: the most HTML,
+// how many frames and text areas are looked at, and how many texts, how many frames are filled
+// and how deep in one another, what is too thin to be seen, the sizes of advertisements,
+// whether frames that wait to be scrolled to may be loaded, and what actions typed into the
+// page. The answer is `Late` when some frames are being loaded.
 (ask) => {
 	const page = {URL: document.location.href, Type: document.contentType};
 	if (!document.documentElement) return {...page, Empty: true};
@@ -57,6 +58,55 @@
 		if (waiting.length) return {...page, Late: true};
 	}
 
+	// Where a space belongs: between two texts that nothing in the HTML keeps apart and a
+	// reader sees apart, since the page's style makes them items of a row, or one a badge
+	// beside the other. Each place is the node before which it goes.
+	const inline = new Set("a abbr b bdi bdo button cite data del em font i ins label mark q s small span strong time u".split(" "));
+	const beside = (last, next) => {
+		let above = next.parentElement, boxes = false, out = false;
+		while (above && !above.contains(last)) above = above.parentElement;
+		if (!above) return null;
+		const flows = (e) => {
+			for (; e !== above; e = e.parentElement) {
+				if (!inline.has(e.localName) && !e.localName.includes("-")) return false; // its own name keeps it apart
+				const own = e.ownerDocument.defaultView.getComputedStyle(e);
+				boxes ||= !/^(inline|contents)$/.test(own.display);
+				out ||= /^(absolute|fixed)$/.test(own.position); // it is none of the line, wherever it is drawn
+			}
+			return true;
+		};
+		if (!flows(last.parentElement) || !flows(next.parentElement) || !boxes) return null;
+		const range = next.ownerDocument.createRange();
+		const box = (text, from) => {
+			range.setStart(text, from);
+			range.setEnd(text, from + 1);
+			return range.getBoundingClientRect();
+		};
+		const a = box(last, last.length - 1), b = box(next, 0);
+		if (a.height && b.height && !out) {
+			const row = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > Math.min(a.height, b.height) / 2;
+			if (row && Math.max(b.left - a.right, a.left - b.right) < b.height / 8) return null;
+		}
+		let to = next;
+		while (to.parentNode !== above) to = to.parentNode;
+		return to;
+	};
+	const spaces = (doc) => {
+		const places = [], all = doc.createTreeWalker(doc.body ?? doc.documentElement, 5);
+		let last = null, left = ask.texts;
+		for (let n = all.nextNode(); n && left > 0; n = all.nextNode()) {
+			if (n.nodeType === 1) {
+				if (!inline.has(n.localName) && !n.localName.includes("-")) last = null;
+				continue;
+			}
+			if (!n.data) continue;
+			const to = last && /^\S/.test(n.data) && !n.parentElement.closest("pre, textarea, script, style, svg, math") ? (left--, beside(last, n)) : null;
+			if (to) places.push(to);
+			last = /\S$/.test(n.data) ? n : null;
+		}
+		return places;
+	};
+
 	const quoted = (text) => text.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
 	const escaped = (text) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 	// What changes is marked by an attribute that the page cannot know, and which is gone again
@@ -99,7 +149,9 @@
 				});
 			}
 		}
+		const between = spaces(doc).map((to) => to.parentNode.insertBefore(doc.createTextNode(" "), to));
 		const html = doc.documentElement.outerHTML;
+		for (const text of between) text.remove();
 		for (const [e] of changes) e.removeAttribute(mark);
 		if (deep === 0) size = html.length;
 		return changes.length && size <= ask.most ? html.replace(marked, (_, tag, i, more, rest) => changes[i][1](tag + more, rest ?? "")) : html;

@@ -151,6 +151,46 @@ func TestTextAreas(t *testing.T) {
 	}
 }
 
+// Texts that only the page's style sets apart, which its HTML does not
+// (docs/design/reading.md, Texts that stand apart).
+func TestTextsThatStandApart(t *testing.T) {
+	t.Parallel()
+	const style = `<style>.row{display:flex;gap:1em}.pad>*{padding:0 1em}.block>*{display:block}.badge{display:inline-block;padding:0 .5em;margin-left:.5em}
+		.tight{display:flex}.none{display:none}.sr{position:absolute;width:1px;height:1px;overflow:hidden}code{padding:.2em .4em}.narrow{width:4em;line-height:2}.over{display:grid}.over>*{grid-area:1/1}</style>`
+	for html, want := range map[string]string{
+		`<p class=row><span>Free Endpoint</span><span>28</span></p>`:                              "Free Endpoint 28",
+		`<p class=row><a href=/docs>Docs</a><a href=/blog>Blog</a></p>`:                           "[Docs](AT/docs) [Blog](AT/blog)",
+		`<p class="tight pad"><b>Pro</b><span>$20</span></p>`:                                     "**Pro** $20",
+		`<p class=block><span>Pro</span><span>$20 a month</span></p>`:                             "Pro $20 a month",
+		`<p>Vidu S3<span class=badge>HOT</span></p>`:                                              "Vidu S3 HOT",
+		`<p class=row><span><span>8K</span></span>2M</p>`:                                         "8K 2M",
+		`<p class=none><span style="display:block">Pro</span><span class=badge>new</span></p>`:    "Pro new",
+		`<p>A link<span class=sr>opens another page</span></p>`:                                   "A link opens another page",
+		`<p class=row><span>Free</span> <span>28</span></p>`:                                      "Free 28",
+		`<p class=tight><span>T</span><span>h</span><span>ink</span></p>`:                         "Think",
+		`<p>Two <code>Widget</code>s, H<sub>2</sub>O, <b>un</b>known, a word<sup>1</sup></p>`:     "Two `Widget`s, H₂O, **un**known, a word¹",
+		`<p class=narrow>推荐的<a href=/x>滚动升级方案</a>模型</p>`:                                          "推荐的[滚动升级方案](AT/x)模型",
+		`<pre><span style="display:block">a = 1</span><span style="display:block">b</span></pre>`: "```\na = 1b\n```",
+		`<p class=over><span>Copy</span><span>Copy</span></p>`:                                    "Copy Copy",
+		`<iframe srcdoc="<p style=&quot;display:flex;gap:9px&quot;><b>8K</b><i>2M</i>"></iframe>`: "**8K** *2M*",
+	} {
+		t.Run(want, func(t *testing.T) {
+			b, at := local(t, &address.Guard{Private: true}), served(t, map[string]string{"/": style + "<h1>Page</h1>" + html})
+			got, err := b.Show(t.Context(), view(t, at+"/", scrape.Defaults()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			c, err := content.Of(t.Context(), got.Body, got.Type, got.URL, content.Selection{}, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := "# Page\n\n" + strings.ReplaceAll(want, "AT", at); c.Markdown != want {
+				t.Errorf("%q, not %q, of %s", c.Markdown, want, got.Body)
+			}
+		})
+	}
+}
+
 // A page that is itself a challenge is one with a frame too.
 func TestAChallengeInAFrame(t *testing.T) {
 	t.Parallel()
