@@ -73,54 +73,6 @@ func dropIcons(doc *html.Node) {
 	inPlace(out, " ")
 }
 
-// shortText is how many bytes a text has that is compared with the same one for the ear.
-const shortText = 400
-
-// sayOnce takes out what is said a second time: what is hidden from one who listens and
-// stands beside the same for him, and the title of a link or an image that repeats it.
-func sayOnce(b *Budget, doc *html.Node) {
-	isHidden := func(n *html.Node) bool { return attribute(n, "aria-hidden") == "true" }
-	var out []*html.Node
-	for _, n := range matching(doc, isHidden) {
-		if !b.Goes() {
-			return
-		}
-		seen := textOf(n, shortText)
-		if seen == "" || len(seen) > shortText || hasImage(n) {
-			continue
-		}
-		for _, side := range []func(*html.Node) *html.Node{before, after} {
-			next := nextTo(n, side)
-			if next == nil || isHidden(next) {
-				continue
-			}
-			heard := textOf(next, shortText)
-			if len(heard) > shortText {
-				continue
-			}
-			behind, begins := strings.CutPrefix(heard, seen)
-			ahead, ends := strings.CutSuffix(heard, seen)
-			first, _ := edges(behind)
-			_, last := edges(ahead)
-			if begins && !says(first) || ends && !says(last) || compact(next) == compact(n) {
-				out = append(out, n)
-				break
-			}
-		}
-	}
-	remove(out)
-	for n := range doc.Descendants() {
-		if title := attribute(n, "title"); title != "" && (n.DataAtom == atom.A || n.DataAtom == atom.Img) {
-			if !b.Goes() {
-				return
-			}
-			if strings.EqualFold(title, attribute(n, "alt")) || strings.EqualFold(title, textOf(n, len(title))) {
-				n.Attr = slices.DeleteFunc(n.Attr, func(a html.Attribute) bool { return a.Key == "title" })
-			}
-		}
-	}
-}
-
 // linkLines moves a link that is around several blocks onto one line of them, which is all
 // that a link in Markdown can hold: that of a heading, else the first one with words, else
 // the first with an image.
