@@ -79,6 +79,8 @@ func TestPagesThatAskForMuch(t *testing.T) {
 		{"lines of spaces", "<pre>" + r(" ", 200_000) + "a" + r("\n ", 200_000), nil},
 		{"titles in one another", "<title>a b</title><main>" + r("<h2><div>", 200) + r("a ", 400_000) + "</main>" + r("<h1>a</h1>", 50_000), nil},
 		{"links to other languages in one another", r("<div><a href=/a hreflang=de>a</a><a href=/b hreflang=fr>b</a>", 400) + "<p>" + r("<a href=/c hreflang=es>c</a> ", 100_000), nil},
+		{"links over a card", "<div>" + r("<a href=/a aria-label=a></a><b>a</b>", 100_000), nil},
+		{"links over cards in one another", r("<div><a href=/a aria-label=b></a>", 400) + r("<b>a</b>", 100_000), nil},
 		{"links to edit the page", r("<p><b><a href='?action=edit'>a</a></b> ", 100_000), nil},
 		{"hidden elements behind one another", r("<p hidden>a</p><button aria-expanded>b</button>", 100_000) + r("a ", 400_000), nil},
 		{"hidden texts in a row", "<p>" + r("<i aria-hidden=true>1h</i>", 200_000) + "<b>1 hour</b>", nil},
