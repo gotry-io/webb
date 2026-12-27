@@ -134,13 +134,14 @@ type Rendering struct {
 // A Picture is what a page looks like.
 type Picture struct {
 	PNG   []byte
-	Lines []Line   // what it says
+	Lines []Line   // what it says, a line for each block, or for each text where Options.Texts is set
 	Lacks []string // what is not in it, in sentences
 }
 
 // A Line is a text of a page and where in the picture it is.
 type Line struct {
 	Text   string `json:"text"`
+	On     bool   `json:"on"` // it goes on where the one before ended, as those do that are a word together
 	X      int    `json:"x"`
 	Y      int    `json:"y"`
 	Width  int    `json:"width"`

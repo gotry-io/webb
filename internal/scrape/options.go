@@ -116,6 +116,7 @@ type Options struct {
 	Whole bool   `json:"-"` // its main content is all but its frame, whatever it calls main
 	Lines bool   `json:"-"` // for a comparison: JSON is written in lines, and a PDF without where its pages begin
 	Files bool   `json:"-"` // a file that webb cannot read is described, for a comparison
+	Texts bool   `json:"-"` // each text of a screenshot is wanted with its place, to look for some
 
 	Banner string `json:"-"` // the consent banner that another reading of the page had, as a selector
 

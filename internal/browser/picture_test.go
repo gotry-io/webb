@@ -310,6 +310,43 @@ func TestPictureOfAPart(t *testing.T) {
 	}
 }
 
+// Who looks for a text in a picture is given each with its place, in the order of the page.
+func TestTextsOfAPicture(t *testing.T) {
+	t.Parallel()
+	b := local(t, &address.Guard{Private: true})
+	s := gallery(t, map[string]string{"/": `<style>p, pre { margin: 0; font: 16px/20px monospace }</style>
+		<p>from <b>$</b><i>20</i> a <span style="display:inline-block;margin-left:20px">month</span></p>
+		<p>one<br>two</p><p style="display:none">not to be seen</p>
+		<img src="/blue.png" alt="A map" width="200" height="100">
+		<pre>first
+
+third</pre><details><summary>More</summary>closed</details><p>` + strings.Repeat("x", 10_001) + `</p><p>the end</p>`})
+	got, _ := shot(t, b, s.URL, func(o *scrape.Options) { o.FullPage, o.Texts = true, true })
+	want := []string{"from", "$", "+20", "a", "month", "one", "two", "A map", `first\n`, "third", "More", "the end"}
+	var said []string
+	last := scrape.Line{}
+	for _, l := range got.Lines {
+		text := strings.ReplaceAll(l.Text, "\n", `\n`)
+		if l.On {
+			text = "+" + text
+			if l.Y != last.Y {
+				t.Errorf("%+v goes on after %+v", l, last)
+			}
+		}
+		said = append(said, strings.TrimSpace(text))
+		if l.Y < last.Y || l.Width <= 0 || l.Height <= 0 {
+			t.Errorf("%+v after %+v", l, last)
+		}
+		if l.Text == "A map" && (l.Width != 200 || l.Height != 100) || l.Text == "third" && l.Y-last.Y != 40 {
+			t.Errorf("%+v after %+v", l, last)
+		}
+		last = l
+	}
+	if strings.Join(said, ";") != strings.Join(want, ";") {
+		t.Errorf("it says %q, want %q", said, want)
+	}
+}
+
 // A page can put functions of its own in the place of the browser's, and is not asked by
 // them.
 func TestPictureOfAPageThatLies(t *testing.T) {

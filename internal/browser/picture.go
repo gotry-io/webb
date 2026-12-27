@@ -41,6 +41,10 @@ const (
 	// Lines are for clocks and counters, which stand in short ones.
 	mostLines   = 5000
 	longestLine = 300 // characters
+	// Each text is for who looks for one.
+	mostTexts   = 20_000
+	longestText = 10_000 // characters
+	mostLetters = 2_000_000
 )
 
 //go:embed picture.js
@@ -55,8 +59,10 @@ type pose struct {
 	Exclude  []string `json:"exclude"`
 	Most     int      `json:"most"`
 	Patience int64    `json:"patience"` // in milliseconds
+	Each     bool     `json:"each"`     // text of the page is a line of its own
 	Lines    int      `json:"lines"`    // the most
 	Longest  int      `json:"longest"`  // of them
+	Letters  int      `json:"letters"`  // of all of them, when each text is one
 }
 
 type part struct {
@@ -82,6 +88,9 @@ func (p *page) still() error {
 func (p *page) picture() (*scrape.Picture, error) {
 	q := pose{Whole: p.Options.FullPage || len(p.Options.Include) > 0, Include: p.Options.Include, Exclude: p.Options.Exclude, Most: tallest, Patience: resting.Milliseconds(),
 		Lines: mostLines, Longest: longestLine}
+	if p.Options.Texts {
+		q.Each, q.Lines, q.Longest, q.Letters = true, mostTexts, longestText, mostLetters
+	}
 	if q.Whole {
 		q.Do = "pass"
 		if _, err := p.pose(q); err != nil {
@@ -199,14 +208,14 @@ func (p *page) pose(q pose) (part, error) {
 		return part{}, err
 	}
 	out, err := evaluate[part](p, "("+picturing+")("+string(text)+")")
-	if err == nil && !out.sound() {
+	if err == nil && !out.sound(q) {
 		err = errors.New("the browser answered with a part of the page that cannot be")
 	}
 	return out, err
 }
 
 // sound says whether the answer keeps to what picture.js was asked for.
-func (of part) sound() bool {
-	return min(of.X, of.Y, of.Width, of.Height) >= 0 && len(of.Lines) <= mostLines &&
-		!slices.ContainsFunc(of.Lines, func(l scrape.Line) bool { return len(l.Text) > 4*longestLine })
+func (of part) sound(q pose) bool {
+	return min(of.X, of.Y, of.Width, of.Height) >= 0 && len(of.Lines) <= q.Lines &&
+		!slices.ContainsFunc(of.Lines, func(l scrape.Line) bool { return len(l.Text) > 4*q.Longest })
 }

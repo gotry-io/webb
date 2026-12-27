@@ -68,35 +68,75 @@ async (ask) => {
 	part.lacks = matching(["img"]).filter((i) => !came(i) && seen(i.getBoundingClientRect())).length +
 		[...document.fonts].filter((f) => f.status === "loading" || f.status === "error").length;
 
-	// What it says, line by line, as those know who compare it with another one.
-	const lines = new Map();
-	let texts = 0;
-	for (const root of roots) {
-		for (const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); walk.nextNode() && texts < 20_000;) {
-			const node = walk.currentNode;
-			let block = node.parentElement;
-			if (!block || !node.data.trim() || !block.checkVisibility({opacityProperty: true, visibilityProperty: true})) continue;
-			texts++;
-			while (block.parentElement && ["inline", "contents"].includes(getComputedStyle(block).display)) block = block.parentElement;
-			const range = document.createRange();
-			range.selectNodeContents(node);
-			const r = range.getBoundingClientRect();
-			const [first, ...more] = range.getClientRects(), last = more.at(-1) ?? first;
-			// A font's letters have room above and below them that reaches into the next lines.
-			const room = (first?.height ?? 0) / 4;
-			if (!seen({left: r.left, right: r.right, width: r.width, top: r.top + room, bottom: r.bottom - room, height: r.height})) continue;
-			const line = lines.get(block) ?? {text: "", left: Infinity, top: Infinity, right: 0, bottom: 0};
-			// Two that stand apart are words of their own, with or without a space between them.
-			const apart = line.last && (first.left - line.last.right > 2 || first.top >= line.last.bottom);
-			lines.set(block, {
-				text: line.text + (apart ? " " : "") + node.data, last,
-				left: Math.min(line.left, r.left - left), top: Math.min(line.top, r.top - top),
-				right: Math.max(line.right, r.right - left), bottom: Math.max(line.bottom, r.bottom - top),
-			});
+	// What it says: each text that is to be seen, with the block it stands in, where it is, and
+	// where its first line begins and its last one ends. Texts that are written in rows come row
+	// by row where each of them is wanted, and images with the words that stand for them.
+	const rows = function* (node) {
+		if (!ask.each || !node.data.includes("\n") || !getComputedStyle(node.parentElement).whiteSpace.startsWith("pre")) return yield [0, node.data.length];
+		for (let from = 0, to; from < node.data.length; from = to) {
+			to = node.data.indexOf("\n", from) + 1 || node.data.length;
+			if (node.data.slice(from, to).trim()) yield [from, to];
 		}
+	};
+	const said = function* () {
+		let texts = 0;
+		for (const root of roots) {
+			for (const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | (ask.each ? NodeFilter.SHOW_ELEMENT : 0)); walk.nextNode() && texts < 20_000;) {
+				const node = walk.currentNode, image = node.nodeType === 1;
+				let block = image ? node : node.parentElement;
+				if (image ? node.localName !== "img" || !node.alt.trim() : !block || !node.data.trim()) continue;
+				if (!block.checkVisibility({opacityProperty: true, visibilityProperty: true})) continue;
+				if (block.localName === "details" && !block.open) continue; // it is seen, and the text right in it is not
+				if (image) {
+					const r = node.getBoundingClientRect();
+					if (seen(r)) yield {text: node.alt, block, r, first: r, last: r};
+					continue;
+				}
+				while (block.parentElement && ["inline", "contents"].includes(getComputedStyle(block).display)) block = block.parentElement;
+				for (const [from, to] of rows(node)) {
+					if (++texts > 20_000) return;
+					const range = document.createRange(), text = node.data.slice(from, to);
+					// A mark around a word leaves out the space behind it.
+					range.setStart(node, ask.each ? to - text.trimStart().length : from);
+					range.setEnd(node, ask.each ? from + text.trimEnd().length : to);
+					const r = range.getBoundingClientRect();
+					const [first, ...more] = range.getClientRects();
+					// A font's letters have room above and below them that reaches into the next lines.
+					const room = (first?.height ?? 0) / 4;
+					if (!seen({left: r.left, right: r.right, width: r.width, top: r.top + room, bottom: r.bottom - room, height: r.height})) continue;
+					yield {text, block, r, first, last: more.at(-1) ?? first};
+				}
+			}
+		}
+	};
+	const placed = (l) => ({
+		text: l.text, on: l.on, x: Math.floor(l.left), y: Math.floor(l.top), width: Math.ceil(l.right) - Math.floor(l.left), height: Math.ceil(l.bottom) - Math.floor(l.top),
+	});
+	// Two in a block that stand apart are words of their own, with or without a space between them.
+	const apart = (last, first) => first.left - last.right > 2 || first.top >= last.bottom;
+	if (ask.each) { // for who looks for one of them
+		part.lines = [];
+		let before = null, letters = 0;
+		for (const t of said()) {
+			if (t.text.length > ask.longest) continue;
+			if (part.lines.length === ask.lines || (letters += t.text.length) > ask.letters) break;
+			part.lines.push(placed({
+				text: t.text, on: before?.block === t.block && !apart(before.last, t.first),
+				left: t.r.left - left, top: t.r.top - top, right: t.r.right - left, bottom: t.r.bottom - top,
+			}));
+			before = t;
+		}
+		return part;
 	}
-	part.lines = [...lines.values()].filter((l) => l.text.length <= ask.longest).slice(0, ask.lines).map((l) => ({
-		text: l.text, x: Math.floor(l.left), y: Math.floor(l.top), width: Math.ceil(l.right) - Math.floor(l.left), height: Math.ceil(l.bottom) - Math.floor(l.top),
-	}));
+	const lines = new Map(); // by their blocks, for who compares it with another one
+	for (const {text, block, r, first, last} of said()) {
+		const line = lines.get(block) ?? {text: "", left: Infinity, top: Infinity, right: 0, bottom: 0};
+		lines.set(block, {
+			text: line.text + (line.last && apart(line.last, first) ? " " : "") + text, last,
+			left: Math.min(line.left, r.left - left), top: Math.min(line.top, r.top - top),
+			right: Math.max(line.right, r.right - left), bottom: Math.max(line.bottom, r.bottom - top),
+		});
+	}
+	part.lines = [...lines.values()].filter((l) => l.text.length <= ask.longest).slice(0, ask.lines).map(placed);
 	return part;
 }
