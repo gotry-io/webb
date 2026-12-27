@@ -36,6 +36,9 @@ func scrapePages(ctx context.Context, c *call) error {
 	if err != nil {
 		return err
 	}
+	if *output == "" && !*asJSON && slices.Equal(asked(o), []string{scrape.Screenshot}) && c.toTerminal() {
+		return usageError{"a screenshot is a picture, which a terminal does not show: --output page.png writes it to a file"}
+	}
 	var urls []string
 	var named []*url.URL
 	shelf := &shelf{files: map[string]bool{}}
@@ -90,6 +93,9 @@ func scrapePages(ctx context.Context, c *call) error {
 		}
 		if err != nil {
 			c.tell(at, err)
+			if failure.Is(err, failure.Network) && !strings.Contains(at, ":") {
+				fmt.Fprintf(c.err, "There is no file %s here either.\n", at)
+			}
 			wrong = true
 			switch lost := unread(at, err); {
 			case !*asJSON:
@@ -286,6 +292,7 @@ type printer struct {
 	directory    string
 	names        map[string]bool
 	read, failed int
+	disallowed   int // by robots.txt
 	left         int // found and not read
 	last         error
 	model        string // that was asked
@@ -302,6 +309,7 @@ func (p *printer) Read(r site.Result) error {
 	switch {
 	case failure.Is(r.Err, failure.Robots):
 		// What a site asks to be left alone is no failure of the crawl.
+		p.disallowed++
 		return p.lost(r)
 	case r.Err != nil:
 		p.failed, p.last = p.failed+1, r.Err
@@ -338,8 +346,15 @@ func (p *printer) toldLast(err error) bool { return err != nil && err == p.last 
 
 // sum says how many pages there were, and how many a crawl that came to its end left out.
 func (p *printer) sum(ended bool) {
-	if p.directory != "" || p.failed > 0 {
-		fmt.Fprintf(p.err, "webb: %s read, %d could not be\n", count(p.read, "page"), p.failed)
+	if p.directory != "" || p.failed > 0 || p.read == 0 && ended {
+		text := fmt.Sprintf("%s read, %d could not be", count(p.read, "page"), p.failed)
+		if p.disallowed > 0 {
+			text += fmt.Sprintf(", %d left out by robots.txt", p.disallowed)
+		}
+		fmt.Fprintf(p.err, "webb: %s\n", text)
+	}
+	if p.read+p.failed+p.disallowed == 0 && ended {
+		fmt.Fprintln(p.err, "webb: --include-paths and --exclude-paths leave out every page that was found")
 	}
 	if p.model != "" {
 		fmt.Fprintf(p.err, "webb: %s\n", used(p.model, p.use))
@@ -456,6 +471,13 @@ func mapSite(ctx context.Context, c *call) error {
 	}
 	if *asJSON {
 		return writeJSON(c.out, found)
+	}
+	switch {
+	case len(found.Links) > 0:
+	case o.Search != "":
+		fmt.Fprintf(c.err, "webb: no address that was found holds %q, and no title; without --search all are listed\n", o.Search)
+	default:
+		fmt.Fprintln(c.err, "webb: --include-paths and --exclude-paths leave out every address that was found")
 	}
 	if found.Left > 0 {
 		fmt.Fprintf(c.err, "webb: %s found; --limit lists more\n", count(found.Left, "more address"))

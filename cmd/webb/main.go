@@ -170,7 +170,7 @@ func run(ctx context.Context, args []string, out, errs io.Writer, environ []stri
 			return mistaken
 		default:
 			fmt.Fprintf(errs, "webb: %v\n", err)
-			if tip := advice(err); tip != "" {
+			if tip := c.advice(err); tip != "" {
 				fmt.Fprintln(errs, tip)
 			}
 			return failed

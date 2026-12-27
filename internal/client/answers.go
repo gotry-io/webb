@@ -25,8 +25,10 @@ const (
 
 // The codes of other failures that are of no page.
 const (
-	Unauthorized   failure.Code = "unauthorized"
-	UnknownMonitor failure.Code = "unknown_monitor"
+	Unauthorized       failure.Code = "unauthorized"
+	UnknownMonitor     failure.Code = "unknown_monitor"
+	UnknownSession     failure.Code = "unknown_session"
+	UnknownDestination failure.Code = "unknown_destination"
 )
 
 // What writing a monitor does.

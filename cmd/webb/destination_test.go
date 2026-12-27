@@ -30,7 +30,7 @@ func TestDestinations(t *testing.T) {
 		{[]string{"list"}, "NAME     KIND\non_call  ntfy\nphone    ntfy\nteam     ntfy\n", "", done},
 		{[]string{"list", "--json"}, `{"name":"on_call","kind":"ntfy"}` + "\n" + `{"name":"phone","kind":"ntfy"}` + "\n" + `{"name":"team","kind":"ntfy"}` + "\n", "", done},
 		{[]string{"test", "phone"}, "sent  phone\n", "", done},
-		{[]string{"test", "on_call", "fax", "phone"}, "sent  phone\n", "webb: on_call: undelivered: 127.0.0.1 answered with status 403\nwebb: fax: unknown_destination: there is no such destination\n", failed},
+		{[]string{"test", "on_call", "fax", "phone"}, "sent  phone\n", "webb: on_call: undelivered: 127.0.0.1 answered with status 403\nwebb: fax: unknown_destination: there is no such destination\n\"webb destination list\" gives those there are.\n", failed},
 	} {
 		var out, errs bytes.Buffer
 		if status := run(t.Context(), append([]string{"destination"}, c.args...), &out, &errs, []string{"WEBB_SERVER=" + at}); out.String() != c.out || errs.String() != c.errs || status != c.status {

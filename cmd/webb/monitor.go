@@ -37,12 +37,21 @@ func (c *call) server() func() (*client.Client, error) {
 }
 
 // advice says what may help after a server's failure.
-func advice(err error) string {
+func (c *call) advice(err error) string {
 	if _, ok := errors.AsType[*client.Unreachable](err); ok {
 		return `Start one with "webb serve", or name yours with --server or WEBB_SERVER.`
 	}
-	if failure.Is(err, client.Unauthorized) {
-		return "The server's token is read from WEBB_TOKEN."
+	switch {
+	case failure.Is(err, client.Unauthorized) && c.env("WEBB_TOKEN") == "":
+		return "The server's token is read from WEBB_TOKEN, which is not set here."
+	case failure.Is(err, client.Unauthorized):
+		return "The token in WEBB_TOKEN is not the one this server was started with."
+	case failure.Is(err, client.UnknownMonitor):
+		return `"webb monitor list" gives those there are.`
+	case failure.Is(err, client.UnknownSession):
+		return `"webb session list" gives those there are.`
+	case failure.Is(err, client.UnknownDestination):
+		return `"webb destination list" gives those there are.`
 	}
 	return ""
 }
@@ -50,7 +59,7 @@ func advice(err error) string {
 // forEach does something with each that is named, and goes on after one it could not be
 // done with.
 func (c *call) forEach(ctx context.Context, names []string, do func(name string) error) error {
-	wrong := false
+	wrong, tip := false, ""
 	for _, name := range names {
 		err := do(name)
 		switch code := failure.Of(err); {
@@ -61,8 +70,11 @@ func (c *call) forEach(ctx context.Context, names []string, do func(name string)
 			return err
 		default:
 			c.tell(name, err)
-			wrong = true
+			wrong, tip = true, cmp.Or(tip, c.advice(err))
 		}
+	}
+	if tip != "" {
+		fmt.Fprintln(c.err, tip)
 	}
 	if wrong {
 		return errReported
@@ -159,6 +171,9 @@ func addMonitor(ctx context.Context, c *call) error {
 	}
 	if m, err = s.Write(ctx, name, definition); err != nil {
 		return err
+	}
+	if len(d.Notify) == 0 && m.Outcome != client.Unchanged {
+		defer fmt.Fprintf(c.err, "Without --notify nobody is told when it changes. \"webb changes %s\" shows it.\n", name)
 	}
 	if err := c.wrote(m, old, false); err != nil || m.Outcome == client.Unchanged || !s.Due(m, checked) {
 		return err

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"syscall"
 	"time"
 
 	"github.com/gotry-io/webb/internal/address"
@@ -81,6 +82,9 @@ func serve(ctx context.Context, c *call) error {
 	log := slog.New(slog.NewTextHandler(c.err, nil))
 
 	s, err := store.Open(*data, clock.System{})
+	if errors.Is(err, store.ErrInUse) {
+		return fmt.Errorf("%w; stop that one, or give this one a directory of its own with --data", err)
+	}
 	if err != nil {
 		return err
 	}
@@ -95,6 +99,9 @@ func serve(ctx context.Context, c *call) error {
 		return err
 	}
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", *listen)
+	if errors.Is(err, syscall.EADDRINUSE) {
+		return fmt.Errorf("another program answers at %s already; --listen names another address", *listen)
+	}
 	if err != nil {
 		return err
 	}
@@ -120,6 +127,9 @@ func serve(ctx context.Context, c *call) error {
 	ended := make(chan error, 1)
 	go func() { ended <- server.Serve(listener) }()
 	log.Info("webb listens", "address", "http://"+listener.Addr().String(), "data", *data, "version", release())
+	if t.shown == nil {
+		log.Warn("no Chrome or Chromium was found, so pages with scripts are read as the server sends them; --browser-path names one")
+	}
 	if t.model != nil {
 		log.Info("a language model can be asked", "model", t.model.Name, "at", t.model.Host(), "daily tokens", *tokens)
 	}

@@ -11,6 +11,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/gotry-io/webb/internal/clock"
+	"github.com/gotry-io/webb/internal/store"
 )
 
 // A record is what a server writes while it is read.
@@ -179,5 +182,40 @@ func TestServeAssistants(t *testing.T) {
 	}
 	if status := stop(); status != done || strings.Contains(log.String(), "secret") || strings.Contains(log.String(), "level=ERROR") {
 		t.Errorf("%d, %s", status, log)
+	}
+}
+
+// What keeps a server from starting is said with what helps.
+func TestServeTwice(t *testing.T) {
+	at, _, _ := servingWith(t, nil)
+	address, directory := strings.TrimPrefix(at, "http://"), t.TempDir()
+	starting := func(options ...string) string {
+		var errs bytes.Buffer
+		run(t.Context(), append([]string{"serve"}, options...), io.Discard, &errs, nil)
+		return errs.String()
+	}
+	if got := starting("--listen", address, "--data", directory); got != "webb: another program answers at "+address+" already; --listen names another address\n" {
+		t.Errorf("an address that is taken: %q", got)
+	}
+	s, err := store.Open(directory, clock.System{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if got := starting("--listen", "127.0.0.1:0", "--data", directory); !strings.HasSuffix(got, "another webb is using it; stop that one, or give this one a directory of its own with --data\n") {
+		t.Errorf("a data directory that is in use: %q", got)
+	}
+}
+
+func TestAWrongToken(t *testing.T) {
+	at, _, _ := serving(t, "a secret of 16 c")
+	for token, want := range map[string]string{
+		"":                 "The server's token is read from WEBB_TOKEN, which is not set here.\n",
+		"another of 16 ch": "The token in WEBB_TOKEN is not the one this server was started with.\n",
+	} {
+		var errs bytes.Buffer
+		if status := run(t.Context(), []string{"monitor", "list", "--server", at}, io.Discard, &errs, []string{"WEBB_TOKEN=" + token}); status != failed || !strings.HasSuffix(errs.String(), "\n"+want) || strings.Contains(errs.String(), "of 16") {
+			t.Errorf("%q: %q, %d", token, errs.String(), status)
+		}
 	}
 }

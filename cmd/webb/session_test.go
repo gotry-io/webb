@@ -99,7 +99,7 @@ func TestSessionsOfAServer(t *testing.T) {
 		{"set work " + work + ".none", "", "webb: session: there is no file " + work + ".none; webb session login makes one\n", failed},
 		{"set w/k " + work, "", "", mistaken},
 		{"delete work", "deleted  work\n", "", done},
-		{"delete work", "", "webb: work: unknown_session: there is no such session\n", failed},
+		{"delete work", "", "webb: work: unknown_session: there is no such session\n\"webb session list\" gives those there are.\n", failed},
 	} {
 		out, errs, status := webb(append([]string{"session"}, strings.Fields(c.args)...)...)
 		if c.status == mistaken {

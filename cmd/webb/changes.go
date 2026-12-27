@@ -253,12 +253,21 @@ func judged(f condition.Finding, met, unmet string) string {
 
 // colors reports whether a person sees the output in a terminal that shows them.
 func (c *call) colors() bool {
+	return c.env("NO_COLOR") == "" && cmp.Or(c.env("TERM"), "dumb") != "dumb" && c.toTerminal()
+}
+
+// toTerminal reports whether the output goes to a terminal.
+func (c *call) toTerminal() bool {
 	f, ok := c.out.(outlet)
-	if !ok || c.env("NO_COLOR") != "" || cmp.Or(c.env("TERM"), "dumb") == "dumb" {
+	if !ok {
 		return false
 	}
 	about, err := f.Stat()
-	return err == nil && about.Mode()&os.ModeCharDevice != 0
+	if err != nil || about.Mode()&os.ModeCharDevice == 0 {
+		return false
+	}
+	nowhere, err := os.Stat(os.DevNull) // which is such a device, too
+	return err != nil || !os.SameFile(about, nowhere)
 }
 
 // at is a time as a person reads it, where the command runs.

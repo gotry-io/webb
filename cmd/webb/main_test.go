@@ -313,6 +313,38 @@ func TestCrawlOfValues(t *testing.T) {
 	}
 }
 
+// Whoever gets nothing learns why.
+func TestNothingIsFound(t *testing.T) {
+	at := origin(t)
+	for want, args := range map[string][]string{
+		"webb: 0 pages read, 0 could not be\nwebb: --include-paths and --exclude-paths leave out every page that was found\n": {"crawl", at + "/docs/", "--include-paths", "/blog/"},
+		"webb: --include-paths and --exclude-paths leave out every address that was found\n":                                  {"map", at + "/docs/", "--include-paths", "/blog/"},
+		"webb: no address that was found holds \"zebra\", and no title; without --search all are listed\n":                    {"map", at, "--search", "zebra"},
+		"webb: --browser-path, or WEBB_BROWSER_PATH, names /none/chrome: no such file or directory\nRun \"webb help scrape\"": {"scrape", at, "--browser-path", "/none/chrome"},
+	} {
+		if out, errs, _ := webb(t, args...); out != "" || !strings.HasPrefix(errs, want) {
+			t.Errorf("%v: %q, %q, want %q", args, out, errs, want)
+		}
+	}
+	missing := filepath.Join(t.TempDir(), "missing")[1:]
+	if _, errs, status := webb(t, "scrape", missing); !strings.HasSuffix(errs, "\nThere is no file "+missing+" here either.\n") || status != failed {
+		t.Errorf("a file that is not there: %q, %d", errs, status)
+	}
+}
+
+func TestAPictureInATerminal(t *testing.T) {
+	terminal, err := os.OpenFile("/dev/ptmx", os.O_RDWR, 0)
+	if err != nil {
+		t.Skip(err)
+	}
+	defer terminal.Close()
+	var errs bytes.Buffer
+	status := run(t.Context(), []string{"scrape", "http://192.0.2.1/", "--formats", "screenshot"}, outlet{terminal, func() {}}, &errs, nil)
+	if status != mistaken || !strings.HasPrefix(errs.String(), "webb: a screenshot is a picture, which a terminal does not show: --output page.png writes it to a file\n") {
+		t.Errorf("%q, %d", errs.String(), status)
+	}
+}
+
 func TestCrawl(t *testing.T) {
 	at := origin(t)
 	out, errs, status := webb(t, "crawl", at)

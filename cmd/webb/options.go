@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -168,6 +169,8 @@ func (c *call) reach() func(g *address.Guard, pages int) (*tools, error) {
 		t := &tools{client: fetch.New(o), proxy: o.Proxy}
 		if *path == "" {
 			*path = browser.Find()
+		} else if _, err := exec.LookPath(*path); err != nil {
+			return nil, usageError{fmt.Sprintf("--browser-path, or WEBB_BROWSER_PATH, names %s: %v", *path, plainly(err))}
 		}
 		var shows scrape.Browser
 		if *path != "" || *at != "" {

@@ -36,6 +36,11 @@ func moments(text string) string {
 	return regexp.MustCompile(`\d{4}-\d\d-\d\d \d\d:\d\d`).ReplaceAllString(text, "<then>")
 }
 
+// unsent is what adding a monitor that tells nobody says.
+func unsent(name string) string {
+	return "Without --notify nobody is told when it changes. \"webb changes " + name + "\" shows it.\n"
+}
+
 func TestMonitors(t *testing.T) {
 	p, webb := watching(t, "$20 <b>a month</b>")
 	is := func(what, wantOut, wantErrs string, wantStatus int, args ...string) {
@@ -63,7 +68,7 @@ func TestMonitors(t *testing.T) {
   not so now: price falls by 5%: $20 a month (read as 20)
   not so now: page has 'gone, sold'
 plans: 1 page: 1 new
-`, "", done, add...)
+`, unsent("plans"), done, add...)
 	is("the same again", "unchanged  plans\n", "", done, add...)
 	is("another of its name", "", "webb: plans: there is a monitor of this name, and writing this one replaces it whole. --replace says that this is meant. What changes: "+
 		`notify_when (no longer price falls by 5%, page has 'gone, sold'), page.fields (no longer {"price":{"selector":"p"}}), page.formats (no longer markdown), page.headers (no longer {"X-Key":"…"}), schedule (every 720h, now daily at 9:00), urls (http://site/pro, now http://site/)`+"\n", failed,
@@ -151,13 +156,15 @@ monitors:
 		}
 	}
 
-	is("pausing", "paused   plans\n", "webb: terms: unknown_monitor: there is no such monitor\n", failed, "monitor", "pause", "terms", "plans")
+	is("pausing", "paused   plans\n", "webb: terms: unknown_monitor: there is no such monitor\n\"webb monitor list\" gives those there are.\n", failed, "monitor", "pause", "terms", "plans")
 	is("checking one that is paused", "", "webb: plans: paused: the monitor is paused; resume it to have it checked\n", failed, "monitor", "check", "plans")
 	is("resuming", "resumed  plans: next check <then>\n", "", done, "monitor", "resume", "plans")
-	is("replacing", "changed    plans: schedule (every 720h, now every 700h)\n", "", done, append(add, "--schedule", "every 700h", "--replace")...)
-	is("replacing what is read", "changed    plans: page.exclude (now h1)\nplans: 1 page: 1 same\n", "", done, append(add, "--schedule", "every 700h", "--exclude", "h1", "--replace")...)
+	is("replacing", "changed    plans: schedule (every 720h, now every 700h)\n", unsent("plans"), done, append(add, "--schedule", "every 700h", "--replace")...)
+	is("replacing what is read", "changed    plans: page.exclude (now h1)\nplans: 1 page: 1 same\n", unsent("plans"), done, append(add, "--schedule", "every 700h", "--exclude", "h1", "--replace")...)
 	is("deleting", "deleted  plans\n", "", done, "monitor", "delete", "plans")
-	is("the changes of none", "", "webb: unknown_monitor: there is no such monitor\n", failed, "changes", "plans")
+	is("the changes of none", "", "webb: unknown_monitor: there is no such monitor\n\"webb monitor list\" gives those there are.\n", failed, "changes", "plans")
+	add = []string{"monitor", "add", "plans", p.URL + "/pro", "--schedule", "every 720h", "--notify", "team"}
+	is("one that tells somebody", "created    plans\n  http://site/pro  Plans\nplans: 1 page: 1 new\n", "", done, add...)
 }
 
 func TestChangesThatAreJudged(t *testing.T) {
@@ -180,11 +187,11 @@ func TestChangesOfWhatAPageLooksLike(t *testing.T) {
 	p, webb := watching(t, "one")
 	add := []string{"monitor", "add", "plans", p.URL, "--schedule", "every 720h", "--formats", "screenshot", "--full-page"}
 	for _, dry := range []bool{true, false} {
-		args, mark := add, ""
+		args, mark, said := add, "", unsent("plans")
 		if dry {
-			args, mark = append(add, "--dry-run"), " (dry run)"
+			args, mark, said = append(add, "--dry-run"), " (dry run)", ""
 		}
-		if out, errs, status := webb(args...); status != done || errs != "" || !strings.HasPrefix(out, "created    plans"+mark+"\n  "+p.URL+"  Plans\n  a screenshot of 200 × 80 pixels\n") {
+		if out, errs, status := webb(args...); status != done || errs != said || !strings.HasPrefix(out, "created    plans"+mark+"\n  "+p.URL+"  Plans\n  a screenshot of 200 × 80 pixels\n") {
 			t.Fatalf("%v: %d %s%s", args, status, out, errs)
 		}
 	}
@@ -247,7 +254,7 @@ func TestAMonitorThatCannotRead(t *testing.T) {
 	missing := "webb: " + p.URL + "/missing: not_found: the page does not exist: status 404\n"
 	const waited = "A page that was never there is told as new when it appears.\n"
 	out, errs, status := webb("monitor", "add", "terms", p.URL+"/missing", p.URL+"/", "--schedule", "daily at 9:00")
-	if out != "created    terms\n  "+p.URL+"/  Plans\nterms: 2 pages: 1 new, 1 could not be read\n" || errs != missing+waited || status != failed {
+	if out != "created    terms\n  "+p.URL+"/  Plans\nterms: 2 pages: 1 new, 1 could not be read\n" || errs != missing+waited+unsent("terms") || status != failed {
 		t.Errorf("adding it: %d %s\n%s", status, errs, out)
 	}
 	out, errs, status = webb("monitor", "check", "terms")
@@ -266,7 +273,7 @@ func TestAMonitorThatCannotRead(t *testing.T) {
 func TestAMonitorWithAWarning(t *testing.T) {
 	p, webb := watching(t, "text")
 	warning := "webb: " + p.URL + "/: 1 of the 2 entries has the key of another\n"
-	if out, errs, status := webb("monitor", "add", "twice", p.URL+"/", "--schedule", "daily at 9:00", "--entries", `{"selector": "body, main", "fields": {"a": {}}}`); out != "created    twice\n  "+p.URL+"/  Plans\n  2 entries, the first:\n    a: Plans text\n  new entries are told, and nothing else until conditions (notify_when) name it\ntwice: 1 page: 1 new\n" || errs != warning || status != done {
+	if out, errs, status := webb("monitor", "add", "twice", p.URL+"/", "--schedule", "daily at 9:00", "--entries", `{"selector": "body, main", "fields": {"a": {}}}`); out != "created    twice\n  "+p.URL+"/  Plans\n  2 entries, the first:\n    a: Plans text\n  new entries are told, and nothing else until conditions (notify_when) name it\ntwice: 1 page: 1 new\n" || errs != warning+unsent("twice") || status != done {
 		t.Errorf("adding it: %d %s\n%s", status, errs, out)
 	}
 	if out, errs, status := webb("monitor", "check", "twice"); out != "twice: 1 page: 1 same\n" || errs != warning || status != done {

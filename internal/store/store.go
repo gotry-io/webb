@@ -212,6 +212,9 @@ type Store struct {
 	id    string
 }
 
+// ErrInUse is the error of opening a data directory that another process has open.
+var ErrInUse = errors.New("another webb is using it")
+
 // Open opens a data directory, which is made when it is not there. One process has it
 // open at a time.
 func Open(dir string, c clock.Clock) (*Store, error) {
