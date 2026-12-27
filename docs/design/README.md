@@ -10,7 +10,7 @@
 | [extraction.md](extraction.md) | Values and lists of entries by rules |
 | [products.md](products.md) | A product's name, price, currency and availability, from what shops say for machines |
 | [crawling.md](crawling.md) | Sitemaps, links, `robots.txt`, limits |
-| [screenshots.md](screenshots.md) | Pictures that hold still, comparing two by place, what is shown of the difference |
+| [screenshots.md](screenshots.md) | Pictures that hold still, comparing two by place, what is shown of the difference, and a text's change shown on the page |
 | [monitoring.md](monitoring.md) | Schedules, changes, confirmation, history |
 | [language-models.md](language-models.md) | A model of the user's own: questions about a page, summaries, which changes matter, what it may cost |
 | [notifications.md](notifications.md) | Destinations, messages, signed webhooks, attempts |

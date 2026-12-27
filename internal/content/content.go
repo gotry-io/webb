@@ -127,6 +127,9 @@ func language(kind string) string {
 	return strings.TrimPrefix(name[strings.LastIndexByte(name, '+')+1:], "x-")
 }
 
+// IsPage reports whether a response is HTML, which a browser shows as a page.
+func IsPage(body []byte, contentType string) bool { return isHTML(TypeOf(body, contentType)) }
+
 func isHTML(kind string) bool { return kind == "text/html" || kind == "application/xhtml+xml" }
 
 // TypeOf is a response's media type, or the one its body shows when the server names none

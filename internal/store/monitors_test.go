@@ -91,7 +91,7 @@ func TestChanges(t *testing.T) {
 	first := add("a", Change{Kind: PageInitial, Title: "T", After: json.RawMessage(`"x"`), Original: []byte("<p>x"), Type: "text/html"})
 	now.Advance(time.Hour)
 	other := add("b", Change{Kind: PageFailed, Failure: failure.New(failure.Refused, "no")})
-	last := add("a", Change{Kind: PageChanged, HeldBack: true, Conditions: json.RawMessage(`[]`), Model: json.RawMessage(`{"matters":false}`), Difference: json.RawMessage(`{"lines":1}`), Before: json.RawMessage(`"x"`), After: json.RawMessage(`"y"`)})
+	last := add("a", Change{Kind: PageChanged, HeldBack: true, Conditions: json.RawMessage(`[]`), Model: json.RawMessage(`{"matters":false}`), Difference: json.RawMessage(`{"lines":1}`), Screenshot: json.RawMessage(`{"places":[]}`), Before: json.RawMessage(`"x"`), After: json.RawMessage(`"y"`)})
 	if first >= other || other >= last {
 		t.Errorf("numbers %d, %d, %d do not grow", first, other, last)
 	}
@@ -104,7 +104,7 @@ func TestChanges(t *testing.T) {
 		}
 	}
 	all, err := s.Changes(t.Context(), "", 0, 1<<20)
-	if err != nil || len(all) != 3 || all[0].Kind != PageInitial || all[0].After != nil || all[1].Failure.Code != failure.Refused || string(all[2].Difference) != `{"lines":1}` || !all[2].HeldBack || string(all[2].Conditions) != "[]" || string(all[2].Model) != `{"matters":false}` || all[1].HeldBack || all[1].Conditions != nil || all[1].Model != nil {
+	if err != nil || len(all) != 3 || all[0].Kind != PageInitial || all[0].After != nil || all[1].Failure.Code != failure.Refused || string(all[2].Difference) != `{"lines":1}` || !all[2].HeldBack || string(all[2].Conditions) != "[]" || string(all[2].Model) != `{"matters":false}` || string(all[2].Screenshot) != `{"places":[]}` || all[1].Screenshot != nil || all[1].HeldBack || all[1].Conditions != nil || all[1].Model != nil {
 		t.Errorf("%+v, %v", all, err)
 	}
 	if some, err := s.Changes(t.Context(), "a", first, 1<<20); err != nil || len(some) != 1 || some[0].ID != last {
@@ -249,7 +249,7 @@ func TestAHistoryIsBounded(t *testing.T) {
 	change := func(monitor, page string, pictures ...string) {
 		t.Helper()
 		c := &Change{URL: page, At: now.Now(), Kind: PageChanged, HeldBack: true, Title: strings.Repeat("T", 1000), Conditions: json.RawMessage(`[]`), Model: json.RawMessage(`{}`),
-			Difference: json.RawMessage(`"` + some(2000) + `"`), Before: json.RawMessage(`"x"`), After: json.RawMessage(`"y"`), Original: []byte(some(20_000)), Type: "text/html", Final: page}
+			Difference: json.RawMessage(`"` + some(2000) + `"`), Screenshot: json.RawMessage(`{}`), Before: json.RawMessage(`"x"`), After: json.RawMessage(`"y"`), Original: []byte(some(20_000)), Type: "text/html", Final: page}
 		p := &Watched{Key: page, URL: page, State: Changed, Pictures: map[string]Picture{}}
 		if len(pictures) > 0 {
 			c.Was, c.Shows, p.Picture = pictures[0], pictures[1], pictures[1]
@@ -271,7 +271,7 @@ func TestAHistoryIsBounded(t *testing.T) {
 		c, err := s.Change(t.Context(), id)
 		check(t, err)
 		gone := i >= 2 && i < 5 // two of the changes that are not held any more fit
-		if c.Expired != gone || (c.Original == nil) != gone || (c.Difference == nil) != gone || (c.After == nil) != gone || (c.Shows == "") != (gone || i < 2) || (c.Model == nil) != gone || (len(c.Title) == 300) != gone {
+		if c.Expired != gone || (c.Original == nil) != gone || (c.Difference == nil) != gone || (c.After == nil) != gone || (c.Shows == "") != (gone || i < 2) || (c.Model == nil) != gone || (c.Screenshot == nil) != gone || (len(c.Title) == 300) != gone {
 			t.Errorf("change %d: %+v", i, c)
 		}
 		if c.Kind != PageChanged || c.URL == "" || !c.HeldBack || !c.At.Equal(now.Now()) {

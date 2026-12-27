@@ -161,6 +161,7 @@ type Change struct {
 	Conditions []condition.Finding `json:"conditions"`
 	Model      *model.Verdict      `json:"model"` // what the server's language model said of it
 	Difference *compare.Difference `json:"difference"`
+	Screenshot *compare.Shown      `json:"screenshot"` // where on a picture of the page that stands
 	Error      *failure.Error      `json:"error"`
 	After      *compare.Content    `json:"after"` // what the page says since; nil in a list
 

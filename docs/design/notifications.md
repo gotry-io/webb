@@ -157,7 +157,7 @@ Telegram and mail programs make links of addresses they find in a text. These sh
 
 ### Pictures
 
-When a page [looks different](screenshots.md), the message holds a picture of it: [before above after](screenshots.md#what-a-person-is-shown), cut to where it differs.
+When a page [looks different](screenshots.md), the message holds a picture of it: [before above after](screenshots.md#what-a-person-is-shown), cut to where it differs. A monitor of texts or values with `notify_screenshot` has [what changed marked on the page](screenshots.md#beside-a-change-of-what-a-page-says).
 
 | | Where it stands | The text beside it, at most |
 |---|---|---|
@@ -167,8 +167,9 @@ When a page [looks different](screenshots.md), the message holds a picture of it
 | ntfy | An attachment, which the app shows below the text | 4,096 bytes with title and click, and fewer in other scripts than Latin, since they stand in the request's address |
 | Apprise | An attachment, for the services that take one | as above |
 
-- **One picture a message,** of the first of its changes that looks different. Where a message tells of several, that one says `The picture shows this page.` The others have theirs [over the API](api.md#changes).
+- **One picture a message,** of the first of its changes that has one. Where a message tells of several, that one says `The picture shows this page.` The others have theirs [over the API](api.md#changes).
 - **Slack's webhooks and Gotify take no picture** but by an address that anyone can open, which webb has none of. There, and in a program's webhook, the difference lists the places that differ.
+- **Where one was asked for and there is none,** a line beside the change says why, as in `No picture: example.com refused the request: status 403`. Only destinations that take pictures are told.
 - **No message is lost for its picture.** One that a destination refuses for good, as an ntfy server does that keeps no files, is sent once more without it at once. When three attempts have failed, the next ones go without it.
 
 ## Webhooks

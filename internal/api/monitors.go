@@ -302,6 +302,7 @@ type change struct {
 	Conditions jsontext.Value `json:"conditions,omitzero"`
 	Model      jsontext.Value `json:"model,omitzero"`
 	Difference jsontext.Value `json:"difference,omitzero"`
+	Screenshot jsontext.Value `json:"screenshot,omitzero"`
 	Error      *failure.Error `json:"error,omitzero"`
 
 	// Of one change that is asked for by itself.
@@ -310,7 +311,7 @@ type change struct {
 }
 
 func (s *Server) changeOf(c *store.Change) change {
-	return change{s.Store.Name(c.ID), c.Monitor, c.URL, c.At, c.Kind, c.HeldBack, c.Expired, c.Title, jsontext.Value(c.Conditions), jsontext.Value(c.Model), jsontext.Value(c.Difference), c.Failure, jsontext.Value(c.Before), jsontext.Value(c.After)}
+	return change{s.Store.Name(c.ID), c.Monitor, c.URL, c.At, c.Kind, c.HeldBack, c.Expired, c.Title, jsontext.Value(c.Conditions), jsontext.Value(c.Model), jsontext.Value(c.Difference), jsontext.Value(c.Screenshot), c.Failure, jsontext.Value(c.Before), jsontext.Value(c.After)}
 }
 
 type changeList struct {
@@ -430,7 +431,7 @@ func (s *Server) screenshot(w http.ResponseWriter, r *http.Request) error {
 	}
 	data, kind, err := s.Monitors.Picture(r.Context(), c, r.PathValue("which"))
 	if err != nil {
-		return none(err, unknownChange, "there is no such picture of this change; there is one before, after and of the difference where its monitor compares what pages look like")
+		return none(err, unknownChange, "there is no such picture of this change; there is one before, after and of the difference where its monitor compares what pages look like, and one after and of the difference where notify_screenshot had one taken")
 	}
 	h := w.Header()
 	h.Set("Content-Type", kind)

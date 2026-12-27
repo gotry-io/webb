@@ -38,13 +38,14 @@ func invalid(format string, args ...any) error {
 type Definition struct {
 	Site string `json:"site,omitempty"` // where one is whose pages are found, empty for a list
 	site.Pages
-	Schedule      string   `json:"schedule"`
-	Timezone      string   `json:"timezone"`
-	Notify        []string `json:"notify"`
-	NotifyWhen    []string `json:"notify_when"`
-	NotifyAbout   string   `json:"notify_about"`
-	NotifySummary bool     `json:"notify_summary"`
-	KeepDays      int      `json:"keep_days"`
+	Schedule         string   `json:"schedule"`
+	Timezone         string   `json:"timezone"`
+	Notify           []string `json:"notify"`
+	NotifyWhen       []string `json:"notify_when"`
+	NotifyAbout      string   `json:"notify_about"`
+	NotifySummary    bool     `json:"notify_summary"`
+	NotifyScreenshot bool     `json:"notify_screenshot"`
+	KeepDays         int      `json:"keep_days"`
 
 	times *schedule.Schedule
 	zone  *time.Location
@@ -89,6 +90,9 @@ func read(text []byte) (*Definition, error) {
 		return nil, invalid("notify_about: say in at most %d characters which changes matter", maxAbout)
 	} else if n > 0 && strings.TrimSpace(d.NotifyAbout) == "" {
 		return nil, invalid("notify_about: say in words which changes matter")
+	}
+	if err := d.showable(); err != nil {
+		return nil, err
 	}
 	if d.KeepDays < 1 || d.KeepDays > maxKeepDays {
 		return nil, invalid("keep_days: %d is not between 1 and %d", d.KeepDays, maxKeepDays)

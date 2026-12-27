@@ -141,6 +141,7 @@ Whoever knows a topic of ntfy can read along, so take a name that nobody guesses
 | compare only a value, by its CSS selector | `--fields version=.version` |
 | be told only of what you wait for | `--product --notify-when "price falls by 5%"` ([conditions](docs/design/monitoring.md#conditions)) |
 | compare the posts, releases or jobs in a list | [`--entries`](docs/recipes/watching.md#a-new-job-offer-or-anything-else-in-a-list), and [its prices](docs/recipes/watching.md#a-price-in-a-list-of-products) |
+| see where on the page a change is, in a picture beside the text | [`--notify-screenshot`](docs/recipes/watching.md#see-where-on-the-page-it-is) |
 | compare what a page looks like, and be sent a picture of it | [`--formats screenshot`](docs/recipes/watching.md#a-chart-a-map-or-a-design-changes) |
 | read what changed in a feed reader | [`/v1/changes.atom`](docs/recipes/watching.md#in-a-feed-reader) |
 | try it before it is written | `--dry-run` |

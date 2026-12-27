@@ -109,6 +109,9 @@ func (r *Runner) attempt(ctx context.Context, d *store.Destination) (last int64,
 			if err := inWords(&out); err != nil {
 				return last, err
 			}
+			if why := unpictured(c); why != "" && to.Shows() {
+				out.Why = append(out.Why, why)
+			}
 		}
 		message.Changes = append(message.Changes, out)
 		if message.Picture == nil && to.Shows() && d.Attempts < maxPictured {
@@ -122,7 +125,7 @@ func (r *Runner) attempt(ctx context.Context, d *store.Destination) (last int64,
 
 // said is a change as a message has it, with its time in a zone.
 func (r *Runner) said(c *store.Change, zone *time.Location) notify.Change {
-	return notify.Change{ID: c.ID, Name: r.store.Name(c.ID), URL: c.URL, Title: c.Title, Kind: string(c.Kind), At: c.At.In(zone), Conditions: []byte(c.Conditions), Model: []byte(c.Model), Difference: []byte(c.Difference), Expired: c.Expired, Failure: c.Failure}
+	return notify.Change{ID: c.ID, Name: r.store.Name(c.ID), URL: c.URL, Title: c.Title, Kind: string(c.Kind), At: c.At.In(zone), Conditions: []byte(c.Conditions), Model: []byte(c.Model), Difference: []byte(c.Difference), Screenshot: []byte(c.Screenshot), Expired: c.Expired, Failure: c.Failure}
 }
 
 // destination finds what is to be told in the monitor's definition.

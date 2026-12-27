@@ -158,6 +158,7 @@ CREATE TABLE changes (
 	conditions TEXT,             -- what became of each, as JSON
 	model      TEXT,             -- what a language model said of it, as JSON
 	difference TEXT,             -- as JSON
+	screenshot TEXT,             -- where on the picture that it shows what changed stands, or why there is none, as JSON
 	error      TEXT,             -- as JSON
 	before     BLOB,             -- the contents, as JSON, and the response as it was served, compressed
 	after      BLOB,

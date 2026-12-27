@@ -35,7 +35,7 @@ func showChanges(ctx context.Context, c *call) error {
 	last := f.Int("last", 20, "begin with the newest, this `number` of them")
 	cursor := f.String("cursor", "", "begin after the change with this `cursor`")
 	follow := f.Bool("follow", false, "go on with those that come, until it is stopped")
-	screenshots := f.String("screenshots", "", "write what looks different, before and after, to this `directory`")
+	screenshots := f.String("screenshots", "", "write the pictures there are of the changes to this `directory`")
 	asJSON := f.Bool("json", false, "print the API's JSON, a change a line")
 	args, err := c.parse(0, 1)
 	if err != nil {
@@ -67,7 +67,11 @@ func showChanges(ctx context.Context, c *call) error {
 	say := func(changes []client.Change) {
 		files := map[string]string{}
 		for i := range changes {
-			if k := &changes[i]; *screenshots != "" && k.Difference != nil && len(k.Difference.Areas) > 0 {
+			k := &changes[i]
+			looks := k.Difference != nil && len(k.Difference.Areas) > 0
+			if *screenshots != "" && k.Screenshot != nil && k.Screenshot.Error != nil {
+				files[k.ID] = "No picture: " + oneLine(k.Screenshot.Error.Message)
+			} else if *screenshots != "" && (looks || k.Screenshot != nil) {
 				name, err := picture(ctx, s, k, *screenshots)
 				if err != nil {
 					missing = true

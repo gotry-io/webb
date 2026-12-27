@@ -55,8 +55,9 @@ type check struct {
 	second map[string]bool // the keys of those that are being read again
 	direct map[string]bool // the keys of those that are read though they were not found
 
-	thought time.Duration // that a language model has taken
-	used    model.Use
+	thought  time.Duration // that a language model has taken
+	used     model.Use
+	pictured time.Duration // that the pictures beside changes have taken
 }
 
 func (c *check) list() bool { return c.def.Start == nil }
@@ -277,7 +278,7 @@ func (c *check) took(r site.Result) error {
 		return c.failed(p, r.Page.Missing)
 	}
 	if result.Verdict != compare.Unsure {
-		return c.holds(p, r.Page, result)
+		return c.holds(p, r, result)
 	}
 	if p.Doubt, err = written(now); err != nil {
 		return err
@@ -378,7 +379,8 @@ func (c *check) told(p *store.Watched) bool {
 }
 
 // holds keeps a page that was read, and what happened to it.
-func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) error {
+func (c *check) holds(p *store.Watched, read site.Result, r compare.Result) error {
+	page := read.Page
 	held, err := written(r.Held)
 	if err != nil {
 		return err
@@ -440,6 +442,9 @@ func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) err
 				return err
 			}
 		}
+		if err := c.show(p, change, read, &r); err != nil {
+			return err
+		}
 		changes = append(changes, change)
 	}
 	if judged.Unclear != nil {
@@ -455,6 +460,7 @@ func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) err
 			return err
 		}
 	}
+	c.def.warn(page)
 	p.Title, p.Asked, p.Made, p.Held, p.Picture, p.Read, p.Warnings = page.Title, c.asked, c.made, held, shows, page.ReadAt, page.Warnings
 	p.Failures, p.Failure, p.Due = 0, nil, time.Time{}
 	c.counts[p.State]++

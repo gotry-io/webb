@@ -111,6 +111,7 @@ func addMonitor(ctx context.Context, c *call) error {
 	f.Var((*repeated)(&d.NotifyWhen), "notify-when", "send only changes that meet a `condition`, such as \"price falls by 5%\"; may be repeated, and one is enough")
 	f.StringVar(&d.NotifyAbout, "notify-about", "", "say in `words` which changes matter, and have the server's language model judge them; the others are recorded and not sent")
 	f.BoolVar(&d.NotifySummary, "notify-summary", false, "have the server's language model summarize each change")
+	f.BoolVar(&d.NotifyScreenshot, "notify-screenshot", false, "show with each change where on the page it is")
 	f.IntVar(&d.KeepDays, "keep-days", d.KeepDays, "keep the history for this `number` of days")
 	replace := f.Bool("replace", false, "write it even if there is another monitor of this name")
 	dry := f.Bool("dry-run", false, "say what would be written, and what it takes from the page now")

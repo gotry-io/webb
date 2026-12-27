@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -187,7 +188,7 @@ func pictured(to *multipart.Writer, page string, p *Picture) error {
 	const name = "screenshot@webb"
 	var b strings.Builder
 	both := multipart.NewWriter(&b)
-	if err := quoted(both, "text/html", page+`<p><img src="cid:`+name+`" alt="Before and after" style="max-width: 100%"></p>`+"\n"); err != nil {
+	if err := quoted(both, "text/html", page+`<p><img src="cid:`+name+`" alt="`+html.EscapeString(p.Says)+`" style="max-width: 100%"></p>`+"\n"); err != nil {
 		return err
 	}
 	w, err := both.CreatePart(textproto.MIMEHeader{

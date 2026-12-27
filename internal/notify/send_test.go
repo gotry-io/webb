@@ -113,6 +113,17 @@ func send(t *testing.T, to Destination, m Message) {
 	}
 }
 
+// A program is told where on a picture of the page what changed stands, or why there is none.
+func TestAProgramIsToldOfThePicture(t *testing.T) {
+	const shown = `{"places":[{"x":20,"y":40,"width":100,"height":0}]}`
+	m := changed
+	m.Changes = []Change{changed.Changes[0]}
+	m.Changes[0].Screenshot = []byte(shown)
+	if got, err := event(m); err != nil || !strings.Contains(string(got), `"difference":{"lines":1.50},"screenshot":`+shown+"}") {
+		t.Errorf("%s, %v", got, err)
+	}
+}
+
 func TestWebhooksAreSigned(t *testing.T) {
 	s, g := server(t, 204, "")
 	to := at(t, s.URL+"/hook?a=1#"+signed)

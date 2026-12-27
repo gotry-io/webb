@@ -278,6 +278,7 @@ It takes the options of a [crawl](#reading-many-pages), but for `url`, and:
 | `notify_when` | | [Conditions](monitoring.md#conditions), at most 20. A change has to meet one of them to be sent. Of a [list](monitoring.md#entries-of-a-list) new entries alone are told without them |
 | `notify_about` | | [In plain words](language-models.md#a-monitor), up to 1,000 characters, which changes matter. Your language model judges each that meets no condition, and one that does not matter is recorded and not sent |
 | `notify_summary` | `false` | Have your language model summarize each change |
+| `notify_screenshot` | `false` | Have each change of a text or a value [shown on a picture of the page](screenshots.md#beside-a-change-of-what-a-page-says), which its message has too |
 | `keep_days` | `30` | How long the history is kept, up to 3,650 days, and [500 MB](monitoring.md#history) |
 
 It names one of `site` and `urls`. Everywhere else a `url` alone is one page or where a crawl starts, and a monitor that took it for a site would watch all that is below a page somebody meant by itself. So it is refused here, and the message names the two.
@@ -354,11 +355,12 @@ The answer to a `PUT` also says its `outcome`: `created`, `changed`, or `unchang
 - `conditions` says what became of each of the monitor's [conditions](monitoring.md#what-is-held-back). A change that meets none has `"held_back": true`, and is not sent anywhere either.
 - `model` is what a [language model](language-models.md#a-monitor) said of the change, when the monitor asks one: its `name`, whether the change `matters` with the `reason`, the `summary`, the [`error`](#errors) that kept it from judging, and the tokens it used. A change that does not matter has `"held_back": true` too.
 - `difference` is [what changed](monitoring.md#what-is-compared), and `error` why a page cannot be read.
-- `"expired": true` stands in place of `difference`, `conditions` and `model`, and of all that a change can be asked for, once its monitor [holds too much that is newer](monitoring.md#history).
+- `screenshot` says where on a [picture of the page](screenshots.md#beside-a-change-of-what-a-page-says) what changed stands, when the monitor asks for one: up to 100 `places`, each with `x`, `y`, `width` and `height` in pixels, and no height where something is gone. Or it has the [`error`](#errors) for which there is no picture.
+- `"expired": true` stands in place of `difference`, `conditions`, `model` and `screenshot`, and of all that a change can be asked for, once its monitor [holds too much that is newer](monitoring.md#history).
 - `next_cursor` is always there. A program keeps it and asks again with it later: it gets every change once, in order, and misses none that is still kept. The `id` of a change is a cursor too, to those after it, for a program that works through them one by one. A cursor holds for the data directory it came from. One that leads to changes this server never had, since it runs on another directory or on an older copy, is refused, or nobody would know what was missed. `?last=20` starts with the newest 20.
 - `?wait=30s`, up to a minute, has the server answer when there is something new, or with an empty list when nothing came in that time.
 - `GET /v1/changes/{id}` adds the page's content `before` and `after`. `GET /v1/changes/{id}/original` is the response it was found in, as the site served it and with its type; it comes as a file to be saved, so that a browser does not run it as a page of the server's.
-- `GET /v1/changes/{id}/screenshots/before` and `…/after` are what the page looked like, as PNG, where its monitor [compares that](screenshots.md#comparing). `…/screenshots/difference` is a small picture for people, PNG or JPEG: [both, one above the other](screenshots.md#what-a-person-is-shown), where they differ.
+- `GET /v1/changes/{id}/screenshots/before` and `…/after` are what the page looked like, as PNG, where its monitor [compares that](screenshots.md#comparing). `…/screenshots/difference` is a small picture for people, PNG or JPEG: [both, one above the other](screenshots.md#what-a-person-is-shown), where they differ. Of a change with a `screenshot`, `after` is the whole page the places are on, `difference` is [cut to them](screenshots.md#beside-a-change-of-what-a-page-says), and there is no `before`.
 
 ### A feed
 

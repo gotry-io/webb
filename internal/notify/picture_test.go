@@ -18,7 +18,7 @@ import (
 )
 
 // drawing is a picture of more than one line of base64.
-var drawing = &Picture{Change: 1024, Data: []byte(strings.Repeat("\x89PNG\r\n.\r\n\x00", 30)), Type: "image/png"}
+var drawing = &Picture{Change: 1024, Data: []byte(strings.Repeat("\x89PNG\r\n.\r\n\x00", 30)), Type: "image/png", Says: `Before "and" after`}
 
 func withPicture(m Message) Message {
 	m.Picture = drawing
@@ -187,7 +187,7 @@ func TestAPictureInAnEmail(t *testing.T) {
 	related := next(all, "multipart/related")
 	both := open(related, related.Header.Get("Content-Type"), "multipart/related")
 	html, err := io.ReadAll(quotedprintable.NewReader(next(both, "text/html")))
-	if err != nil || !strings.Contains(string(html), "+ $25 @someone</code></pre></div>\r\n<p><img src=\"cid:screenshot@webb\" alt=\"Before and after\"") {
+	if err != nil || !strings.Contains(string(html), "+ $25 @someone</code></pre></div>\r\n<p><img src=\"cid:screenshot@webb\" alt=\"Before &#34;and&#34; after\"") {
 		t.Errorf("the page is %s: %v", html, err)
 	}
 	p := next(both, "image/png")

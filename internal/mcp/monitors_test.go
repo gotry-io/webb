@@ -205,6 +205,17 @@ func TestAnAssistantHasChangesJudged(t *testing.T) {
 	}
 }
 
+func TestAnAssistantHasChangesShown(t *testing.T) {
+	at, p := apitest.Server(t, apitest.Token), apitest.NewSite(t, "one")
+	c := watcher(t, at, apitest.Token)
+	if text, wrong := c.call("write_monitor", object{"name": "m", "urls": []string{p.URL + "/"}, "schedule": "every 720h", "notify_screenshot": true}); wrong {
+		t.Fatal(text)
+	}
+	if text, wrong := c.call("write_monitor", object{"name": "n", "urls": []string{p.URL + "/"}, "schedule": "every 720h", "notify_screenshot": true, "page": object{"formats": []string{"screenshot"}}}); !wrong || !strings.Contains(text, "notify_screenshot: ") {
+		t.Errorf("of what has pictures already: %s", text)
+	}
+}
+
 func TestWhatAnAssistantMayNotWrite(t *testing.T) {
 	at, p := apitest.Server(t, ""), apitest.NewSite(t, "text")
 	c := watcher(t, at, "")

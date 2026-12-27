@@ -1,6 +1,6 @@
 # Screenshots
 
-What a page looks like: how webb takes a picture of it, how a [monitor](monitoring.md) finds out that it looks different, and what people and programs are shown.
+What a page looks like: how webb takes a picture of it, how a [monitor](monitoring.md) finds out that it looks different, and what people and programs are shown. A monitor of a page's text can [show its changes](#beside-a-change-of-what-a-page-says) on a picture, too.
 
 ```json
 {
@@ -127,11 +127,81 @@ One picture, with what the page looked like above what it looks like now, cut to
 
 Which destinations take it is in [notifications.md](notifications.md#pictures). A page that is new, gone or failing is told of without one.
 
+## Beside a change of what a page says
+
+A monitor of texts or values tells the lines that changed. With `notify_screenshot`, its message also shows where on the page that is:
+
+```json
+{
+  "name": "pricing",
+  "urls": ["https://example.com/pricing"],
+  "page": {"include": [".plans"]},
+  "schedule": "every 1h",
+  "notify": ["phone"],
+  "notify_screenshot": true
+}
+```
+
+It is one option, and off by default, in the API, in a [file](cli.md#monitors-in-a-file) and as `--notify-screenshot`. It says nothing of what is compared: a monitor with it finds the same changes and sends as many messages.
+
+**The page is read once more, for the picture alone,** after a change was [confirmed](../adr/0008-a-change-is-confirmed.md) and only when it is told: not at a check that finds nothing, and not for a change that is [held back](monitoring.md#what-is-held-back), or for a page that is new or gone. The reading that finds a change is not the one that shows it. Many pages are read without Chromium, and for a picture Chromium loads images and asks for less motion, so the page might say something else for the picture's sake.
+
+**What is shown is true of the picture itself.** What the page shows a moment later may be something else, a site may answer each time in another way, and some of what changed may stand in a closed tab. So webb looks for what changed among the words that the picture shows, and marks only what it finds there:
+
+| What changed | Where it is |
+|---|---|
+| A line that is new, or another | Its words, or those of them that are new. The words of the page's text and those of the picture are put side by side in their order, so a line that stands there several times is found in its own place |
+| A line that is gone | Between the lines that stood before and after it, or beside the nearer one where these are far apart, unless the picture still shows it |
+| A [value](extraction.md#fields) that is another | Where the picture says it as it is now. One that stands in more than three places says nothing of where it was taken from, and is not marked |
+| An [entry](extraction.md#entries) that is new, or another | Its title, in the same way, and of another one its new values beside it, only when these are there |
+| A value or an entry that is gone | Nowhere: nobody knows where it stood |
+
+- **A line is found** when the picture has every figure that is new in it, three of four of its other new words, and half of all its words close together. A message that says $25 is not shown beside a picture that says $20.
+- **When nothing of it is found, there is no picture,** and the message says so: `No picture: nothing of what changed is to be seen on the page`. What the picture itself lacks stands behind that, such as the rows of a page [beyond its largest size](#taking-one). The same line gives the reason when Chromium failed, the site refused, or the page takes too long. The change is told in any case, with its difference.
+- **What is found of several changes is shown.** The text of the message has all of them.
+- **The mark is around the text between two tags** in which the words stand: a price, an item, a cell of a table, or a paragraph. The message says which of its words are new.
+
+**The picture is the page's, cut to the place,** drawn as [those of two](#what-a-person-is-shown): the first three places from the top down, a line around what came or changed, and one with two arrowheads where something went. There is more around a place than in those, since who sees one picture has to know the page again. `After` stands above each part. What the page looked like before is not shown: it would take a picture at every check, and the message has the words.
+
+**It costs one page in Chromium for each change that is told.** It keeps the [spacing](crawling.md#order-and-limits) of the monitor's crawl, and the page is asked for as at each check, with its session, headers and actions, but always in Chromium, also with `"browser": "never"`. All pictures of a check have a minute, and the messages of the check wait for them at most that long.
+
+**The whole page is stored** as PNG, up to 20 MB, once if it looks the same as before, and counts towards the [500 MB](monitoring.md#history) of the monitor's changes. The change says under `screenshot` where on it the places are, or why there is none:
+
+```json
+{"screenshot": {"places": [{"x": 420, "y": 1240, "width": 96, "height": 28}]}}
+```
+
+```json
+{"screenshot": {"error": {"code": "empty", "message": "nothing of what changed is to be seen on the page"}}}
+```
+
+A place of something that is gone has no height. There are at most 100. [`…/screenshots/after`](api.md#changes) gives the page and `…/screenshots/difference` what a person is sent.
+
+**It is refused** where there is nothing to take a picture of, or no need, when the monitor is written: where screenshots are compared, whose messages have a picture already; for a page that is asked for with [`POST`](reading.md#forms-and-search-apis), which Chromium does not send; with rules for JSON or for a feed; and on a server without Chromium. That an address leads to JSON, a feed, a PDF or a file shows only when it is read. `webb monitor add`, its `--dry-run` and each check then [warn](reading.md#warnings) that there will be no picture, and changes are told without one.
+
+What comparable tools do, by their documentation in December 2026:
+
+| | Beside a change of the text | Which part |
+|---|---|---|
+| [changedetection.io](https://github.com/dgtlmoon/changedetection.io) 0.71.5 | `notification_screenshot`, off by default, for pages read in a browser: the picture of the last check | The whole window or page. A picture kept with each change (#330, #1737) and one of the watched part (#3116) are among its most wanted features |
+| [Visualping](https://visualping.io) | Its emails show the page before and now, new content in green and old in red, beside the text that changed | Not said |
+| [Distill](https://distill.io) | The change in the page's own form, in its app; of messages it says nothing | "Snipped": the change and what is around it |
+| [Firecrawl](https://docs.firecrawl.dev/features/monitoring) | The difference as text or JSON | None |
+
+- **The place, and not the top of the page.** A picture of a window mostly shows a menu and a title. One of a whole page, made as small as a telephone, shows nothing that can be read.
+- **Not green and red,** which one in twelve men cannot tell apart: a line, and words.
+- **One option, and none for the size, the part or the side** of the picture. Who needs another cut has the whole page.
+- **Not found, not shown.** Tools that attach the last picture they have leave it to the reader to find out that it is of another moment.
+
+What stands in a [frame](reading.md#frames) is not found, since the frame's words are not among those of the picture.
+
 ## What is kept
 
-The PNG, once for all that name it: what monitors hold, and their changes. With the last of these it is gone. The oldest go before their time when a monitor's changes hold [too much](monitoring.md#history). A picture of a window is some 100 KB, and one of a long page with photographs up to 7 MB. A page that looks the same costs nothing more to keep.
+The PNG, once for all that name it: what monitors hold, and their changes, those of a text among them that a picture [stands beside](#beside-a-change-of-what-a-page-says). With the last of these it is gone. The oldest go before their time when a monitor's changes hold [too much](monitoring.md#history). A picture of a window is some 100 KB, and one of a long page with photographs up to 7 MB. A page that looks the same costs nothing more to keep.
 
 ## What it takes
+
+**Beside a text's change:** a check that finds one and takes its picture is done in 2 seconds for a small page. Tried on 30 news articles, without their styles and images, each with a paragraph that was changed, one that was added and one that was removed: 86 of the 90 changes were marked in their place, one with a line around more than it. The other 3 stood below the 20,000 pixels of a picture, and were told without one. When the page that was shown was still the old one, 89 came without a picture. The other had a list marked that the monitor told of as new, and that the old page showed too.
 
 Measured on a laptop in December 2026, for 1280 by 20,000 pixels: 0.2 seconds to read a picture, and a second or less to compare it with another one, or up to 2 where rows moved in many places. Uncompressed, it would be 100 MB. webb unpacks it row by row and keeps it compressed, in 5 to 20 MB, and 70 for the noisiest there can be.
 
@@ -165,4 +235,4 @@ What comparable tools do, by their documentation in December 2026:
 - **webb's own comparison, in some hundred lines of Go.** Libraries for this need cgo, or compare pictures of one size pixel by pixel, which is the smaller part. Structural similarity (SSIM), the measure from which changedetection.io's kind has its name, was left out: it says how alike two pictures are, and not where and what differs.
 - **No judgment by a language model** of whether a change matters ([ADR 0007](../adr/0007-optional-language-models.md)).
 
-Left out until somebody needs it: pictures of a page that is new, pictures between [actions](actions.md), several widths in one monitor, for which two monitors do, and a page of webb's own to look at them.
+Left out until somebody needs it: pictures of a page that is new, what a page looked like before a change of its text, pictures between [actions](actions.md), several widths in one monitor, for which two monitors do, and a page of webb's own to look at them.

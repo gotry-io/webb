@@ -453,10 +453,11 @@ func event(m Message) ([]byte, error) {
 		Conditions jsontext.Value   `json:"conditions,omitzero"`
 		Model      jsontext.Value   `json:"model,omitzero"`
 		Difference jsontext.Value   `json:"difference,omitzero"`
+		Screenshot jsontext.Value   `json:"screenshot,omitzero"`
 		Error      *failure.Error   `json:"error,omitzero"`
 		Warnings   failure.Warnings `json:"warnings,omitzero"`
 	}
-	of := data{ID: c.Name, Monitor: m.Monitor, URL: c.URL, At: c.At.UTC(), Kind: c.Kind, Expired: c.Expired, Title: c.Title, Conditions: c.Conditions, Model: c.Model, Difference: c.Difference, Error: c.Failure}
+	of := data{ID: c.Name, Monitor: m.Monitor, URL: c.URL, At: c.At.UTC(), Kind: c.Kind, Expired: c.Expired, Title: c.Title, Conditions: c.Conditions, Model: c.Model, Difference: c.Difference, Screenshot: c.Screenshot, Error: c.Failure}
 	if len(of.Difference) > webhookLimit {
 		of.Difference = nil
 		of.Warnings.Add(failure.WarnTooLarge, fmt.Sprintf("the difference is too long to be sent; GET /v1/changes/%s gives it", c.Name))

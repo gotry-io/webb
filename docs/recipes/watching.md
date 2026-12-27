@@ -331,6 +331,19 @@ Backup
 + Everything is in one directory. Copy it every night, and once a week to another machine.
 ```
 
+## See where on the page it is
+
+`--notify-screenshot` puts a picture beside the lines that changed, cut to where on the page they stand:
+
+```bash
+webb monitor add plans https://example.com/pricing --notify-screenshot \
+  --schedule "every 1h" --notify phone
+```
+
+- What is new has a line around it, and two arrowheads stand where something went.
+- It is taken in Chromium after a change was found. When the page does not show what changed, as when it stands in a closed tab, the message comes without a picture and says so.
+- `webb changes plans --screenshots pictures` writes those of all changes into the directory `pictures`. [How it finds the place](../design/screenshots.md#beside-a-change-of-what-a-page-says).
+
 ## A chart, a map or a design changes
 
 What no text says is watched by how it looks:

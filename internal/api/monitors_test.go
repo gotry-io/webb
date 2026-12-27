@@ -222,6 +222,36 @@ func TestWhatAPageLooksLike(t *testing.T) {
 	}
 }
 
+func TestAPictureBesideAText(t *testing.T) {
+	s, p := server(t, ""), newPage(t, "one <p>two")
+	at := s.URL + "/v1/monitors/plans"
+	if status, body := ask(t, "PUT", at, fmt.Sprintf(`{"urls": ["%s/"], "schedule": "every 720h", "notify_screenshot": true}`, p.URL)); status != http.StatusCreated || body["notify_screenshot"] != true {
+		t.Fatalf("%d %v", status, body)
+	}
+	until(t, at, func(m object) bool { return m["checked_at"] != nil && m["state"] == "active" })
+	p.write("one <p>three")
+	ask(t, "POST", at+"/check", "")
+	news := until(t, s.URL+"/v1/changes", func(b object) bool { return len(list(b, "changes")) == 2 })
+	change := list(news, "changes")[1].(object)
+	if places := list(change["screenshot"].(object), "places"); len(places) != 1 || places[0].(object)["width"] != 100.0 {
+		t.Errorf("%v", change)
+	}
+	one := s.URL + "/v1/changes/" + change["id"].(string)
+	if _, body := ask(t, "GET", one, ""); body["screenshot"] == nil || body["after"].(object)["screenshot"] != nil {
+		t.Errorf("%v", body)
+	}
+	for which, want := range map[string]int{"before": http.StatusNotFound, "after": http.StatusOK, "difference": http.StatusOK} {
+		resp, err := http.Get(one + "/screenshots/" + which)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != want || want == http.StatusOK && resp.Header.Get("Content-Type") != "image/png" {
+			t.Errorf("%s: %s, %v", which, resp.Status, resp.Header)
+		}
+	}
+}
+
 func TestAChangeThatIsHeldBack(t *testing.T) {
 	s, p := server(t, ""), newPage(t, "<b>$100</b>")
 	at := s.URL + "/v1/monitors/plans"

@@ -40,11 +40,13 @@ func (m Message) test() bool { return !m.tested.IsZero() }
 // aTest is what a test says.
 const aTest = "This is a test. What the monitors of this server find is sent here."
 
-// A Picture shows one of the changes: what the page looked like, and what it looks like.
+// A Picture shows one of the changes: what the page looked like and what it looks like, or
+// where on the page what changed stands.
 type Picture struct {
 	Change int64 // its number
 	Data   []byte
 	Type   string // "image/png" or "image/jpeg"
+	Says   string // what it shows, for who does not see it
 }
 
 // file is a name for it.
@@ -62,6 +64,7 @@ type Change struct {
 	Model      jsontext.Value // for a program: what a language model said of it, nil when none was asked
 	Why        []string       // both for a person, a line each: the conditions that are met or cannot be judged, and the model's words
 	Difference jsontext.Value // for a program; nil when there is none
+	Screenshot jsontext.Value // for a program: where on a picture that stands, or why there is none; nil when none was asked for
 	Expired    bool           // what the change held is gone
 	Entries    []compare.News // the same for a person: the entries of a list,
 	Others     string         // what is said of those that meet no condition, "" for none,

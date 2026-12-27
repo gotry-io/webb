@@ -249,6 +249,43 @@ func TestChangesOfWhatAPageLooksLike(t *testing.T) {
 	}
 }
 
+func TestPicturesBesideAText(t *testing.T) {
+	p, webb := watching(t, "one <p>two")
+	if out, errs, status := webb("monitor", "add", "plans", p.URL, "--schedule", "every 720h", "--notify-screenshot"); status != done {
+		t.Fatalf("%d %s%s", status, out, errs)
+	}
+	if out, _, _ := webb("monitor", "show", "plans"); !strings.Contains(out, "notify_screenshot: true\n") {
+		t.Errorf("as in a file: %s", out)
+	}
+	p.Write("one <p>three")
+	webb("monitor", "check", "plans")
+	directory := filepath.Join(t.TempDir(), "pictures")
+	out, errs, status := webb("changes", "plans", "--last", "1", "--screenshots", directory)
+	_, name, _ := strings.Cut(strings.TrimSpace(out), "\n  "+directory+"/")
+	if data, err := os.ReadFile(filepath.Join(directory, name)); err != nil || !bytes.HasPrefix(data, []byte("\x89PNG")) || errs != "" || status != done {
+		t.Errorf("%d %s\n%s: %.20q, %v", status, errs, out, data, err)
+	}
+
+	// One there is none of, which is no failure of the command.
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/changes" {
+			t.Errorf("asked for %s", r.URL.Path)
+		}
+		if r.URL.Query().Has("cursor") {
+			io.WriteString(w, `{"changes": [], "next_cursor": "x-6"}`)
+			return
+		}
+		io.WriteString(w, `{"changes": [{"id": "6", "monitor": "m", "kind": "changed", "difference": {"parts": [{"lines": [{"op": "added", "text": "two"}]}]}, "screenshot": {"error": {"code": "refused", "message": "it was refused"}}}], "next_cursor": "x-6"}`)
+	}))
+	defer s.Close()
+	if out, errs, status := webb("changes", "--server", s.URL, "--screenshots", directory); !strings.HasSuffix(out, "\n  No picture: it was refused\n\n") || errs != "" || status != done {
+		t.Errorf("%d %s\n%s", status, errs, out)
+	}
+	if out, _, _ := webb("changes", "--server", s.URL); strings.Contains(out, "picture") {
+		t.Errorf("without asking for them: %s", out)
+	}
+}
+
 func TestAMonitorThatCannotRead(t *testing.T) {
 	p, webb := watching(t, "text")
 	missing := "webb: " + p.URL + "/missing: not_found: the page does not exist: status 404\n"

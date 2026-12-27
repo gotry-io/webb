@@ -479,7 +479,7 @@ A page that was read can come with `warnings`: what its reader should know, such
 | `entries` | Several entries have the same [key](extraction.md#entries), which may be the wrong one |
 | `no_text` | Pages of a PDF are images, whose text webb [does not recognize](documents.md#its-pages) |
 | `product` | The shop writes a price or an availability in a way that can be read as another or not at all, or its variants [differ](products.md#variants-and-offers) |
-| `screenshot` | The picture lacks images or fonts, or [what is beyond its largest size](screenshots.md#taking-one) |
+| `screenshot` | The picture lacks images or fonts, or [what is beyond its largest size](screenshots.md#taking-one). In a monitor: the page is none that a browser shows, so its changes come [without a picture](screenshots.md#beside-a-change-of-what-a-page-says) |
 | `session` | The page may not be that of the user it was asked for: it led to a login, or wants more than the [session](sessions.md) gives it. Or what the site changed of the session is lost |
 | `too_large` | In a [webhook](notifications.md#webhooks): the difference is left out |
 | `unsupported_type` | In a monitor: webb cannot read the [file](monitoring.md#files), and compares only its size and checksum |

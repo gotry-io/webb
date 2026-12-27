@@ -62,6 +62,7 @@ Done when a new user has a page's Markdown a minute after finding the project, a
 - [x] [Lines](design/reading.md#lines) that count and lines that do not, [a part of a value](design/extraction.md#a-part-of-a-value), and conditions on [what was added](design/monitoring.md#what-was-added)
 - [x] [Hours](design/monitoring.md#hours): times of day and days of the week in which a monitor runs
 - [x] [Differences between screenshots](design/screenshots.md)
+- [x] A change of a text or a value [shown on a picture of the page](design/screenshots.md#beside-a-change-of-what-a-page-says)
 - [x] [Import from changedetection.io](design/import.md)
 - [x] [Products](design/products.md): name, price, currency and availability without a rule for each shop
 - [x] A [proxy](design/reading.md#proxies) for a page or a monitor, by name

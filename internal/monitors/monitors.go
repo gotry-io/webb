@@ -180,6 +180,9 @@ func (r *Runner) prepare(ctx context.Context, name string, text []byte) (*writin
 	if d.reflects() && r.crawler.Model == nil {
 		return nil, model.None()
 	}
+	if d.NotifyScreenshot && !r.crawler.Reader.Browses() {
+		return nil, invalid("notify_screenshot: a picture is taken in a browser, and this server has found no Chrome or Chromium; install one, or name it with --browser-path")
+	}
 	err = d.allowed(func(at string) error {
 		u, err := address.Parse(at)
 		if err != nil {
@@ -268,6 +271,7 @@ func (r *Runner) Read(ctx context.Context, text []byte) (*Reading, error) {
 		}
 		return out, nil
 	}
+	d.warn(page)
 	out.Title, out.Warnings, out.Content, out.Lines = page.Title, page.Warnings, &now, page.Lines
 	out.Conditions = d.when.Judge(ctx, condition.Reading{Now: now, Entries: now.Entries, Named: d.Start == nil}).Findings
 	return out, nil

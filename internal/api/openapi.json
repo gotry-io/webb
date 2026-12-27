@@ -1139,7 +1139,7 @@
         "operationId": "getScreenshot",
         "tags": ["Changes"],
         "summary": "Take a picture of a change",
-        "description": "What the page looked like `before` and `after`, or the `difference`: both, one above the other, where they [differ](https://github.com/gotry-io/webb/blob/main/docs/design/screenshots.md#what-a-person-is-shown). There are some where the monitor's `formats` name `screenshot`, and a `difference` where the page looks different.",
+        "description": "What the page looked like `before` and `after`, or the `difference`: both, one above the other, where they [differ](https://github.com/gotry-io/webb/blob/main/docs/design/screenshots.md#what-a-person-is-shown). There are some where the monitor's `formats` name `screenshot`, and a `difference` where the page looks different. Of a change with a `screenshot`, `after` is the whole page the places are on, `difference` is [cut to them](https://github.com/gotry-io/webb/blob/main/docs/design/screenshots.md#beside-a-change-of-what-a-page-says), and there is no `before`.",
         "parameters": [
           {"$ref": "#/components/parameters/ChangeID"},
           {
@@ -2354,6 +2354,11 @@
                 "default": false,
                 "description": "Have your language model summarize each change. The summary stands before the difference in a message, and does not replace it. Refused when the server has no model"
               },
+              "notify_screenshot": {
+                "type": "boolean",
+                "default": false,
+                "description": "Have each change of a text or a value [shown on a picture of the page](https://github.com/gotry-io/webb/blob/main/docs/design/screenshots.md#beside-a-change-of-what-a-page-says), which its message has too. The page is read once more for it. Refused where screenshots are compared, for a page that is asked for with `POST`, with rules for JSON or a feed, and when the server has no Chromium"
+              },
               "keep_days": {
                 "type": "integer",
                 "minimum": 1,
@@ -2546,7 +2551,7 @@
             "description": "`initial` for what the monitor begins with, as the pages of its first check: nothing has happened on them, and it is not sent anywhere. `failed` when a page cannot be read, `recovered` when it can again, and `unclear` when a condition [cannot be judged](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#numbers) on it"
           },
           "held_back": {"type": "boolean", "description": "It meets none of the monitor's conditions, or does not matter by what a language model says. It is not sent anywhere"},
-          "expired": {"type": "boolean", "description": "Its monitor [holds too much that is newer](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#history), so that `difference`, `conditions`, `model`, `before`, `after`, the response and the pictures of this one are gone"},
+          "expired": {"type": "boolean", "description": "Its monitor [holds too much that is newer](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#history), so that `difference`, `conditions`, `model`, `screenshot`, `before`, `after`, the response and the pictures of this one are gone"},
           "title": {"type": "string", "description": "The page's title"},
           "conditions": {
             "type": "array",
@@ -2555,6 +2560,7 @@
           },
           "model": {"$ref": "#/components/schemas/Judgment", "description": "What a language model said of the change, when the monitor asks one"},
           "difference": {"$ref": "#/components/schemas/Difference", "description": "What changed, for the kind `changed`"},
+          "screenshot": {"$ref": "#/components/schemas/ShownChange", "description": "Where on a picture of the page what changed stands, when the monitor asks for one with `notify_screenshot`"},
           "error": {"$ref": "#/components/schemas/Failure", "description": "Why the page cannot be read, or that it does not exist"},
           "before": {"$ref": "#/components/schemas/Content", "description": "What the page said before. It is only in the answer for one change"},
           "after": {"$ref": "#/components/schemas/Content", "description": "What the page says now. It is only in the answer for one change"}
@@ -2722,6 +2728,14 @@
         },
         "required": ["x", "y", "width", "height"]
       },
+      "ShownChange": {
+        "type": "object",
+        "description": "Where on a [picture of the page](https://github.com/gotry-io/webb/blob/main/docs/design/screenshots.md#beside-a-change-of-what-a-page-says) what changed stands, or why there is no picture",
+        "properties": {
+          "places": {"type": "array", "maxItems": 100, "items": {"$ref": "#/components/schemas/Place"}, "description": "From the top of the page down. One where something is gone has no height"},
+          "error": {"$ref": "#/components/schemas/Failure", "description": "Why there is no picture: `empty` when nothing of what changed is to be seen on it, or what kept the page from being read"}
+        }
+      },
       "SetAside": {
         "type": "object",
         "description": "What differed and was not told, for one [reason](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#what-does-not-count)",
@@ -2880,7 +2894,7 @@
       "WarningCode": {
         "type": "string",
         "enum": ["action", "browser", "consent", "empty", "entries", "no_text", "product", "screenshot", "session", "too_large", "unsupported_type"],
-        "description": "What a warning is about, for programs:\n\n- `action`: An [action](https://github.com/gotry-io/webb/blob/main/docs/design/actions.md) ended at its number where the page goes on, so it may hold more\n- `browser`: The page was read without Chromium, or Chromium failed on it, and what its scripts and frames show may be missing\n- `consent`: Hardly any text stands beside the [consent banner](https://github.com/gotry-io/webb/blob/main/docs/design/consent.md), and the page may wait for the answer\n- `empty`: No line has what `include_lines` names, so the Markdown is empty\n- `entries`: Several entries have the same [key](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#entries), which may be the wrong one\n- `no_text`: Pages of a PDF are images, whose text webb [does not recognize](https://github.com/gotry-io/webb/blob/main/docs/design/documents.md#its-pages)\n- `product`: The shop writes a price or an availability in a way that can be read as another or not at all, or its variants [differ](https://github.com/gotry-io/webb/blob/main/docs/design/products.md#variants-and-offers)\n- `screenshot`: The picture lacks images or fonts, or [what is beyond its largest size](https://github.com/gotry-io/webb/blob/main/docs/design/screenshots.md#taking-one)\n- `session`: The page may not be that of the user it was asked for: it led to a login, or wants more than the [session](https://github.com/gotry-io/webb/blob/main/docs/design/sessions.md) gives it. Or what the site changed of the session is lost\n- `too_large`: In a [webhook](https://github.com/gotry-io/webb/blob/main/docs/design/notifications.md#webhooks): the difference is left out\n- `unsupported_type`: In a monitor: webb cannot read the [file](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#files), and compares only its size and checksum\n\nMore may come: show the `message` of one you do not know."
+        "description": "What a warning is about, for programs:\n\n- `action`: An [action](https://github.com/gotry-io/webb/blob/main/docs/design/actions.md) ended at its number where the page goes on, so it may hold more\n- `browser`: The page was read without Chromium, or Chromium failed on it, and what its scripts and frames show may be missing\n- `consent`: Hardly any text stands beside the [consent banner](https://github.com/gotry-io/webb/blob/main/docs/design/consent.md), and the page may wait for the answer\n- `empty`: No line has what `include_lines` names, so the Markdown is empty\n- `entries`: Several entries have the same [key](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#entries), which may be the wrong one\n- `no_text`: Pages of a PDF are images, whose text webb [does not recognize](https://github.com/gotry-io/webb/blob/main/docs/design/documents.md#its-pages)\n- `product`: The shop writes a price or an availability in a way that can be read as another or not at all, or its variants [differ](https://github.com/gotry-io/webb/blob/main/docs/design/products.md#variants-and-offers)\n- `screenshot`: The picture lacks images or fonts, or [what is beyond its largest size](https://github.com/gotry-io/webb/blob/main/docs/design/screenshots.md#taking-one). In a monitor: the page is none that a browser shows, so its changes come [without a picture](https://github.com/gotry-io/webb/blob/main/docs/design/screenshots.md#beside-a-change-of-what-a-page-says)\n- `session`: The page may not be that of the user it was asked for: it led to a login, or wants more than the [session](https://github.com/gotry-io/webb/blob/main/docs/design/sessions.md) gives it. Or what the site changed of the session is lost\n- `too_large`: In a [webhook](https://github.com/gotry-io/webb/blob/main/docs/design/notifications.md#webhooks): the difference is left out\n- `unsupported_type`: In a monitor: webb cannot read the [file](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#files), and compares only its size and checksum\n\nMore may come: show the `message` of one you do not know."
       },
       "Failure": {
         "type": "object",

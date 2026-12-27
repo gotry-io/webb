@@ -99,7 +99,7 @@ Comparable tools, from their documentation in December 2026:
 
 They agree on the thing first and then what is done to it, and on nearly the same words. webb takes these, with the API's names where it has some: `check`, `pause`, `resume`.
 
-- **`add`** watches the pages named, or with `--site` the site at an address, as `webb crawl` reads it. It takes the [options](#options) of a crawl, and `--schedule`, which it needs, `--timezone`, `--notify`, `--notify-when`, `--notify-about`, `--notify-summary` and `--keep-days`. What is as by default is not written. A name that is taken is refused, with what would change, because writing a monitor replaces it whole; `--replace` says that this is meant.
+- **`add`** watches the pages named, or with `--site` the site at an address, as `webb crawl` reads it. It takes the [options](#options) of a crawl, and `--schedule`, which it needs, `--timezone`, `--notify`, `--notify-when`, `--notify-about`, `--notify-summary`, `--notify-screenshot` and `--keep-days`. What is as by default is not written. A name that is taken is refused, with what would change, because writing a monitor replaces it whole; `--replace` says that this is meant.
 - **`add` says what its first check found,** in the words of `check`, so that a mistyped address or a page that asks for a login shows now and not in a day. It names the first page with its title, each value that [rules](extraction.md) took from it, how large its screenshot is where that is compared, and of a list how many entries it has, with the first and what of them is told: a selector that takes the wrong thing, or `nothing`, shows at once, too. With conditions it says how they stand on that page. It waits up to 30 seconds: few pages take longer, and for a large site a line says how to look later. The monitor is written either way, and ending the command does not end the check. After `--replace` the same holds if the monitor now reads anything else.
 - **`add --dry-run`** writes nothing, as `(dry run)` behind the name says. It says what writing would do, and reads the first page to say the same of it: what the rules take from it, which [lines](reading.md#lines) its texts and patterns find, and what the [conditions](monitoring.md#conditions) make of the rest, with the numbers they take. The exit status is 1 when the page cannot be read.
 - **Without `--notify` a line says that nobody is told,** since a watch that is silent looks like one that has seen nothing.
@@ -152,6 +152,8 @@ $ webb changes pricing-page --screenshots pictures
   ~ 96 × 28, 374 pixels down, 420 across
   pictures/pricing-page-5f0c93ae-1024.png
 ```
+
+So are those that `notify_screenshot` has [beside a text's change](screenshots.md#beside-a-change-of-what-a-page-says). Where there is none, the reason stands in the place of the name: `No picture: …`.
 
 - `--last 50` shows more of them.
 - `--follow` goes on with what comes, until it is stopped.
@@ -295,7 +297,7 @@ Options have the API's names, defaults and [meaning](api.md), in the form of the
 - `crawl`: those of a page and of which addresses belong, and `--limit`, `--max-depth`, `--ignore-robots`, `--delay`, `--concurrency`, `--json`, `--output`.
 - `map`: those of which addresses belong, and `--search`, `--limit`, `--timeout`, `--json`.
 - `session login`: `--output`; `session import`: `--output`; `session list`: `--json`.
-- `monitor add`: those of a page and of `crawl` but `--json` and `--output`, and `--site`, `--schedule`, `--timezone`, `--notify`, `--notify-when`, `--notify-about`, `--notify-summary`, `--keep-days`, `--replace`, `--dry-run`. `--notify` and `--notify-when` are repeated for several, since commas belong to what they take.
+- `monitor add`: those of a page and of `crawl` but `--json` and `--output`, and `--site`, `--schedule`, `--timezone`, `--notify`, `--notify-when`, `--notify-about`, `--notify-summary`, `--notify-screenshot`, `--keep-days`, `--replace`, `--dry-run`. `--notify` and `--notify-when` are repeated for several, since commas belong to what they take.
 - `monitor show`: `--pages`, `--checks`, `--json`; `monitor list`: `--json`.
 - `monitor apply`: `--dry-run`, `--delete-others`.
 - `import changedetection`: none.

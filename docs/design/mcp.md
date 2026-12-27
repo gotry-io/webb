@@ -258,7 +258,7 @@ A [monitor](monitoring.md) outlives the assistant's session, so it lives on a se
 |---|---|---|---|
 | `list_monitors` | Lists the monitors and the destinations they can name, or shows one with its pages and checks | `name`, `part` | only reads |
 | `read_changes` | Gives what changed | `monitor`, `last`, `cursor`, `part` | only reads |
-| `write_monitor` | Watches pages or a site, and says what the first check found | `name`, `urls` or `site`, `schedule`, `timezone`, `page`, `notify_when`, `notify_about`, `notify_summary`, `notify`, `keep_days`, some of `crawl`, `replace` | writes, and can replace |
+| `write_monitor` | Watches pages or a site, and says what the first check found | `name`, `urls` or `site`, `schedule`, `timezone`, `page`, `notify_when`, `notify_about`, `notify_summary`, `notify_screenshot`, `notify`, `keep_days`, some of `crawl`, `replace` | writes, and can replace |
 | `control_monitor` | Has one checked, paused or resumed | `name`, `action` | writes |
 | `delete_monitor` | Deletes one with its history | `name` | destroys |
 

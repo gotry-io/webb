@@ -384,7 +384,7 @@ Compared in December 2026, from their documentation: changedetection.io has an o
 
 ## Telling a person
 
-By email, Slack, Telegram, Discord, ntfy or Gotify, or by way of Apprise through [any other service](notifications.md#any-other-service). One check sends one [message](notifications.md#messages), however many pages changed. It holds the pages, the time and the differences themselves, shortened when long.
+By email, Slack, Telegram, Discord, ntfy or Gotify, or by way of Apprise through [any other service](notifications.md#any-other-service). One check sends one [message](notifications.md#messages), however many pages changed. It holds the pages, the time and the differences themselves, shortened when long. With `notify_screenshot` it also [shows](screenshots.md#beside-a-change-of-what-a-page-says) where on the page a change is.
 
 A monitor also says, once, that a page cannot be read any more, with the reason, and that it can be read again. So it does when a condition [cannot be judged](#numbers).
 
@@ -392,12 +392,12 @@ A monitor also says, once, that a page cannot be read any more, with the reason,
 
 ## History
 
-What a page said is stored with each change, as the response the site served and as the content compared, with [its pictures](screenshots.md#what-is-kept) where these are compared, for as long as the monitor's `keep_days` says. Two are kept for longer:
+What a page said is stored with each change, as the response the site served and as the content compared, with [its pictures](screenshots.md#what-is-kept) where these are compared or [asked for](screenshots.md#beside-a-change-of-what-a-page-says), for as long as the monitor's `keep_days` says. Two are kept for longer:
 
 - the last one of each page, since what it says there is what the monitor compares with;
 - one that a [destination](notifications.md#what-is-still-to-be-told) is still to be told of, for a week.
 
-**The changes of one monitor hold 500 MB at most,** as they are stored: compressed, and [pictures](screenshots.md#what-is-kept) as PNG. That is some 10,000 changes of texts, or 150 of long pages' pictures. A page that shows something else every minute would else fill a disk in days, whatever `keep_days` says. When there is more, the oldest changes are let go of what they hold before their time: the difference, the contents, the response, the pictures, and what conditions and a model said. The change stays in the list, with the address, the time, the kind and the title, and `"expired": true` says that the rest is gone. What a page says now always stays, and does not count.
+**The changes of one monitor hold 500 MB at most,** as they are stored: compressed, and [pictures](screenshots.md#what-is-kept) as PNG. That is some 10,000 changes of texts, or 150 of long pages' pictures, also of those beside a text. A page that shows something else every minute would else fill a disk in days, whatever `keep_days` says. When there is more, the oldest changes are let go of what they hold before their time: the difference, the contents, the response, the pictures, and what conditions and a model said. The change stays in the list, with the address, the time, the kind and the title, and `"expired": true` says that the rest is gone. What a page says now always stays, and does not count.
 
 ## On a server
 

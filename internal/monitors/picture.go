@@ -109,7 +109,7 @@ func hang(p *store.Watched, s *compare.Screenshot) (string, error) {
 const (
 	Before     = "before"
 	After      = "after"
-	Difference = "difference" // both, where they differ
+	Difference = "difference" // both, where they differ, or the one where what changed stands
 )
 
 // Picture is one of a change's, with its type, or store.ErrNotFound.
@@ -140,8 +140,11 @@ func (r *Runner) Picture(ctx context.Context, c *store.Change, which string) (da
 	return p.PNG, "image/png", nil
 }
 
-// drawn is a change as a picture for a person, nil when the page does not look different.
+// drawn is a change as a picture for a person, nil when there is none of it.
 func (r *Runner) drawn(ctx context.Context, c *store.Change) (*notify.Picture, error) {
+	if c.Screenshot != nil {
+		return r.marked(ctx, c)
+	}
 	if c.Difference == nil || c.Was == "" || c.Shows == "" {
 		return nil, nil
 	}
@@ -163,5 +166,5 @@ func (r *Runner) drawn(ctx context.Context, c *store.Change) (*notify.Picture, e
 		areas[i] = picture.Area{Before: a.Before.Rect(), After: a.After.Rect()}
 	}
 	out := picture.Show(was.Picture, is.Picture, areas)
-	return &notify.Picture{Change: c.ID, Data: out.Data, Type: out.Type}, nil
+	return &notify.Picture{Change: c.ID, Data: out.Data, Type: out.Type, Says: "Before and after"}, nil
 }

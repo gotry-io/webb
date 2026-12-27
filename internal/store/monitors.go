@@ -100,9 +100,10 @@ type Change struct {
 	Conditions json.RawMessage // what became of each
 	Model      json.RawMessage // what a language model said of it
 	Difference json.RawMessage
-	Expired    bool // what it held is gone, all but that it happened
+	Screenshot json.RawMessage // where on the picture named by Shows what changed stands, or why there is none; nil when that was not asked for
+	Expired    bool            // what it held is gone, all but that it happened
 	Failure    *failure.Error
-	Was, Shows string // the digests of the pictures that Before and After name, "" for none
+	Was, Shows string // the digests of the pictures that Before and After name, and in Shows also of one that Screenshot is about, "" for none
 
 	// What Changes leaves out and Change gives.
 	Before, After json.RawMessage
@@ -419,10 +420,10 @@ func (s *Store) add(tx *sql.Tx, monitor string, c *Change) error {
 		return err
 	}
 	before, after, original := s.pack(c.Before), s.pack(c.After), s.pack(c.Original)
-	size := len(c.Title) + len(c.Conditions) + len(c.Model) + len(c.Difference) + len(before) + len(after) + len(original)
-	done, err := tx.Exec(`INSERT INTO changes (size, monitor, url, at, kind, held_back, title, conditions, model, difference, error, before, after, original, type, final, was, shows)
-		VALUES (?1 + coalesce((SELECT length(png) FROM pictures WHERE digest = ?18), 0), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, nullif(?17, ''), nullif(?18, ''))`,
-		size, monitor, c.URL, c.At.UnixMilli(), c.Kind, c.HeldBack, c.Title, text(c.Conditions), text(c.Model), text(c.Difference), why, before, after, original, c.Type, c.Final, c.Was, c.Shows)
+	size := len(c.Title) + len(c.Conditions) + len(c.Model) + len(c.Difference) + len(c.Screenshot) + len(before) + len(after) + len(original)
+	done, err := tx.Exec(`INSERT INTO changes (size, monitor, url, at, kind, held_back, title, conditions, model, difference, error, before, after, original, type, final, was, shows, screenshot)
+		VALUES (?1 + coalesce((SELECT length(png) FROM pictures WHERE digest = ?18), 0), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, nullif(?17, ''), nullif(?18, ''), ?19)`,
+		size, monitor, c.URL, c.At.UnixMilli(), c.Kind, c.HeldBack, c.Title, text(c.Conditions), text(c.Model), text(c.Difference), why, before, after, original, c.Type, c.Final, c.Was, c.Shows, text(c.Screenshot))
 	if err != nil {
 		return err
 	}
@@ -541,17 +542,17 @@ func (s *Store) sweep(ctx context.Context, before bool) error {
 	return err
 }
 
-const changeColumns = "id, monitor, url, at, kind, held_back, title, expired, conditions, model, difference, error, coalesce(was, ''), coalesce(shows, '')"
+const changeColumns = "id, monitor, url, at, kind, held_back, title, expired, conditions, model, difference, error, coalesce(was, ''), coalesce(shows, ''), screenshot"
 
 func scanChange(row interface{ Scan(...any) error }, more ...any) (*Change, error) {
 	var c Change
 	var at int64
-	var conditions, model, difference, why sql.NullString
-	if err := row.Scan(append([]any{&c.ID, &c.Monitor, &c.URL, &at, &c.Kind, &c.HeldBack, &c.Title, &c.Expired, &conditions, &model, &difference, &why, &c.Was, &c.Shows}, more...)...); err != nil {
+	var conditions, model, difference, why, screenshot sql.NullString
+	if err := row.Scan(append([]any{&c.ID, &c.Monitor, &c.URL, &at, &c.Kind, &c.HeldBack, &c.Title, &c.Expired, &conditions, &model, &difference, &why, &c.Was, &c.Shows, &screenshot}, more...)...); err != nil {
 		return nil, err
 	}
 	c.At = timeOf(at)
-	c.Conditions, c.Model, c.Difference = raw(conditions), raw(model), raw(difference)
+	c.Conditions, c.Model, c.Difference, c.Screenshot = raw(conditions), raw(model), raw(difference), raw(screenshot)
 	var err error
 	c.Failure, err = kept(why)
 	return &c, err
@@ -585,7 +586,7 @@ func (s *Store) changes(ctx context.Context, most int, where string, args ...any
 		if err != nil {
 			return nil, err
 		}
-		if total += len(c.Difference) + len(c.Conditions) + len(c.Model) + len(c.URL) + len(c.Title) + 200; total > most && len(out) > 0 {
+		if total += len(c.Difference) + len(c.Conditions) + len(c.Model) + len(c.Screenshot) + len(c.URL) + len(c.Title) + 200; total > most && len(out) > 0 {
 			break
 		}
 		out = append(out, c)
@@ -651,7 +652,7 @@ func (s *Store) ExpireChanges(ctx context.Context, monitor string, before, untol
 		return err
 	}
 	done, err = s.write.ExecContext(ctx, `UPDATE changes SET expired = 1, size = 0, title = substr(title, 1, 300),
-		conditions = NULL, model = NULL, difference = NULL, before = NULL, after = NULL, original = NULL, was = NULL, shows = NULL
+		conditions = NULL, model = NULL, difference = NULL, screenshot = NULL, before = NULL, after = NULL, original = NULL, was = NULL, shows = NULL
 		WHERE id IN (SELECT id FROM (SELECT id, size, sum(size) OVER (ORDER BY id DESC) AS newer FROM changes
 			WHERE monitor = ?1 AND id NOT IN (SELECT known FROM pages WHERE monitor = ?1)) WHERE newer > ?2 AND size > 0)`, monitor, most)
 	if err != nil {

@@ -123,6 +123,7 @@ var kept = map[string]reflect.Type{
 	"change.Conditions":   reflect.TypeFor[[]condition.Finding](),
 	"change.Model":        reflect.TypeFor[model.Verdict](),
 	"change.Difference":   reflect.TypeFor[compare.Difference](),
+	"change.Screenshot":   reflect.TypeFor[compare.Shown](),
 	"change.Before":       reflect.TypeFor[compare.Content](),
 	"change.After":        reflect.TypeFor[compare.Content](),
 }
