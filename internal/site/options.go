@@ -169,6 +169,9 @@ func (o *Options) Compile() error {
 			return invalid("actions.%d.fill: a crawl goes where links lead, and what is typed may be secret; it is for pages that are named", i)
 		}
 	}
+	if name := o.Page.Posted(); name != "" {
+		return invalid("%s: a site is read by its links, which are followed with GET; name in urls the pages that this is sent to", name)
+	}
 	return o.Reading.Compile()
 }
 

@@ -4,6 +4,7 @@
 package fetch
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -38,7 +39,9 @@ const (
 // A Request asks for one page.
 type Request struct {
 	URL       *url.URL
-	Header    http.Header // the user's own, sent to the URL's host only
+	Method    string      // GET when empty, or POST
+	Body      string      // sent with POST, to the URL's scheme and host only
+	Header    http.Header // the user's own, sent there only too
 	Languages []string    // for Accept-Language, the preferred first
 	Insecure  bool        // take the certificate as it is
 	Session   Session     // nil for none
@@ -213,6 +216,9 @@ func (c *Client) Get(ctx context.Context, r Request) (*Response, error) {
 		if next == nil {
 			return resp, c.Check(resp)
 		}
+		if r, err = r.on(at, next, resp.Status); err != nil {
+			return nil, err
+		}
 		at = next
 	}
 	return nil, failure.New(failure.HTTPError, "%s redirects more than %d times", r.URL.Hostname(), maxRedirects)
@@ -241,13 +247,44 @@ func redirect(from *url.URL, r *Response) (*url.URL, error) {
 	return to, nil
 }
 
-// once sends one request, and once more when the connection fails before an answer.
+// on is the request that a redirect leads to: the same, or GET for the answer to a POST that
+// stands under an address of its own (docs/design/reading.md, Forms and search APIs).
+func (r Request) on(from, to *url.URL, status int) (Request, error) {
+	switch {
+	case r.Method != http.MethodPost:
+	case !moved(from, to, status):
+		r.Method, r.Body, r.Header = "", "", r.Header.Clone()
+		r.Header.Del("Content-Type")
+	case !r.own(to):
+		return r, failure.New(failure.HTTPError, "%s has moved the page, and what is sent with POST goes to no other scheme or host than it was meant for; the new address is %s", from.Hostname(), failure.Said(to.String())).WithStatus(status)
+	}
+	return r, nil
+}
+
+// moved reports whether a redirect of a POST is to where the page itself is, and not to
+// where its answer is. Browsers take a 301 for the latter, and show the form again.
+func moved(from, to *url.URL, status int) bool {
+	switch status {
+	case http.StatusMovedPermanently, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+		return true
+	case http.StatusFound: // as from http to https
+		return (to.Scheme != from.Scheme || to.Host != from.Host) && to.RequestURI() == from.RequestURI()
+	}
+	return false
+}
+
+// own reports whether an address is of the scheme and host that the user named, which alone
+// are sent the headers and the body.
+func (r Request) own(u *url.URL) bool { return u.Host == r.URL.Host && u.Scheme == r.URL.Scheme }
+
+// once sends one request, and once more when the connection fails before an answer. A POST
+// may have been acted on by then.
 func (c *Client) once(ctx context.Context, u *url.URL, r Request, jar *cookiejar.Jar) (*Response, error) {
 	if err := c.guard.Check(u); err != nil {
 		return nil, err
 	}
 	resp, err := c.send(ctx, u, r, jar)
-	if failure.Is(err, failure.Network) && failure.Of(err).Status == 0 && ctx.Err() == nil {
+	if r.Method != http.MethodPost && failure.Is(err, failure.Network) && failure.Of(err).Status == 0 && ctx.Err() == nil {
 		resp, err = c.send(ctx, u, r, jar)
 	}
 	if err == nil {
@@ -260,14 +297,14 @@ func (c *Client) send(ctx context.Context, u *url.URL, r Request, jar *cookiejar
 	if err := c.Wait(ctx, u.Hostname()); err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	req, err := http.NewRequestWithContext(ctx, cmp.Or(r.Method, http.MethodGet), u.String(), strings.NewReader(r.Body))
 	if err != nil {
 		return nil, failure.New(failure.InvalidRequest, "%q is not an address", u)
 	}
 	req.Header.Set("User-Agent", c.agent)
 	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
 	req.Header.Set("Accept-Language", AcceptLanguage(r.Languages))
-	if u.Host == r.URL.Host && u.Scheme == r.URL.Scheme {
+	if r.own(u) {
 		maps.Copy(req.Header, r.Header)
 	}
 	known := r.Session != nil && r.Session.For(u)

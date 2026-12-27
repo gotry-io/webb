@@ -166,6 +166,38 @@ webb scrape https://shop.example.com/search \
 
 `--wait-for` names what must be there in the end, so a page on which a step went wrong is a failure and not a short answer. [All actions](../design/actions.md).
 
+## The answer to a form, or of a search API
+
+When the address stays the same however you search, the form is sent with POST. Your browser shows what is sent: open the page, press F12, choose Network, send the form, and look at the request it made, under Payload or Request. `--body` sends the same:
+
+```bash
+webb scrape https://example.com/search --body 'q=desk+lamp&sort=price'
+```
+
+```markdown
+# 2 lamps
+
+| Name | Price |
+|---|---|
+| Arc | €64.00 |
+| Beam | €48.50 |
+```
+
+APIs take JSON in the same way. This one, of [OSV](https://google.github.io/osv.dev/post-v1-query/), says which vulnerabilities of a package are known, and a monitor tells you of new ones:
+
+```bash
+webb monitor add x-net https://api.osv.dev/v1/query \
+  --body '{"package": {"name": "golang.org/x/net", "ecosystem": "Go"}}' \
+  --entries '{"path": "vulns", "key": "id", "fields": {"id": {"path": "id"}, "about": {"path": "summary"}}}' \
+  --schedule "every 6h" --notify phone
+```
+
+- **Send only what may be sent again and again,** as a search may. A monitor sends the body with every check, a second time before it tells of a change, and again after a failure. An order, a booking or a message would be made each time.
+- A body with a key in it stands in a file: `--body @query.json`. A server shows it as `…`.
+- webb sends it without a browser. When the answer comes from the page's scripts, or the form has a hidden value that is new each time, have the browser [fill the form in](#a-page-that-needs-a-click) with `--actions`: `fill`, then `click` or `press=Enter`.
+
+[What else happens to a body](../design/reading.md#forms-and-search-apis).
+
 ## What a page shows in a frame
 
 A page can show another one within it: a status board, a price table, a map, a form. One of the same site is read with the page. In the place of any other stands a link on a line of its own:

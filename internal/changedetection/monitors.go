@@ -37,7 +37,7 @@ type File struct {
 }
 
 // hidden stands in place of what may be secret. A server refuses a monitor that has it
-// for a header or for what is typed.
+// for a header, for a body or for what is typed.
 const hidden = "…"
 
 // A definition is a monitor as the API takes it, in the order in which it is read best.
@@ -67,6 +67,8 @@ type page struct {
 	Actions      []scrape.Action          `json:"actions,omitempty"`
 	Wait         time.Duration            `json:"wait,omitzero"`
 	Timeout      time.Duration            `json:"timeout,omitzero"`
+	Method       string                   `json:"method,omitzero"`
+	Body         string                   `json:"body,omitzero"`
 	Headers      map[string]string        `json:"headers,omitempty"`
 	Proxy        string                   `json:"proxy,omitzero"`
 }
@@ -298,7 +300,7 @@ func (d *draft) address() {
 		text = text[len("source:"):]
 		d.stop("url", "with source: before it, changedetection.io compares the page's HTML, and webb what a reader sees. What stands in an attribute is taken by page.fields, as in meta[name=description]@content")
 	}
-	if strings.Contains(text, "{{") || strings.Contains(text, "{%") {
+	if template(text) {
 		d.URLs = []string{hidden}
 		d.stop("url", "a template makes it anew for each check, and webb's addresses are fixed")
 		return
@@ -334,15 +336,33 @@ func (d *draft) address() {
 	if failure.Is((&address.Guard{}).Check(u), failure.AddressNotAllowed) {
 		d.say("url", "the server reads this host only when it is started with --allow-host %s", u.Hostname())
 	}
-	if method := d.text("method"); method != "" && !strings.EqualFold(method, "GET") {
-		d.stop("method", "changedetection.io sends %s here, and webb asks with GET", said(strings.ToUpper(method)))
-	} else if d.set("body") {
-		d.stop("body", "changedetection.io sends one, and webb sends none")
+	d.posts()
+}
+
+// posts brings over what is asked for with another method than GET. What it needs a browser
+// for, webb itself refuses.
+func (d *draft) posts() {
+	method := strings.ToUpper(cmp.Or(d.text("method"), scrape.Get))
+	switch {
+	case method != scrape.Get && method != scrape.Post:
+		d.stop("method", "changedetection.io sends %s here, and webb only GET and POST", said(method))
+	case d.set("body") && method == scrape.Get:
+		d.stop("body", "changedetection.io sends one with GET, and webb with POST only")
+	case d.set("body") && template(d.text("body")):
+		d.stop("body", "a template makes it anew for each check, and webb's is fixed")
+	case d.set("body"):
+		d.Page.Body, d.hidden = hidden, true
+		d.say("body", "fill in what changedetection.io sends. It may be secret and is not shown")
+	case method == scrape.Post:
+		d.Page.Method = method
 	}
 }
 
+// template reports whether changedetection.io fills something in.
+func template(text string) bool { return strings.Contains(text, "{{") || strings.Contains(text, "{%") }
+
 // harmless are the headers whose values are no secrets.
-var harmless = []string{"accept", "accept-language", "cache-control", "dnt", "pragma", "upgrade-insecure-requests", "user-agent"}
+var harmless = []string{"accept", "accept-language", "cache-control", "content-type", "dnt", "pragma", "upgrade-insecure-requests", "user-agent"}
 
 // header adds one of the page's headers, its value only when it is no secret. Of two with
 // the same name the later one counts.

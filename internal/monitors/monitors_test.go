@@ -850,8 +850,8 @@ func TestWhatIsNoDefinition(t *testing.T) {
 
 func TestWhatMayBeSecretIsNotShown(t *testing.T) {
 	b := newBench(t, nil)
-	got, err := b.Show([]byte(`{"page":{"headers":{"X-Key":"hush"},"actions":[{"fill":"#with","with":"hush"},{"press":"Enter"}]},"notify":["https://example.com/hush"]}`))
-	if want := `{"page":{"headers":{"X-Key":"…"},"actions":[{"fill":"#with","with":"…"},{"press":"Enter"}]},"notify":["…"]}`; err != nil || string(got) != want {
+	got, err := b.Show([]byte(`{"page":{"headers":{"X-Key":"hush"},"body":"hush","actions":[{"fill":"#with","with":"hush"},{"press":"Enter"}]},"notify":["https://example.com/hush"]}`))
+	if want := `{"page":{"headers":{"X-Key":"…"},"body":"…","actions":[{"fill":"#with","with":"…"},{"press":"Enter"}]},"notify":["…"]}`; err != nil || string(got) != want {
 		t.Errorf("%s, %v; want %s", got, err, want)
 	}
 }
@@ -861,6 +861,7 @@ func TestADefinitionAsItWasShownIsRefused(t *testing.T) {
 	for definition, want := range map[string]string{
 		`{"urls": ["@/a"], "schedule": "every 1h", "page": {"headers": {"Cookie": "…"}}}`:               "page.headers.Cookie: ",
 		`{"urls": ["@/a"], "schedule": "every 1h", "page": {"actions": [{"fill": "#q", "with": "…"}]}}`: "page.actions.0.with: ",
+		`{"urls": ["@/a"], "schedule": "every 1h", "page": {"body": "…"}}`:                              "page.body: ",
 		`{"urls": ["@/a", "@/a?key=…"], "schedule": "every 1h"}`:                                        "urls.1: ",
 		`{"url": "@/a?key=…", "schedule": "every 1h"}`:                                                  "url: ",
 	} {

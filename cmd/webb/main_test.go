@@ -354,6 +354,9 @@ func TestActions(t *testing.T) {
 func TestSecretsFromAFile(t *testing.T) {
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "%s, %s, %s", r.Header.Get("X-Key"), r.Header.Get("X-Other"), r.Header.Get("X-Last"))
+		if body, _ := io.ReadAll(r.Body); len(body) > 0 {
+			fmt.Fprintf(w, "%q", body)
+		}
 	}))
 	t.Cleanup(s.Close)
 	file := filepath.Join(t.TempDir(), "secrets")
@@ -366,6 +369,11 @@ func TestSecretsFromAFile(t *testing.T) {
 	if out, errs, _ := webb(t, "scrape", s.URL, "--headers", "@"+file, "--headers", "X-Last: c"); out != "hush, a:b, c\n" {
 		t.Errorf("from a file: %q, %q", out, errs)
 	}
+	write("{\n  \"q\": 1\n}\r\n")
+	if out, errs, _ := webb(t, "scrape", s.URL, "--formats", "raw", "--body", "@"+file); out != `, , "{\n  \"q\": 1\n}"`+"\n" {
+		t.Errorf("a body from a file: %q, %q", out, errs)
+	}
+	write("X-Key: hush\r\n\nX-Other: a:b")
 	stdin := os.Stdin
 	defer func() { os.Stdin = stdin }()
 	var err error
@@ -446,6 +454,9 @@ func TestCommandsThatAreNotUnderstood(t *testing.T) {
 		{[]string{"scrape", "example.com", "--actions", "scroll=down"}, "actions.0.scroll: this option takes a whole number"},
 		{[]string{"scrape", "example.com", "--actions", "fill=#q"}, "actions.0.with"},
 		{[]string{"crawl", "example.com", "--actions", `{"fill": "#q", "with": "a"}`}, "actions.0.fill"},
+		{[]string{"scrape", "example.com", "--body", "@none.json"}, `--body does not take "@none.json": no such file`},
+		{[]string{"scrape", "example.com", "--method", "PUT"}, `method: "PUT" is not GET or POST`},
+		{[]string{"crawl", "example.com", "--body", "q=lamp"}, "body: a site is read by its links"},
 		{[]string{"scrape", "example.com", "--session", "none.json"}, "there is no file none.json"},
 		{[]string{"scrape", "example.com", "--session", "none.json", "--insecure"}, "insecure"},
 		{[]string{"session"}, "needs one of these commands"},

@@ -296,6 +296,7 @@ var sets = map[string][][2]string{
 	"PageOptions.formats[]": {{"../scrape", "Markdown"}},
 	"PageOptions.content":   {{"../scrape", "Main"}},
 	"PageOptions.browser":   {{"../scrape", "Auto"}},
+	"PageOptions.method":    {{"../scrape", "Get"}},
 	"SiteOptions.scope":     {{"../site", "ScopePath"}},
 	"SiteOptions.sitemap":   {{"../site", "Include"}},
 	"Crawl.state":           {{"../store", "Running"}},

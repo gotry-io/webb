@@ -246,6 +246,58 @@ func TestWhenTheBrowserIsUsed(t *testing.T) {
 	}
 }
 
+// What is asked for with POST is read as the site answers it, and no browser asks again.
+func TestAskingWithPost(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		if r.Method != http.MethodPost {
+			fmt.Fprint(w, "<form>What do you look for?</form>")
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		switch string(body) {
+		case "shell":
+			fmt.Fprint(w, shell)
+		case "half":
+			fmt.Fprint(w, "<p>Loading</p>"+shell)
+		case "no":
+			w.WriteHeader(http.StatusForbidden)
+		default:
+			fmt.Fprintf(w, "<p>%s as %s</p><script></script>", body, r.Header.Get("Content-Type"))
+		}
+	}))
+	defer s.Close()
+	b := &stub{page: "<main>Rendered</main>"}
+	for text, want := range map[string]string{
+		`{"body": "q=a&b=[1]"}`:       "q=a&b=\\[1] as application/x-www-form-urlencoded",
+		`{"body": " {\"q\": [1]}\n"}`: `{"q": \[1]} as application/json`,
+		`{"body": "[3]"}`:             `\[3] as application/json`,
+		`{"body": "3"}`:               "3 as application/x-www-form-urlencoded",
+		`{"body": "{q}"}`:             "{q} as application/x-www-form-urlencoded",
+		`{"method": "POST"}`:          "as application/x-www-form-urlencoded",
+		`{"method": "GET"}`:           "What do you look for?",
+		`{"body": "<a/>", "headers": {"content-type": "text/xml"}}`: "as text/xml",
+	} {
+		page, err := read(t, b, s.URL, rules(t, text))
+		if err != nil || !strings.HasSuffix(page.Markdown, want) || page.Warning != "" {
+			t.Errorf("%s: %+v, %v; want %s", text, page, err, want)
+		}
+	}
+	page, err := read(t, b, s.URL, rules(t, `{"body": "half"}`))
+	if err != nil || page.Markdown != "Loading" || !strings.Contains(page.Warning, "actions") {
+		t.Errorf("a page that seems to need a browser: %+v, %v; want it with a warning", page, err)
+	}
+	if _, err := read(t, b, s.URL, rules(t, `{"body": "shell"}`)); !failure.Is(err, failure.Empty) || !strings.Contains(err.Error(), "actions") {
+		t.Errorf("a page that holds nothing without one: %v", err)
+	}
+	if _, err := read(t, b, s.URL, rules(t, `{"body": "no"}`)); !failure.Is(err, failure.Refused) {
+		t.Errorf("a refusal: %v", err)
+	}
+	if b.shown != 0 {
+		t.Errorf("the browser was used %d times", b.shown)
+	}
+}
+
 // A crawl reads a site's pages plainly once they have proven to be whole without their
 // scripts, and still looks now and then.
 func TestWhatACrawlLearns(t *testing.T) {
@@ -791,6 +843,12 @@ func TestOptions(t *testing.T) {
 		`{"pdf_pages": -1}`:                                           "pdf_pages",
 		`{"browser": "sometimes"}`:                                    "browser",
 		`{"browser": "never", "mobile": true}`:                        "browser",
+
+		`{"method": "PUT", "body": "secret-value"}`:                "method: \"PUT\" is not GET or POST",
+		`{"method": "GET", "body": "secret-value"}`:                "body",
+		`{"body": "secret-value", "browser": "always"}`:            "body: ",
+		`{"method": "POST", "formats": ["screenshot"]}`:            "method: ",
+		`{"body": "` + strings.Repeat("secret-value", 6000) + `"}`: "body: at most 64 KB",
 
 		`{"browser": "never", "actions": [{"click": "a"}]}`:                         "browser",
 		`{"actions": [{"click": "a"}, {}]}`:                                         "actions.1: say what to do",

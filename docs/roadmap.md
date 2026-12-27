@@ -64,7 +64,7 @@ Done when a new user has a page's Markdown a minute after finding the project, a
 - [x] [Import from changedetection.io](design/import.md)
 - [x] [Products](design/products.md): name, price, currency and availability without a rule for each shop
 - [x] A [proxy](design/reading.md#proxies) for a page or a monitor, by name
-- [ ] Requests with a method and a body
+- [x] Requests with [a method and a body](design/reading.md#forms-and-search-apis)
 
 ## M5 Language models
 

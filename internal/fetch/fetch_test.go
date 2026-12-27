@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -179,6 +181,72 @@ func TestRedirects(t *testing.T) {
 	}
 	if got := secret.Load(); got != "" {
 		t.Errorf("the user's header went on to another host: %q", got)
+	}
+}
+
+// What is sent with POST goes to the scheme and host it was for, and on from there as a
+// browser would have it, but for a page that has moved.
+func TestAPageAskedForWithPost(t *testing.T) {
+	saw := func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		fmt.Fprintf(w, "%s %s %q %s", r.Method, r.URL.Path, body, r.Header.Get("Content-Type"))
+	}
+	var elsewhere atomic.Int32
+	other := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		elsewhere.Add(1)
+		saw(w, r)
+	})
+	s := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if to := r.URL.Query().Get("to"); to != "" {
+			status, _ := strconv.Atoi(r.URL.Path[1:])
+			http.Redirect(w, r, strings.Replace(to, "OTHER", other.URL, 1), status)
+			return
+		}
+		saw(w, r)
+	})
+	c, _ := client()
+	send := func(path string) (string, error) {
+		resp, err := c.Get(t.Context(), Request{URL: at(t, s.URL+path), Method: http.MethodPost, Body: "q=lamp", Header: http.Header{"Content-Type": {"text/mine"}}})
+		if err != nil {
+			return "", err
+		}
+		return string(resp.Body), nil
+	}
+	const again, instead = `POST /a "q=lamp" text/mine`, `GET /a "" `
+	for path, want := range map[string]string{
+		"/a": again, "/301?to=/a": again, "/302?to=/a": instead, "/303?to=/a": instead, "/307?to=/a": again, "/308?to=/a": again,
+		"/303?to=OTHER/a": instead, "/302?to=OTHER/a": instead,
+	} {
+		if got, err := send(path); err != nil || got != want {
+			t.Errorf("%s: %q, %v; want %q", path, got, err, want)
+		}
+	}
+	elsewhere.Store(0)
+	for _, path := range []string{"/301?to=OTHER/a", "/307?to=OTHER/a", "/308?to=OTHER/a"} {
+		if _, err := send(path); !failure.Is(err, failure.HTTPError) || !strings.Contains(err.Error(), other.URL+"/a") || elsewhere.Load() != 0 {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+}
+
+// A 302 that changes only the scheme or the host is the page's right address, and not that
+// of the answer.
+func TestWhereAPostGoesOn(t *testing.T) {
+	for _, test := range []struct {
+		status   int
+		from, to string
+		again    bool
+	}{
+		{302, "http://example.com/search?a=1", "https://example.com/search?a=1", true},
+		{302, "https://example.com/search", "https://www.example.com/search", true},
+		{302, "https://example.com/search", "https://example.com/search", false},
+		{302, "https://example.com/search", "https://example.com/search?id=7", false},
+		{303, "http://example.com/search", "https://example.com/search", false},
+		{301, "https://example.com/search", "https://example.com/search/", true},
+	} {
+		if got := moved(at(t, test.from), at(t, test.to), test.status); got != test.again {
+			t.Errorf("%+v: %v", test, got)
+		}
 	}
 }
 
@@ -421,6 +489,10 @@ func TestAConnectionThatFailsIsTriedOnceMore(t *testing.T) {
 	c, _ := client()
 	if resp, err := c.Get(t.Context(), Request{URL: at(t, s.URL)}); err != nil || string(resp.Body) != "ok" {
 		t.Errorf("%v, %v", resp, err)
+	}
+	asked.Store(0)
+	if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL), Method: http.MethodPost, Body: "a"}); !failure.Is(err, failure.Network) || asked.Load() != 1 {
+		t.Errorf("a POST was sent %d times: %v", asked.Load(), err)
 	}
 	s.Close()
 	if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL)}); !failure.Is(err, failure.Network) {

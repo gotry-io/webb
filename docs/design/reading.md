@@ -19,7 +19,7 @@ One page is read for an address and options, and gives formats, [values and entr
 | `refused`, `challenge`, `http_error` or `network` | Chromium tries once. If it fails too, the first failure is reported |
 | any other failure | that is the answer |
 
-An option that needs Chromium ([`actions`](actions.md), `wait_for`, `wait`, `mobile`, `viewport`, a screenshot) skips the plain request, and so do `always` and a [session](sessions.md#what-a-session-is) that is kept in the browser's local storage. `never` does without Chromium, and so does `auto` where none is found; a page that is empty until its scripts ran then carries a warning.
+An option that needs Chromium ([`actions`](actions.md), `wait_for`, `wait`, `mobile`, `viewport`, a screenshot) skips the plain request, and so do `always` and a [session](sessions.md#what-a-session-is) that is kept in the browser's local storage. `never` does without Chromium, and so does `auto` where none is found, and for [what is asked for with POST](#forms-and-search-apis); a page that is empty until its scripts ran then carries a warning.
 
 In a crawl, a site whose last five pages held the same both ways, the text within 2 % and each value and entry, is read plainly from then on, but for one page in ten. When that one differs, its pages are read both ways again. A [monitor](monitoring.md#what-is-compared) reads each page both ways every time.
 
@@ -39,7 +39,7 @@ When Chromium fails, and the plain answer holds what was asked for, that is give
 
 - **Identity:** `User-Agent: Mozilla/5.0 (compatible; webb/<version>; +https://github.com/gotry-io/webb)`. In Chromium, `webb/<version>` follows the browser's own, whatever part of the page asks: a frame, a window it opens, a worker. `headers` in the options are sent to the scheme and host the page's address names, and not on to others after a redirect. In Chromium, they go with what the pages of this host ask of it. A page of another host, to which the first one led, asks there as anybody would. A [session](sessions.md#where-it-is-sent) goes to the hosts it names, and no others.
 - **Spacing:** requests to one host start at least 250 ms apart. A crawl keeps its [`delay`, and the site's `Crawl-delay`](crawling.md#order-and-limits), between its pages. After `429` or `503` with `Retry-After`, the host is left alone until then, for at most 7 days, whether a plain request or Chromium was told so. A request that has the time waits for it; one that has not is `rate_limited` at once, with `retry_at`. One that is given up while it waits has no turn, and those behind it move up.
-- **Retries:** a connection that failed before an answer came is tried once more. An answer is never asked for again.
+- **Retries:** a connection that failed before an answer came is tried once more, but for [a POST](#forms-and-search-apis), which the site may have acted on. An answer is never asked for again.
 - **Limits:** 10 redirects, 32 MB of body, 60 seconds for the whole page unless `timeout` says otherwise, and [what is made of the page](#limits). In a crawl or a monitor, waiting for Chromium while it shows other pages is not part of it: a page is not slow because webb is busy. Whoever asks for one page over the API waits for the answer, so there it is. A `robots.txt` or a sitemap has 60 seconds too.
 - **Addresses:** [ADR 0006](../adr/0006-addresses-it-may-reach.md).
 - **Language:** `languages` sets `Accept-Language`.
@@ -65,6 +65,28 @@ WEBB_PROXY_HOME='socks5://192.168.1.20:1080'
 - **On the command line,** `--proxy` takes an address or a name. With `webb monitor add`, it is a name that the server knows.
 
 What comparable tools do, by their documentation in December 2026: changedetection.io keeps its proxies in a file or its settings, and a watch or a group chooses one by name. Crawl4AI and Zyte take an address in each request, and Crawl4AI also a list of them to rotate through when a page is refused. Firecrawl chooses among its own.
+
+### Forms and search APIs
+
+The answer to a form or a search API has no address of its own when it is asked for with POST. `body` holds what to send:
+
+```json
+{"url": "https://example.com/search", "body": "q=desk+lamp&sort=price"}
+{"url": "https://api.example.com/search", "body": "{\"query\": \"desk lamp\"}"}
+```
+
+- **A request with a `body` is a POST,** and `"method": "POST"` sends one without. The body has up to 64 KB, and is sent as it is written.
+- **What kind it is** is said for it: `application/json` when it is an object or a list of JSON, and else `application/x-www-form-urlencoded`, as a form sends it. A `Content-Type` in the `headers` goes before.
+- **It is for what may be sent again and again.** A POST can also order, book, vote or write to somebody, and webb does not see the difference. It is sent with each reading: by a monitor at every check, once more before a change is told, and again after a failure or a restart. A search is made for that.
+- **There is GET and POST, and no other method.** PUT, PATCH and DELETE are there to change something, and HEAD and OPTIONS bring no page.
+- **When the answer leads elsewhere,** after 302 or 303, webb asks for that address with GET, as browsers do: many sites put the result of a form there. After 301, 307 and 308 the page itself has moved, and the same is sent to its new address. (Browsers ask with GET after a 301 as well, and show the form again.)
+- **The body goes to the scheme and host that the address names,** as the `headers` do. A page that has moved to another is an `http_error` that says where it is now, and so is a 302 that changes nothing else, as from `http` to `https`.
+- **A connection that failed is not tried again** by the same reading, since the site may have had the request.
+- **It is read without Chromium,** which opens addresses. A page whose content its scripts build has a warning, or is `empty`. For such a one, open the form's page and send it there, with the [`actions`](actions.md) `fill` and `click`. An option that needs Chromium is refused beside a body.
+- **In a crawl it is for `urls`,** each of which is sent the same. A site is read by its links, which are followed with GET.
+- **A body can hold a key or a password.** It is treated as the values of headers are: no answer, message or log has it.
+
+What comparable tools do, by their documentation in December 2026: changedetection.io sends GET, POST, PUT or DELETE with a body of up to 5,000 characters, without a browser. urlwatch takes a method and data, Zyte both for its requests without a browser only. Firecrawl's scrape has neither.
 
 ## Chromium
 

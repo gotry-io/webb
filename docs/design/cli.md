@@ -280,7 +280,7 @@ A mistake is said as it was typed, with what was probably meant when that is pla
 
 Options have the API's names, defaults and [meaning](api.md), in the form of the command line: `include_paths` is `--include-paths`. Lists are given by repeating the option, and lists of plain words with commas too: `--formats markdown,links`.
 
-- of a page: `--formats`, `--content main|all`, `--include`, `--exclude`, `--include-lines`, `--exclude-lines`, `--browser auto|always|never`, [`--actions`](actions.md), `--wait-for`, `--wait`, `--mobile`, `--viewport 1280x800`, `--full-page`, `--inline-images`, `--pdf-pages`, [`--headers "Name: value"`](#secrets), `--session`, `--languages`, `--insecure`, `--timeout`.
+- of a page: `--formats`, `--content main|all`, `--include`, `--exclude`, `--include-lines`, `--exclude-lines`, `--browser auto|always|never`, [`--actions`](actions.md), `--wait-for`, `--wait`, `--mobile`, `--viewport 1280x800`, `--full-page`, `--inline-images`, `--pdf-pages`, [`--body`, `--method`](reading.md#forms-and-search-apis), [`--headers "Name: value"`](#secrets), `--session`, `--languages`, `--insecure`, `--timeout`.
 - of a page's [product](products.md), and its [values and entries](extraction.md): `--product`, `--fields`, `--entries`.
 - of what a [language model](language-models.md) makes of a page: `--ask`, `--summary`.
 - which addresses belong: `--scope path|host|domain`, `--external-links`, `--include-paths`, `--exclude-paths`, `--match-full-url`, `--sitemap include|only|skip`, `--ignore-query`.
@@ -340,5 +340,6 @@ pass show example-key | webb scrape https://api.example.com/orders --headers @-
 ```
 
 - These are `--headers`, with a `Name: value` on each line, and `--actions`, for the password that `fill` types.
+- `--body @query.json` sends the whole file, without the line break at its end.
 - The token is read from `WEBB_TOKEN` only, and a language model's key from `WEBB_MODEL_KEY`.
 - A proxy with a password is given in `WEBB_PROXY` or [by name](reading.md#proxies), a login as [a file or a name](#a-login), and a destination by [its name](notifications.md#secrets).

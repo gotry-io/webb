@@ -29,12 +29,13 @@ monitors:
     - page has 'In stock'
 
   # Example Search
-  # NOT WATCHED. method: changedetection.io sends POST here, and webb asks with GET
+  # NOT WATCHED. webdriver_js_execute_code: webb runs no scripts, and without this one the page may be another. page.actions click, type and scroll
   #example-search:
   #  urls:
   #  - https://example.com/search
   #  page:
   #    content: all
+  #    browser: always
   #  schedule: every 3h
 ```
 
@@ -56,7 +57,7 @@ A watch that cannot be read is named on standard error and at the top of the fil
 
 1. **Nothing is dropped without a word.** An option comes over with the same meaning, or a comment at the monitor names it, says what is different and what to do. Where that is so for all monitors, it is said once at the top. An option that webb does not know, from a plugin or a later version, is named too.
 2. **Rather too much than silence.** Where webb cannot say something as narrowly, the monitor compares more: a filter that has no counterpart is left out and the whole page compared. A message too many is noticed and put right. One that never comes is not.
-3. **What would watch something else is not watched.** A form that is sent with POST, or a page behind steps that webb cannot do, has no monitor that could stand in for it. Such a one is written as comments, whole, with the reason: nothing is lost, and it is one edit away from being used. Left out, it would have to be looked for in the old program. Written as if it worked, it would be silent about what it was made for.
+3. **What would watch something else is not watched.** A page behind a script of its user's, or behind steps that webb cannot do, has no monitor that could stand in for it. Such a one is written as comments, whole, with the reason: nothing is lost, and it is one edit away from being used. Left out, it would have to be looked for in the old program. Written as if it worked, it would be silent about what it was made for.
 4. **No secret is printed,** see [below](#secrets).
 
 What webb itself would refuse is written as comments too, with what webb says of it. So the file can be applied once the server knows its [destinations](#destinations) and, where one is asked, a [language model](#a-language-model), and what is [secret](#secrets) is filled in.
@@ -74,7 +75,7 @@ A command that writes to the server at once, as Miniflux takes a list of feeds a
 | `url` | `urls` | With a user name in it, an `Authorization` header to be filled in. With `{{ }}` or `{% %}`, not watched: webb's addresses are fixed. A host of a private network: said, with the option the server needs |
 | `source:` before the address | not watched | changedetection.io compares the HTML there, and webb what a reader sees |
 | `title`, `page_title`, `tags` | a comment | `title` is also the [name](#names) |
-| `method`, `body` | not watched, unless it is a GET without a body | |
+| `method`, `body` | [`method`, `body`](reading.md#forms-and-search-apis) | `…` for the [body](#secrets). PUT and DELETE, a body with GET or with `{{ }}`, and either beside a browser: not watched |
 | `headers`, also those of the settings and in `headers.txt` | `headers` | Names, and `…` for the [values](#secrets) |
 | `fetch_backend` | `browser: always` for a browser, `never` for a plain request where the settings have a browser, and else webb's own choice | Which browser: said. webb has one for all |
 | `proxy` | [`proxy`](reading.md#proxies) | By a [name](#proxies). A page that goes without the proxy of the others: said |
@@ -209,11 +210,11 @@ A selector without a counterpart has the same effect: the monitor is not watched
 
 A backup holds the password and the tokens of its server, those in notification addresses, headers with cookies, and what is typed into forms. The file is made to be kept in Git. So:
 
-- **Headers** and what `fill` types stand as `…`. webb [refuses a file](cli.md#the-commands) in which one still does, and names it. A few whose values are no secrets are written out, such as `Accept-Language` and `User-Agent`.
+- **Headers,** the body of a request and what `fill` types stand as `…`. webb [refuses a file](cli.md#the-commands) in which one still does, and names it. A few whose values are no secrets are written out, such as `Accept-Language` and `User-Agent`.
 - **A login** that is a cookie or is typed ends with the old program. [`webb session login`](sessions.md) makes one that webb renews, and the top of the file says so where a watch has either.
 - **Notification addresses** are not printed, only their kind.
 - **Addresses of pages:** a user name and password are taken out. A parameter whose name says that it is a secret, such as `token` or `api_key`, stands as `…`, which webb refuses in an address, and the monitor is written as comments until it is filled in. webb cannot know every secret in an address, and the top of the file asks to look through them.
-- **Not shown, only named:** the body of a request, scripts, and the text of messages.
+- **Not shown, only named:** scripts, and the text of messages.
 - **Proxies** stand by their names.
 - The settings are read by name. Its password, its tokens and the keys of language models are not among them.
 

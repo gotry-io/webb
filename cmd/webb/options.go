@@ -63,13 +63,9 @@ func (s *secret) Set(text string) error {
 		*s = append(*s, text)
 		return nil
 	}
-	read := func() ([]byte, error) { return os.ReadFile(name) }
-	if name == "-" {
-		read = func() ([]byte, error) { return io.ReadAll(os.Stdin) }
-	}
-	all, err := read()
+	all, err := held(name)
 	if err != nil {
-		return plainly(err)
+		return err
 	}
 	for line := range strings.Lines(string(all)) {
 		if line = strings.TrimRight(line, "\r\n"); strings.TrimSpace(line) != "" {
@@ -77,6 +73,33 @@ func (s *secret) Set(text string) error {
 		}
 	}
 	return nil
+}
+
+// A whole is an option that may hold a secret, too, and is given once: with "@" and a file's
+// name, or "@-", it is all that stands there but for the line break at the end.
+type whole string
+
+func (w *whole) String() string { return "" }
+
+func (w *whole) Set(text string) error {
+	name, ok := strings.CutPrefix(text, "@")
+	if !ok {
+		*w = whole(text)
+		return nil
+	}
+	all, err := held(name)
+	*w = whole(strings.TrimSuffix(strings.TrimSuffix(string(all), "\n"), "\r"))
+	return err
+}
+
+// held is what a file holds, or standard input for "-".
+func held(name string) (all []byte, err error) {
+	if name == "-" {
+		all, err = io.ReadAll(os.Stdin)
+	} else {
+		all, err = os.ReadFile(name)
+	}
+	return all, plainly(err)
 }
 
 // plainly is why a file could not be read, without its name.
@@ -344,6 +367,8 @@ func (c *call) page(more ...func(*scrape.Options) error) func() (scrape.Options,
 	f.BoolVar(&o.FullPage, "full-page", false, "take the screenshot of the whole page, not of the window")
 	f.BoolVar(&o.InlineImages, "inline-images", false, "keep in the Markdown the images whose data the page itself holds")
 	f.IntVar(&o.PDFPages, "pdf-pages", 0, "read only this `number` of pages of a PDF")
+	f.Var((*whole)(&o.Body), "body", "ask with POST and send this `text`, a form's fields as in \"q=lamp&sort=price\" or JSON; @file sends a file. Only for what may be sent again and again, such as a search: a monitor sends it with every check")
+	f.StringVar(&o.Method, "method", "", "ask with this `method`: POST, without a body")
 	f.Var(&headers, "headers", "send a `\"Name: value\"`; may be repeated, and @file gives one a line")
 	f.StringVar(&o.Session, "session", "", "read as who is logged in by this `session`: its file, or the name the server has for it with monitor add")
 	f.Var(&languages, "languages", "ask for the page in this `language`, such as de-DE; several with commas")

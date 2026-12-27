@@ -18,9 +18,11 @@ const hidden = "…"
 // typed is what an action types, by its place in a definition.
 var typed = regexp.MustCompile(`^/page/actions/\d+/with$`)
 
-// secret says whether a place in a definition may hold a secret: the values of headers,
-// and what actions type.
-func secret(at string) bool { return strings.HasPrefix(at, "/page/headers/") || typed.MatchString(at) }
+// secret says whether a place in a definition may hold a secret: the values of headers, a
+// request's body, and what actions type.
+func secret(at string) bool {
+	return at == "/page/body" || strings.HasPrefix(at, "/page/headers/") || typed.MatchString(at)
+}
 
 // Show is a monitor's definition as it was written, without what may be secret in it, and
 // what is secret in a destination.

@@ -1,8 +1,10 @@
 package scrape
 
 import (
+	"encoding/json/jsontext"
 	"maps"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -26,6 +28,12 @@ const (
 	Auto   Mode = "auto"
 	Always Mode = "always"
 	Never  Mode = "never"
+)
+
+// The methods a page is asked for with.
+const (
+	Get  = "GET"
+	Post = "POST"
 )
 
 // The formats.
@@ -52,6 +60,7 @@ const (
 	maxTimeout     = 5 * time.Minute
 	maxWait        = time.Minute
 	maxSelectors   = 100
+	maxBody        = 64 << 10
 )
 
 // A Viewport is the size of the browser's window, in CSS pixels.
@@ -77,7 +86,9 @@ type Options struct {
 	Viewport     *Viewport         `json:"viewport"`
 	FullPage     bool              `json:"full_page"`
 	InlineImages bool              `json:"inline_images"`
-	PDFPages     int               `json:"pdf_pages"` // all when 0
+	PDFPages     int               `json:"pdf_pages"`       // all when 0
+	Method       string            `json:"method,omitzero"` // GET when empty, and POST with a body
+	Body         string            `json:"body,omitzero"`
 	Headers      map[string]string `json:"headers"`
 	Session      string            `json:"session,omitzero"` // the login the page is read with
 	Proxy        string            `json:"proxy,omitzero"`   // the name of the one it is read through
@@ -113,6 +124,7 @@ func Defaults() Options {
 func (o Options) Asking() Options {
 	a := Defaults()
 	a.Browser, a.Actions, a.WaitFor, a.Wait, a.Mobile, a.Viewport = o.Browser, o.Actions, o.WaitFor, o.Wait, o.Mobile, o.Viewport
+	a.Method, a.Body = o.Method, o.Body
 	a.Headers, a.Session, a.Proxy, a.Languages, a.Insecure = o.Headers, o.Session, o.Proxy, o.Languages, o.Insecure
 	if o.wants(Screenshot) {
 		a.Formats, a.FullPage, a.Include, a.Exclude = []string{Screenshot}, o.FullPage, o.Include, o.Exclude
@@ -201,6 +213,16 @@ func (o *Options) Compile() error {
 	if o.Browser == Never && o.needsBrowser() {
 		return invalid("browser: a screenshot, actions, wait_for, wait, mobile and viewport need the browser")
 	}
+	switch {
+	case o.Method != "" && o.Method != Get && o.Method != Post:
+		return invalid("method: %q is not GET or POST; webb reads, and others change something or bring no page", o.Method)
+	case o.Body != "" && o.Method == Get:
+		return invalid("body: this is sent with POST, and method says GET")
+	case len(o.Body) > maxBody:
+		return invalid("body: at most %d KB", maxBody>>10)
+	case o.Posted() != "" && (o.Browser == Always || o.needsBrowser()):
+		return invalid("%s: a POST is sent without the browser, which another of the options needs; to send a form in it, read the form's page, with actions that fill it in and click", o.Posted())
+	}
 	if len(o.Include)+len(o.Exclude) > maxSelectors {
 		return invalid("include and exclude: at most %d selectors", maxSelectors)
 	}
@@ -250,10 +272,32 @@ func (o *Options) needsBrowser() bool {
 	return o.wants(Screenshot) || len(o.Actions) > 0 || o.WaitFor != "" || o.Wait > 0 || o.Mobile || o.Viewport != nil
 }
 
-func (o *Options) header() http.Header {
-	h := http.Header{}
-	for name, value := range o.Headers {
-		h.Set(name, value)
+// Posted is the name of the option that has the page asked for with POST, empty for GET.
+func (o *Options) Posted() string {
+	switch {
+	case o.Body != "":
+		return "body"
+	case o.Method == Post:
+		return "method"
 	}
-	return h
+	return ""
+}
+
+// request is how the page is asked for, without a browser.
+func (o *Options) request(u *url.URL) fetch.Request {
+	r := fetch.Request{URL: u, Header: http.Header{}, Languages: o.Languages, Insecure: o.Insecure}
+	if o.Posted() != "" {
+		r.Method, r.Body = Post, o.Body
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if text := jsontext.Value(o.Body); (text.Kind() == '{' || text.Kind() == '[') && text.IsValid() {
+			r.Header.Set("Content-Type", "application/json")
+		}
+	}
+	for name, value := range o.Headers {
+		r.Header.Set(name, value)
+	}
+	if o.visit != nil {
+		r.Session = o.visit
+	}
+	return r
 }

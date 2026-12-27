@@ -157,7 +157,11 @@ func (r *Reader) Close() { r.documents.Close() }
 // patience is how long Chromium may take for a page of which there is a plain reading.
 const patience = 30 * time.Second
 
-const noBrowser = "no Chrome or Chromium was found; install one, or name it with --browser-path"
+// Why a page is read without Chromium.
+const (
+	noBrowser = "no Chrome or Chromium was found; install one, or name it with --browser-path"
+	posted    = "what is sent with POST is sent without one; read the form's page, with actions that fill it in and click"
+)
 
 // Read reads the page at an address with options that were compiled.
 func (r *Reader) Read(ctx context.Context, at string, o Options) (*Page, error) {
@@ -238,21 +242,24 @@ func (r *Reader) read(all context.Context, u *url.URL, o Options) (page *Page, e
 		defer func() { r.leaves(all, o.visit, page, err) }()
 		stores = o.Browser == Auto && o.visit.Stores(u)
 	}
-	if o.Browser == Always || o.needsBrowser() || stores && r.browser != nil {
+	without := "" // why there is no browser for it
+	switch {
+	case r.browser == nil:
+		without = noBrowser
+	case o.Posted() != "":
+		without = posted
+	}
+	if o.Browser == Always || o.needsBrowser() || stores && without == "" {
 		if r.browser == nil {
 			return nil, failure.New(failure.Browser, "this needs a browser, and %s", noBrowser)
 		}
 		return r.show(all, u, o)
 	}
-	ask := fetch.Request{URL: u, Header: o.header(), Languages: o.Languages, Insecure: o.Insecure}
-	if o.visit != nil {
-		ask.Session = o.visit
-	}
-	resp, err := client.Get(ctx, ask)
+	resp, err := client.Get(ctx, o.request(u))
 	if o.visit != nil {
 		err = welcome(o.visit, u, resp, err)
 	}
-	may := o.Browser == Auto && r.browser != nil
+	may := o.Browser == Auto && without == ""
 	if err != nil {
 		if may && failure.Is(err, failure.Refused, failure.Challenge, failure.HTTPError, failure.Network, failure.Session) {
 			if o.visit != nil && unwelcome(err) {
@@ -271,17 +278,17 @@ func (r *Reader) read(all context.Context, u *url.URL, o Options) (page *Page, e
 	}
 	page, plain, err := r.document(ctx, u.String(), resp, nil, o)
 	if page != nil && stores {
-		page.warn("the session has local storage for this page too, which only a browser can use, and " + noBrowser)
+		page.warn("the session has local storage for this page too, which only a browser can use, and " + without)
 	}
 	switch {
 	case !plain.Scripts && !plain.Frames || o.Browser == Never:
 		return page, err
 	case !may:
 		if page != nil && plain.Shell {
-			page.warn("the page seems to need a browser to show its content, and " + noBrowser)
+			page.warn("the page seems to need a browser to show its content, and " + without)
 		}
 		if f := failure.Of(err); f != nil && f.Code == failure.Empty {
-			f.Add("; a browser may show what is missing, and " + noBrowser)
+			f.Add("; a browser may show what is missing, and " + without)
 		}
 		return page, err
 	}

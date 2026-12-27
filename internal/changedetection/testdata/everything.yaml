@@ -49,8 +49,8 @@ monitors:
 
   # the watch 22222222-2222-4222-8222-222222222222
   # NOT WATCHED. url: a parameter of it has the name of a secret, and its value is not shown. Fill it in where … stands, if the file is kept where it may
-  # NOT WATCHED. method: changedetection.io sends POST here, and webb asks with GET
   # url: the user name and the password in it are taken out. The header Authorization takes them: Basic, a space, and name:password in base64
+  # body: fill in what changedetection.io sends. It may be secret and is not shown
   # headers: fill in Authorization. What was there may be secret and is not shown
   # notification_body is left out: webb writes its messages itself, with the difference in them
   # sort_text_alphabetically is left out: webb compares lines where they stand. A line that only moved is no change for it
@@ -59,6 +59,7 @@ monitors:
   #  - https://example.com/search?q=lamp&api_key=…#token=…
   #  page:
   #    content: all
+  #    body: …
   #    headers:
   #      Accept-Language: de
   #      Authorization: …

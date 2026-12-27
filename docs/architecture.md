@@ -33,7 +33,7 @@ webb is one executable. It reads a page or a site when asked, and, as a server, 
 3. **One way to read.** A command, an API request, a crawl and a monitor read a page through the same code with the same options.
 4. **webb does not hide.** It names itself and evades nothing ([ADR 0005](adr/0005-honest-client.md)).
 5. **Everything has a bound.** Bodies, pages, redirects, queues, time and stored history each have a limit. Reaching one is reported, never silent.
-6. **Secrets stay secret.** Tokens, passwords, sessions and the headers a user sends never appear in logs, errors, results or notifications.
+6. **Secrets stay secret.** Tokens, passwords, sessions and the headers and bodies a user sends never appear in logs, errors, results or notifications.
 
 ## Storage
 

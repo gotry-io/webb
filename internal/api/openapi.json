@@ -1769,6 +1769,17 @@
             "default": 0,
             "description": "Read only so many pages of a PDF, from the first. 0 is for all of them"
           },
+          "body": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "What to send with the request, which it makes [a POST](https://github.com/gotry-io/webb/blob/main/docs/design/reading.md#forms-and-search-apis): a form's fields, as in `q=lamp&sort=price`, or JSON. Only for what may be sent again and again, such as a search, and never an order or a message: a monitor sends it with every check. It never appears in an answer",
+            "examples": ["q=lamp&sort=price"]
+          },
+          "method": {
+            "type": "string",
+            "enum": ["GET", "POST"],
+            "description": "`\"POST\"` without a `body`. A request with one is a POST, and one that names neither a GET"
+          },
           "headers": {
             "type": "object",
             "additionalProperties": {"type": "string"},

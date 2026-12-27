@@ -66,7 +66,7 @@ A crawl's options, the addresses it knows and the pages it has read are stored a
 - A server can be ended suddenly by a page it reads, one that takes all of its memory for example. A page whose reading was cut short so twice in a row is not read a third time: it fails with `internal`, and the crawl goes on. The next crawl or check that comes to it tries it again.
 - A crawl can be read for 24 hours after it ended, and is then deleted.
 - Who waits for its end [is told](#its-end).
-- The `headers` among its options may hold a secret. The options are stored for as long as it runs and deleted when it ends, and are gone from the files of the [data directory](../architecture.md#storage) within ten minutes.
+- The `headers` and the `body` among its options may hold a secret. The options are stored for as long as it runs and deleted when it ends, and are gone from the files of the [data directory](../architecture.md#storage) within ten minutes.
 
 ### Its end
 

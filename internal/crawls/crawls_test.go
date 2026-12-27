@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -287,11 +288,28 @@ func TestAListOfPages(t *testing.T) {
 
 // What only pages that are named can be asked for with holds until they are read.
 func TestAListThatSendsSomething(t *testing.T) {
-	at, s := newSite(t, 0), newStore(t)
+	var mu sync.Mutex
+	var sent []string
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		defer mu.Unlock()
+		sent = append(sent, r.Method+" "+r.URL.Path+" "+string(body))
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, "<p>Found")
+	}))
+	t.Cleanup(origin.Close)
+	s := newStore(t)
 	r, g := gated(t, s)
 	close(g.open)
 	c := crawl(t, r, func(q *site.Request) {
-		q.URLs, q.Page.Actions = []string{at}, []scrape.Action{{Fill: "#q", With: "lamp"}}
+		q.URLs, q.Page.Body, q.Concurrency = []string{origin.URL + "/a", origin.URL + "/b"}, "q=lamp", 1
+	})
+	if c = until(t, s, c.ID, ended); c.State != store.Completed || c.Read != 2 || strings.Join(sent, ", ") != "POST /a q=lamp, POST /b q=lamp" {
+		t.Errorf("%+v: %q", c, sent)
+	}
+	c = crawl(t, r, func(q *site.Request) {
+		q.URLs, q.Page.Actions = []string{origin.URL}, []scrape.Action{{Fill: "#q", With: "lamp"}}
 	})
 	if c = until(t, s, c.ID, ended); c.State != store.Completed || c.Failed != 1 { // there is no browser
 		t.Errorf("%+v", c)

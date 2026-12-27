@@ -54,7 +54,7 @@ func TestImportFromChangedetection(t *testing.T) {
 		"11111111-1111-4111-8111-111111111111/watch.json": `{"date_created": 1, "url": "` + site.URL + `/pro", "title": "Pro", "llm_intent": "a lower price", "include_filters": ["//p[1]"], "trigger_text": ["$20"], "text_should_not_be_present": ["Sold out"], "ignore_text": ["Updated"]}`,
 		"22222222-2222-4222-8222-222222222222/watch.json": `{"date_created": 2, "url": "` + site.URL + `/basic", "title": "Basic", "extract_text": ["/[0-9]+/"], "conditions": [{"field": "extracted_number", "operator": "<", "value": "15"}], "include_filters": ["p"],
 			"time_between_check": {"minutes": 30}, "time_between_check_use_default": false, "time_schedule_limit": {"enabled": true, "monday": {"enabled": true, "start_time": "08:00", "duration": {"hours": "10", "minutes": "30"}}}}`,
-		"33333333-3333-4333-8333-333333333333/watch.json": `{"date_created": 3, "url": "` + site.URL + `/form", "title": "Form", "method": "POST", "headers": {"Cookie": "hush"}}`,
+		"33333333-3333-4333-8333-333333333333/watch.json": `{"date_created": 3, "url": "` + site.URL + `/form", "title": "Form", "method": "PUT", "headers": {"Cookie": "hush"}}`,
 	}
 	out, errs, status := webb("import", "changedetection", backup(t, files))
 	want := `2 monitors, 1 with something left out: look for "left out" in the file.
@@ -79,7 +79,7 @@ Next: read the file, set WEBB_NOTIFY_NTFY, WEBB_MODEL_URL, WEBB_MODEL for the se
 	}
 
 	// What is to be filled in keeps the file from being applied.
-	files["33333333-3333-4333-8333-333333333333/watch.json"] = `{"url": "` + site.URL + `/form", "title": "Form", "headers": {"Cookie": "hush"}}`
+	files["33333333-3333-4333-8333-333333333333/watch.json"] = `{"url": "` + site.URL + `/form", "title": "Form", "method": "POST", "body": "hush"}`
 	files["22222222-2222-4222-8222-222222222222/watch.json"] = `{"url": hush`
 	out, errs, status = webb("import", "changedetection", backup(t, files))
 	want = `2 monitors.
@@ -90,7 +90,7 @@ webb: could not read the watch 22222222-2222-4222-8222-222222222222: it is not v
 		t.Errorf("one that cannot be read: %d\n%s\nwant\n%s", status, errs, want)
 	}
 	name = written(t, "monitors.yaml", out)
-	if _, errs, status := webb("monitor", "apply", name, "--dry-run"); status != mistaken || !strings.Contains(errs, ": form: page.headers.Cookie: … stands for a value") {
+	if _, errs, status := webb("monitor", "apply", name, "--dry-run"); status != mistaken || !strings.Contains(errs, ": form: page.body: … stands for a value") {
 		t.Errorf("not filled in: %d, %s", status, errs)
 	}
 	for _, args := range [][]string{{"import"}, {"import", "changedetection"}, {"import", "other"}, {"import", "changedetection", name}, {"import", "changedetection", name + ".zip"}} {

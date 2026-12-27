@@ -141,6 +141,8 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
 | `full_page` | `false` | Take the [screenshot](screenshots.md#taking-one) of the whole page, up to 20,000 pixels high, and not of the window |
 | `inline_images` | `false` | Keep in the Markdown the images whose data the page itself holds |
 | `pdf_pages` | `0`: all | Read only so many pages of a PDF, from the first |
+| `body` | | What to send with the request, which it makes [a POST](reading.md#forms-and-search-apis): a form's fields, as in `q=lamp&sort=price`, or JSON. Only for what may be sent again and again, such as a search, and never an order or a message: a monitor sends it with every check |
+| `method` | | `"POST"` without a `body`. A request with one is a POST, and one that names neither a GET |
 | `headers` | | Headers to send with the page's request |
 | `session` | | Read the page as the user of this [session](sessions.md) |
 | `proxy` | | Read the page through the [proxy](reading.md#proxies) that the server's environment holds under this name |
@@ -290,7 +292,7 @@ The answer, and that of `GET`, is the monitor as it was written, without the val
 - `pages` counts those it holds, and `failing` those of them that could not be read the last time. `error` is why a site could not be read at all.
 - `undelivered` lists the destinations that could not be told the last time, each with `to`, the `error`, and `next_try_at`.
 
-The names of headers are shown with `…` for their values, and so is what [actions](actions.md) type, and destinations [without their secrets](notifications.md#secrets). A definition that holds this mark in one of these places, or in an address, is refused, so that one that was shown is not written back without its secrets.
+The names of headers are shown with `…` for their values, and so are the `body` and what [actions](actions.md) type, and destinations [without their secrets](notifications.md#secrets). A definition that holds this mark in one of these places, or in an address, is refused, so that one that was shown is not written back without its secrets.
 
 The answer to a `PUT` also says its `outcome`: `created`, `changed`, or `unchanged` when the monitor says the same already, in whatever order.
 

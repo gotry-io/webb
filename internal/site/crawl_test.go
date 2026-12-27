@@ -754,6 +754,8 @@ func TestOptions(t *testing.T) {
 		`{"page": {"formats": ["pdf"]}}`:         "formats",
 		`{"page": {"formats": ["raw"], "a": 1}}`: `"page.a"`,
 		`{"page": {"actions": [{"press": "Tab"}, {"fill": "#q", "with": "a"}]}}`: "actions.1.fill",
+		`{"page": {"body": "q=a"}}`:    "body: ",
+		`{"page": {"method": "POST"}}`: "method: ",
 	} {
 		o := Defaults()
 		err := wire.Read([]byte(text), &o)
