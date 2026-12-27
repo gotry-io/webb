@@ -81,7 +81,7 @@ var forms = map[string]form{
 	"Page":            {scrape.Document{}, false},
 	"Listing":         {site.Listing{}, false},
 	"Crawl":           {crawls.Standing{}, false},
-	"UnreadPage":      {lost{}, false},
+	"UnreadPage":      {scrape.Unread{}, false},
 	"Monitor":         {watching{}, false},
 	"MonitorTrial":    {trial{}, false},
 	"TrialReading":    {monitors.Reading{}, false},

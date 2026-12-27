@@ -12,8 +12,10 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/gotry-io/webb/internal/address"
+	"github.com/gotry-io/webb/internal/clock"
 	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/model"
@@ -79,6 +81,7 @@ func scrapePages(ctx context.Context, c *call) error {
 	}
 	apart := len(parts) == 1 && slices.Contains([]string{scrape.Markdown, scrape.HTML, scrape.Raw, scrape.Links, summaryPart}, parts[0])
 	var file *os.File
+	var waiting []scrape.Unread // for the file
 	wrong, first := false, true
 	for _, at := range args {
 		got, err := reads.Read(ctx, at, o)
@@ -88,6 +91,15 @@ func scrapePages(ctx context.Context, c *call) error {
 		if err != nil {
 			c.tell(at, err)
 			wrong = true
+			switch lost := unread(at, err); {
+			case !*asJSON:
+			case *output != "" && file == nil:
+				waiting = append(waiting, lost)
+			default:
+				if err := writeJSON(c.out, lost); err != nil {
+					return err
+				}
+			}
 			continue
 		}
 		if got.Warnings != nil {
@@ -104,6 +116,11 @@ func scrapePages(ctx context.Context, c *call) error {
 			}
 			defer file.Close()
 			c.out = file
+			for _, lost := range waiting {
+				if err := writeJSON(c.out, lost); err != nil {
+					return err
+				}
+			}
 		}
 		if apart && !first {
 			fmt.Fprintln(c.out)
@@ -125,6 +142,15 @@ func scrapePages(ctx context.Context, c *call) error {
 }
 
 func (c *call) tell(url string, err error) { fmt.Fprintf(c.err, "webb: %s: %v\n", url, err) }
+
+// unread is a page or file that has just failed, for a program.
+func unread(at string, err error) scrape.Unread {
+	why := failure.Of(err)
+	if why == nil { // of a file that cannot be opened
+		why = failure.New(failure.InvalidRequest, "%w", err)
+	}
+	return scrape.Unread{URL: at, ReadAt: clock.System{}.Now().UTC().Truncate(time.Millisecond), Error: why}
+}
 
 // tellCut says that a model has not seen all of a page.
 func (c *call) tellCut(url string, said *model.Said) {
@@ -276,12 +302,10 @@ func (p *printer) Read(r site.Result) error {
 	switch {
 	case failure.Is(r.Err, failure.Robots):
 		// What a site asks to be left alone is no failure of the crawl.
-		p.tell(r.URL, r.Err)
-		return nil
+		return p.lost(r)
 	case r.Err != nil:
 		p.failed, p.last = p.failed+1, r.Err
-		p.tell(r.URL, r.Err)
-		return nil
+		return p.lost(r)
 	case r.Silent:
 		return nil
 	}
@@ -298,6 +322,15 @@ func (p *printer) Read(r site.Result) error {
 		fmt.Fprintf(p.err, "webb: %s: %s\n", r.URL, w)
 	}
 	return p.save(r.Page.Document)
+}
+
+// lost says that a page could not be read.
+func (p *printer) lost(r site.Result) error {
+	p.tell(r.URL, r.Err)
+	if p.directory != "" {
+		return nil
+	}
+	return writeJSON(p.out, unread(r.URL, r.Err))
 }
 
 // toldLast reports whether an error is the failure that was told last.

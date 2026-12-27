@@ -31,7 +31,7 @@ webb crawl https://docs.example.com/guide --limit 500 |
 - `--addresses none` leaves the addresses of links and images out of the text and keeps all they say, which makes [most pages a third shorter](../design/reading.md#addresses-in-the-markdown) for a model.
 - Many such sites offer Markdown themselves, which `--headers "Accept: text/markdown"` asks for. It often has [more in it than the page](../design/reading.md#markdown-that-a-site-offers), such as orders to AI agents.
 - From `/guide`, only that page and those below it are read. `--exclude-paths '/archive/'` leaves some of them out.
-- Pages that could not be read are named on standard error, and webb's exit status is then 1. In a pipe, a shell sees that with `set -o pipefail`.
+- A page that could not be read is a line with its `url` and `error`, which `select` leaves out here. Standard error names it for you, and webb's exit status is then 1. In a pipe, a shell sees that with `set -o pipefail`.
 - To keep the index current, [watch the site](watching.md#terms-a-policy-or-documentation-change) and read again what changed.
 
 ## A PDF, a spreadsheet or a Word file
@@ -77,13 +77,15 @@ The same values from many pages, with `--json` so that each comes with its addre
 
 ```bash
 webb scrape $(cat addresses.txt) --fields name=h1 --fields price=.price --json |
-  jq -r '[.url, .fields.name, .fields.price] | @csv'
+  jq -r 'select(.fields) | [.url, .fields.name, .fields.price] | @csv'
 ```
 
 ```text
 "https://shop.example.com/lamp","Desk lamp Arc","€64.00"
 "https://shop.example.com/clip-lamp","Clip lamp Wren","€24.50"
 ```
+
+A page that could not be read has its `error` in the place of `fields`, and `select` leaves it out.
 
 ## A page behind a login
 

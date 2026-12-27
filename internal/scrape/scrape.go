@@ -54,6 +54,14 @@ type Document struct {
 	Warnings failure.Warnings `json:"warnings,omitzero"`
 }
 
+// An Unread is a page that could not be read, as the API and the command line give it among
+// others that were.
+type Unread struct {
+	URL    string         `json:"url"`
+	ReadAt time.Time      `json:"read_at"`
+	Error  *failure.Error `json:"error"`
+}
+
 // Text is the Markdown, empty when it is or when none was asked for.
 func (d *Document) Text() string {
 	if d.Markdown == nil {

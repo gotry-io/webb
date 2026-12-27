@@ -511,15 +511,8 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// A lost is a page of a crawl that could not be read.
-type lost struct {
-	URL    string         `json:"url"`
-	ReadAt time.Time      `json:"read_at"`
-	Error  *failure.Error `json:"error"`
-}
-
 type crawlPages struct {
-	Pages []any  `json:"pages"` // each a scrape.Document or a lost one
+	Pages []any  `json:"pages"` // each a scrape.Document or a scrape.Unread
 	Next  string `json:"next_cursor,omitempty"`
 }
 
@@ -540,7 +533,7 @@ func (s *Server) pages(w http.ResponseWriter, r *http.Request) error {
 	out := crawlPages{Pages: []any{}}
 	for _, p := range read {
 		if p.Failure != nil {
-			out.Pages = append(out.Pages, lost{p.URL, p.At, p.Failure})
+			out.Pages = append(out.Pages, scrape.Unread{URL: p.URL, ReadAt: p.At, Error: p.Failure})
 		} else {
 			out.Pages = append(out.Pages, p.Document)
 		}

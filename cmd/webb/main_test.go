@@ -17,6 +17,8 @@ import (
 	"testing"
 
 	"github.com/gotry-io/webb/internal/browser"
+	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/scrape"
 )
 
 // itself is set for a test's own program that is to be webb.
@@ -75,6 +77,57 @@ func TestScrape(t *testing.T) {
 	out, errs, status = webb(t, "scrape", at+"/missing", at+"/docs/a")
 	if !strings.Contains(out, "# /docs/a") || errs != "webb: "+at+"/missing: not_found: the page does not exist: status 404\n" || status != failed {
 		t.Errorf("a page of two that is missing: %q, %q, %d", out, errs, status)
+	}
+}
+
+// A program that reads JSON learns of each page what became of it.
+func TestPagesThatCannotBeReadInJSON(t *testing.T) {
+	at := origin(t)
+	read := func(name, text string) (pages []scrape.Unread) {
+		t.Helper()
+		for line := range strings.Lines(text) {
+			var p scrape.Unread
+			if err := json.Unmarshal([]byte(line), &p); err != nil || p.ReadAt.IsZero() {
+				t.Errorf("%s: %q, %v", name, line, err)
+			}
+			pages = append(pages, p)
+		}
+		return pages
+	}
+	locked := filepath.Join(t.TempDir(), "locked.html")
+	if err := os.WriteFile(locked, []byte("<p>text"), 0); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "pages.jsonl")
+	args := []string{"scrape", "--json", "--browser", "never", at + "/missing", at + "/docs/a", at + "/missing?again"}
+	out, errs, status := webb(t, args...)
+	webb(t, append(args, "--output", file)...)
+	written, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{"on standard output": out, "in a file": string(written)} {
+		pages := read(name, text)
+		if len(pages) != 3 || pages[0].URL != at+"/missing" || pages[0].Error.Code != failure.NotFound || pages[0].Error.Status != 404 || pages[1].URL != at+"/docs/a" || pages[1].Error != nil || pages[2].Error == nil {
+			t.Errorf("%s: %s", name, text)
+		}
+	}
+	if strings.Count(errs, "not_found") != 2 || status != failed {
+		t.Errorf("%q, %d", errs, status)
+	}
+	if out, _, status := webb(t, "scrape", "--json", at+"/missing", "--output", file); out != "" || status != failed {
+		t.Errorf("%q, %d", out, status)
+	}
+	if again, err := os.ReadFile(file); err != nil || string(again) != string(written) {
+		t.Errorf("a file is written when no page can be read: %q, %v", again, err)
+	}
+	if os.Getuid() != 0 { // who may read every file
+		if out, errs, _ := webb(t, "scrape", "--json", locked); !strings.Contains(out, `"error":{"code":"invalid_request","message":"permission denied"}`) || errs != "webb: "+locked+": permission denied\n" {
+			t.Errorf("a file that cannot be opened: %q, %q", out, errs)
+		}
+	}
+	if out, _, _ := webb(t, "scrape", "--formats", "markdown,links", at+"/missing"); out != "" {
+		t.Errorf("without --json: %q", out)
 	}
 }
 
@@ -262,8 +315,8 @@ func TestCrawlOfValues(t *testing.T) {
 func TestCrawl(t *testing.T) {
 	at := origin(t)
 	out, errs, status := webb(t, "crawl", at)
-	if n := strings.Count(out, "\n"); n != 4 || !strings.Contains(errs, "/missing: not_found") || status != failed {
-		t.Errorf("%d lines, %q, %d; want 4 pages and a failure", n, errs, status)
+	if n := strings.Count(out, "\n"); n != 5 || strings.Count(out, `"error":{"code":"not_found",`) != 1 || !strings.Contains(errs, "/missing: not_found") || status != failed {
+		t.Errorf("%d lines, %q, %d; want 4 pages and a failure in %s", n, errs, status, out)
 	}
 	dir := t.TempDir()
 	names, errs, status := webb(t, "crawl", at, "--output", dir, "--exclude-paths", "missing")
