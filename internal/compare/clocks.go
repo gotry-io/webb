@@ -317,7 +317,7 @@ func ownStamp(lines []line, t table) {
 	for _, i := range found {
 		l := &lines[i]
 		l.said, l.moments = begins+"\x00", nil
-		l.key = t.number(l.said)
+		l.key = t.number(tight(l.said))
 	}
 }
 

@@ -133,6 +133,23 @@ func TestAChange(t *testing.T) {
 	}
 }
 
+// Whether two texts have a space between them is said by the page's style, which not every
+// reading knows. That between two figures parts two numbers.
+func TestWordsThatRunTogether(t *testing.T) {
+	const apart = "# Plans\n\n## Free $0\n\n$0 Free forever\n\nUp to:\n\n- 3 users Guests are free\n\n| Support | Mail Within 2 days |\n|---|---|\n| Sites | 10 5 more later |"
+	together := strings.NewReplacer("Free $0", "Free$0", "$0 Free", "$0Free", "users Guests", "usersGuests", "Mail Within", "MailWithin").Replace(apart)
+	for was, is := range map[string]string{apart: together, together: apart} {
+		w := watching(t, page(was))
+		r := w.check(time.Hour, page(is))
+		if w.tells(r, ""); len(r.Aside) > 0 || w.read != 2 {
+			t.Errorf("set aside after %d readings: %+v", w.read, r.Aside)
+		}
+		if got := textOf(w.check(time.Hour, page(strings.Replace(is, "10 5 more", "105 more", 1)))); !strings.HasSuffix(got, "|---|---|\n- | Sites | 10 5 more later |\n+ | Sites | 105 more later |") {
+			t.Errorf("of another number it told\n%s", got)
+		}
+	}
+}
+
 // White space, the numbers of a list, and what tracks visitors do not count.
 func TestWhatDoesNotCount(t *testing.T) {
 	w := watching(t, page("# Steps\n\n1. Install  it\n2. Run it\n\n[Buy](https://example.com/buy?plan=pro&utm_source=a)"))

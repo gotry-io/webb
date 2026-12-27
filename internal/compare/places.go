@@ -44,6 +44,7 @@ func places(lines []line) []place {
 		return out[at].id
 	}
 	of := func(said string, on ...int) place {
+		said = tight(said)
 		if len(on) == 1 {
 			return place{digest(id(on[0]), said), [2]int{on[0], none}}
 		}
@@ -65,7 +66,7 @@ func places(lines []line) []place {
 			for _, at := range items {
 				all += out[at].id
 			}
-			out[i].id = digest(all, l.said)
+			out[i].id = digest(all, tight(l.said))
 		}
 		if starts := f != last && (f == item || f == row); starts {
 			list, items = label, nil
@@ -156,8 +157,9 @@ func unordered(lines []line) (loose []bool, ends map[int][]int) {
 			open = append(open, list{depth: depth, said: map[string]bool{}})
 		}
 		in := &open[len(open)-1]
-		in.orders = in.orders || in.said[l.said] || figures(l.said)
-		in.said[l.said] = true
+		said := tight(l.said)
+		in.orders = in.orders || in.said[said] || figures(said)
+		in.said[said] = true
 		in.items = append(in.items, i)
 	}
 	end(-1, len(lines)-1)
@@ -193,7 +195,7 @@ func marks(lines []line) []mark {
 		if len(l.moments) > 0 {
 			said = plain(l.text) // an incident of another day is another one
 		}
-		out[i] = mark{digest(0, context(lines, i, said)), digest(1, section+"\n"+said)}
+		out[i] = mark{digest(0, tight(context(lines, i, said))), digest(1, tight(section+"\n"+said))}
 	}
 	return out
 }

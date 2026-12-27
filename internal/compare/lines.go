@@ -20,7 +20,7 @@ type line struct {
 	text    string // as the page has it, but for the white space at its end
 	gap     bool   // blank lines stand before it
 	said    string // what counts of it
-	key     int32  // the number of what it says
+	key     int32  // the number of it without its spaces
 	moments []moment
 }
 
@@ -66,7 +66,7 @@ func (t table) line(text string) (line, bool) {
 		return line{}, false
 	}
 	said, moments := withoutClocks(said)
-	return line{text: strings.TrimRightFunc(text, unicode.IsSpace), said: said, key: t.number(said), moments: moments}, true
+	return line{text: strings.TrimRightFunc(text, unicode.IsSpace), said: said, key: t.number(tight(said)), moments: moments}, true
 }
 
 // join is the Markdown of lines, which lines takes apart into the same ones.
@@ -126,6 +126,23 @@ func seen(r rune) rune {
 		return -1
 	}
 	return r
+}
+
+// tight is what a line is known by: what it says without its spaces, but for those
+// between two figures, which part two numbers. Whether two texts have a space between them
+// can be the style's doing (docs/design/reading.md, Texts that stand apart).
+func tight(said string) string {
+	if !strings.Contains(said, " ") {
+		return said
+	}
+	digit := func(i int) bool { return said[i] >= '0' && said[i] <= '9' }
+	out := make([]byte, 0, len(said))
+	for i := range len(said) {
+		if said[i] != ' ' || i > 0 && i < len(said)-1 && digit(i-1) && digit(i+1) {
+			out = append(out, said[i])
+		}
+	}
+	return string(out)
 }
 
 func untracked(query string) string {

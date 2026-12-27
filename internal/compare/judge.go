@@ -61,7 +61,7 @@ func differences(held, now []line, passed time.Duration) (hunks []hunk, clocks [
 			case held[i].text == now[j].text:
 			case !sameMoments(held[i], now[j], passed):
 				add(hunk{i, i + 1, j, j + 1})
-			case plain(held[i].text) != plain(now[j].text):
+			case tight(plain(held[i].text)) != tight(plain(now[j].text)):
 				clocks = append(clocks, [2]int{i, j})
 			}
 		}

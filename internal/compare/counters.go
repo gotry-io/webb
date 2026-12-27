@@ -33,9 +33,9 @@ var (
 func (j *judge) again(held, now int) (id uint64, how state) {
 	switch was, is := j.held[held], j.now[now]; {
 	case j.grew(was, is):
-		return digest(2, uncounted(context(j.now, now, is.said))), counts
+		return digest(2, tight(uncounted(context(j.now, now, is.said)))), counts
 	case readdressed(was, is):
-		return digest(5, unaddressed(context(j.now, now, is.said))), leads
+		return digest(5, tight(unaddressed(context(j.now, now, is.said)))), leads
 	}
 	return 0, news
 }
@@ -43,7 +43,7 @@ func (j *judge) again(held, now int) (id uint64, how state) {
 // readdressed says whether two lines have the same words, and lead to other addresses.
 func readdressed(held, now line) bool {
 	said := unaddressed(now.said)
-	return held.said != now.said && unaddressed(held.said) == said && strings.ContainsFunc(said, func(r rune) bool {
+	return held.said != now.said && tight(unaddressed(held.said)) == tight(said) && strings.ContainsFunc(said, func(r rune) bool {
 		return unicode.IsLetter(r) || unicode.IsDigit(r)
 	})
 }
