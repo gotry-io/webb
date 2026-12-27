@@ -604,6 +604,9 @@ func TestADefinitionIsWrittenAgain(t *testing.T) {
 	if m := b.monitor("m"); !m.Due.Equal(due) {
 		t.Errorf("written as it was, it is due %s, not %s", m.Due, due)
 	}
+	if outcome, err := b.Try(t.Context(), "m", []byte(`{"url": "`+b.site+`/", "schedule": "every 1h", "timezone": null}`)); err != nil || outcome != Unchanged {
+		t.Errorf("with an option that is null: %s, %v", outcome, err)
+	}
 	b.put("m", `{"url": "@/", "schedule": "every 1h", "keep_days": 3}`)
 	if m := b.monitor("m"); !m.Due.Equal(due) {
 		t.Errorf("with the same pages, it is due %s, not %s", m.Due, due)

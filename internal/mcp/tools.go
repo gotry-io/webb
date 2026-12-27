@@ -5,10 +5,8 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"maps"
 	"net/url"
 	"slices"
 	"strconv"
@@ -151,19 +149,10 @@ type call struct {
 }
 
 // read reads the call's options into a value that holds the defaults. A client may write
-// null for an option, or for all, to say that it gives none.
+// null for all of them, to say that it gives none.
 func (c *call) read(into any) error {
-	var options map[string]jsontext.Value
-	switch kind := c.arguments.Kind(); {
-	case c.arguments == nil || kind == 'n':
+	if c.arguments == nil || c.arguments.Kind() == 'n' {
 		c.arguments = jsontext.Value("{}")
-	case kind == '{' && json.Unmarshal(c.arguments, &options) == nil:
-		maps.DeleteFunc(options, func(_ string, value jsontext.Value) bool { return value.Kind() == 'n' })
-		text, err := wire.Write(options)
-		if err != nil {
-			return err
-		}
-		c.arguments = text
 	}
 	if err := wire.Read(c.arguments, into); err != nil {
 		return failure.New(failure.InvalidRequest, "%s; %s has %s", failure.Of(err).Message, c.Name, strings.Join(c.options, ", "))

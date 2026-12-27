@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/json/jsontext"
+	"io"
 	"maps"
 	"slices"
 	"strings"
@@ -207,11 +208,30 @@ func same(a, b json.RawMessage) bool {
 	return x.Canonicalize() == nil && y.Canonicalize() == nil && bytes.Equal(x, y)
 }
 
-// compact is a definition as it is stored: as it was written, without white space.
+// compact is a definition as it is stored: as it was written, without white space and
+// without options that are null, which are left out.
 func compact(text []byte) (json.RawMessage, error) {
-	var b bytes.Buffer
-	err := json.Compact(&b, text)
-	return b.Bytes(), err
+	var out bytes.Buffer
+	from, to := jsontext.NewDecoder(bytes.NewReader(text)), jsontext.NewEncoder(&out)
+	for {
+		token, err := from.ReadToken()
+		if err == io.EOF {
+			return bytes.TrimSpace(out.Bytes()), nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		token = token.Clone() // which looking at what follows ends
+		if in, n := from.StackIndex(from.StackDepth()); in == '{' && n%2 == 1 && from.PeekKind() == 'n' {
+			if err := from.SkipValue(); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		if err := to.WriteToken(token); err != nil {
+			return nil, err
+		}
+	}
 }
 
 // Check says what is wrong with a monitor whatever server it is for. Which destinations

@@ -68,7 +68,7 @@ func TestWhatIsWrongWithRulesIsNamed(t *testing.T) {
 		`{"fields": {}}`:                       "fields: from 1 to 100 fields",
 		many + `}}`:                            "fields: from 1 to 100 fields",
 		`{"fields": {"a": 1}}`:                 "fields.a: this option takes a selector or an object",
-		`{"fields": {"a": null}}`:              "fields.a: this option takes a selector or an object",
+		`{"fields": {"a": null}}`:              "fields.a: a field needs a selector",
 		`{"fields": {"a": {"selectr": "h1"}}}`: `webb has no option "fields.a.selectr"`,
 		`{"fields": {"a": {"selector": "h1", "required": 1}}}`:                                 "fields.a.required: this option takes true or false",
 		`{"fields": {"a": "h1["}}`:                                                             `fields.a: "h1[" is not a selector`,

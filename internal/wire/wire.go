@@ -17,29 +17,50 @@ import (
 	"github.com/gotry-io/webb/internal/failure"
 )
 
+// noObject is said of a request that is JSON and no object.
+const noObject = "the request is not a JSON object"
+
 var errDuration = errors.New("not a duration")
 
-var durations = json.JoinOptions(
-	json.WithMarshalers(json.MarshalFunc(func(d time.Duration) ([]byte, error) {
-		return []byte(`"` + Duration(d) + `"`), nil
-	})),
-	json.WithUnmarshalers(json.UnmarshalFunc(func(text []byte, d *time.Duration) error {
-		var s string
-		if err := json.Unmarshal(text, &s); err != nil {
-			return errDuration
-		}
-		var err error
-		if *d, err = time.ParseDuration(s); err != nil {
-			return errDuration
-		}
-		return nil
-	})),
+// writing writes a duration as its text.
+var writing = json.WithMarshalers(json.MarshalFunc(func(d time.Duration) ([]byte, error) {
+	return []byte(`"` + Duration(d) + `"`), nil
+}))
+
+// reading reads one, and takes no option that nobody knows. What is null it passes over, so
+// that the value there stays, which for an option is its default: many clients write null
+// for what they leave out.
+var reading = json.JoinOptions(
+	json.RejectUnknownMembers(true),
+	json.WithUnmarshalers(json.JoinUnmarshalers(
+		json.UnmarshalFromFunc(func(d *jsontext.Decoder, _ any) error {
+			if d.StackDepth() == 0 || d.PeekKind() != 'n' {
+				return errors.ErrUnsupported
+			}
+			return d.SkipValue()
+		}),
+		json.UnmarshalFunc(func(text []byte, d *time.Duration) error {
+			var s string
+			if err := json.Unmarshal(text, &s); err != nil {
+				return errDuration
+			}
+			var err error
+			if *d, err = time.ParseDuration(s); err != nil {
+				return errDuration
+			}
+			return nil
+		}),
+	)),
 )
 
-// Read reads a request into a value that holds the defaults. Its failures name the
-// option that is wrong and never what was given for it, which may be secret.
+// Read reads a request into a value that holds the defaults. An option that is null is
+// left out. Its failures name the option that is wrong and never what was given for it,
+// which may be secret.
 func Read(text []byte, into any) error {
-	err := json.Unmarshal(text, into, durations, json.RejectUnknownMembers(true))
+	if jsontext.Value(text).Kind() == 'n' {
+		return failure.New(failure.InvalidRequest, "%s", noObject)
+	}
+	err := json.Unmarshal(text, into, reading)
 	if err == nil {
 		return nil
 	}
@@ -56,7 +77,7 @@ func Read(text []byte, into any) error {
 	case errors.Is(err, json.ErrUnknownName):
 		return failure.New(failure.InvalidRequest, "webb has no option %q", name)
 	case name == "":
-		return failure.New(failure.InvalidRequest, "the request is not a JSON object")
+		return failure.New(failure.InvalidRequest, "%s", noObject)
 	}
 	return failure.New(failure.InvalidRequest, "%s: this option takes %s", name, takes(wrong.GoType))
 }
@@ -92,7 +113,7 @@ func takes(t reflect.Type) string {
 }
 
 // Write writes what Read reads. The same value gives the same text.
-func Write(v any) ([]byte, error) { return json.Marshal(v, durations, json.Deterministic(true)) }
+func Write(v any) ([]byte, error) { return json.Marshal(v, writing, json.Deterministic(true)) }
 
 // Differences are the options of one struct that are not as in another, by name.
 func Differences(from, base any) (map[string]jsontext.Value, error) {

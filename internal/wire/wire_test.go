@@ -1,7 +1,9 @@
 package wire
 
 import (
+	"encoding/json/jsontext"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -36,6 +38,27 @@ func TestRead(t *testing.T) {
 	}
 }
 
+func TestNullIsLeftOut(t *testing.T) {
+	r := defaults()
+	if err := Read([]byte(`{"url": null, "limit": null, "page": {"formats": null, "timeout": null, "mobile": null, "headers": null}}`), &r); err != nil {
+		t.Fatal(err)
+	}
+	if want := defaults(); !reflect.DeepEqual(r, want) {
+		t.Errorf("%+v, want the defaults, %+v", r, want)
+	}
+	if err := Read([]byte(`{"page": null}`), &r); err != nil || len(r.Page.Formats) != 1 {
+		t.Errorf("%+v, %v", r, err)
+	}
+	// One of a type with forms of its own, and a JSON value that is kept as it is written.
+	var own struct {
+		Colour *colour        `json:"colour"`
+		Kept   jsontext.Value `json:"kept"`
+	}
+	if err := Read([]byte(`{"colour": null, "kept": {"default": null}}`), &own); err != nil || own.Colour != nil || string(own.Kept) != `{"default": null}` {
+		t.Errorf("%+v, %v", own, err)
+	}
+}
+
 func TestWhatIsWrongIsNamed(t *testing.T) {
 	for text, want := range map[string]string{
 		`{"limt": 1}`:                           `webb has no option "limt"`,
@@ -52,6 +75,8 @@ func TestWhatIsWrongIsNamed(t *testing.T) {
 		`{"page": {"headers": {"X-A": ["b"]}}}`: "page.headers.X-A: this option takes a text",
 		`{"page": {"headers": {"X-A": "secret}`: "not valid JSON",
 		`[]`:                                    "the request is not a JSON object",
+		`null`:                                  "the request is not a JSON object",
+		`{"limt": null}`:                        `webb has no option "limt"`,
 		``:                                      "not valid JSON",
 		`{"url": "a", "url": "b"}`:              `"url"`,
 		`{"url": "a"} {}`:                       "not valid JSON",
