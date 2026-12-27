@@ -301,10 +301,35 @@ func TestFiles(t *testing.T) {
 	}
 }
 
+// A page is read in the encoding it names, wherever its head does, and one that names none in
+// UTF-8 if it is that, and otherwise as browsers read old pages.
 func TestEncodings(t *testing.T) {
-	c, err := Of(t.Context(), []byte("<meta charset=gbk><p>\xc4\xe3\xba\xc3"), "text/html", address, selection(t, true, nil, nil), false)
-	if err != nil || c.Markdown != "你好" {
-		t.Errorf("a page that names its encoding itself: %+v, %v", c, err)
+	early, late := strings.Repeat(" ", 100), "<script>"+strings.Repeat("a('<meta charset=koi8-r>');", 100)+"</script>"
+	for _, test := range []struct{ kind, body, want string }{
+		{"text/html", "<meta charset=gbk><p>\xc4\xe3\xba\xc3", "你好"},
+		{"text/html", late + "<meta charset=gbk><p>\xc4\xe3\xba\xc3", "你好"},
+		{"text/html", late + "<META content='text/html; Charset = \"GBK\"' http-equiv=Content-Type><p>\xc4\xe3\xba\xc3", "你好"},
+		{"text/html", late + "<title>a</title><meta charset=utf-8><p>caf\xe9 café", "caf\ufffd café"},
+		{"text/html", late + "<meta name=description content='charset=gbk'><p>café", "café"},
+		{"text/html", late + "<meta charset=made-up><p>café", "café"},
+		{"text/html", late + "<meta charset=utf-16><p>café", "café"},
+		{"text/html", late + "<p>café", "café"},
+		{"text/html", late + "<p>caf\xe9", "café"},
+		{"text/html", late + "<p>caf\xe9<meta charset=gbk>", "café"},
+		{"text/html", early + "<p>caf\xe9<meta charset=koi8-r>", "cafИ"},
+		{"text/html; charset=iso-8859-1", "<meta charset=gbk><p>caf\xe9", "café"},
+		{"text/html; charset=made-up", "<meta charset=gbk><p>\xc4\xe3\xba\xc3", "你好"},
+		{"text/html; charset=gbk", "\xef\xbb\xbf<p>café", "café"},
+		{"text/html", "<p>" + strings.Repeat("字", 9) + "\xe5\xad", strings.Repeat("字", 9) + "\ufffd"},
+		{"text/html", "<p>\xc4\xe3\xba\xc3\xc2\xa0", "ÄãºÃÂ"},
+		{"text/plain", "caf\xe9 <meta charset=gbk>", "café <meta charset=gbk>"},
+		{"text/plain", late + "café", late + "café"},
+		{"text/html", "\xff\xfe<\x00p\x00>\x00`O}Y", "你好"},
+	} {
+		c, err := Of(t.Context(), []byte(test.body), test.kind, address, selection(t, true, nil, nil), false)
+		if err != nil || c.Markdown != test.want {
+			t.Errorf("%s, %q: %q, %v, want %q", test.kind, strings.ReplaceAll(test.body, late, "…"), c.Markdown, err, test.want)
+		}
 	}
 }
 

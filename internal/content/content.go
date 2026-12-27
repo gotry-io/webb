@@ -4,7 +4,6 @@
 package content
 
 import (
-	"bytes"
 	"context"
 	"math"
 	"mime"
@@ -16,7 +15,6 @@ import (
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
-	"golang.org/x/net/html/charset"
 
 	"github.com/gotry-io/webb/internal/chars"
 	"github.com/gotry-io/webb/internal/failure"
@@ -143,28 +141,6 @@ func TypeOf(body []byte, contentType string) string {
 		return "text/html"
 	}
 	return kind
-}
-
-// Decode is a text response other than HTML in UTF-8, in which it is unless its type
-// names another encoding.
-func Decode(body []byte, contentType string) []byte {
-	if _, params, _ := mime.ParseMediaType(contentType); params["charset"] != "" {
-		return inUTF8(body, contentType)
-	}
-	return bytes.TrimPrefix(body, []byte("\ufeff"))
-}
-
-// UTF8 is a text response in UTF-8, by its header, its byte order mark or its own meta
-// element.
-func UTF8(body []byte, contentType string) string { return string(inUTF8(body, contentType)) }
-
-func inUTF8(body []byte, contentType string) []byte {
-	encoding, _, _ := charset.DetermineEncoding(body[:min(len(body), 1024)], contentType)
-	out, err := encoding.NewDecoder().Bytes(body)
-	if err != nil {
-		return body
-	}
-	return bytes.TrimPrefix(out, []byte("\ufeff"))
 }
 
 // plain is a text of what a text may hold, without space at the ends of its lines.

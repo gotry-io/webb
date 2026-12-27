@@ -369,7 +369,9 @@ What webb makes of a page holds only characters a text needs: the Markdown, the 
 | Soft hyphens, joiners, spaces of no width | stay. Many scripts and emoji are written with them. A [monitor](monitoring.md) compares without them |
 | Bytes that are no text in the page's encoding | become U+FFFD |
 
-`raw` is the page as it was sent, with every character it has. A program that shows it in a terminal takes care of them itself.
+A page is sent as bytes, and which letters they are is found as browsers find it: by its byte order mark, the `charset` of its `Content-Type`, or the `meta` element in its head that names one. A page that names none, as many do whose authors never saw it fail, is in UTF-8 when most of its letters beyond ASCII are that, and otherwise in Windows-1252, as old pages are.
+
+`raw` is the page as it was sent, in UTF-8 and with every character it has. A program that shows it in a terminal takes care of them itself.
 
 ## Limits
 
