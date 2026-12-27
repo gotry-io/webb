@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -473,13 +474,25 @@ func TestCommandsThatAreNotUnderstood(t *testing.T) {
 		says string
 	}{
 		{nil, "webb scrape <url or file>"},
-		{[]string{"read"}, `no command "read"`},
+		{[]string{"turn"}, "webb: there is no command \"turn\"\nRun \"webb help\" for all commands.\n"},
+		{[]string{"scrap", "example.com"}, `there is no command "scrap"; did you mean "webb scrape"?`},
+		{[]string{"fetch", "example.com"}, `did you mean "webb scrape"?`},
+		{[]string{"start"}, `did you mean "webb serve"?`},
+		{[]string{"watch", "example.com"}, `did you mean "webb monitor add"?`},
+		{[]string{"example.com"}, `did you mean "webb scrape example.com"?`},
+		{[]string{"https://example.com/a", "--output", "a.md"}, `did you mean "webb scrape https://example.com/a"?`},
+		{[]string{"main.go"}, `did you mean "webb scrape main.go"?`},
 		{[]string{"scrape"}, "needs <url or file>"},
 		{[]string{"scrape", "--markdown", "example.com"}, "webb: there is no option --markdown\n"},
 		{[]string{"scrape", "--field", "a=b", "example.com"}, "there is no option --field; did you mean --fields?"},
 		{[]string{"scrape", "-fulpage", "example.com"}, "there is no option --fulpage; did you mean --full-page?"},
 		{[]string{"scrape", "example.com", "-o", "a.md"}, "there is no option -o; did you mean --output?"},
 		{[]string{"map", "example.com", "-x", "5"}, "webb: there is no option -x\n"},
+		{[]string{"crawl", "example.com", "--depth", "2"}, "did you mean --max-depth?"},
+		{[]string{"scrape", "example.com", "-H", "A: b"}, "did you mean --headers?"},
+		{[]string{"map", "example.com", "-H", "A: b"}, "webb: there is no option -H\n"},
+		{[]string{"serve", "--port", "80"}, "did you mean --listen?"},
+		{[]string{"changes", "--token", "a"}, "webb takes the token from WEBB_TOKEN"},
 		{[]string{"scrape", "example.com", "--timeout", "5"}, `--timeout does not take "5": write a number with its unit, as in 30s or 5m`},
 		{[]string{"scrape", "example.com", "--pdf-pages", "all"}, `pdf_pages: "all" names no pages`},
 		{[]string{"scrape", "example.com", "--mobile=perhaps"}, `--mobile does not take "perhaps": write it alone`},
@@ -539,5 +552,47 @@ func TestCommandsThatAreNotUnderstood(t *testing.T) {
 		if out, errs, status := webb(t, args...); status != done || out == "" || errs != "" {
 			t.Errorf("%v: %q, %q, %d", args, out, errs, status)
 		}
+	}
+}
+
+// What a command's help shows stands in it: each example is of commands and options there
+// are, and no option is left out or comes twice.
+func TestHelp(t *testing.T) {
+	for name, given := range examples {
+		if !slices.ContainsFunc(commands, func(c command) bool { return c.name == name }) {
+			t.Errorf("there are examples of %q, which is no command", name)
+		}
+		for _, line := range given {
+			words := strings.Fields(line)
+			at := slices.Index(words, "webb") + 1
+			if words[0] == "claude" {
+				at = len(words) - 1
+			}
+			i := slices.IndexFunc(commands, func(c command) bool {
+				return strings.HasPrefix(strings.Join(words[at:], " ")+" ", c.name+" ")
+			})
+			if i < 0 {
+				t.Errorf("%s: there is no such command", line)
+				continue
+			}
+			help, _, _ := webb(t, append([]string{"help"}, strings.Fields(commands[i].name)...)...)
+			for _, word := range words[at:] {
+				if strings.HasPrefix(word, "--") && !strings.Contains(help, "\n  "+word+" ") {
+					t.Errorf("%s: there is no option %s", line, word)
+				}
+			}
+		}
+	}
+	out, _, _ := webb(t, "help", "monitor", "add")
+	last := -1
+	for _, line := range []string{"For example:\n  webb monitor add pricing ", "\nOptions:\n  --dry-run ", "\n  --schedule <times> ", "\n" + ofSite + ":\n", "\n" + ofPage + ":\n", "\n" + ofBrowser + ":\n", "\n" + ofRequest + ":\n"} {
+		at := strings.Index(out, line)
+		if at <= last || strings.Count(out, line) != 1 {
+			t.Errorf("%q stands %d times, at %d", line, strings.Count(out, line), at)
+		}
+		last = at
+	}
+	if strings.Contains(out, ofModel) {
+		t.Error("it has a section without options")
 	}
 }

@@ -75,6 +75,7 @@ var commands = []command{
 type call struct {
 	command
 	flags    *flag.FlagSet
+	shared   map[string]string // the section of each option that was added, empty for its own
 	args     []string
 	out, err io.Writer
 	environ  []string // as os.Environ gives it
@@ -185,7 +186,12 @@ func run(ctx context.Context, args []string, out, errs io.Writer, environ []stri
 	case len(args) == 1 && group != nil:
 		fmt.Fprintf(errs, "webb: %s needs one of these commands\n", args[0])
 	case len(args) > 0:
-		fmt.Fprintf(errs, "webb: there is no command %q\n", strings.Join(args[:min(len(args), 1+min(len(group), 1))], " "))
+		said, plain := unknown(args, group)
+		fmt.Fprintln(errs, "webb: "+said)
+		if group == nil || plain {
+			fmt.Fprintln(errs, `Run "webb help" for all commands.`)
+			return mistaken
+		}
 	}
 	usage(errs, group)
 	return mistaken
@@ -200,7 +206,7 @@ func usage(w io.Writer, group []command) {
 	for _, c := range group {
 		fmt.Fprintf(w, "  webb %-29s %s\n", strings.TrimSpace(c.name+" "+c.args), c.summary)
 	}
-	fmt.Fprint(w, "\nRun \"webb help <command>\" for a command's options.\n")
+	fmt.Fprint(w, "\nRun \"webb help <command>\" for examples and options.\n")
 }
 
 // parse reads the options, which may stand before or after the arguments, and returns
@@ -244,6 +250,9 @@ var notTaken = regexp.MustCompile(`^invalid (?:boolean )?value (".*") for (?:fla
 func (c *call) mistake(said string) string {
 	if name, ok := strings.CutPrefix(said, "flag provided but not defined: -"); ok {
 		said = "there is no option " + option(name)
+		if name == "token" {
+			return said + ": webb takes the token from WEBB_TOKEN, so that no command line shows it"
+		}
 		if meant := c.meant(name); meant != "" {
 			said += "; did you mean " + option(meant) + "?"
 		}
@@ -271,66 +280,6 @@ func (c *call) mistake(said string) string {
 		}
 	}
 	return fmt.Sprintf("%s does not take %s: %s", option(m[2]), m[1], m[3])
-}
-
-// meant is the option that a name probably stands for: the only one that it begins, or
-// the one it is at most two letters away from. It is empty when there is none.
-func (c *call) meant(name string) string {
-	var begun []string
-	near, least := "", min(3, len(name)-1)
-	c.flags.VisitAll(func(f *flag.Flag) {
-		if strings.HasPrefix(f.Name, name) {
-			begun = append(begun, f.Name)
-		}
-		if n := apart(name, f.Name); n < least {
-			near, least = f.Name, n
-		}
-	})
-	if len(begun) == 1 {
-		return begun[0]
-	}
-	return near
-}
-
-// apart counts the letters to add, leave out or replace to make one word of another.
-func apart(a, b string) int {
-	row := make([]int, len(b)+1)
-	for j := range row {
-		row[j] = j
-	}
-	for i := range len(a) {
-		before := row[0] // what was above and to the left
-		row[0] = i + 1
-		for j := range len(b) {
-			n := before
-			if a[i] != b[j] {
-				n = 1 + min(before, row[j], row[j+1])
-			}
-			before, row[j+1] = row[j+1], n
-		}
-	}
-	return row[len(b)]
-}
-
-// help lists the command's options.
-func (c *call) help(w io.Writer) {
-	fmt.Fprintf(w, "%s.\n\n  webb %s\n", c.summary, strings.TrimSpace(c.name+" [options] "+c.command.args))
-	first := true
-	c.flags.VisitAll(func(f *flag.Flag) {
-		if first {
-			fmt.Fprint(w, "\nOptions:\n")
-			first = false
-		}
-		value, text := flag.UnquoteUsage(f)
-		name := option(f.Name)
-		if value != "" {
-			name += " <" + value + ">"
-		}
-		if f.DefValue != "" && f.DefValue != "false" && f.DefValue != "0" {
-			text += " (" + f.DefValue + ")"
-		}
-		fmt.Fprintf(w, "  %-28s %s\n", name, text)
-	})
 }
 
 // release is this build's version: a release's own, or the commit it was built from.

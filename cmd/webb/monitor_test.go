@@ -500,11 +500,19 @@ func TestHelpForAGroup(t *testing.T) {
 		}
 	}
 	for want, args := range map[string][]string{
-		"monitor needs one of these commands":  {"monitor"},
-		`there is no command "monitor remove"`: {"monitor", "remove", "a"},
-		`there is no command "moniter"`:        {"moniter", "list"},
+		"monitor needs one of these commands": {"monitor"},
+		`there is no command "monitor turn"`:  {"monitor", "turn", "a"},
 	} {
 		if out, errs, status := webb(t, args...); out != "" || !strings.Contains(errs, want) || !strings.Contains(errs, "webb monitor delete") || status != mistaken {
+			t.Errorf("%v: %q, %q, %d", args, out, errs, status)
+		}
+	}
+	for want, args := range map[string][]string{
+		`there is no command "monitor remove"; did you mean "webb monitor delete"?`: {"monitor", "remove", "a"},
+		`there is no command "monitor lst"; did you mean "webb monitor list"?`:      {"monitor", "lst"},
+		`there is no command "moniter"; did you mean "webb monitor"?`:               {"moniter", "list"},
+	} {
+		if out, errs, status := webb(t, args...); out != "" || !strings.Contains(errs, want) || strings.Count(errs, "\n") != 2 || status != mistaken {
 			t.Errorf("%v: %q, %q, %d", args, out, errs, status)
 		}
 	}

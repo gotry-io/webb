@@ -143,6 +143,7 @@ func (t *tools) close() {
 // them once they are parsed: which addresses may be reached, and how many pages the
 // browser opens at a time.
 func (c *call) reach() func(g *address.Guard, pages int) (*tools, error) {
+	defer c.section(ofWay)()
 	path := c.flags.String("browser-path", c.env("WEBB_BROWSER_PATH"), "the `file` of Chrome or Chromium")
 	at := c.flags.String("browser-url", c.env("WEBB_BROWSER_URL"), "the DevTools `address` of a browser that runs elsewhere")
 	noSandbox := c.flags.Bool("no-sandbox", false, "start the browser without its sandbox, inside a container")
@@ -198,6 +199,7 @@ func (c *call) browserNotes() string {
 // naming adds the options that name a language model, and returns what gives it to the
 // tools, when there is one. limit adds what it may use.
 func (c *call) naming() func(t *tools, limit func(*model.Options)) error {
+	defer c.section(ofModel)()
 	at := c.flags.String("model-url", c.env("WEBB_MODEL_URL"), "ask a language model at this `address`: that of its provider's API; its key is WEBB_MODEL_KEY")
 	name := c.flags.String("model", c.env("WEBB_MODEL"), "the `name` its provider has for the model")
 	input := c.flags.String("model-input", c.env("WEBB_MODEL_INPUT"), "give it at most this `number` of bytes of a page (100000)")
@@ -225,6 +227,7 @@ func (c *call) naming() func(t *tools, limit func(*model.Options)) error {
 // asking adds the options of what a language model is to say of a page, and returns what
 // takes them over. A question becomes the JSON of a request, as rules do.
 func (c *call) asking() func(o *scrape.Options) error {
+	defer c.section(ofModel)()
 	question := c.flags.String("ask", "", "have a language model answer this `question` about the page, in words or as the API's JSON with a prompt and a schema")
 	summary := c.flags.Bool("summary", false, "have a language model summarize the page")
 	return func(o *scrape.Options) error {
@@ -346,6 +349,7 @@ func (c *call) page(more ...func(*scrape.Options) error) func() (scrape.Options,
 	var entries *string
 	o := scrape.Defaults()
 	f := c.flags
+	end := c.section(ofPage)
 	f.Var(&formats, "formats", "give these `formats`: markdown, html, raw, links or screenshot; several with commas (markdown, unless a product, fields or entries are taken)")
 	f.BoolVar(&product, "product", false, "take the name, price, currency and availability of the page's product, as shops say them for machines")
 	f.Var(&fields, "fields", "take a value, `name=selector`: price=.price, link=a@href, or with a pattern behind it a part of one, version='h1 /v([0-9.]+)/'; or the API's JSON after the =; may be repeated")
@@ -358,17 +362,21 @@ func (c *call) page(more ...func(*scrape.Options) error) func() (scrape.Options,
 	f.Var((*repeated)(&o.Exclude), "exclude", "leave out the elements this `selector` matches; may be repeated")
 	f.Var((*repeated)(&o.IncludeLines), "include-lines", "take only the lines of the Markdown that have this `text`, or this /pattern/; may be repeated")
 	f.Var((*repeated)(&o.ExcludeLines), "exclude-lines", "leave out the lines of the Markdown that have this `text`, or this /pattern/; may be repeated")
-	f.StringVar((*string)(&o.Browser), "browser", string(o.Browser), "use the browser `when` a page needs it (auto), always or never")
-	f.Var(&acts, "actions", "in the browser, do something first, `name=value`: click=.more, press=Enter, scroll=10, or the API's JSON; may be repeated, and @file gives one a line")
-	f.StringVar(&o.WaitFor, "wait-for", "", "in the browser, wait for an element that matches this `selector`")
-	f.DurationVar(&o.Wait, "wait", 0, "in the browser, wait this `time` once the page is ready")
-	f.BoolVar(&o.Mobile, "mobile", false, "in the browser, show the page as a phone does")
-	f.Var(window{&o.Viewport}, "viewport", "the `size` of the browser's window, such as 1280x800")
-	f.BoolVar(&o.FullPage, "full-page", false, "take the screenshot of the whole page, not of the window")
 	f.BoolVar(&o.Banners, "consent-banners", false, "read the page with its consent banner, which is left out of it otherwise")
 	f.StringVar(&o.Addresses, "addresses", o.Addresses, "`which` addresses the Markdown has: all, links for none of images, or none; what links and images say stays")
 	f.BoolVar(&o.InlineImages, "inline-images", false, "keep in the Markdown the images whose data the page itself holds")
 	f.StringVar(&o.PDFPages, "pdf-pages", "", "read only these `pages` of a PDF, as in 12, 3-12 or 300-")
+	end()
+	end = c.section(ofBrowser)
+	f.StringVar((*string)(&o.Browser), "browser", string(o.Browser), "use the browser `when` a page needs it (auto), always or never")
+	f.Var(&acts, "actions", "do something first, `name=value`: click=.more, press=Enter, scroll=10, or the API's JSON; may be repeated, and @file gives one a line")
+	f.StringVar(&o.WaitFor, "wait-for", "", "wait for an element that matches this `selector`")
+	f.DurationVar(&o.Wait, "wait", 0, "wait this `time` once the page is ready")
+	f.BoolVar(&o.Mobile, "mobile", false, "show the page as a phone does")
+	f.Var(window{&o.Viewport}, "viewport", "the `size` of the browser's window, such as 1280x800")
+	f.BoolVar(&o.FullPage, "full-page", false, "take the screenshot of the whole page, not of the window")
+	end()
+	end = c.section(ofRequest)
 	f.Var((*whole)(&o.Body), "body", "ask with POST and send this `text`, a form's fields as in \"q=lamp&sort=price\" or JSON; @file sends a file. Only for what may be sent again and again, such as a search: a monitor sends it with every check")
 	f.StringVar(&o.Method, "method", "", "ask with this `method`: POST, without a body")
 	f.Var(&headers, "headers", "send a `\"Name: value\"`; may be repeated, and @file gives one a line")
@@ -376,6 +384,7 @@ func (c *call) page(more ...func(*scrape.Options) error) func() (scrape.Options,
 	f.Var(&languages, "languages", "ask for the page in this `language`, such as de-DE; several with commas")
 	f.BoolVar(&o.Insecure, "insecure", false, "take the site's certificate as it is")
 	f.DurationVar(&o.Timeout, "timeout", o.Timeout, "give up on a page after this `time`")
+	end()
 	return func() (scrape.Options, error) {
 		if len(formats) > 0 {
 			o.Formats = formats
@@ -411,6 +420,7 @@ func (c *call) page(more ...func(*scrape.Options) error) func() (scrape.Options,
 // crawling adds the options of reading a site, but for those of a page.
 func (c *call) crawling(o *site.Options) {
 	c.choice(&o.Choice)
+	defer c.section(ofSite)()
 	f := c.flags
 	f.IntVar(&o.Limit, "limit", o.Limit, "read at most this `number` of pages")
 	f.IntVar(&o.MaxDepth, "max-depth", o.MaxDepth, "follow links this `number` of steps from the start; -1 for any")
@@ -421,6 +431,7 @@ func (c *call) crawling(o *site.Options) {
 
 // choice adds the options of which addresses belong to a site.
 func (c *call) choice(o *site.Choice) {
+	defer c.section(ofSite)()
 	f := c.flags
 	f.StringVar(&o.Scope, "scope", o.Scope, "take what is below the start address (path), on its host, or on its domain; the `border` is one of the three")
 	f.BoolVar(&o.ExternalLinks, "external-links", false, "take the pages of other sites that this one links to")

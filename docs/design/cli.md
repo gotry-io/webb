@@ -34,7 +34,7 @@ webb version                       Print the version
 
 The first three read by themselves, and a [session](#a-login) is a file they take. `import` reads a file too. Monitors live on a [server](#the-server), which the commands about them [talk to](#which-server).
 
-`webb help <command>` lists a command's options. `webb --help` and `webb --version` are understood, too.
+`webb help <command>` begins with examples that can be typed as they stand. The command's own options follow, and then those it shares with others, by what they are about. `webb --help` and `webb --version` are understood, too.
 
 ## Output
 
@@ -276,7 +276,7 @@ A command that is ended early says no more, leaves nothing of the browser behind
 
 A failure is one line on standard error: `webb: https://example.com/a: refused: example.com refused the request: status 403`.
 
-A mistake is said as it was typed, with what was probably meant when that is plain: `webb: there is no option --field; did you mean --fields?`.
+A mistake is said as it was typed, with what was probably meant when that is plain: `webb: there is no option --field; did you mean --fields?`. That is a name webb has that is nearly the same, or that holds the word given, as `--max-depth` holds `--depth`. A few words that other programs have for the same are known as well, such as curl's `-H` and `fetch`, and an address alone is taken for one to `scrape`. webb asks and does not guess: nothing is done.
 
 ## Options
 
