@@ -234,7 +234,7 @@ A host has 10 seconds to answer, or 30 when it is sent a [picture](#pictures). A
 
 - A webhook is tried again after answers such as 404, since its receiver may be a program that is being set up. A chat that says 404 stays gone, and Discord blocks who keeps asking.
 - **The pauses** between attempts are those the standard gives as an example: 5 seconds, 5 minutes, 30 minutes, then 2, 5, 10, 14, 20 and 24 hours. After the tenth attempt, about three days after the first, the delivery has failed. A destination that asks for a longer pause, by `Retry-After` or as Telegram does in its answer, gets it, up to a day.
-- **A delivery can arrive twice,** when its answer is lost on the way. A webhook then has the same `webhook-id`, and an email that holds the same changes the same `Message-ID`.
+- **A delivery can arrive twice,** when its answer is lost on the way, or when the server is killed or stops before the answer is there. A webhook then has the same `webhook-id`, and an email that holds the same changes the same `Message-ID`.
 
 ## What is still to be told
 

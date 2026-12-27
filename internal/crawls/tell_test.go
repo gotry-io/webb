@@ -31,7 +31,8 @@ type ears struct {
 	mu    sync.Mutex
 	heard []string
 	last  *notify.Crawl
-	down  error // why nothing can be heard
+	down  error  // why nothing can be heard
+	then  func() // is done once something was heard
 }
 
 func (e *ears) Allowed(to notify.Destination) error {
@@ -48,6 +49,9 @@ func (e *ears) Send(_ context.Context, to notify.Destination, m notify.Message) 
 		return e.down
 	}
 	e.heard, e.last = append(e.heard, to.Kind()+" "+m.Crawl.State), m.Crawl
+	if e.then != nil {
+		e.then()
+	}
 	return nil
 }
 
@@ -192,6 +196,26 @@ func TestTheEndOfACrawlIsTold(t *testing.T) {
 	tells("ntfy completed")
 	if all := undelivered(id); all != nil {
 		t.Errorf("after it was told: %+v", all)
+	}
+}
+
+// The server may stop in the moment after a message was sent.
+func TestWhatWasSentIsNotSentAgain(t *testing.T) {
+	now, s, e := clock.NewFake(time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)), newStore(t), &ears{}
+	r := newTeller(t, s, now, e)
+	ends(t, r, adds(t, r, chat), store.Completed, nil)
+	e.then = r.stop
+	if _, err := r.tellNow(); err != nil {
+		t.Fatal(err)
+	}
+	if r.ctx.Err() == nil {
+		t.Fatal("nothing was sent")
+	}
+	if _, err := newTeller(t, s, now, e).tellNow(); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.take(); got != "ntfy completed" {
+		t.Errorf("by two servers %q was told", got)
 	}
 }
 

@@ -51,7 +51,7 @@ func (r *Runner) untold(ctx context.Context, most int) ([]job, error) {
 func (r *Runner) tell(ctx context.Context, d *store.Destination) {
 	log := r.log.With("monitor", d.Monitor)
 	last, err := r.attempt(ctx, d)
-	if ctx.Err() != nil || last == 0 && err == nil {
+	if err == nil && last == 0 || err != nil && ctx.Err() != nil {
 		return
 	}
 	if last == 0 {
@@ -79,7 +79,8 @@ func (r *Runner) tell(ctx context.Context, d *store.Destination) {
 			d.Change, d.Attempts = last, 0
 		}
 	}
-	if err := r.store.Told(ctx, d); err != nil && ctx.Err() == nil {
+	// A server that stops just now has sent it all the same.
+	if err := r.store.Told(context.WithoutCancel(ctx), d); err != nil {
 		log.Error("storing what was told failed", "error", err)
 		r.clock.Sleep(ctx, aPause)
 	}

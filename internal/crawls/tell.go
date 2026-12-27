@@ -140,11 +140,12 @@ func (r *Runner) attempt(ctx context.Context, l *store.Listener) error {
 	if err == nil {
 		err = r.sender.Send(ctx, to, notify.Message{Crawl: &m})
 	}
+	if err == nil {
+		// A server that stops just now has sent it all the same.
+		return r.store.Heard(context.WithoutCancel(ctx), l)
+	}
 	if ctx.Err() != nil {
 		return nil
-	}
-	if err == nil {
-		return r.store.Heard(ctx, l)
 	}
 	log := r.log.With("crawl", c.ID)
 	why, known := errors.AsType[*notify.Error](err)

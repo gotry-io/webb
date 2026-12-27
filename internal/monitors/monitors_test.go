@@ -47,7 +47,8 @@ type bench struct {
 	asked []string
 	sent  []string // messages, as in "example.com: changed /a, new /b"
 	last  notify.Message
-	down  error // why none can be sent
+	down  error  // why none can be sent
+	then  func() // is done once a message was sent
 }
 
 // Allowed lets every destination be.
@@ -67,6 +68,9 @@ func (b *bench) Send(_ context.Context, to notify.Destination, m notify.Message)
 	slices.Sort(what)
 	b.last = m
 	b.sent = append(b.sent, fmt.Sprintf("%s: %s", strings.Split(to.String(), "/")[2], strings.Join(what, ", ")))
+	if b.then != nil {
+		b.then()
+	}
 	return nil
 }
 
@@ -970,6 +974,26 @@ func TestTelling(t *testing.T) {
 	got = strings.Split(b.tells(), "; ")
 	slices.Sort(got)
 	b.want("after a change was given up", strings.Join(got, "; "), "chat.example: changed /b; hook.example: changed /b")
+}
+
+// The server may stop, or the monitor change, in the moment after a message was sent.
+func TestWhatWasSentIsNotSentAgain(t *testing.T) {
+	b := newBench(t, map[string]string{"/a": "one"})
+	b.put("m", `{"urls": ["@/a"], "schedule": "every 6h", "notify": ["`+chat+`"]}`)
+	b.comes("m")
+	b.show(map[string]string{"/a": "two"})
+	b.comes("m")
+	ctx, stop := context.WithCancel(t.Context())
+	b.then = stop
+	jobs, err := b.untold(ctx, 1)
+	if err != nil || len(jobs) != 1 {
+		t.Fatal(jobs, err)
+	}
+	jobs[0].run(ctx)
+	if ctx.Err() == nil {
+		t.Fatal("nothing was sent")
+	}
+	b.want("by the next server too", b.tells(), "chat.example: changed /a")
 }
 
 // A change that waits for its destination is told when what it held is gone.
