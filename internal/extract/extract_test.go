@@ -96,6 +96,22 @@ func TestFields(t *testing.T) {
 	}
 }
 
+func TestAnAddressIsFoundAsThePageWritesItAndInFull(t *testing.T) {
+	const page = `<base href="/shop/"><a href="/blog/one">One</a><a href="two">Two</a><a href="https://example.com/blog/three">Three</a>
+		<iframe srcdoc="<base href='/framed/'><img alt=x src='four.png'>"></iframe>`
+	for selector, want := range map[string]string{
+		`a[href^='/blog/']`:                       `["https://example.com/blog/one"]`,
+		`a[href^='https://example.com/blog/']`:    `["https://example.com/blog/one","https://example.com/blog/three"]`,
+		`a[href='two']`:                           `["https://example.com/shop/two"]`,
+		`a[href='https://example.com/shop/two']`:  `["https://example.com/shop/two"]`,
+		`a:not([href^='/blog/'])`:                 `["https://example.com/shop/two","https://example.com/blog/three"]`,
+		`a[href!='https://example.com/shop/two']`: `["https://example.com/blog/one","https://example.com/blog/three"]`,
+	} {
+		gives(t, selector, `{"fields": {"to": {"selector": "`+selector+`", "attribute": "href", "all": true}}}`, page, htmlDoc, `{"fields":{"to":`+want+`}}`)
+	}
+	gives(t, "in a frame", `{"fields": {"to": "img[src='four.png']@src"}}`, page, htmlDoc, `{"fields":{"to":"https://example.com/framed/four.png"}}`)
+}
+
 func TestAPartOfAValue(t *testing.T) {
 	const page = `<h1>Release  v2.4.1
 		(stable)</h1><p class="stock">128 in stock at 3 shops</p><p class="price">Sold out</p><p class="price">12 €</p><a href="/item?id=4711">Thread</a>

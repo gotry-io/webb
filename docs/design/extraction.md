@@ -87,7 +87,9 @@ Addresses are the exception: [`include_paths` and `exclude_paths`](crawling.md#w
 
 `fields`, `entries`, `include` and `exclude` take the selectors of CSS, and beside them `:contains("text")`, which matches an element by its text, in any case. `:has(selector)` matches an element by what is in it, and as in CSS holds no other `:has()`.
 
-`wait_for` is looked for by the browser, which does not know `:contains`, so it is refused there.
+An address in a selector may be written as the page's HTML has it or in full: `a[href^="/blog/"]` finds the same link as `a[href^="https://example.com/blog/"]`. The first is what one sees in the page's source, and the second holds when a site begins to write its links another way.
+
+What `wait_for`, an [action](actions.md) or a [screenshot](screenshots.md) names is looked for by the browser. It knows addresses only as the page has them, and does not know `:contains`, so that is refused there.
 
 Matching has a bound, whatever a page's author made of the page. Trying every way through an element's ancestors takes seconds for one selector of four steps on a page nested 500 deep, and minutes for five. webb goes through what surrounds an element once, however many steps there are, and the page's `timeout` ends what is still long. The library for selectors says only what a single element must be.
 

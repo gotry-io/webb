@@ -66,6 +66,8 @@ func TestSelections(t *testing.T) {
 		"included elements, in order": {selection(t, true, []string{".plan"}, nil), "Free\n\nPro $20 $10"},
 		"an included frame":           {selection(t, true, []string{"header"}, nil), "[Site](https://example.com/)"},
 		"without what is excluded":    {selection(t, true, []string{".plan"}, []string{".old"}), "Free\n\nPro $10"},
+		"by an address as it stands":  {selection(t, false, nil, []string{`[href="/"]`, ".plan"}), "# Plans"},
+		"by an address in full":       {selection(t, false, nil, []string{`[href="https://example.com/"]`, ".plan"}), "# Plans"},
 	} {
 		if got := of(t, page, test.selection).Markdown; got != test.want {
 			t.Errorf("%s:\n%q, want\n%q", name, got, test.want)

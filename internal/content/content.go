@@ -174,8 +174,8 @@ func fenced(text, language string) string {
 }
 
 // Parse reads an HTML page and the address its links are relative to. What was sent in pieces
-// is in its place, its links and images have their addresses in full, and its frames hold what
-// the page has of them.
+// is in its place, its links and images have their addresses in full, where a selector finds
+// them as the page writes them too, and its frames hold what the page has of them.
 func Parse(b *Budget, body []byte, contentType, address string) (*html.Node, *url.URL, error) {
 	if kind := TypeOf(body, contentType); !isHTML(kind) {
 		return nil, nil, failure.New(failure.UnsupportedType, "a response of type %s has no elements to select", failure.Said(kind))
@@ -545,6 +545,11 @@ func baseOf(doc *html.Node, address string) *url.URL {
 // addresses are the attributes that hold one.
 var addresses = []string{"href", "src", "poster", "action", "formaction", "cite"}
 
+// verbatim marks an attribute that holds an address as the page has it, beside the one
+// that holds it in full: a selector finds an element by either. No page has an attribute
+// with this namespace, and nothing that is made of a page has one.
+const verbatim = "verbatim"
+
 // absolute writes the addresses in a page's attributes in full, as long as there is a
 // budget for it: each may take over what its base says.
 func absolute(b *Budget, doc *html.Node, base *url.URL) {
@@ -555,7 +560,11 @@ func absolute(b *Budget, doc *html.Node, base *url.URL) {
 				if to, err := base.Parse(text); err == nil {
 					text = to.String()
 				}
-				if n.Attr[i].Val = text; !b.Take(len(text)) {
+				if text != a.Val {
+					n.Attr[i].Val = text
+					n.Attr = append(n.Attr, html.Attribute{Namespace: verbatim, Key: a.Key, Val: a.Val})
+				}
+				if !b.Take(len(text)) {
 					return
 				}
 			}
@@ -695,7 +704,7 @@ func strip(n *html.Node) {
 		n.DataAtom, n.Data = atom.Pre, "pre"
 	}
 	n.Attr = slices.DeleteFunc(n.Attr, func(a html.Attribute) bool {
-		return strings.HasPrefix(a.Key, "on") || a.Key == "style" || a.Key == "srcset" || a.Key == "sizes" ||
+		return a.Namespace == verbatim || strings.HasPrefix(a.Key, "on") || a.Key == "style" || a.Key == "srcset" || a.Key == "sizes" ||
 			strings.HasPrefix(a.Key, "data-") && !slices.Contains(languages, a.Key) ||
 			slices.Contains(addresses, a.Key) && runsScript(a.Val)
 	})
