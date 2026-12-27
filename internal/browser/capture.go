@@ -15,8 +15,12 @@ import (
 const (
 	looksAt       = 1000   // frames, and text areas, to see whether they are seen
 	looksBetween  = 20_000 // texts, to see whether they stand apart
+	looksTwice    = 50_000 // elements, to see whether one that is not seen says what another does
+	fewLetters    = 40     // are said on a page more than once without being the same part of it
 	mostFrames    = 50     // of the page's own that are filled
 	deepestFrames = 3      // in one another
+
+	mostCompared = 500_000_000 // letters of a page, which takes half a second
 )
 
 //go:embed capture.js
@@ -27,6 +31,9 @@ type wish struct {
 	Most           int      `json:"most"`
 	Looks          int      `json:"looks"`
 	Texts          int      `json:"texts"`
+	Elements       int      `json:"elements"`
+	Few            int      `json:"few"`
+	Compared       int      `json:"compared"`
 	Frames         int      `json:"frames"`
 	Deep           int      `json:"deep"`
 	Thinnest       int      `json:"thinnest"`
@@ -46,7 +53,7 @@ type sight struct {
 // look finds the document, for which it waits a little while there is none: another one
 // may be about to take its place.
 func (p *page) look() (sight, error) {
-	w := wish{Most: content.MaxHTML, Looks: looksAt, Texts: looksBetween, Frames: mostFrames, Deep: deepestFrames, Thinnest: content.Thinnest, Advertisements: content.Advertisements, Late: true, Typed: []string{}}
+	w := wish{Most: content.MaxHTML, Looks: looksAt, Texts: looksBetween, Elements: looksTwice, Few: fewLetters, Compared: mostCompared, Frames: mostFrames, Deep: deepestFrames, Thinnest: content.Thinnest, Advertisements: content.Advertisements, Late: true, Typed: []string{}}
 	for _, a := range p.Options.Actions {
 		if a.Fill != "" {
 			w.Typed = append(w.Typed, a.With)

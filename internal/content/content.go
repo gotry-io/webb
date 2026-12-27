@@ -68,7 +68,7 @@ type Content struct {
 	Anchors  []Link   // of the whole page, its frame included
 	Whole    bool     // the main content is all but the frame: no part of the page is it
 	Empty    bool     // the selection holds nothing a reader would see
-	Letters  int      // of the content's text, spaces not counted
+	Letters  int      // of the content's text, spaces not counted, and of what was left out of it as said twice
 	Traits   []string // what the page is built of; nil when that was not asked for
 	Scripts  bool     // the page holds scripts, which may change it
 	Shell    bool     // it holds scripts and next to no text: they are to build it
@@ -219,6 +219,7 @@ func ofHTML(ctx context.Context, body []byte, contentType, address string, s Sel
 	}
 	s.withoutConsent(ctx, doc)
 	c.Shell = c.Scripts && letters(bodyOf(doc)) < fewLetters
+	c.Letters = saidTwice(doc)
 	page := pageOf(address)
 	if s.Main && len(s.Include) == 0 {
 		emptyPages(ctx, doc)
@@ -244,7 +245,7 @@ func ofHTML(ctx context.Context, body []byte, contentType, address string, s Sel
 		return c, nil
 	}
 	for _, root := range roots {
-		c.Letters += letters(root)
+		c.Letters += letters(root) - saidTwice(root)
 	}
 	c.Links = anchors(b, roots...)
 	if c.HTML, err = render(b, roots); err != nil {
@@ -501,6 +502,16 @@ func letters(n *html.Node) int {
 	}
 	for c := range n.ChildNodes() {
 		count += letters(c)
+	}
+	return count
+}
+
+// saidTwice counts the letters of the parts of a page that nobody sees, since it shows the
+// same for another window. The browser marks them, and a plain answer has them unmarked.
+func saidTwice(n *html.Node) int {
+	count := 0
+	for _, part := range matching(n, func(n *html.Node) bool { return attribute(n, "hidden") == "twice" }) {
+		count += letters(part)
 	}
 	return count
 }

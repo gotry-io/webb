@@ -231,6 +231,7 @@ A page's `main` holds more than its content. Left out of it, in each case above,
 | Navigation: `nav` and its role, with the heading that names it in `aria-labelledby` | it leads to other pages |
 | What opens over the page: `dialog`, the roles `dialog`, `alertdialog` and `menu`, `popover`, and a tooltip that is the name of a control or is hidden from assistive technology | nobody sees it before something is pressed or pointed at |
 | What has the attribute `hidden` | nobody sees it, such as a message for a form that was sent |
+| What Chromium does not show and shows elsewhere, [the same for another window](#the-same-for-another-window) | it is said already |
 | The list of the page's other languages: the element around links that name a language each in `hreflang`, which holds nothing else but links, labels and buttons | it is the same page once more |
 | A link that opens the page's own source for editing, by its address (`action=edit` with the page's name, or `/edit/` before the name of a file), when it stands in a heading or in a block of its own | it is for the page's authors. One within a sentence stays, and so does one to a page that a wiki is still to have |
 | The buttons to share the page: links that each hand its address to another site in their query, where there are several and they stand on lines without anything else. `?share=` on the page's own address is one too | they are for a reader in a browser, and their addresses are longer than the paragraphs beside them |
@@ -472,6 +473,19 @@ A page can set two texts apart by its style alone: the items of a row, a number 
 - **Bounds:** the first 20,000 such places are looked at.
 
 A plain request knows no layout, and brings such texts as they are sent, but for a space between a word and one that is hidden by its own style: encyclopedias have a second date for programs beside the one for readers. Of 27 public pages with scripts in December 2026, 24 had words that ran together so: a model's name and the number behind it, a heading and its label, the items of a menu.
+
+### The same for another window
+
+A page can have a part twice, once for a phone and once for a wide window, and its style shows the one that fits: the box about a repository, the first column of its table of files, "Buy now" in each plan. A language model would read both. So what the style hides (`display: none`) and the page says elsewhere is marked in what Chromium gives, as `hidden="twice"` in `raw`, and left out as [any `hidden` element is](#what-stands-within-it): an answer below its question stays, though another question has the same one.
+
+- **Said elsewhere** is a text whose letters and digits stand in what is seen of the page's `main`, in the same order and without a gap, when it has 40 of them or more. A shorter one, such as "Yes", is so when the element before or after it is seen and says the same.
+- **With all that it holds:** a part stays when one of its links leads where no other does, or when it has a picture with a description that is not seen.
+- **What is seen in a menu only does not count,** nor in the header or footer of a page without a `main`, since these are left out themselves.
+- **A table keeps its columns.** Cells are left out when that is so of each hidden cell of the table, one without a word included, and the same stands in its row. Else all of them stay.
+- **It counts as text all the same** when [the fuller answer](#the-fuller-answer) is chosen, as a plain request brings both and cannot tell them apart.
+- **Bounds:** a page with more than 50,000 elements is given as it is, and 500 million letters are gone through at most, which takes half a second.
+
+Of 128 public pages in December 2026, 15 had 200 letters or more that were hidden so. The Markdown of a repository's page at GitHub became 9 % shorter, and of an article with its notes both beside the text and below it 7 %.
 
 ### Lines
 

@@ -1,11 +1,12 @@
 // What is read of a page (docs/design/reading.md, Frames): its HTML, in which each frame of
 // its own holds its page in `srcdoc` and each text area what it shows, and one that nobody
 // sees is `hidden`, and texts that only its style sets apart have a space between them. ask
-// is {most, looks, texts, frames, deep, thinnest, advertisements, late, typed}: the most HTML,
-// how many frames and text areas are looked at, and how many texts, how many frames are filled
-// and how deep in one another, what is too thin to be seen, the sizes of advertisements,
-// whether frames that wait to be scrolled to may be loaded, and what actions typed into the
-// page. The answer is `Late` when some frames are being loaded.
+// is {most, looks, texts, elements, few, compared, frames, deep, thinnest, advertisements,
+// late, typed}: the most HTML, how many frames and text areas are looked at, and how many
+// texts and elements, how few letters are a word that is said anywhere, how many letters are
+// gone through for what is said twice, how many frames are filled and how deep in one
+// another, what is too thin to be seen, the sizes of advertisements, whether frames that wait
+// to be scrolled to may be loaded, and what actions typed into the page. The answer is `Late` when some frames are being loaded.
 (ask) => {
 	const page = {URL: document.location.href, Type: document.contentType};
 	if (!document.documentElement) return {...page, Empty: true};
@@ -112,12 +113,57 @@
 		return places;
 	};
 
+	// What nobody sees and is said again where it is seen: a page can have a part once for a
+	// phone and once for a wide window, of which its style shows one.
+	const twice = (doc) => {
+		const main = doc.querySelector("main, [role=main]"), view = doc.defaultView;
+		const other = "script, style, template, noscript, svg, nav" + (main ? "" : ", header, footer");
+		const letters = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+		const unseen = new Set();
+		// What an element says, with its pictures, and where it leads.
+		const said = (root, skips) => {
+			const texts = [], ways = new Set();
+			const all = doc.createTreeWalker(root, 5, (n) => n.nodeType === 3 || !n.matches(other) && !skips?.(n) ? 1 : 2);
+			for (let n = all.currentNode; n; n = all.nextNode()) {
+				if (n.nodeType === 3) texts.push(n.data);
+				else if (n.localName === "img") texts.push(n.alt);
+				else if (n.localName === "a" && n.href) ways.add(n.href);
+			}
+			return {text: letters(texts.join("")), ways};
+		};
+		let left = ask.elements;
+		const page = said(main ?? doc.body ?? doc.documentElement, (e) => {
+			if (left-- <= 0 || view.getComputedStyle(e).display !== "none") return false;
+			unseen.add(e);
+			return true;
+		});
+		if (left <= 0 || !unseen.size) return [];
+		const same = (a, b) => b && !unseen.has(b) && letters(b.textContent) === a;
+		const again = [], tables = new Map();
+		let compared = 0;
+		for (const e of unseen) {
+			const own = said(e), cells = e.matches("td, th") && e.closest("table");
+			if (![...own.ways].every((to) => page.ways.has(to))) {
+				if (cells) tables.set(cells, null);
+				continue;
+			}
+			if (cells) { // a row keeps its columns, so all of them go or none
+				const beside = [...e.parentElement.cells ?? []].some((c) => !unseen.has(c) && letters(c.textContent).includes(own.text));
+				if (!beside) tables.set(cells, null);
+				else if (tables.get(cells) !== null) tables.set(cells, [...tables.get(cells) ?? [], e]);
+			} else if (own.text.length < ask.few) {
+				if (own.text && (same(own.text, e.previousElementSibling) || same(own.text, e.nextElementSibling))) again.push(e);
+			} else if ((compared += page.text.length) <= ask.compared && page.text.includes(own.text)) again.push(e);
+		}
+		return [...again, ...[...tables.values()].flatMap((cells) => cells ?? [])];
+	};
+
 	const quoted = (text) => text.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
 	const escaped = (text) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 	// What changes is marked by an attribute that the page cannot know, and which is gone again
 	// before one of its scripts runs. A style that a script has set is written behind it.
 	const mark = "webb-" + Math.random().toString(36).slice(2), attributes = `(?:\\s=?[^\\s=>]+="[^"]*")*`;
-	const marked = new RegExp(`(<[a-z]+${attributes}) ${mark}="(\\d+)"(${attributes})(>[^<]*(?=</textarea>))?`, "g");
+	const marked = new RegExp(`(<[a-z][^\\s>]*${attributes}) ${mark}="(\\d+)"(${attributes})(>[^<]*(?=</textarea>))?`, "g");
 	const bare = (text) => text.replace(/\s+/g, ""), typed = new Set(ask.typed.map(bare));
 	let {looks, frames: left} = ask, size = 0;
 	const written = (doc, deep) => {
@@ -154,6 +200,7 @@
 				});
 			}
 		}
+		for (const e of twice(doc)) if (!e.hidden && !e.hasAttribute(mark)) change(e, (tag, rest) => `${tag} hidden="twice"${rest}`);
 		const between = spaces(doc).map((to) => to.parentNode.insertBefore(doc.createTextNode(" "), to));
 		const html = doc.documentElement.outerHTML;
 		for (const text of between) text.remove();

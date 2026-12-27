@@ -194,6 +194,66 @@ func TestTextsThatStandApart(t *testing.T) {
 	}
 }
 
+// A part that a page has once for a phone and once for a wide window, and shows once
+// (docs/design/reading.md, The same for another window).
+func TestAPartForAnotherWindow(t *testing.T) {
+	t.Parallel()
+	const long = "Fast and extensible web server with automatic HTTPS and a home page"
+	const style = `<style>.narrow{display:none}</style>`
+	for name, test := range map[string]struct{ html, want string }{
+		"a column that is elsewhere on a phone": {
+			`<div class=narrow><h2>About</h2><p>` + long + ` <a href=/home>caddy.example</a></div><p>Files<aside><h2>About</h2><p>` + long + ` <a href=/home>caddy.example</a></aside>`,
+			"Files\n\n## About\n\n" + long + " [caddy.example](AT/home)"},
+		"in an element of the page's own": {
+			`<p>` + long + `</p><page-part class=narrow><p>` + long + `</p></page-part>`, long},
+		"one that also leads elsewhere stays": {
+			`<p>` + long + `</p><p class=narrow><a href=/more>` + long + `</a></p>`, long + "\n\n[" + long + "](AT/more)"},
+		"one with a picture that is not seen stays": {
+			`<p>` + long + `</p><p class=narrow>` + long + `<img src=/p.png alt="How it is built" width=300 height=300></p>`,
+			long + "\n\n" + long + "![How it is built](AT/p.png)"},
+		"one that says more stays": {
+			`<p>` + long + `</p><p class=narrow>` + long + ` from $20</p>`, long + "\n\n" + long + " from $20"},
+		"what is seen in the menu only stays": {
+			`<nav>` + long + `</nav><p>Text</p><p class=narrow>` + long + `</p>`, "Text\n\n" + long},
+		"a few words beside the same": {
+			`<p>Plan</p><p class=narrow>Yearly only</p><p>Yearly only</p>`, "Plan\n\nYearly only"},
+		"a few words that are elsewhere too stay": {
+			`<p>Is it free?</p><p>Yes.</p><p>Is it fast?</p><p class=narrow>Yes.</p>`, "Is it free?\n\nYes.\n\nIs it fast?\n\nYes."},
+		"the same answer to another question stays": {
+			`<button aria-expanded=true>On Linux?</button><p>` + long + `</p><button aria-expanded=false>On Windows?</button><p class=narrow>` + long + `</p>`,
+			"On Linux?\n\n" + long + "\n\nOn Windows?\n\n" + long},
+		"a column of a table": {
+			`<table><tr><th class=narrow colspan=2>Name<th>Name<th>Changed<tr><td class=narrow colspan=2>cmd<td>cmd<td>May<tr><td class=narrow colspan=2><td><td>June</table>`,
+			"| Name | Changed |\n|---|---|\n| cmd | May |\n|  | June |"},
+		"a column with something of its own stays": {
+			`<table><tr><th class=narrow>Name<th>Name<th>Changed<tr><td class=narrow>cmd, a folder<td>cmd<td>May</table>`,
+			"| Name | Name | Changed |\n|---|---|---|\n| cmd, a folder | cmd | May |"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, at := local(t, &address.Guard{Private: true}), served(t, map[string]string{"/": style + "<main><h1>Page</h1>" + test.html + "</main>"})
+			got, err := b.Show(t.Context(), view(t, at+"/", scrape.Defaults()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			main, all := content.Selection{Main: true}, content.Selection{}
+			c, err := content.Of(t.Context(), got.Body, got.Type, got.URL, main, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := "# Page\n\n" + strings.ReplaceAll(test.want, "AT", at); c.Markdown != want {
+				t.Errorf("%q, not %q, of %s", c.Markdown, want, got.Body)
+			}
+			whole, err := content.Of(t.Context(), got.Body, got.Type, got.URL, all, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(test.html, "<nav>") && c.Letters != whole.Letters {
+				t.Errorf("%d letters, not the %d of the page as it was sent", c.Letters, whole.Letters)
+			}
+		})
+	}
+}
+
 // A page that is itself a challenge is one with a frame too.
 func TestAChallengeInAFrame(t *testing.T) {
 	t.Parallel()
