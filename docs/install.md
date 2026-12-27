@@ -284,6 +284,8 @@ chromium --headless --remote-debugging-port=9222 --user-data-dir=/tmp/browser \
 
 Google's `chrome-headless-shell` and Debian's `chromium-headless-shell`, which is in the image, ask nothing of Google and leave `http` as it is. They need `host-resolver-rules`, the option for WebRTC and those for images.
 
+Chrome on a machine with a mail program opens a letter there for any page that leads to a `mailto:` address, without asking. No option keeps it from that. webb starts its own Chrome with a profile that does: `{"policy": {"url_blocklist": ["mailto:*"]}}` in the file `Default/Preferences` of the `user-data-dir`, written before the first start. In a container there is no such program.
+
 Every page webb opens there names webb. For the windows a page opens itself, its service workers and its shared workers to do so too, start the browser with `--user-agent` as well: its own, which `navigator.userAgent` tells, and `webb/` with the version behind it.
 
 ## Behind a tunnel

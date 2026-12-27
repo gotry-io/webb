@@ -92,7 +92,6 @@ func TestAPageThatLeavesByItself(t *testing.T) {
 		"there and back":                       {`if (!sessionStorage.gone) { sessionStorage.gone = true; location.href = "/back" }`, "", "Its own text."},
 		"a download":                           {href("/file"), "", "Its own text."},
 		"an answer that holds nothing":         {href("/nothing"), "", "Its own text."},
-		"a mail":                               {href("mailto:someone@example.com"), "", "Its own text."},
 		"a file":                               {href("file:///etc/hosts"), "", "Its own text."},
 		"a place in it":                        {href("#there"), "", "And more."},
 		"nowhere, and it is loaded no further": {"window.stop()", "", "Its own text."},

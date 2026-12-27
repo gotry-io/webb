@@ -86,6 +86,7 @@ type document struct {
 	response *network.Response // nil until it came, or when there is none to come
 	complete time.Time         // zero until then
 	failed   string            // why the browser shows a page of its own in its place
+	program  string            // the address that this one stands for, when it is another program's
 }
 
 // page is a page that is to be shown in a tab, whose context end ends.
@@ -141,12 +142,20 @@ func (p *page) current() document {
 // broken is why the browser shows a page of its own in place of a document. It does so for
 // an answer without a body too, whose status then says why.
 func (p *page) broken(d document, text string) error {
+	if d.program != "" {
+		return elsewhere(d.program)
+	}
 	if d.response != nil {
 		if err := p.client.Check(answer(d.response)); err != nil {
 			return err
 		}
 	}
 	return failure.New(failure.Network, "%s could not be opened in the browser: %s", d.host, text)
+}
+
+// elsewhere is the failure of a page that ended at an address that no page is at.
+func elsewhere(at string) error {
+	return failure.New(failure.Browser, "the page left for %s, which is not a page of the web", failure.Said(at))
 }
 
 // failed is why the page is not there any more, nil while it is.
@@ -359,6 +368,9 @@ func (p *page) shows(f *cdp.Frame, how devpage.NavigationType) {
 	}
 	if f.UnreachableURL != "" && d.failed == "" {
 		d.failed = "it shows a page of its own"
+		if at, err := url.Parse(f.UnreachableURL); err == nil && at.Opaque != "" {
+			d.program = f.UnreachableURL
+		}
 	}
 }
 
@@ -507,7 +519,7 @@ func (p *page) capture() (*scrape.Rendering, error) {
 		return nil, err
 	}
 	if at, err := url.Parse(now.URL); err != nil || at.Scheme != "http" && at.Scheme != "https" {
-		return nil, failure.New(failure.Browser, "the page left for %s, which is not a page of the web", failure.Said(now.URL))
+		return nil, elsewhere(now.URL)
 	}
 	document := now.response
 	if document == nil {

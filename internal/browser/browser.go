@@ -225,7 +225,7 @@ func (b *Browser) start(ctx context.Context) error {
 		}
 		var ended func() string
 		agent, version, err := b.run(ctx, func() (first context.Context, stop context.CancelFunc) {
-			first, stop, ended = launch(context.Background(), options...)
+			first, stop, ended = launch(context.Background(), false, options...)
 			return first, stop
 		})
 		switch {

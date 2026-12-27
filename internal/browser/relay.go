@@ -8,6 +8,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 
 	"github.com/chromedp/chromedp"
 )
@@ -21,14 +23,18 @@ const (
 )
 
 // launch is a browser of this machine as chromedp has it, which starts with the first use.
-// ended is how its process ended, once the browser is stopped.
-func launch(ctx context.Context, options ...chromedp.ExecAllocatorOption) (first context.Context, stop context.CancelFunc, ended func() string) {
+// attended is whether a person sits at it. ended is how its process ended, once the browser is
+// stopped.
+func launch(ctx context.Context, attended bool, options ...chromedp.ExecAllocatorOption) (first context.Context, stop context.CancelFunc, ended func() string) {
 	var browser *exec.Cmd
 	files := temporary()
 	root, end := chromedp.NewExecAllocator(ctx, append(options, chromedp.ModifyCmdFunc(func(cmd *exec.Cmd) {
 		browser = cmd
 		endWithWebb(cmd)
 		relay(cmd)
+		if !attended {
+			prefer(cmd)
+		}
 		if files != "" {
 			// The second is what Chrome looks at on macOS.
 			cmd.Env = append(cmd.Env, "TMPDIR="+files, "MAC_CHROMIUM_TMPDIR="+files)
@@ -47,6 +53,28 @@ func launch(ctx context.Context, options ...chromedp.ExecAllocatorOption) (first
 			return ""
 		}
 		return browser.ProcessState.String()
+	}
+}
+
+// preferences are those of a browser at which nobody sits. It asks before it starts another
+// program for a page, and nobody answers. But an address for a mail program (mailto:) it hands
+// to that at once, and a window would come up on the machine that webb runs on. The list of
+// addresses to block is meant for a company's administrator, and is followed in a profile too.
+// A site that takes such addresses, which a profile can name, is no way: on macOS and Windows
+// the browser forgets it when the system has another program for them.
+const preferences = `{"policy": {"url_blocklist": ["mailto:*"]}}`
+
+// prefer puts the preferences into the new profile that the browser is about to start with.
+func prefer(cmd *exec.Cmd) {
+	for _, arg := range cmd.Args {
+		if profile, ok := strings.CutPrefix(arg, "--user-data-dir="); ok {
+			at := filepath.Join(profile, "Default")
+			if err := os.MkdirAll(at, 0o700); err != nil {
+				cmd.Err = err
+			} else if err := os.WriteFile(filepath.Join(at, "Preferences"), []byte(preferences), 0o600); err != nil {
+				cmd.Err = err
+			}
+		}
 	}
 }
 
