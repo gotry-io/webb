@@ -53,12 +53,12 @@ func TestAMonitorIsWrittenAgain(t *testing.T) {
 func TestWhatAMonitorHoldsOfAPage(t *testing.T) {
 	s, _ := open(t, t.TempDir())
 	put(t, s, "a", start)
-	want := Watched{Key: "example.com", URL: "https://example.com/", First: true, Status: CouldNot, Title: "T", Asked: "a", Made: "b", Known: 7, Held: json.RawMessage(`{"text":"x"}`), Doubt: json.RawMessage(`{"text":"y"}`), Aside: json.RawMessage(`[]`), Warning: "w", Judged: json.RawMessage(`{}`), Failures: 2,
+	want := Watched{Key: "example.com", URL: "https://example.com/", First: true, Status: CouldNot, Title: "T", Asked: "a", Made: "b", Known: 7, Held: json.RawMessage(`{"text":"x"}`), Doubt: json.RawMessage(`{"text":"y"}`), Aside: json.RawMessage(`[]`), Warnings: failure.Warnings{{Code: failure.WarnBrowser, Message: "w"}}, Judged: json.RawMessage(`{}`), Failures: 2,
 		Failure: failure.New(failure.Refused, "no").WithStatus(403), Read: start, Changed: start.Add(time.Second), Due: start.Add(time.Hour)}
 	check(t, s.Watch(t.Context(), "a", &want))
 	got, err := s.WatchedPage(t.Context(), "a", want.Key)
 	check(t, err)
-	if got.URL != want.URL || !got.First || string(got.Doubt) != string(want.Doubt) || string(got.Aside) != "[]" || got.Warning != "w" || string(got.Judged) != "{}" || got.Status != want.Status || got.Title != "T" || got.Asked != "a" || got.Made != "b" || got.Known != 7 || string(got.Held) != string(want.Held) || got.Failures != 2 ||
+	if got.URL != want.URL || !got.First || string(got.Doubt) != string(want.Doubt) || string(got.Aside) != "[]" || !slices.Equal(got.Warnings, want.Warnings) || string(got.Judged) != "{}" || got.Status != want.Status || got.Title != "T" || got.Asked != "a" || got.Made != "b" || got.Known != 7 || string(got.Held) != string(want.Held) || got.Failures != 2 ||
 		got.Failure.Status != 403 || !got.Read.Equal(want.Read) || !got.Changed.Equal(want.Changed) || !got.Due.Equal(want.Due) {
 		t.Errorf("%+v, want %+v", got, want)
 	}

@@ -170,7 +170,7 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
 | `entries` | The list asked for, in the page's order, each entry with its fields |
 | `model` | What a language model made of the page: its `name`, the `answer` to `ask`, the `summary`, `cut` when it was given the beginning of the page only, and the `input_tokens` and `output_tokens` it used |
 | `consent_banner` | The [consent banner](consent.md) that was left out, as a CSS selector |
-| `warning` | What a reader should know, such as that a part may be missing |
+| `warnings` | [What a reader should know](reading.md#warnings), such as that a part may be missing: each with a `code` for programs and a `message` for people |
 
 ## Listing a site's addresses
 
@@ -302,7 +302,7 @@ The names of headers are shown with `…` for their values, and so are the `body
 
 The answer to a `PUT` also says its `outcome`: `created`, `changed`, or `unchanged` when the monitor says the same already, in whatever order.
 
-`POST /v1/monitors/{name}/try` takes what `PUT` takes, checks it as strictly and writes nothing. It answers with the name, the definition as it would be shown, and the `outcome` that writing it would have. With `?read=true` it also reads the first of the `urls`, or the start page of a site, and answers under `reading` what the monitor would find there: the `content` it takes from the page and would compare, under `lines` what each text and pattern of `include_lines` and `exclude_lines` finds, what its conditions make of the content, with the numbers they take from it, and the [`warning`](#reading-a-page), or the `error` that kept the page from being read:
+`POST /v1/monitors/{name}/try` takes what `PUT` takes, checks it as strictly and writes nothing. It answers with the name, the definition as it would be shown, and the `outcome` that writing it would have. With `?read=true` it also reads the first of the `urls`, or the start page of a site, and answers under `reading` what the monitor would find there: the `content` it takes from the page and would compare, under `lines` what each text and pattern of `include_lines` and `exclude_lines` finds, what its conditions make of the content, with the numbers they take from it, and the [`warnings`](reading.md#warnings), or the `error` that kept the page from being read:
 
 ```json
 "reading": {
@@ -320,7 +320,7 @@ The answer to a `PUT` also says its `outcome`: `created`, `changed`, or `unchang
 
 ### Pages and checks
 
-- `GET /v1/monitors/{name}/pages` lists each page under `pages`, in the order in which they were first read, with its `url`, `title`, `status` ([as in its last check](monitoring.md#a-check)), `read_at`, `changed_at`, the `error` when it could not be read, and `set_aside`: [what differed and was not told](monitoring.md#what-is-compared), with the reason. `warning` is there as with a [page that is read once](#reading-a-page).
+- `GET /v1/monitors/{name}/pages` lists each page under `pages`, in the order in which they were first read, with its `url`, `title`, `status` ([as in its last check](monitoring.md#a-check)), `read_at`, `changed_at`, the `error` when it could not be read, and `set_aside`: [what differed and was not told](monitoring.md#what-is-compared), with the reason. `warnings` are there as with a [page that is read once](#reading-a-page).
 - `GET /v1/monitors/{name}/checks` lists the last hundred checks under `checks`, the newest first, with `started_at`, `ended_at`, under `pages` how many had each status, how many the limit `left` out, and the `error` that kept a site from being read at all.
 
 ### Changes

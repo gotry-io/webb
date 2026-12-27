@@ -53,7 +53,7 @@ A PDF says where each piece of text stands and in which font, and not what it is
 - **Links** from the document's own.
 - What repeats at the top or the bottom of most pages, and page numbers, are left out.
 
-A page that is only an image has no text, and webb does not recognize text in images. A document of such pages is `empty` and says so, and one that has some is read with a `warning` that names them.
+A page that is only an image has no text, and webb does not recognize text in images. A document of such pages is `empty` and says so, and one that has some is read with a [warning](reading.md#warnings) that names them.
 
 The `title` is the document's own, and `pdf_pages` says how many pages it has.
 

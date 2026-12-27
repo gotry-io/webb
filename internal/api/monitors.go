@@ -223,14 +223,14 @@ func (s *Server) resumeMonitor(w http.ResponseWriter, r *http.Request) error {
 
 // A watched is a page of a monitor.
 type watched struct {
-	URL       string         `json:"url"`
-	Title     string         `json:"title,omitzero"`
-	Status    store.Status   `json:"status"`
-	ReadAt    time.Time      `json:"read_at,omitzero"`
-	ChangedAt time.Time      `json:"changed_at,omitzero"`
-	Error     *failure.Error `json:"error,omitzero"`
-	SetAside  jsontext.Value `json:"set_aside,omitzero"`
-	Warning   string         `json:"warning,omitzero"`
+	URL       string           `json:"url"`
+	Title     string           `json:"title,omitzero"`
+	Status    store.Status     `json:"status"`
+	ReadAt    time.Time        `json:"read_at,omitzero"`
+	ChangedAt time.Time        `json:"changed_at,omitzero"`
+	Error     *failure.Error   `json:"error,omitzero"`
+	SetAside  jsontext.Value   `json:"set_aside,omitzero"`
+	Warnings  failure.Warnings `json:"warnings,omitzero"`
 }
 
 type monitorPages struct {
@@ -253,7 +253,7 @@ func (s *Server) monitorPages(w http.ResponseWriter, r *http.Request) error {
 	}
 	var out monitorPages
 	for _, p := range pages {
-		out.Pages = append(out.Pages, watched{p.URL, p.Title, p.Status, p.Read, p.Changed, p.Failure, jsontext.Value(p.Aside), p.Warning})
+		out.Pages = append(out.Pages, watched{p.URL, p.Title, p.Status, p.Read, p.Changed, p.Failure, jsontext.Value(p.Aside), p.Warnings})
 	}
 	if len(pages) == maxWatched {
 		out.Next = strconv.FormatInt(next, 10)

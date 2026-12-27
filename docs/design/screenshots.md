@@ -27,7 +27,7 @@ It is for what a text does not say: a chart, a map, a price that is an image, a 
 - The [browser](reading.md#chromium) looks for these selectors. One that only webb [knows](extraction.md#selectors) is refused beside a screenshot.
 - `content` is about text. A picture of the main content is one with `include`.
 - When no element matches `include`, or none that is shown, the page is `empty`.
-- **At most 20,000 pixels high, 7,680 wide, and 40 million in all,** which is 20,000 rows of a page up to 2,000 wide. A page says itself how large it is. What is beyond is left out, and the page's `warning` says so. Chromium takes the page again from its top after 8,192 or 16,384 rows, depending on what draws for it, and needs memory for all that it draws at once. So webb takes a tall page in parts of 8,000 rows, or fewer where it is wide, and puts them together. Large pictures are taken one after the other.
+- **At most 20,000 pixels high, 7,680 wide, and 40 million in all,** which is 20,000 rows of a page up to 2,000 wide. A page says itself how large it is. What is beyond is left out, and one of the page's [warnings](reading.md#warnings) says so. Chromium takes the page again from its top after 8,192 or 16,384 rows, depending on what draws for it, and needs memory for all that it draws at once. So webb takes a tall page in parts of 8,000 rows, or fewer where it is wide, and puts them together. Large pictures are taken one after the other.
 - **A picture of more than 50 MB is `too_large`.** A long page that is nothing but photographs has 20 to 40, and one 2,000 pixels wide may have more. Chromium packs the parts quickly and webb packs them again. Those of photographs lose a tenth by that, so the parts together may have 60 MB. No more of them are taken after that.
 
 ### A picture that holds still
@@ -36,7 +36,7 @@ The same page has to give the same picture, to the pixel. So for each screenshot
 
 - **The page is asked for less motion** (`prefers-reduced-motion`) before it loads.
 - **It is passed through** for `full_page` and `include`, window by window down to its end and back, since much is loaded or faded in once it is scrolled to. Images that wait for that (`loading="lazy"`) are told to load at once.
-- **Fonts, images and videos** have up to 3 seconds more to be ready. Videos stand at their beginning. Images and fonts that are missing even then are counted in the page's `warning`.
+- **Fonts, images and videos** have up to 3 seconds more to be ready. Videos stand at their beginning. Images and fonts that are missing even then are counted in a warning.
 - **Images are drawn** by the processor, also where there is a graphics chip, which makes large ones smaller in another way each time, and none is left out while it is unpacked.
 - **Animations and transitions** are at their end, and those without an end at their beginning. The text cursor is not shown.
 - **It is taken until two in a row are the same,** five times at most. Chromium draws a page in tiles, and shows it before the last of them is there: a picture of the whole page brings much into sight at once, and not all of that is waited for. Then a piece of a text is missing, most of all in a box that scrolls and is turned. It is drawn right after, so the next picture has it.

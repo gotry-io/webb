@@ -104,7 +104,7 @@ func (p *page) picture() (*scrape.Picture, error) {
 	}
 	out := &scrape.Picture{Lines: of.Lines}
 	if of.Lacks > 0 {
-		out.Warning = fmt.Sprintf("the screenshot lacks images or fonts of the page: %d", of.Lacks)
+		out.Lacks = append(out.Lacks, fmt.Sprintf("the screenshot lacks images or fonts of the page: %d", of.Lacks))
 	}
 	if !q.Whole {
 		window, err := p.shoot(nil)
@@ -116,10 +116,7 @@ func (p *page) picture() (*scrape.Picture, error) {
 	width := min(of.Width, widest)
 	height := min(of.Height, tallest, math.Floor(mostPixels/width))
 	if width < of.Width || height < of.Height {
-		if out.Warning != "" {
-			out.Warning += "; "
-		}
-		out.Warning += fmt.Sprintf("the screenshot is of the first %.0f by %.0f pixels, and the page has %.0f by %.0f", width, height, of.Width, of.Height)
+		out.Lacks = append(out.Lacks, fmt.Sprintf("the screenshot is of the first %.0f by %.0f pixels, and the page has %.0f by %.0f", width, height, of.Width, of.Height))
 		of.Width, of.Height = width, height
 	}
 	if width*height > atOnce {

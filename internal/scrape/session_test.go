@@ -118,8 +118,8 @@ func TestAPageThatLedToALogin(t *testing.T) {
 			t.Errorf("%s: %+v, %v", path, page, err)
 			continue
 		}
-		if want := "127.0.0.1 led to its login, so this is probably not the page that was asked for; to read that one, make a session with \"webb session login\" and give it in the option session"; (page.Warning == want) != warned || !warned && page.Warning != "" {
-			t.Errorf("%s: warning %q", path, page.Warning)
+		if want := "127.0.0.1 led to its login, so this is probably not the page that was asked for; to read that one, make a session with \"webb session login\" and give it in the option session"; (page.Warnings.String() == want && about(page) == "session") != warned || !warned && page.Warnings.String() != "" {
+			t.Errorf("%s: warning %q", path, page.Warnings.String())
 		}
 	}
 }
@@ -252,7 +252,7 @@ func TestASessionThatCannotBeUsed(t *testing.T) {
 
 	l.full = true
 	page, err := readWith(t, r, s.URL+"/reports", func(o *Options) { o.Session = "work" })
-	if err != nil || !strings.Contains(page.Warning, "is lost: the session is too large") {
+	if err != nil || !strings.Contains(page.Warnings.String(), "is lost: the session is too large") || about(page) != "session" {
 		t.Errorf("what cannot be kept: %+v, %v", page, err)
 	}
 	l.held["work"].Cookies[0].Expires = 5
@@ -316,7 +316,7 @@ func TestASessionInTwoWays(t *testing.T) {
 	if page, err := get("", b, "/reports"); err != nil || b.shown != 0 || !strings.Contains(page.Text(), "Reports") {
 		t.Errorf("without: shown %d times, %+v, %v", b.shown, page, err)
 	}
-	if page, err := get(local, nil, "/reports"); err != nil || !strings.Contains(page.Warning, "local storage") {
+	if page, err := get(local, nil, "/reports"); err != nil || !strings.Contains(page.Warnings.String(), "local storage") || about(page) != "session" {
 		t.Errorf("without a browser: %+v, %v", page, err)
 	}
 	// The browser may get in where the request did not, by the login and not by what the
@@ -346,7 +346,7 @@ func TestASessionInTwoWays(t *testing.T) {
 	} {
 		page, err := get(local, &shower{show: c.show}, "/reports")
 		if c.code == "" {
-			if err != nil || !strings.Contains(page.Warning, c.says) {
+			if err != nil || !strings.Contains(page.Warnings.String(), c.says) {
 				t.Errorf("a page that %s: %+v, %v", name, page, err)
 			}
 			continue

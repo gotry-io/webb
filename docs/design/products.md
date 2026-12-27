@@ -67,7 +67,7 @@ A `Product` and a `ProductGroup` are products. When a page has neither, whatever
 A lamp in three colors is one product with several prices and several stocks. Shops write that in four ways: a `ProductGroup` with `hasVariant`, a `Product` with a list of offers, an `AggregateOffer` with `lowPrice` and `highPrice`, or a `Product` for each variant.
 
 - **An address that names a variant gives this one,** where the shop's data has addresses for them, as those of Shopify and WooCommerce mostly do: `…/lamp?variant=2` gives the price and the availability of the second, and its name if it has one. Variants with a page of their own, at another path, are left out in the same way. What the page says elsewhere of the product as a whole, as in Open Graph, is not said of the variant then. A short link that leads to a variant gives the whole product: ask for the address it leads to.
-- **Otherwise the values are of the whole product.** `price` is the lowest and `price_to` the highest, of those that are in stock if any is: "from 10, in stock" is true only if what costs 10 can be had. `availability` is the best that any has, so "in stock" means that one of them is. When the variants differ, a `warning` says so.
+- **Otherwise the values are of the whole product.** `price` is the lowest and `price_to` the highest, of those that are in stock if any is: "from 10, in stock" is true only if what costs 10 can be had. `availability` is the best that any has, so "in stock" means that one of them is. When the variants differ, a [warning](reading.md#warnings) says so.
 
 To follow one size or color, open it in a browser and take the address it shows.
 
@@ -81,9 +81,9 @@ What a price is written as decides what it is:
 | `"1.299,00"`, `"1,299.00"`, `"1 299 kr"`, `"€ 12,50"` | the number people [read there](monitoring.md#numbers): 1299 three times, and 12.5 |
 | `"1.299"` | 1.299, by schema.org's rule. In Open Graph and in an element's text, which are written for people, 1299 |
 | `"1,299"` | 1299. For schema.org a comma begins no decimals |
-| `"$10 – $20"`, `"Call us"`, `-5` | nothing. There is no `price`, and a `warning` repeats what was written |
+| `"$10 – $20"`, `"Call us"`, `-5` | nothing. There is no `price`, and a warning repeats what was written |
 
-The third and the fourth can be read in two ways that differ by a factor of a thousand. So a `warning` says what was written and how it was read, unless the currency has three decimals, as the Kuwaiti dinar does.
+The third and the fourth can be read in two ways that differ by a factor of a thousand. So a warning says what was written and how it was read, unless the currency has three decimals, as the Kuwaiti dinar does.
 
 - **What counts is the price now.** In `priceSpecification`, prices that are crossed out or recommended (`StrikethroughPrice`, `ListPrice`, `MSRP` and the like) and those for members (`validForMemberTier`) are passed over, and the regular one where there is another. In Open Graph, `product:sale_price:amount` goes before the regular one.
 - **0 is a price,** since some things cost nothing.
@@ -108,7 +108,7 @@ The third and the fourth can be read in two ways that differ by a factor of a th
 
 - **What can be had now holds "in stock",** and nothing else does. So `availability has 'in stock'` is the question whether it can be bought.
 - Of the variants of a product, the best is the first in this table that one of them has.
-- A shop's `https://schema.org/InStock`, `InStock`, `instock` and `in stock` are the same. A word that schema.org does not have gives no `availability`, and a `warning` repeats it.
+- A shop's `https://schema.org/InStock`, `InStock`, `instock` and `in stock` are the same. A word that schema.org does not have gives no `availability`, and a warning repeats it.
 - When one of the variants has none and no other can be bought, nothing is said: it may be the one that can.
 
 ## In a monitor

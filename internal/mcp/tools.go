@@ -276,8 +276,8 @@ func scrapePage(ctx context.Context, c *call) ([]block, error) {
 		if page.PDFPages > 0 {
 			r.head += fmt.Sprintf(" It is a PDF of %d pages.", page.PDFPages)
 		}
-		if page.Warning != "" {
-			r.head += "\nNote: " + page.Warning + "."
+		if page.Warnings != nil {
+			r.head += "\nNote: " + page.Warnings.String() + "."
 		}
 		for _, format := range o.Formats {
 			switch format {
@@ -475,8 +475,8 @@ func (p *pages) next(ctx context.Context, tell func(string)) error {
 			if r.URL != r.Page.FinalURL {
 				from += ", found as " + written(r.URL)
 			}
-			if r.Page.Warning != "" {
-				from += "\nNote: " + r.Page.Warning + "."
+			if r.Page.Warnings != nil {
+				from += "\nNote: " + r.Page.Warnings.String() + "."
 			}
 			p.add(from, "page", words(&r.Page.Document))
 		}

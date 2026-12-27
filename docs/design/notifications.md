@@ -184,7 +184,7 @@ webhook-signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
 {"type": "page.changed", "timestamp": "2026-12-01T09:00:00Z", "data": {"id": "1024", "cursor": "5f0c93ae-1024", "monitor": "pricing", …}}
 ```
 
-- `data` is the change as [`GET /v1/changes`](api.md#changes) gives it, and `type` its `kind` after `page.`. A difference over 100 KB is left out, since many servers refuse such a body; a `warning` then says where to ask for it.
+- `data` is the change as [`GET /v1/changes`](api.md#changes) gives it, and `type` its `kind` after `page.`. A difference over 100 KB is left out, since many servers refuse such a body; one of its `warnings` then says where to ask for it.
 - The end of a crawl has the `type` `crawl.ended`, and its `data` is the crawl as [`GET /v1/crawls/{id}`](api.md#a-crawl) gives it: `{"type": "crawl.ended", "timestamp": "…", "data": {"id": "01990a2e-…", "state": "completed", "read": 337, …}}`.
 - Later versions may send other types. A receiver answers one that it does not know with 2xx, or webb takes it for not received and tries again.
 - `webhook-id` is the same at each attempt, so a receiver that gets a change twice can tell. That of a change holds the name webb gave its data directory and the change's number, and so is never that of another server's; that of a crawl's end holds the crawl's `id`. `webhook-timestamp` is the attempt's, in seconds.

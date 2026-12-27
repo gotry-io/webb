@@ -48,8 +48,8 @@ func TestOnlyLinesThatCount(t *testing.T) {
 	b := newBench(t, jobs("Cook"))
 	b.put("m", `{"urls": ["@/a"], "schedule": "every 1h", "notify": ["`+chat+`"], "page": {"include_lines": ["engineer"]}}`)
 	b.want("the first check", b.comes("m"), "new /a*")
-	if p, err := b.store.WatchedPage(t.Context(), "m", b.site+"/a"); err != nil || p.Warning != "no line of the page has what include_lines names" {
-		t.Errorf("it is warned of %q, %v", p.Warning, err)
+	if p, err := b.store.WatchedPage(t.Context(), "m", b.site+"/a"); err != nil || p.Warnings.String() != "no line of the page has what include_lines names" {
+		t.Errorf("it is warned of %q, %v", p.Warnings.String(), err)
 	}
 	b.show(jobs("Cook", "Driver"))
 	b.want("others do not count", b.comes("m"), "")
@@ -104,7 +104,7 @@ func TestLinesOfAWholePage(t *testing.T) {
 	b.want("the first check", b.comes("m"), "new /a*")
 	b.show(page(strings.Repeat("Pro ", 200)))
 	b.want("its main content counts now", b.comes("m"), "")
-	if p, err := b.store.WatchedPage(t.Context(), "m", b.site+"/a"); err != nil || p.Warning != "" || !p.Whole {
-		t.Errorf("it is warned of %q, and read whole: %t, %v", p.Warning, p.Whole, err)
+	if p, err := b.store.WatchedPage(t.Context(), "m", b.site+"/a"); err != nil || p.Warnings.String() != "" || !p.Whole {
+		t.Errorf("it is warned of %q, and read whole: %t, %v", p.Warnings.String(), p.Whole, err)
 	}
 }

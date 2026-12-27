@@ -37,8 +37,8 @@ A page that waits for the answer must not pass for one that was read:
 |---|---|
 | The address led to a page of its own that asks for consent | `refused`, and the message names that page |
 | Nothing but the banner | `empty`, and the message names the banner |
-| The banner, and hardly a sentence beside it | the page, with a `warning` |
-| A screenshot of a page without text beside its banner | the picture, with a `warning`: it may be a map |
+| The banner, and hardly a sentence beside it | the page, with a [warning](reading.md#warnings) |
+| A screenshot of a page without text beside its banner | the picture, with a warning: it may be a map |
 
 Each says what helps: an action that answers, or a session. A page that asks for consent in the place of another is known by its address: `consent` is a part of the host or of the path, which it is not of the address asked for, and either the address names the site that led there, to come back to it, or the page speaks the interface of consent platforms (`__tcfapi`).
 

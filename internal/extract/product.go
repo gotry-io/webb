@@ -694,11 +694,11 @@ func (r *reading) give(o *outcome) error {
 		if o.name != "" {
 			about = ", " + cited(o.name) + ","
 		}
-		r.warn(o.priceNote, o.stockNote)
-		if r.out.Warning != "" {
-			r.out.Warning = ": " + r.out.Warning
+		why := ""
+		if r.warn(failure.WarnProduct, o.priceNote, o.stockNote); r.out.Warnings != nil {
+			why = ": " + r.out.Warnings.String()
 		}
-		return failure.New(failure.Empty, "the page names a product%s and says neither its price nor whether it can be had%s", about, r.out.Warning)
+		return failure.New(failure.Empty, "the page names a product%s and says neither its price nor whether it can be had%s", about, why)
 	}
 	out := &Product{Name: o.name, Currency: o.currency}
 	if o.low != nil {
@@ -712,6 +712,6 @@ func (r *reading) give(o *outcome) error {
 		out.Availability, o.stockNote = availabilities[o.availability].said, ""
 	}
 	r.out.Product = out
-	r.warn(o.priceNote, o.stockNote, o.varied)
+	r.warn(failure.WarnProduct, o.priceNote, o.stockNote, o.varied)
 	return nil
 }

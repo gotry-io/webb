@@ -32,4 +32,4 @@ webb is not used as a browser is. A server reads what anyone with its token asks
 ## Consequences
 
 - Chromium decides itself which cookies it sends, and cannot be told to leave them out. So webb has to [lead its requests](../design/sessions.md#other-hosts-of-the-domain) to the other hosts of the domain through a name for which there are none.
-- A user has to name a second host where a page takes its data from one. webb names it when it sees the need: as a failure where that is certain, and in the page's `warning` where it is not.
+- A user has to name a second host where a page takes its data from one. webb names it when it sees the need: as a failure where that is certain, and in the page's `warnings` where it is not.

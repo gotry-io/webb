@@ -355,7 +355,7 @@ func (c *check) whole(page *scrape.Page) error {
 		return c.ctx.Err()
 	}
 	if page.Text() == "" {
-		page.Warning = all.Warning // which said that there is none
+		page.Warnings = all.Warnings // which said that there is none
 	}
 	page.Markdown, page.Whole = all.Markdown, all.Whole
 	return nil
@@ -452,7 +452,7 @@ func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) err
 			return err
 		}
 	}
-	p.Title, p.Asked, p.Made, p.Held, p.Picture, p.Read, p.Warning = page.Title, c.asked, c.made, held, shows, page.ReadAt, page.Warning
+	p.Title, p.Asked, p.Made, p.Held, p.Picture, p.Read, p.Warnings = page.Title, c.asked, c.made, held, shows, page.ReadAt, page.Warnings
 	p.Failures, p.Failure, p.Due = 0, nil, time.Time{}
 	c.counts[p.Status]++
 	c.await(p.Due)
@@ -556,7 +556,7 @@ func (c *check) failed(p *store.Watched, err error) error {
 	case counts && p.Failures == patience && (p.Held != nil || c.list()):
 		changes = append(changes, &store.Change{URL: p.URL, At: now, Kind: store.PageFailed, Title: p.Title, Failure: why})
 	}
-	p.Failure, p.Warning = why, ""
+	p.Failure, p.Warnings = why, nil
 	if c.list() {
 		p.Due = time.Time{}
 		if p.Failures >= patience || !why.RetryAt.IsZero() {

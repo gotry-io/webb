@@ -99,7 +99,7 @@ func (r *Reader) leaves(ctx context.Context, v *session.Visit, page *Page, err e
 		if f := failure.Of(err); f != nil {
 			why = f.Own()
 		}
-		page.warn("what the site changed of the session is lost: " + why)
+		page.warn(failure.WarnSession, "what the site changed of the session is lost: "+why)
 	}
 }
 
@@ -137,7 +137,7 @@ func ledToLogin(asked, at *url.URL) bool {
 // is the site's to choose, and is not repeated.
 func strange(asked *url.URL, page *Page) {
 	if at, err := address.Parse(page.FinalURL); err == nil && page.Session == "" && ledToLogin(asked, at) {
-		page.warn(asked.Hostname() + " led to its login, so this is probably not the page that was asked for; to read that one, make a session with \"webb session login\" and give it in the option session")
+		page.warn(failure.WarnSession, asked.Hostname()+" led to its login, so this is probably not the page that was asked for; to read that one, make a session with \"webb session login\" and give it in the option session")
 	}
 }
 
@@ -207,7 +207,7 @@ func incomplete(shown *Rendering, page *Page, h held, err error) (*Page, held, e
 	case h.Shell:
 		return nil, h, failure.New(failure.Session, "next to nothing is on the page; %s", failure.Said(Unnamed(shown.Unnamed)))
 	default:
-		page.warn(Unnamed(shown.Unnamed))
+		page.warn(failure.WarnSession, Unnamed(shown.Unnamed))
 	}
 	return page, h, err
 }

@@ -82,7 +82,7 @@ webb asks such a host without the session, and takes no cookie from it: one for 
 |---|---|
 | loads scripts, styles, images, fonts or media | It gets them, and nothing is said |
 | loads a script or a style, or asks for data, and the host answers 401 or 403 | It fails as `session`. The message names the host and says to add it to those of the session |
-| asks for data or shows a frame, and is answered; or opens a WebSocket, or has a worker ask, which is not possible | It is read, and its `warning` names the host |
+| asks for data or shows a frame, and is answered; or opens a WebSocket, or has a worker ask, which is not possible | It is read, and a [warning](reading.md#warnings) names the host |
 | does so, and has next to nothing on it in the end | It fails as `session` |
 | does so, and fails for another reason, such as a `wait_for` that never comes | The failure's message names the host too |
 
@@ -131,7 +131,7 @@ These are the signs, each of which says so on any site:
 - `wait_for` names an element: `"wait_for": ".account-menu"`. Without it the page fails, and is no content.
 - A [required field](extraction.md#fields) does the same without Chromium.
 
-**Read without a session,** a page that led to a login's path is given with a `warning`. Its reader may have wanted the login page, and webb cannot know that another was meant. The warning says where a session comes from.
+**Read without a session,** a page that led to a login's path is given with a [warning](reading.md#warnings). Its reader may have wanted the login page, and webb cannot know that another was meant. The warning says where a session comes from.
 
 ## A session that is renewed
 

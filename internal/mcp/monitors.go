@@ -271,8 +271,8 @@ func (c *call) showMonitor(ctx context.Context, name string) (*reading, error) {
 			if p.Error != nil {
 				line += " (" + said(p.Error) + ")"
 			}
-			if p.Warning != "" {
-				line += " (" + p.Warning + ")"
+			if p.Warnings != nil {
+				line += " (" + p.Warnings.String() + ")"
 			}
 			lines = append(lines, oneLine(line))
 		}
@@ -573,8 +573,8 @@ func (c *call) aside(ctx context.Context, r *reading, name string, k *client.Che
 		if p.Expected() && len(notes) < maxFound {
 			notes = append(notes, "Note: "+written(p.URL)+" was never there, and is told as new when it appears.")
 		}
-		if p.Warning != "" && len(notes) < maxFound {
-			notes = append(notes, "Note: "+written(p.URL)+": "+p.Warning+".")
+		if p.Warnings != nil && len(notes) < maxFound {
+			notes = append(notes, "Note: "+written(p.URL)+": "+p.Warnings.String()+".")
 		}
 	}
 	if notes != nil {

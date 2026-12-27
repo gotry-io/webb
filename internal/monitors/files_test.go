@@ -3,6 +3,8 @@ package monitors
 import (
 	"strings"
 	"testing"
+
+	"github.com/gotry-io/webb/internal/failure"
 )
 
 // JSON on one line is compared value by value, and stays as it was served.
@@ -38,7 +40,10 @@ func TestFiles(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return p.Warning
+		if p.Warnings != nil && p.Warnings[0].Code != failure.WarnUnsupportedType {
+			t.Errorf("warned of %+v", p.Warnings)
+		}
+		return p.Warnings.String()
 	}
 	const warning = "webb cannot read a file of this type, and compares only its size and checksum"
 	b.want("what is compared", warned(), warning)

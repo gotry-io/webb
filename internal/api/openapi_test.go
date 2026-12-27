@@ -93,6 +93,7 @@ var forms = map[string]form{
 	"Destination":     {target{}, false},
 	"DestinationList": {targetList{}, false},
 	"Failure":         {failure.Error{}, false},
+	"Warning":         {failure.Warning{}, false},
 	"CrawlList":       {crawlList{}, false},
 	"CrawlPages":      {crawlPages{}, false},
 	"MonitorList":     {monitorList{}, false},
@@ -311,6 +312,7 @@ var sets = map[string][][2]string{
 	"FoundLines.option":     {{"../content", "IncludeLines"}},
 	"Destination.kind":      {{"../notify", "webhook"}},
 	"FailureCode":           {{"../failure", "InvalidRequest"}, {".", "unauthorized"}},
+	"WarningCode":           {{"../failure", "WarnAction"}},
 }
 
 func TestTheSetsOfValuesAreDescribed(t *testing.T) {
@@ -843,17 +845,17 @@ func TestTheDocumentsAreRepeated(t *testing.T) {
 		}
 	}
 	for _, table := range tables(t, "docs/design/reading.md") {
-		if table.below == "Failures" {
+		if of := map[string]string{"Failures": "FailureCode", "Warnings": "WarningCode"}[table.below]; of != "" {
 			seen++
 			for _, row := range table.rows {
-				if says := "- " + row[0] + ": " + row[1]; !strings.Contains(d.Parts.Schemas["FailureCode"].Description, says+"\n") {
+				if says := "- " + row[0] + ": " + row[1]; !strings.Contains(d.Parts.Schemas[of].Description, says+"\n") {
 					t.Errorf("a code is not described as in reading.md: %s", says)
 				}
 			}
 		}
 	}
-	if seen != 6 {
-		t.Errorf("%d tables were compared, not 6", seen)
+	if seen != 7 {
+		t.Errorf("%d tables were compared, not 7", seen)
 	}
 	text := read(t, "../../docs/design/api.md")
 	for _, name := range []string{"ScrapeRequest", "MapRequest", "CrawlRequest", "MonitorRequest"} {

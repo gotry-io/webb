@@ -126,7 +126,7 @@ CREATE TABLE pages (
 	picture  TEXT REFERENCES pictures,   -- the one that held names
 	doubted  TEXT REFERENCES pictures,   -- and doubt
 	aside    TEXT,                       -- what differed the last time and was not told, as JSON
-	warning  TEXT NOT NULL,              -- what a reader of the page should know, empty for nothing
+	warnings TEXT NOT NULL,              -- what a reader of the page should know, as JSON
 	judged   BLOB,                       -- what the monitor's conditions know of it, as JSON, compressed
 	failures INTEGER NOT NULL DEFAULT 0, -- in a row
 	error    TEXT,                       -- why it could not be read the last time, as JSON

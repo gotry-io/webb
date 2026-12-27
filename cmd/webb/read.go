@@ -90,8 +90,8 @@ func scrapePages(ctx context.Context, c *call) error {
 			wrong = true
 			continue
 		}
-		if got.Warning != "" {
-			fmt.Fprintf(c.err, "webb: %s: %s\n", at, got.Warning)
+		if got.Warnings != nil {
+			fmt.Fprintf(c.err, "webb: %s: %s\n", at, got.Warnings)
 		}
 		if said := got.Model; said != nil {
 			c.tellCut(at, said)
@@ -294,7 +294,7 @@ func (p *printer) Read(r site.Result) error {
 	if p.directory == "" {
 		return writeJSON(p.out, r.Page.Document)
 	}
-	if w := r.Page.Warning; w != "" {
+	if w := r.Page.Warnings; w != nil {
 		fmt.Fprintf(p.err, "webb: %s: %s\n", r.URL, w)
 	}
 	return p.save(r.Page.Document)

@@ -32,7 +32,7 @@ func productOf(ctx context.Context, address, page string) (got, warning string, 
 		return "", "", err
 	}
 	text, err := json.Marshal(out.Product)
-	return string(text), out.Warning, err
+	return string(text), out.Warnings.String(), err
 }
 
 // says checks what a page says of its product, and what is warned of.

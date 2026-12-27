@@ -328,7 +328,7 @@ What a script puts into a text area, such as the example code of a manual, is no
 - **The lines are gone,** and nothing stands in their place. Headings are lines like the others, so `include_lines` keeps only those that it names.
 - **They are for the Markdown,** and for what is made of it: a [model's answer](language-models.md), what a [monitor compares](monitoring.md#what-its-user-leaves-out). They come after the choice of the [main content](#main-content) and of elements. HTML, links, a screenshot and [values](extraction.md) are as they would be without, and where no Markdown is asked for the options are refused.
 - **JSON** is [written in lines](monitoring.md#json) when lines are chosen, since a service answers on one.
-- **Nothing left:** when `exclude_lines` takes every line that says something, the page is `empty`, since that is a pattern which takes too much. When no line has what `include_lines` names, the Markdown is empty and a `warning` says why. That is an answer: nothing on the page speaks of Frankfurt. In a monitor the first line that comes is then a change, and so is the last one that goes.
+- **Nothing left:** when `exclude_lines` takes every line that says something, the page is `empty`, since that is a pattern which takes too much. When no line has what `include_lines` names, the Markdown is empty and a [warning](#warnings) says why. That is an answer: nothing on the page speaks of Frankfurt. In a monitor the first line that comes is then a change, and so is the last one that goes.
 
 There are at most 100 of both together. A line that is known by the element it stands in is better left out by `exclude`, which holds when its words change: `exclude: [".visitors"]`.
 
@@ -414,6 +414,26 @@ The parser and the Markdown converter know no limits of their own but for the de
 | `robots` | In a crawl: the site's `robots.txt` asks not to read it, or could not be read | only when it could not be read |
 | `internal` | webb itself failed on this page, which is a mistake to [report](../../CONTRIBUTING.md) | no |
 
-When a page lacks what was looked for and the address led to another one, the message names that: an offer that is gone often leads to a list. A failure's message can repeat what the site sent, such as the address a redirect names, on the same line and up to 500 characters of it. An AI assistant is given that part [apart from webb's words](mcp.md#failures). In a page's `warning`, `…` stands in its place.
+When a page lacks what was looked for and the address led to another one, the message names that: an offer that is gone often leads to a list. A failure's message can repeat what the site sent, such as the address a redirect names, on the same line and up to 500 characters of it. An AI assistant is given that part [apart from webb's words](mcp.md#failures). In a [warning](#warnings), `…` stands in its place.
+
+### Warnings
+
+A page that was read can come with `warnings`: what its reader should know, such as that a part may be missing. Each has a `message` in words, and a `code` that says what it is about, for a program that wants to tell them apart. One about the same thing as a failure has that failure's code.
+
+| Code | Meaning |
+|---|---|
+| `action` | An [action](actions.md) ended at its number where the page goes on, so it may hold more |
+| `browser` | The page was read without Chromium, or Chromium failed on it, and what its scripts and frames show may be missing |
+| `consent` | Hardly any text stands beside the [consent banner](consent.md), and the page may wait for the answer |
+| `empty` | No line has what `include_lines` names, so the Markdown is empty |
+| `entries` | Several entries have the same [key](extraction.md#entries), which may be the wrong one |
+| `no_text` | Pages of a PDF are images, whose text webb [does not recognize](documents.md#its-pages) |
+| `product` | The shop writes a price or an availability in a way that can be read as another or not at all, or its variants [differ](products.md#variants-and-offers) |
+| `screenshot` | The picture lacks images or fonts, or [what is beyond its largest size](screenshots.md#taking-one) |
+| `session` | The page may not be that of the user it was asked for: it led to a login, or wants more than the [session](sessions.md) gives it. Or what the site changed of the session is lost |
+| `too_large` | In a [webhook](notifications.md#webhooks): the difference is left out |
+| `unsupported_type` | In a monitor: webb cannot read the [file](monitoring.md#files), and compares only its size and checksum |
+
+A page can have several of one code. A later version may add codes, so a program that does not know one shows its message.
 
 An answer means the same whichever way it was read. A challenge is recognized by marks only challenge pages carry, whatever their status (Cloudflare, AWS WAF, Imperva, DataDome, HUMAN and others), never by words an article could contain.

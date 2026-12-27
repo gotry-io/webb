@@ -799,7 +799,7 @@ func TestAPageBehindALogin(t *testing.T) {
 	}
 	b.put("m", definition)
 	b.want("the first check", b.comes("m"), "new /a*")
-	if pages, _, err := b.store.Watched(t.Context(), "m", 0, 10); err != nil || len(pages) != 1 || !strings.Contains(pages[0].Warning, "local storage") {
+	if pages, _, err := b.store.Watched(t.Context(), "m", 0, 10); err != nil || len(pages) != 1 || !strings.Contains(pages[0].Warnings.String(), "local storage") {
 		t.Errorf("%+v, %v; want one that says what only a browser can use", pages, err)
 	}
 
@@ -807,7 +807,7 @@ func TestAPageBehindALogin(t *testing.T) {
 	b.want("the session has run out", b.comes("m"), "")
 	b.want("the page is unknown", b.stands("m"), "/a error")
 	pages, _, err := b.store.Watched(t.Context(), "m", 0, 10)
-	if err != nil || len(pages) != 1 || pages[0].Failure == nil || pages[0].Failure.Code != failure.Session || pages[0].Warning != "" {
+	if err != nil || len(pages) != 1 || pages[0].Failure == nil || pages[0].Failure.Code != failure.Session || pages[0].Warnings.String() != "" {
 		t.Errorf("%+v, %v; want why", pages, err)
 	}
 	login("in")

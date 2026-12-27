@@ -162,7 +162,7 @@ func TestEntries(t *testing.T) {
 		"without any key": {``, `["1 Dec","One","https://example.com/1"]` + "\n" + `[null,"Two","https://example.com/2"]`},
 	} {
 		got, text, err := take(t, rules(t, `{"entries": {"selector": ".post", `+c.key+fields+`}}`), page, htmlDoc)
-		if err != nil || text != want || strings.Join(got.Keys, "\n") != c.keys || got.Warning != "" {
+		if err != nil || text != want || strings.Join(got.Keys, "\n") != c.keys || got.Warnings.String() != "" {
 			t.Errorf("%s: got %s, %+v, %v", name, text, got, err)
 		}
 	}
@@ -178,7 +178,7 @@ func TestEntries(t *testing.T) {
 	refuses(t, "one without any field", `{"entries": {"selector": "li", "fields": {"title": "h2", "date": "time"}}}`, page, htmlDoc, failure.Empty, "entry 3 of the list has none of date, title")
 
 	got, _, err := take(t, rules(t, `{"entries": {"selector": "li", "key": "a", "fields": {"a": {"attribute": "class"}}}}`), page, htmlDoc)
-	if err != nil || len(got.Entries) != 3 || got.Warning != "1 of the 3 entries has the key of another" {
+	if err != nil || len(got.Entries) != 3 || got.Warnings.String() != "1 of the 3 entries has the key of another" {
 		t.Errorf("entries that share a key: got %+v, %v", got, err)
 	}
 }

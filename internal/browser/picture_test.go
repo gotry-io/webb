@@ -101,14 +101,14 @@ func TestPictureOfAllThereIs(t *testing.T) {
 
 	t.Run("images that load when they are scrolled to", func(t *testing.T) {
 		got, img := shot(t, b, s.URL+"/lazy", whole)
-		if img.Bounds().Dy() != 10200 || !is(img, 100, 5050, blue) || !is(img, 100, 10150, blue) || got.Warning != "" {
-			t.Errorf("%v, at 5050 %v, at 10150 %v, %q", img.Bounds(), img.At(100, 5050), img.At(100, 10150), got.Warning)
+		if img.Bounds().Dy() != 10200 || !is(img, 100, 5050, blue) || !is(img, 100, 10150, blue) || got.Lacks != nil {
+			t.Errorf("%v, at 5050 %v, at 10150 %v, %q", img.Bounds(), img.At(100, 5050), img.At(100, 10150), got.Lacks)
 		}
 	})
 	t.Run("a page taller than a picture", func(t *testing.T) {
 		got, img := shot(t, b, s.URL+"/tall", whole)
-		if img.Bounds() != image.Rect(0, 0, 800, 20000) || got.Warning != "the screenshot is of the first 800 by 20000 pixels, and the page has 800 by 21000" {
-			t.Errorf("%v, %q", img.Bounds(), got.Warning)
+		if img.Bounds() != image.Rect(0, 0, 800, 20000) || strings.Join(got.Lacks, "") != "the screenshot is of the first 800 by 20000 pixels, and the page has 800 by 21000" {
+			t.Errorf("%v, %q", img.Bounds(), got.Lacks)
 		}
 		for y := 50; y < 20000; y += 100 {
 			if i := uint8(y / 100); !is(img, 400, y, color.RGBA{i, 255 - i, 0, 255}) {
@@ -120,8 +120,8 @@ func TestPictureOfAllThereIs(t *testing.T) {
 		}
 	})
 	t.Run("images and a font that do not come", func(t *testing.T) {
-		if got, _ := shot(t, b, s.URL+"/stuck", func(*scrape.Options) {}); got.Warning != "the screenshot lacks images or fonts of the page: 3" {
-			t.Errorf("said %q", got.Warning)
+		if got, _ := shot(t, b, s.URL+"/stuck", func(*scrape.Options) {}); strings.Join(got.Lacks, "") != "the screenshot lacks images or fonts of the page: 3" {
+			t.Errorf("said %q", got.Lacks)
 		}
 	})
 }
@@ -329,8 +329,8 @@ func TestPictureOfAPageThatLies(t *testing.T) {
 			document.addEventListener("scroll", (e) => e.stopImmediatePropagation(), true);
 		</script>`})
 	got, img := shot(t, b, s.URL, whole)
-	if img.Bounds() != image.Rect(0, 0, 800, 600) || !is(img, 50, 50, blue) || len(got.Lines) != 1 || got.Lines[0].Text != "$20 a month" || got.Lines[0].Y/10 != 10 || got.Warning != "" {
-		t.Errorf("%v, %v, %d lines, %q", img.Bounds(), img.At(50, 50), len(got.Lines), got.Warning)
+	if img.Bounds() != image.Rect(0, 0, 800, 600) || !is(img, 50, 50, blue) || len(got.Lines) != 1 || got.Lines[0].Text != "$20 a month" || got.Lines[0].Y/10 != 10 || got.Lacks != nil {
+		t.Errorf("%v, %v, %d lines, %q", img.Bounds(), img.At(50, 50), len(got.Lines), got.Lacks)
 	}
 	got, img = shot(t, b, s.URL, func(o *scrape.Options) { o.Include = []string{".plan"} })
 	if img.Bounds() != image.Rect(0, 0, 100, 100) || len(got.Lines) != 0 {

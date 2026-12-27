@@ -82,7 +82,7 @@ type Reading struct {
 	Content    *compare.Content    `json:"content"`
 	Lines      []content.Found     `json:"lines"`
 	Conditions []condition.Finding `json:"conditions"`
-	Warning    string              `json:"warning"`
+	Warnings   failure.Warnings    `json:"warnings"`
 	Error      *failure.Error      `json:"error"`
 }
 
@@ -95,14 +95,14 @@ type Undelivered struct {
 
 // A Page is one a monitor holds.
 type Page struct {
-	URL       string          `json:"url"`
-	Title     string          `json:"title"`
-	Status    string          `json:"status"`
-	ReadAt    time.Time       `json:"read_at"`
-	ChangedAt time.Time       `json:"changed_at"`
-	Error     *failure.Error  `json:"error"`
-	SetAside  []compare.Aside `json:"set_aside"`
-	Warning   string          `json:"warning"`
+	URL       string           `json:"url"`
+	Title     string           `json:"title"`
+	Status    string           `json:"status"`
+	ReadAt    time.Time        `json:"read_at"`
+	ChangedAt time.Time        `json:"changed_at"`
+	Error     *failure.Error   `json:"error"`
+	SetAside  []compare.Aside  `json:"set_aside"`
+	Warnings  failure.Warnings `json:"warnings"`
 
 	Raw jsontext.Value `json:"-"`
 }

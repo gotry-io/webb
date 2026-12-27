@@ -2033,7 +2033,7 @@
           },
           "model": {"$ref": "#/components/schemas/Answered", "description": "What a language model made of the page. It may be wrong, and nothing else in the answer is its"},
           "consent_banner": {"type": "string", "description": "The [consent banner](https://github.com/gotry-io/webb/blob/main/docs/design/consent.md) that was left out, as a CSS selector", "examples": ["#onetrust-consent-sdk"]},
-          "warning": {"type": "string", "description": "What a reader should know, such as that a part may be missing"}
+          "warnings": {"$ref": "#/components/schemas/Warnings"}
         },
         "required": ["url", "final_url", "status", "read_at"]
       },
@@ -2415,7 +2415,7 @@
             "items": {"$ref": "#/components/schemas/ConditionResult"},
             "description": "What each of the monitor's conditions says of the page as it is: `met` when it is so already, which is not told"
           },
-          "warning": {"type": "string", "description": "What a reader of the page should know"},
+          "warnings": {"$ref": "#/components/schemas/Warnings"},
           "error": {"$ref": "#/components/schemas/Failure", "description": "Why the page could not be read"}
         },
         "required": ["url"]
@@ -2477,7 +2477,7 @@
             "items": {"$ref": "#/components/schemas/SetAside"},
             "description": "What differed in the last check and was not told, with the reasons"
           },
-          "warning": {"type": "string", "description": "What a reader of the page should know, such as that a part may be missing"}
+          "warnings": {"$ref": "#/components/schemas/Warnings"}
         },
         "required": ["url", "status"]
       },
@@ -2856,6 +2856,24 @@
           "error": {"$ref": "#/components/schemas/Failure"}
         },
         "required": ["error"]
+      },
+      "Warnings": {
+        "type": "array",
+        "description": "What a reader of the page should know, such as that a part may be missing",
+        "items": {"$ref": "#/components/schemas/Warning"}
+      },
+      "Warning": {
+        "type": "object",
+        "properties": {
+          "code": {"$ref": "#/components/schemas/WarningCode"},
+          "message": {"type": "string", "description": "What to know, for people"}
+        },
+        "required": ["code", "message"]
+      },
+      "WarningCode": {
+        "type": "string",
+        "enum": ["action", "browser", "consent", "empty", "entries", "no_text", "product", "screenshot", "session", "too_large", "unsupported_type"],
+        "description": "What a warning is about, for programs:\n\n- `action`: An [action](https://github.com/gotry-io/webb/blob/main/docs/design/actions.md) ended at its number where the page goes on, so it may hold more\n- `browser`: The page was read without Chromium, or Chromium failed on it, and what its scripts and frames show may be missing\n- `consent`: Hardly any text stands beside the [consent banner](https://github.com/gotry-io/webb/blob/main/docs/design/consent.md), and the page may wait for the answer\n- `empty`: No line has what `include_lines` names, so the Markdown is empty\n- `entries`: Several entries have the same [key](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#entries), which may be the wrong one\n- `no_text`: Pages of a PDF are images, whose text webb [does not recognize](https://github.com/gotry-io/webb/blob/main/docs/design/documents.md#its-pages)\n- `product`: The shop writes a price or an availability in a way that can be read as another or not at all, or its variants [differ](https://github.com/gotry-io/webb/blob/main/docs/design/products.md#variants-and-offers)\n- `screenshot`: The picture lacks images or fonts, or [what is beyond its largest size](https://github.com/gotry-io/webb/blob/main/docs/design/screenshots.md#taking-one)\n- `session`: The page may not be that of the user it was asked for: it led to a login, or wants more than the [session](https://github.com/gotry-io/webb/blob/main/docs/design/sessions.md) gives it. Or what the site changed of the session is lost\n- `too_large`: In a [webhook](https://github.com/gotry-io/webb/blob/main/docs/design/notifications.md#webhooks): the difference is left out\n- `unsupported_type`: In a monitor: webb cannot read the [file](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#files), and compares only its size and checksum\n\nMore may come: show the `message` of one you do not know."
       },
       "Failure": {
         "type": "object",

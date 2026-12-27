@@ -50,8 +50,8 @@ type Document struct {
 
 	ConsentBanner string `json:"consent_banner,omitempty"` // that was left out, as a selector
 
-	Session string `json:"session,omitempty"` // that it was read with
-	Warning string `json:"warning,omitempty"`
+	Session  string           `json:"session,omitempty"` // that it was read with
+	Warnings failure.Warnings `json:"warnings,omitzero"`
 }
 
 // Text is the Markdown, empty when it is or when none was asked for.
@@ -125,9 +125,9 @@ type Rendering struct {
 
 // A Picture is what a page looks like.
 type Picture struct {
-	PNG     []byte
-	Lines   []Line // what it says
-	Warning string // what is not in it
+	PNG   []byte
+	Lines []Line   // what it says
+	Lacks []string // what is not in it, in sentences
 }
 
 // A Line is a text of a page and where in the picture it is.
@@ -222,7 +222,7 @@ func (r *Reader) File(ctx context.Context, name string, body []byte, o Options) 
 		return nil, err
 	}
 	if h.Shell {
-		page.warn("a file is read without a browser, and the page seems to need its scripts to show its content")
+		page.warn(failure.WarnBrowser, "a file is read without a browser, and the page seems to need its scripts to show its content")
 	}
 	page.URL, page.ReadAt = name, at
 	return page, nil
@@ -314,14 +314,14 @@ func (r *Reader) read(all context.Context, u *url.URL, o Options) (page *Page, e
 	}
 	page, plain, err := r.document(ctx, u.String(), resp, nil, o)
 	if page != nil && stores {
-		page.warn("the session has local storage for this page too, which only a browser can use, and " + without)
+		page.warn(failure.WarnSession, "the session has local storage for this page too, which only a browser can use, and "+without)
 	}
 	switch {
 	case !plain.Scripts && !plain.Frames || o.Browser == Never:
 		return page, err
 	case !may:
 		if page != nil && plain.Shell {
-			page.warn("the page seems to need a browser to show its content, and " + without)
+			page.warn(failure.WarnBrowser, "the page seems to need a browser to show its content, and "+without)
 		}
 		if f := failure.Of(err); f != nil && f.Code == failure.Empty {
 			f.Add("; a browser may show what is missing, and " + without)
@@ -393,7 +393,7 @@ func (r *Reader) fuller(ctx context.Context, u *url.URL, page *Page, plain held,
 			if !plain.Scripts {
 				what = "frames hold"
 			}
-			page.warn("what the page's " + what + " may be missing: " + f.Own())
+			page.warn(failure.WarnBrowser, "what the page's "+what+" may be missing: "+f.Own())
 			return page, nil
 		}
 		return nil, err
@@ -440,7 +440,7 @@ func (r *Reader) look(ctx context.Context, u *url.URL, o Options, within time.Du
 	page, h, err := r.document(ctx, u.String(), &shown.Response, shown, o)
 	if page != nil {
 		for _, text := range shown.Unfinished {
-			page.warn(text)
+			page.warn(failure.WarnAction, text)
 		}
 	}
 	return incomplete(shown, page, h, err)
@@ -469,12 +469,7 @@ func (h held) over(shown held) bool {
 }
 
 // warn adds what a reader of the page should know.
-func (p *Page) warn(text string) {
-	if p.Warning != "" {
-		p.Warning += "; "
-	}
-	p.Warning += text
-}
+func (p *Page) warn(code failure.WarningCode, message string) { p.Warnings.Add(code, message) }
 
 // document makes the formats of a response, and takes the values from it. at is the address
 // that was asked for. shown is what Chromium knows beside the response, nil without it.
@@ -484,7 +479,7 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 	}
 	ctx, end := r.large.Begin(ctx)
 	defer end()
-	body, contentType, pages, warning := resp.Body, resp.Type, 0, ""
+	body, contentType, pages, warnings := resp.Body, resp.Type, 0, failure.Warnings(nil)
 	kind := document.KindOf(body, contentType)
 	var unmade error // why the document is no page
 	if kind != "" {
@@ -494,7 +489,7 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 		case err == nil:
 			body, contentType, pages = p.HTML, "text/html; charset=utf-8", p.Pages
 			if len(p.Pictures) > 0 {
-				warning = "the PDF holds no text on " + ranges(p.Pictures) + "; what is an image is not read"
+				warnings.Add(failure.WarnNoText, "the PDF holds no text on "+ranges(p.Pictures)+"; what is an image is not read")
 			}
 		case f != nil && f.Code == failure.TooLarge && kind.Text() && o.Formats == nil:
 			unmade = f // the rules may read the document as it is
@@ -523,7 +518,7 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 	}
 	h := held{Scripts: c.Scripts && kind == "", Shell: c.Shell, Frames: c.Unfinished && kind == "", Letters: c.Letters}
 	page := &Page{Anchors: c.Anchors, Original: resp.Body, Whole: c.Whole, Document: Document{
-		FinalURL: resp.URL, Status: resp.Status, ContentType: resp.Type, Metadata: c.Metadata, PDFPages: pages, ConsentBanner: shown.Banner, Warning: warning,
+		FinalURL: resp.URL, Status: resp.Status, ContentType: resp.Type, Metadata: c.Metadata, PDFPages: pages, ConsentBanner: shown.Banner, Warnings: warnings,
 	}}
 	if c.Empty && (o.wants(Markdown) || o.wants(HTML) || o.wants(Links)) {
 		what := "the page holds no content"
@@ -546,7 +541,7 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 		return nil, h, failure.New(failure.UnsupportedType, "webb cannot read a file of this type, and it has no lines to include").WithStatus(resp.Status)
 	}
 	if c.File {
-		page.warn("webb cannot read a file of this type, and compares only its size and checksum")
+		page.warn(failure.WarnUnsupportedType, "webb cannot read a file of this type, and compares only its size and checksum")
 	}
 	if o.wants(Markdown) {
 		if err := page.choose(ctx, c.Markdown, o.choice); err != nil {
@@ -570,13 +565,13 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 		page.Links = append([]content.Link{}, c.Links...)
 	}
 	if shown.Banner != "" && c.Shell {
-		page.warn("the page holds hardly any text beside its consent banner, and may wait for the answer; " + answering)
+		page.warn(failure.WarnConsent, "the page holds hardly any text beside its consent banner, and may wait for the answer; "+answering)
 	}
 	if picture := shown.Picture; picture != nil {
 		page.Picture = picture
 		page.Screenshot = picture.PNG
-		if picture.Warning != "" {
-			page.warn(picture.Warning)
+		for _, lack := range picture.Lacks {
+			page.warn(failure.WarnScreenshot, lack)
 		}
 	}
 	if o.extraction != nil {
@@ -593,9 +588,7 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 		}
 		page.Product, page.Fields, page.Entries, page.Keys = got.Product, got.Fields, got.Entries, got.Keys
 		h.Fields, h.Entries = got.Product.Values().Held()+got.Fields.Held(), len(got.Entries)
-		if got.Warning != "" {
-			page.warn(got.Warning)
-		}
+		page.Warnings = append(page.Warnings, got.Warnings...)
 	}
 	return page, h, nil
 }
@@ -629,9 +622,9 @@ func (p *Page) choose(ctx context.Context, markdown string, lines *content.Choic
 		return failure.New(failure.Empty, "exclude_lines leaves out every line of the page that says something").WithStatus(p.Status)
 	}
 	if slices.ContainsFunc(p.Lines, func(f content.Found) bool { return f.Option == content.IncludeLines && f.Found > 0 }) {
-		p.warn("exclude_lines leaves out every line that include_lines names")
+		p.warn(failure.WarnEmpty, "exclude_lines leaves out every line that include_lines names")
 	} else {
-		p.warn("no line of the page has what include_lines names")
+		p.warn(failure.WarnEmpty, "no line of the page has what include_lines names")
 	}
 	return nil
 }

@@ -315,8 +315,8 @@ func (c *call) wrote(m, old *client.Monitor, dry bool) error {
 		return errReported
 	}
 	c.stands(r.URL, r.Title, r.Content, r.Lines, r.Conditions)
-	if r.Warning != "" {
-		c.tell(oneLine(r.URL), errors.New(oneLine(r.Warning)))
+	if r.Warnings != nil {
+		c.tell(oneLine(r.URL), errors.New(oneLine(r.Warnings.String())))
 	}
 	return nil
 }
@@ -550,8 +550,8 @@ func (c *call) showPages(ctx context.Context, s *client.Client, name string, asJ
 		if p.Error != nil {
 			fmt.Fprintf(c.out, "         %s\n", oneLine(p.Error.Error()))
 		}
-		if p.Warning != "" {
-			fmt.Fprintf(c.out, "         %s\n", oneLine(p.Warning))
+		if p.Warnings != nil {
+			fmt.Fprintf(c.out, "         %s\n", oneLine(p.Warnings.String()))
 		}
 		for _, aside := range p.SetAside {
 			fmt.Fprintf(c.out, "         differs and is not told (%s):\n", aside.Reason)
@@ -617,8 +617,8 @@ func (c *call) checked(ctx context.Context, s *client.Client, name string, k *cl
 		switch {
 		case p.Error != nil && p.Status == "error":
 			c.tell(oneLine(p.URL), errors.New(oneLine(p.Error.Error())))
-		case p.Warning != "":
-			c.tell(oneLine(p.URL), errors.New(oneLine(p.Warning)))
+		case p.Warnings != nil:
+			c.tell(oneLine(p.URL), errors.New(oneLine(p.Warnings.String())))
 		}
 	}
 	if expected {

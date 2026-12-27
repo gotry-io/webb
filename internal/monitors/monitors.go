@@ -240,7 +240,7 @@ type Reading struct {
 	Content    *compare.Content    `json:"content,omitzero"` // what is compared from then on
 	Lines      []content.Found     `json:"lines,omitzero"`   // what a choice of lines finds
 	Conditions []condition.Finding `json:"conditions,omitzero"`
-	Warning    string              `json:"warning,omitzero"`
+	Warnings   failure.Warnings    `json:"warnings,omitzero"`
 	Error      *failure.Error      `json:"error,omitzero"` // why it could not be read
 }
 
@@ -268,7 +268,7 @@ func (r *Runner) Read(ctx context.Context, text []byte) (*Reading, error) {
 		}
 		return out, nil
 	}
-	out.Title, out.Warning, out.Content, out.Lines = page.Title, page.Warning, &now, page.Lines
+	out.Title, out.Warnings, out.Content, out.Lines = page.Title, page.Warnings, &now, page.Lines
 	out.Conditions = d.when.Judge(ctx, condition.Reading{Now: now, Entries: now.Entries, Named: d.Start == nil}).Findings
 	return out, nil
 }

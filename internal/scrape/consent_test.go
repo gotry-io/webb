@@ -34,8 +34,8 @@ func TestAPageWithAConsentBanner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page.ConsentBanner != "#cookies" || page.Warning != "" || strings.Contains(page.Text()+page.HTML, "cookies") || len(page.Links) != 0 || !strings.Contains(page.Raw, banner) {
-		t.Errorf("%q, %q, %q, %s", page.ConsentBanner, page.Warning, page.Links, page.Text())
+	if page.ConsentBanner != "#cookies" || page.Warnings.String() != "" || strings.Contains(page.Text()+page.HTML, "cookies") || len(page.Links) != 0 || !strings.Contains(page.Raw, banner) {
+		t.Errorf("%q, %q, %q, %s", page.ConsentBanner, page.Warnings.String(), page.Links, page.Text())
 	}
 
 	page, err = read(t, &asker{stub{page: part + banner}}, at, func(o *Options) { all(o); o.Banners = true })
@@ -52,7 +52,7 @@ func TestAPageWithAConsentBanner(t *testing.T) {
 		"a picture alone":       func(o *Options) { o.Formats = []string{Screenshot} },
 	} {
 		page, err = read(t, &asker{stub{page: "<p>Loading</p>" + banner + shell}}, at, set)
-		if err != nil || !strings.Contains(page.Warning, "hardly any text beside its consent banner") {
+		if err != nil || !strings.Contains(page.Warnings.String(), "hardly any text beside its consent banner") || !strings.HasPrefix(about(page), "consent") {
 			t.Errorf("%s: %v, %+v", what, err, page)
 		}
 	}

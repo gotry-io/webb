@@ -136,7 +136,7 @@ func TestWebhooksAreSigned(t *testing.T) {
 	long := changed.Changes[0]
 	long.Difference = []byte(`"` + strings.Repeat("a", webhookLimit) + `"`)
 	send(t, to, Message{Monitor: "pricing", Changes: []Change{long}})
-	if data := g.json["data"].(map[string]any); data["difference"] != nil || !strings.Contains(data["warning"].(string), "/v1/changes/1024") {
+	if data := g.json["data"].(map[string]any); data["difference"] != nil || !strings.Contains(fmt.Sprint(data["warnings"]), "code:too_large message:the difference is too long to be sent; GET /v1/changes/1024") {
 		t.Errorf("a long difference: %v", data)
 	}
 	// A program is told one change at a time.

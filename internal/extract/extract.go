@@ -46,11 +46,11 @@ func (v Values) MarshalJSON() ([]byte, error) {
 
 // A Result is what rules gave. Its JSON is the API's.
 type Result struct {
-	Product *Product `json:"product,omitzero"`
-	Fields  Values   `json:"fields,omitzero"`
-	Entries []Values `json:"entries,omitzero"` // nil when they were not asked for
-	Keys    []string `json:"-"`                // what tells each entry from the others, in their order
-	Warning string   `json:"-"`                // what a reader should know, empty for nothing
+	Product  *Product         `json:"product,omitzero"`
+	Fields   Values           `json:"fields,omitzero"`
+	Entries  []Values         `json:"entries,omitzero"` // nil when they were not asked for
+	Keys     []string         `json:"-"`                // what tells each entry from the others, in their order
+	Warnings failure.Warnings `json:"-"`
 }
 
 // Of applies the rules to a response. sent is the response as it was sent, and page the
@@ -95,18 +95,17 @@ func (x *Extraction) Of(ctx context.Context, sent, page Response, address string
 			}
 			out.Entries = []Values{}
 		}
-		r.warn(repeated(out.Keys))
+		r.warn(failure.WarnEntries, repeated(out.Keys))
 	}
 	return out, nil
 }
 
 // warn adds what a reader should know, as far as there is anything.
-func (r *reading) warn(notes ...string) {
+func (r *reading) warn(code failure.WarningCode, notes ...string) {
 	for _, note := range notes {
-		if note != "" && r.out.Warning != "" {
-			note = "; " + note
+		if note != "" {
+			r.out.Warnings.Add(code, note)
 		}
-		r.out.Warning += note
 	}
 }
 

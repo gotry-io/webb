@@ -83,7 +83,7 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/clock` | The current time, the only place that reads it, and waiting for something new |
 | `internal/chars` | Which characters a text from outside may hold |
 | `internal/pattern` | A text or a regular expression that is looked for in a line or a value |
-| `internal/failure` | The failure codes and their meaning, and which words of a message are webb's |
+| `internal/failure` | The codes of failures and of warnings, and which words of a message are webb's |
 | `internal/wire` | Requests as JSON: read strictly, with durations as text |
 | `internal/address` | Which addresses may be reached, and the one form each is written in |
 | `internal/fetch` | Every HTTP request, and every other connection: spacing, redirects, limits, and telling a refusal from a page |

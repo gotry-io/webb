@@ -60,7 +60,7 @@ func (s *stub) Show(ctx context.Context, v View) (*Rendering, error) {
 	}
 	out := &Rendering{Response: fetch.Response{URL: v.URL.String() + s.adds, Status: 200, Type: "text/html; charset=utf-8", Body: []byte(s.page)}, Unfinished: s.short}
 	if v.Image {
-		out.Picture = &Picture{PNG: []byte("png"), Warning: "the screenshot is cut"}
+		out.Picture = &Picture{PNG: []byte("png"), Lacks: []string{"the screenshot is cut"}}
 	}
 	return out, nil
 }
@@ -121,6 +121,14 @@ func readWith(t *testing.T, r *Reader, url string, set func(*Options)) (*Page, e
 		t.Fatal(err)
 	}
 	return r.Read(t.Context(), url, o)
+}
+
+// about are the codes of what a page is warned of.
+func about(p *Page) (codes string) {
+	for _, w := range p.Warnings {
+		codes += string(w.Code) + " "
+	}
+	return strings.TrimSpace(codes)
 }
 
 func TestFormats(t *testing.T) {
@@ -255,7 +263,7 @@ func TestWhenTheBrowserIsUsed(t *testing.T) {
 			if !failure.Is(err, test.code) || page != nil {
 				t.Errorf("%s: %v, %v; want %s", name, page, err, test.code)
 			}
-		case err != nil || !strings.HasPrefix(page.Text(), test.markdown) || (page.Warning == "") != (test.warning == "") || !strings.Contains(page.Warning, test.warning):
+		case err != nil || !strings.HasPrefix(page.Text(), test.markdown) || (page.Warnings.String() == "") != (test.warning == "") || !strings.Contains(page.Warnings.String(), test.warning) || test.warning != "" && about(page) != "browser":
 			t.Errorf("%s: %+v, %v; want %q with warning %q", name, page, err, test.markdown, test.warning)
 		}
 	}
@@ -316,12 +324,12 @@ func TestAskingWithPost(t *testing.T) {
 		`{"body": "<a/>", "headers": {"content-type": "text/xml"}}`: "as text/xml",
 	} {
 		page, err := read(t, b, s.URL, rules(t, text))
-		if err != nil || !strings.HasSuffix(page.Text(), want) || page.Warning != "" {
+		if err != nil || !strings.HasSuffix(page.Text(), want) || page.Warnings.String() != "" {
 			t.Errorf("%s: %+v, %v; want %s", text, page, err, want)
 		}
 	}
 	page, err := read(t, b, s.URL, rules(t, `{"body": "half"}`))
-	if err != nil || page.Text() != "Loading" || !strings.Contains(page.Warning, "actions") {
+	if err != nil || page.Text() != "Loading" || !strings.Contains(page.Warnings.String(), "actions") {
 		t.Errorf("a page that seems to need a browser: %+v, %v; want it with a warning", page, err)
 	}
 	if _, err := read(t, b, s.URL, rules(t, `{"body": "shell"}`)); !failure.Is(err, failure.Empty) || !strings.Contains(err.Error(), "actions") {
@@ -463,8 +471,8 @@ func TestFieldsAndEntries(t *testing.T) {
 		"none, which may be":          {"text/html", page, `{"entries": {"selector": "ol", "fields": {"a": {}}, "allow_empty": true}}`, `"entries":[]}`, ""},
 		"with a key they share":       {"text/html", page, `{"entries": {"selector": "li", "key": "a", "fields": {"a": {"selector": "a", "attribute": "href"}, "b": ".price"}}, "formats": ["links"]}`, `"entries":[{"a":"@/a","b":null},{"a":"@/b","b":null}]}`, "@/a @/b"},
 		"of a product": {"text/html", page + lamp(`"1.299"`), `{"product": true, "formats": ["links"], "include": ["h1"]}`,
-			`"links":[],"product":{"name":"Arc","price":1.299,"currency":"EUR"},"warning":"the price is written as “1.299” and read as 1.299, though it may be 1299"}`, ""},
-		"that share a key": {"text/html", page, `{"entries": {"selector": "li, li a", "fields": {"a": {}}}}`, `"entries":[{"a":"A"},{"a":"A"},{"a":"B"},{"a":"B"}],"warning":"2 of the 4 entries have the key of another"}`, "A A B B"},
+			`"links":[],"product":{"name":"Arc","price":1.299,"currency":"EUR"},"warnings":[{"code":"product","message":"the price is written as “1.299” and read as 1.299, though it may be 1299"}]}`, ""},
+		"that share a key": {"text/html", page, `{"entries": {"selector": "li, li a", "fields": {"a": {}}}}`, `"entries":[{"a":"A"},{"a":"A"},{"a":"B"},{"a":"B"}],"warnings":[{"code":"entries","message":"2 of the 4 entries have the key of another"}]}`, "A A B B"},
 	} {
 		at := served(t, c.contentType, c.body)
 		got, err := read(t, nil, at, rules(t, c.options))
@@ -648,8 +656,8 @@ func TestWhichReadingGivesTheValues(t *testing.T) {
 		if got.Fields != nil {
 			text = strings.TrimSuffix(string(got.Fields["a"])+" "+string(got.Fields["c"]), " null")
 		}
-		if text != c.want || (got.Warning == "") != (c.warning == "") || !strings.Contains(got.Warning, c.warning) {
-			t.Errorf("%s: got %s with warning %q, want %s with %q", name, text, got.Warning, c.want, c.warning)
+		if text != c.want || (got.Warnings.String() == "") != (c.warning == "") || !strings.Contains(got.Warnings.String(), c.warning) {
+			t.Errorf("%s: got %s with warning %q, want %s with %q", name, text, got.Warnings.String(), c.want, c.warning)
 		}
 	}
 }
@@ -672,8 +680,8 @@ func TestAVariantThatNobodyAskedFor(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range []*Page{got, again} {
-		if p.FinalURL != at+"?variant=2" || *p.Product.Price != 10 || p.Product.PriceTo == nil || *p.Product.PriceTo != 12 || p.Warning == "" {
-			t.Errorf("%s: %+v, with the warning %q; want the prices of both and a warning", p.FinalURL, p.Product, p.Warning)
+		if p.FinalURL != at+"?variant=2" || *p.Product.Price != 10 || p.Product.PriceTo == nil || *p.Product.PriceTo != 12 || p.Warnings.String() == "" {
+			t.Errorf("%s: %+v, with the warning %q; want the prices of both and a warning", p.FinalURL, p.Product, p.Warnings.String())
 		}
 	}
 }
@@ -681,7 +689,7 @@ func TestAVariantThatNobodyAskedFor(t *testing.T) {
 func TestWithoutABrowser(t *testing.T) {
 	s := origin(t)
 	page, err := read(t, nil, s.URL+"/half", nil)
-	if err != nil || page.Text() != "Loading" || !strings.Contains(page.Warning, "browser") {
+	if err != nil || page.Text() != "Loading" || !strings.Contains(page.Warnings.String(), "browser") {
 		t.Errorf("a page that seems to need one: %+v, %v; want it with a warning", page, err)
 	}
 	for path, options := range map[string]string{"/shell": `{}`, "/part": `{"fields": {"price": ".price"}}`} {
@@ -697,7 +705,7 @@ func TestWithoutABrowser(t *testing.T) {
 func TestAScreenshot(t *testing.T) {
 	b, u := &stub{page: "<p>Text</p>"}, origin(t).URL+"/page"
 	got, err := read(t, b, u, func(o *Options) { o.Formats = []string{Screenshot} })
-	if err != nil || string(got.Screenshot) != "png" || got.Text() != "" || got.Warning != "the screenshot is cut" {
+	if err != nil || string(got.Screenshot) != "png" || got.Text() != "" || got.Warnings.String() != "the screenshot is cut" || about(got) != "screenshot" {
 		t.Errorf("%+v, %v", got, err)
 	}
 	var again Document
@@ -847,8 +855,8 @@ func TestLinesAreChosen(t *testing.T) {
 		page, err := read(t, nil, s.URL+"/page", func(o *Options) {
 			o.Formats, o.IncludeLines, o.ExcludeLines = []string{Markdown, HTML, Links}, test.include, test.exclude
 		})
-		if err != nil || page.Text() != test.markdown || page.Warning != test.warns {
-			t.Errorf("%s: %q, %q, %v, want %q and %q", name, page.Text(), page.Warning, err, test.markdown, test.warns)
+		if err != nil || page.Text() != test.markdown || page.Warnings.String() != test.warns || test.warns != "" && about(page) != "empty" {
+			t.Errorf("%s: %q, %q, %v, want %q and %q", name, page.Text(), page.Warnings.String(), err, test.markdown, test.warns)
 		} else if !strings.Contains(page.HTML, "Title") || len(page.Links) != 1 {
 			t.Errorf("%s: more than the Markdown is without them: %s, %v", name, page.HTML, page.Links)
 		} else if text, err := json.Marshal(page.Document); err != nil || !strings.Contains(string(text), `"markdown":"`) {
@@ -996,7 +1004,7 @@ func TestOptions(t *testing.T) {
 func TestActionsThatWereCutShort(t *testing.T) {
 	b := &stub{page: "<main><p>Entry 1</p></main>", short: []string{"actions.0, scroll 2: more", "actions.1, click: more"}}
 	page, err := read(t, b, origin(t).URL+"/page", func(o *Options) { o.Actions = []Action{{Scroll: 2}} })
-	if err != nil || page.Warning != "actions.0, scroll 2: more; actions.1, click: more" {
+	if err != nil || page.Warnings.String() != "actions.0, scroll 2: more; actions.1, click: more" || about(page) != "action action" {
 		t.Errorf("%+v, %v", page, err)
 	}
 }

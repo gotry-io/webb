@@ -60,20 +60,20 @@ type Watched struct {
 	First    bool // it was there from the beginning
 	Status   Status
 	Title    string
-	Asked    string          // a digest of how the site was asked for it
-	Made     string          // a digest of what makes what is held of the response
-	Known    int64           // the change whose response is what is held, 0 for none; Watch sets it
-	Whole    bool            // what is held is all of the page but its frame
-	Held     json.RawMessage // what it said, as comparing keeps it; nil until it was read
-	Doubt    json.RawMessage // what it said when it was found to differ, until it is read again
-	Aside    json.RawMessage // what differed the last time and was not told
-	Warning  string          // what a reader of the page should know, empty for nothing
-	Judged   json.RawMessage // what the monitor's conditions know of it
-	Failures int             // in a row
-	Failure  *failure.Error  // why it could not be read the last time
-	Read     time.Time       // zero until it was
-	Changed  time.Time       // zero until it did
-	Due      time.Time       // not to be read before, after failures
+	Asked    string           // a digest of how the site was asked for it
+	Made     string           // a digest of what makes what is held of the response
+	Known    int64            // the change whose response is what is held, 0 for none; Watch sets it
+	Whole    bool             // what is held is all of the page but its frame
+	Held     json.RawMessage  // what it said, as comparing keeps it; nil until it was read
+	Doubt    json.RawMessage  // what it said when it was found to differ, until it is read again
+	Aside    json.RawMessage  // what differed the last time and was not told
+	Warnings failure.Warnings // nil for none
+	Judged   json.RawMessage  // what the monitor's conditions know of it
+	Failures int              // in a row
+	Failure  *failure.Error   // why it could not be read the last time
+	Read     time.Time        // zero until it was
+	Changed  time.Time        // zero until it did
+	Due      time.Time        // not to be read before, after failures
 
 	// The digests of the pictures that Held and Doubt name, "" for none.
 	Picture, Doubted string
@@ -347,22 +347,26 @@ func (s *Store) WatchedPage(ctx context.Context, monitor, key string) (*Watched,
 	return p, err
 }
 
-const watchedColumns = "key, url, first, status, title, asked, made, known, whole, aside, warning, judged, failures, error, coalesce(read, 0), coalesce(changed, 0), due, coalesce(picture, ''), coalesce(doubted, '')"
+const watchedColumns = "key, url, first, status, title, asked, made, known, whole, aside, warnings, judged, failures, error, coalesce(read, 0), coalesce(changed, 0), due, coalesce(picture, ''), coalesce(doubted, '')"
 
 func (s *Store) scanWatched(row interface{ Scan(...any) error }, id *int64) (*Watched, error) {
 	var (
 		p                   Watched
 		aside, why          sql.NullString
+		warnings            string
 		read, changed, due  int64
 		held, doubt, judged []byte
 	)
-	if err := row.Scan(id, &p.Key, &p.URL, &p.First, &p.Status, &p.Title, &p.Asked, &p.Made, &p.Known, &p.Whole, &aside, &p.Warning, &judged, &p.Failures, &why, &read, &changed, &due, &p.Picture, &p.Doubted, &held, &doubt); err != nil {
+	if err := row.Scan(id, &p.Key, &p.URL, &p.First, &p.Status, &p.Title, &p.Asked, &p.Made, &p.Known, &p.Whole, &aside, &warnings, &judged, &p.Failures, &why, &read, &changed, &due, &p.Picture, &p.Doubted, &held, &doubt); err != nil {
 		return nil, err
 	}
 	p.Read, p.Changed, p.Due = timeOf(read), timeOf(changed), timeOf(due)
 	p.Aside = raw(aside)
 	var err error
 	if p.Failure, err = kept(why); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal([]byte(warnings), &p.Warnings); err != nil {
 		return nil, err
 	}
 	if p.Held, err = s.unpack(held); err != nil {
@@ -382,6 +386,10 @@ func (s *Store) Watch(ctx context.Context, monitor string, p *Watched, changes .
 	if err != nil {
 		return err
 	}
+	warnings, err := json.Marshal(p.Warnings)
+	if err != nil {
+		return err
+	}
 	return s.change(ctx, func(tx *sql.Tx) error {
 		for digest, picture := range p.Pictures {
 			if _, err := tx.Exec("INSERT INTO pictures (digest, png, lines) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", digest, picture.PNG, string(picture.Lines)); err != nil {
@@ -396,11 +404,11 @@ func (s *Store) Watch(ctx context.Context, monitor string, p *Watched, changes .
 				p.Known = c.ID
 			}
 		}
-		_, err := tx.Exec(`INSERT INTO pages (monitor, key, url, first, status, title, asked, made, known, whole, held, doubt, aside, warning, judged, failures, error, read, changed, due, picture, doubted)
+		_, err := tx.Exec(`INSERT INTO pages (monitor, key, url, first, status, title, asked, made, known, whole, held, doubt, aside, warnings, judged, failures, error, read, changed, due, picture, doubted)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), nullif(?, 0), ?, nullif(?, ''), nullif(?, ''))
 			ON CONFLICT (monitor, key) DO UPDATE SET url = excluded.url, first = excluded.first, status = excluded.status, title = excluded.title, asked = excluded.asked, made = excluded.made, known = excluded.known, whole = excluded.whole,
-				held = excluded.held, doubt = excluded.doubt, aside = excluded.aside, warning = excluded.warning, judged = excluded.judged, failures = excluded.failures, error = excluded.error, read = excluded.read, changed = excluded.changed, due = excluded.due, picture = excluded.picture, doubted = excluded.doubted`,
-			monitor, p.Key, p.URL, p.First, p.Status, p.Title, p.Asked, p.Made, p.Known, p.Whole, s.pack(p.Held), s.pack(p.Doubt), text(p.Aside), p.Warning, s.pack(p.Judged), p.Failures, why, millis(p.Read), millis(p.Changed), millis(p.Due), p.Picture, p.Doubted)
+				held = excluded.held, doubt = excluded.doubt, aside = excluded.aside, warnings = excluded.warnings, judged = excluded.judged, failures = excluded.failures, error = excluded.error, read = excluded.read, changed = excluded.changed, due = excluded.due, picture = excluded.picture, doubted = excluded.doubted`,
+			monitor, p.Key, p.URL, p.First, p.Status, p.Title, p.Asked, p.Made, p.Known, p.Whole, s.pack(p.Held), s.pack(p.Doubt), text(p.Aside), string(warnings), s.pack(p.Judged), p.Failures, why, millis(p.Read), millis(p.Changed), millis(p.Due), p.Picture, p.Doubted)
 		return err
 	})
 }
