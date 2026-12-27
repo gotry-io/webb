@@ -13,9 +13,8 @@ import (
 )
 
 // A page that holds more frames than are read is read all the same, within the
-// time a page has.
+// time a page has. No other test of the browser runs beside this one, which is about that time.
 func TestThousandFrames(t *testing.T) {
-	t.Parallel()
 	large := "<p>" + strings.Repeat("Some text. ", 100_000)
 	b, at := local(t, &address.Guard{Private: true}), served(t, map[string]string{
 		"/":      strings.Repeat(`<iframe src="/small"></iframe>`, 1000),
