@@ -297,9 +297,18 @@ The Markdown says what a reader of the page sees, as a person would write it dow
 | Where a [page of a PDF](documents.md#its-pages) begins | A comment with its number, `<!-- page 12 -->` |
 | `<` and `>` in a text | Themselves, escaped where Markdown would take them for a tag or a quotation |
 
-[Images](#images) have a section of their own below.
+[Images](#images) and [strong and emphasized texts](#emphasis) have a section of their own below.
 
 Formulas are written with dollar signs because GitHub, notebooks and most programs that show Markdown read them so, and language models write them so.
+
+### Emphasis
+
+Strong, emphasized and struck texts are written with `**`, `*` and `~~`. In a page they are elements, which may be around anything. In Markdown they are signs in a line, which mean something only beside certain characters: a program shows the stars of `**Note:**now`, and nothing is strong. So webb looks at a line as a whole and puts the signs where they count.
+
+- **What is seen as one has its signs once,** however many elements it is made of: `**Related: [A lamp](/lamp)**`, and not `**Related:** [**A lamp**](/lamp)`. A link that has a format by itself has the signs in its text.
+- **Spaces at the ends stand outside,** and so do images. The same holds for the spaces at the ends of a link and of `code`.
+- **A sign between a letter and punctuation** goes to the other side of that one character: `**Note**:now`. Where that does not help, the text stands without signs, since its words matter more than its form.
+- **Formats that overlap** are closed and opened again, so that each ends within the other.
 
 ### Images
 

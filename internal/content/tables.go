@@ -78,9 +78,6 @@ func tabular(table *html.Node) bool {
 
 var headings = []atom.Atom{atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6}
 
-// inline are the elements a table cannot be in as Markdown.
-var inline = []atom.Atom{atom.A, atom.B, atom.Strong, atom.I, atom.Em, atom.S, atom.Strike, atom.Del}
-
 // readyTables makes each table one that Markdown can write: one that lays out the page
 // gives way to its cells, each a block, and a cell's blocks to lines. A table the
 // converter would not take is written with its cells run together, their values with them.
@@ -95,7 +92,7 @@ func readyTables(b *Budget, doc *html.Node) {
 	// gave way.
 	layout := map[*html.Node]bool{}
 	for _, t := range tables {
-		layout[t] = !tabular(t) || within(t, inline...)
+		layout[t] = !tabular(t) || within(t, atom.A)
 	}
 	for _, t := range tables {
 		if !b.Goes() {

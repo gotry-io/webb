@@ -37,6 +37,7 @@ func markdown(b *Budget, doc *html.Node, roots []*html.Node, s Selection, keepIm
 		if readyTables(b, root); b.Err() != nil {
 			return "", b.Err()
 		}
+		emphasize(root)
 		out, err := convert(b, root)
 		if err != nil {
 			return "", err
@@ -94,10 +95,10 @@ var (
 )
 
 func writeAngles(_ converter.Context, out []byte) []byte {
-	if !bytes.ContainsAny(out, "\x01\x02\x03\x04") {
+	if !bytes.ContainsAny(out, "\x01\x02\x03\x04\x05\x06\x0e") {
 		return out
 	}
-	return []byte(angles.Replace(string(out)))
+	return []byte(asSigns.Replace(angles.Replace(string(out))))
 }
 
 // convert is what the library writes for a tree, within a budget.
