@@ -574,16 +574,20 @@ func (p *page) settle(still time.Duration) error {
 }
 
 // atRest is the promise of what a page shows once its scripts rest: how many letters, as far
-// as few.
-var atRest = fmt.Sprintf(`new Promise((done) => requestIdleCallback(() => {
-	const texts = document.createTreeWalker(document.body ?? document, NodeFilter.SHOW_TEXT);
-	let letters = 0;
-	while (letters < %d && texts.nextNode()) {
-		const {data, parentNode: within} = texts.currentNode;
-		if (!/^(script|style|noscript|template)$/i.test(within.nodeName)) letters += data.replace(/\s+/g, "").length;
-	}
-	done(letters);
-}))`, few)
+// as few. It asks for a frame too: Chromium calls a page idle after it has drawn one, and one
+// that has nothing more to draw may wait for that until its time is over.
+var atRest = fmt.Sprintf(`new Promise((done) => {
+	requestAnimationFrame(() => {});
+	requestIdleCallback(() => {
+		const texts = document.createTreeWalker(document.body ?? document, NodeFilter.SHOW_TEXT);
+		let letters = 0;
+		while (letters < %d && texts.nextNode()) {
+			const {data, parentNode: within} = texts.currentNode;
+			if (!/^(script|style|noscript|template)$/i.test(within.nodeName)) letters += data.replace(/\s+/g, "").length;
+		}
+		done(letters);
+	});
+})`, few)
 
 // rests waits until the page's scripts leave its browser something else to do, for a time at
 // most. Those that came last can be at work for seconds without a request: a framework builds
