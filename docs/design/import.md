@@ -117,7 +117,8 @@ A command that writes to the server at once, as Miniflux takes a list of feeds a
 | `paused` | not watched | A file has no way to say that a monitor is paused, and nobody asked for this page to be read. With `all_paused`, which is how many begin a move, the monitors are written, and the top says so |
 | `notification_urls` | `notify` with a [name](#destinations) | |
 | `notification_muted`, `all_muted` | no `notify`, and said | |
-| `notification_title`, `notification_body`, `notification_screenshot`, `link_to_open` | said | webb writes its messages itself, with the difference in them, which is a [picture](notifications.md#pictures) where screenshots are compared |
+| `notification_screenshot` | `notify_screenshot` | The picture is [cut to what changed](screenshots.md#beside-a-change-of-what-a-page-says), and the server needs Chromium: said. Nothing where screenshots are compared, whose messages have a picture. Left out for a watch that asks with `POST` or reads JSON or a feed |
+| `notification_title`, `notification_body`, `link_to_open` | said | webb writes its messages itself, with the difference in them |
 | `filter_failure_notification_send`, `filter_failure_notification_threshold_attempts`, `notification_errors_urls` | said | webb tells after three failures in a row, where it tells the rest |
 | `notification_format` | nothing | webb writes each message in the form its destination shows |
 | `history_snapshot_max_length` | said | `keep_days` says how long webb keeps them |

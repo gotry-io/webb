@@ -30,7 +30,6 @@ var leftovers = []leftover{
 	{"ignore_status_codes", "for webb a page that answers with an error cannot be read, and it says so", own},
 	{"link_to_open", "webb's messages lead to the page itself", own},
 	{"notification_body", "webb writes its messages itself, with the difference in them", shared},
-	{"notification_screenshot", "webb's messages hold a picture where screenshots are compared, as page.formats: [screenshot] has it", own},
 	{"notification_title", "webb writes its messages itself", shared},
 	{"remove_duplicate_lines", "webb compares all lines, also those that come twice", own},
 	{"sort_text_alphabetically", "webb compares lines where they stand. A line that only moved is no change for it", own},
@@ -42,7 +41,7 @@ var others = strings.Fields(`
 	body browser_steps conditions conditions_match_logic content-type css_filter date_created extract_lines_containing extract_text fetch_backend
 	fetch_backend_group_mode filter_text_added filter_text_removed filter_text_replaced headers ignore_text in_stock_only include_filters llm_change_summary llm_intent
 	method minutes_between_check
-	notification_group_mode notification_muted notification_urls overrides_watch page_title paused
+	notification_group_mode notification_muted notification_screenshot notification_urls overrides_watch page_title paused
 	processor processor_config_image_ssim_diff processor_config_restock_diff processor_group_mode proxy proxy_group_mode restock_settings
 	subtractive_selectors tag tags text_should_not_be_present time_between_check time_between_check_group_mode
 	time_between_check_use_default time_schedule_limit title track_ldjson_price_data trigger_text url
@@ -71,7 +70,7 @@ func (d *draft) rest() {
 				there = there || group.set(one.name)
 			}
 		}
-		if there && !(one.name == "notification_screenshot" && d.pictured()) {
+		if there {
 			d.leave(one.name, "%s", one.means)
 		}
 	}

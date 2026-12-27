@@ -81,6 +81,25 @@ func (d *draft) screenshot() {
 	}
 }
 
+// picture has messages show the page. Where screenshots are compared, they do so anyway.
+func (d *draft) picture() {
+	const name = "notification_screenshot"
+	ofJSON := false
+	for _, f := range d.Page.Fields {
+		ofJSON = ofJSON || f.Selector == ""
+	}
+	switch kind := d.kind(); {
+	case !d.is(name, false) || d.pictured():
+	case d.Page.Method != "" || d.Page.Body != "":
+		d.leave(name, "webb takes a picture of a page in the browser, which sends no POST")
+	case ofJSON || kind == "json" || kind == "feed":
+		d.leave(name, "webb takes a picture of a web page, and this is none")
+	default:
+		d.NotifyScreenshot = true
+		d.say(name, "webb's picture is cut to what changed. Its server needs Chrome or Chromium for it, so take notify_screenshot out where there is none")
+	}
+}
+
 // pictured reports whether screenshots are compared.
 func (d *draft) pictured() bool { return slices.Contains(d.Page.Formats, scrape.Screenshot) }
 

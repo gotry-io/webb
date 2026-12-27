@@ -51,6 +51,8 @@ type definition struct {
 
 	NotifyAbout   string `json:"notify_about,omitzero"`
 	NotifySummary bool   `json:"notify_summary,omitzero"`
+
+	NotifyScreenshot bool `json:"notify_screenshot,omitzero"`
 }
 
 type page struct {
@@ -132,6 +134,7 @@ func (b *Backup) Monitors(ctx context.Context) (*File, error) {
 		d.schedule()
 		d.notify()
 		d.words()
+		d.picture()
 		d.rest()
 		text, err := wire.Write(d.definition)
 		if err != nil {
