@@ -127,11 +127,16 @@ func language(kind string) string {
 
 func isHTML(kind string) bool { return kind == "text/html" || kind == "application/xhtml+xml" }
 
-// TypeOf is a response's media type, or the one its body shows when the server names none.
+// TypeOf is a response's media type, or the one its body shows when the server names none
+// or that of a document which the body is not.
 func TypeOf(body []byte, contentType string) string {
 	kind, _, _ := mime.ParseMediaType(contentType)
-	if kind == "" || kind == "application/octet-stream" {
-		kind = sniff(body)
+	switch {
+	case kind == "" || kind == "application/octet-stream":
+		return sniff(body)
+	case strings.HasPrefix(kind, "application/") && !strings.HasSuffix(kind, "xml") && sniff(body) == "text/html":
+		// Programs send a table as a page and call it a spreadsheet, for Excel to open it.
+		return "text/html"
 	}
 	return kind
 }

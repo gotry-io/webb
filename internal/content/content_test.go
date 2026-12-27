@@ -196,6 +196,8 @@ func TestOtherTypes(t *testing.T) {
 		{"text/css", "a{}\n```\nb{}", "````css\na{}\n```\nb{}\n````"},
 		{"", "<!doctype html><p>Text", "Text"},
 		{"application/octet-stream", "just text", "just text"},
+		{"application/vnd.ms-excel", "<html><body><p>a table</p></body></html>", "a table"},
+		{"application/xml", "<html ><body/></html>", "```xml\n<html ><body/></html>\n```"},
 		{"application/yaml", "a: 1\nb: é\n", "```yaml\na: 1\nb: é\n```"},
 		{"application/vnd.oai.openapi+yaml", "a: 1", "```yaml\na: 1\n```"},
 		{"application/x-sh; charset=iso-8859-1", "echo caf\xe9", "```sh\necho café\n```"},

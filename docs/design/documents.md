@@ -14,7 +14,7 @@ A document is turned into an HTML page and then read as any page is ([reading.md
 | CSV | the type `text/csv` or `text/tab-separated-values` | a table |
 | Feed | an RSS, Atom or RDF root element, or JSON Feed's version | the feed's title, then each entry's title with its link, date, author and content |
 
-What a file holds decides, whatever type the server names. The older binary Office formats (`.doc`, `.xls`, `.ppt`) are `unsupported_type`. A document that is protected by a password or against being copied is `refused`, one that is damaged is `unsupported_type`, and one whose page would be larger than 10 MB is `too_large`: no document is cut short without a word.
+What a file holds decides, whatever type the server names. The older binary Office formats (`.doc`, `.xls`, `.ppt`) are `unsupported_type`. A document that is protected by a password or against being copied is `refused`, one that is damaged is `unsupported_type`, and one whose page would be larger than 10 MB is `too_large`: no document is cut short without a word. A page of HTML that is sent as a spreadsheet, as programs do for Excel to open it, is read as the page it is.
 
 ## Texts
 
