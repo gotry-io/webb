@@ -1,12 +1,12 @@
 # Page actions
 
-Some pages show what they hold only after a reader did something: closed a banner, pressed "load more", chose a tab, searched. `actions` is an [option of a page](api.md#reading-a-page) that lists such steps. webb does them in Chromium, one after the other, before it reads the page.
+Some pages show what they hold only after a reader did something: closed a dialog, pressed "load more", chose a tab, searched. `actions` is an [option of a page](api.md#reading-a-page) that lists such steps. webb does them in Chromium, one after the other, before it reads the page.
 
 ```json
 {
   "url": "https://example.com/shop",
   "actions": [
-    {"click": "#accept-cookies", "optional": true},
+    {"click": ".newsletter .close", "optional": true},
     {"fill": "input[name=q]", "with": "desk lamp"},
     {"press": "Enter"},
     {"wait_for": ".results"},
@@ -44,7 +44,11 @@ webb scrape https://example.com/shop --actions '{"fill": "input[name=q]", "with"
 
 ### An action that may not be needed
 
-A cookie banner is there on some reads only. With `"optional": true`, a `click`, a `fill` or a `select` is passed over when its element is missing, hidden or disabled for 3 seconds. It still fails when the element is there and something else is in the way, since what follows would then be done to another page than the one meant.
+A dialog that offers a newsletter is there on some reads only. With `"optional": true`, a `click`, a `fill` or a `select` is passed over when its element is missing, hidden or disabled for 3 seconds. It still fails when the element is there and something else is in the way, since what follows would then be done to another page than the one meant.
+
+### A consent banner
+
+A [consent banner](consent.md) needs no action. webb puts it out of the way when it covers an element, keeps a field from being typed in or the page from being scrolled, and answers nothing. One in which an action names an element stays there: `{"click": "#reject-all"}` is your answer, and webb presses the button for you.
 
 ## An element that is ready
 
@@ -57,7 +61,7 @@ webb acts as a reader would: with the mouse and the keyboard, on what is seen. A
 webb scrolls to it, and waits for up to 10 seconds. Then the page fails as [`action`](reading.md#failures), and the message says which action it was, counted from 0 as in the request, and what was in the way:
 
 ```
-action: actions.4, click ".load-more": the element is covered by <div id="consent">
+action: actions.4, click ".load-more": the element is covered by <div id="chat">
 ```
 
 What `with` holds is never named there, since it may be a password.

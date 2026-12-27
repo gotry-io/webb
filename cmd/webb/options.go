@@ -365,6 +365,7 @@ func (c *call) page(more ...func(*scrape.Options) error) func() (scrape.Options,
 	f.BoolVar(&o.Mobile, "mobile", false, "in the browser, show the page as a phone does")
 	f.Var(window{&o.Viewport}, "viewport", "the `size` of the browser's window, such as 1280x800")
 	f.BoolVar(&o.FullPage, "full-page", false, "take the screenshot of the whole page, not of the window")
+	f.BoolVar(&o.Banners, "consent-banners", false, "read the page with its consent banner, which is left out of it otherwise")
 	f.BoolVar(&o.InlineImages, "inline-images", false, "keep in the Markdown the images whose data the page itself holds")
 	f.IntVar(&o.PDFPages, "pdf-pages", 0, "read only this `number` of pages of a PDF")
 	f.Var((*whole)(&o.Body), "body", "ask with POST and send this `text`, a form's fields as in \"q=lamp&sort=price\" or JSON; @file sends a file. Only for what may be sent again and again, such as a search: a monitor sends it with every check")

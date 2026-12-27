@@ -91,6 +91,9 @@ func (p *page) picture() (*scrape.Picture, error) {
 			return nil, err
 		}
 	}
+	if err := p.clear(p.Options.Include, true); err != nil {
+		return nil, err
+	}
 	q.Do = "rest"
 	of, err := p.pose(q)
 	if err != nil {

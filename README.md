@@ -69,7 +69,7 @@ webb scrape https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index
 | take a product's name, price, currency and availability, without a selector | [`--product`](docs/design/products.md) |
 | take the posts, offers or rows of a list | [`--entries`](docs/recipes/reading.md#a-list-as-a-table) |
 | get HTML, the links or a screenshot | `--formats html`, `links` or `screenshot` |
-| do something first: close a banner, load more, search | `--actions click=.load-more` ([all of them](docs/design/actions.md)) |
+| do something first: close a dialog, load more, search | `--actions click=.load-more` ([all of them](docs/design/actions.md)) |
 | read a page behind a login | [`--session`](docs/recipes/reading.md#a-page-behind-a-login) |
 
 `webb help scrape` lists every option.

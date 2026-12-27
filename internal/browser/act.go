@@ -181,6 +181,9 @@ func (p *page) click(a scrape.Action) error {
 // scroll goes down a window at a time, and is done early at an end where nothing more
 // comes.
 func (p *page) scroll(a scrape.Action) error {
+	if err := p.clear(p.named(), false); err != nil {
+		return err
+	}
 	for range a.Scroll {
 		e, err := p.ready(ask{Do: "scroll", Selector: a.In}, false)
 		if err == nil && !e.Moved {
@@ -252,7 +255,11 @@ func (p *page) ready(q ask, optional bool) (*element, error) {
 			}
 			return nil, failure.New(failure.Action, "%s: %s", p.doing, failure.Said(why))
 		}
-		last = e
+		if last = e; e.Why != "" && !e.Idle {
+			if err := p.clear(p.named(), false); err != nil {
+				return nil, err
+			}
+		}
 		if err := p.clock.Sleep(p.ctx, poll); err != nil {
 			return nil, err
 		}

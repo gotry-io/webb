@@ -114,6 +114,8 @@ Unless `content` is `all`, the Markdown, the HTML and the links are those of the
 
 The first two count when they hold text, and at least a quarter of what the third would give: some pages mark a corner of themselves as `main`. `include` takes the elements its [selectors](extraction.md#selectors) match instead, as they are, and `exclude` leaves elements out of either.
 
+A [consent banner](consent.md) is in none of it, nor in `"content": "all"`.
+
 The rules read what the page itself declares, in its elements, their roles and the addresses of its links. They score no text, look for no words of a language and know no site, so the same page gives the same answer, and a surprising one can be explained.
 
 ### The title
@@ -161,7 +163,7 @@ A page can show other pages within it, in an `iframe` or, on old sites, in a `fr
 | of another site, or that shows another page of the site as a whole | A link to it, on a line of its own. Its text is what the frame calls itself (`title`, `aria-label`), or else its host |
 | that nobody sees, or that is none of the content | Nothing |
 
-- **The last are** frames that hide themselves or are under 10 pixels wide or high; those that stand over the page and do not scroll with it, such as consent dialogs; those that declare themselves decoration (`role="presentation"`, `aria-hidden`) or stand in a form, such as captchas and fields for a card; those of another site in exactly one of the [sizes for advertisements](https://www.iab.com/newadportfolio/); and those without an address, which scripts fill: they mostly hold advertisements. A form around most of a page is no form for this.
+- **The last are** frames that hide themselves or are under 10 pixels wide or high; those that stand over the page and do not scroll with it, as [consent banners](consent.md) do that nothing else tells; those that declare themselves decoration (`role="presentation"`, `aria-hidden`) or stand in a form, such as captchas and fields for a card; those of another site in exactly one of the [sizes for advertisements](https://www.iab.com/newadportfolio/); and those without an address, which scripts fill: they mostly hold advertisements. A form around most of a page is no form for this.
 - **Another page of the site as a whole** is known by its navigation: at least half of the links in it stand in the page's own navigation too. A course that shows how frames work by the site's start page would else hold that one with all its menus. A table or a form that is made for the frame has no such navigation, and one to turn its own pages leads elsewhere. With `"content": "all"`, or when `include` names something, such a page is as any other of the page's own.
 - **A frame in a hidden part of the page,** such as a tab that is not open, stays when it has a name, as the text beside it does. One beside the page does not, where captchas keep theirs until they are wanted.
 - **What a frame of another site shows is not read.** The link says that there is something, and is the address to read it by: `webb scrape`, or a monitor of its own. A page that holds nothing beside such a frame is `empty`, and the failure names the address.
@@ -314,7 +316,7 @@ The parser and the Markdown converter know no limits of their own but for the de
 | `network` | No answer, or only part of one: the name, the connection or TLS failed | yes |
 | `timeout` | The page took longer than allowed | yes |
 | `rate_limited` | 429, or 503 with `Retry-After`; says when to come back | after that time |
-| `refused` | 401, 403 or 451, or a page known to be a denial | rarely |
+| `refused` | 401, 403 or 451, a page known to be a denial, or one that asks for [consent](consent.md#when-nothing-is-left) in the place of the page | rarely |
 | `challenge` | A page that asks for proof of being human | rarely |
 | `not_found` | 404 or 410 | no |
 | `http_error` | Any other status outside 2xx | yes |

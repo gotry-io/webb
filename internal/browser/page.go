@@ -87,6 +87,7 @@ type document struct {
 	complete time.Time         // zero until then
 	failed   string            // why the browser shows a page of its own in its place
 	program  string            // the address that this one stands for, when it is another program's
+	banner   string            // the consent banner that was put out of its way
 }
 
 // page is a page that is to be shown in a tab, whose context end ends.
@@ -123,6 +124,9 @@ func (p *page) show(agent string) (*scrape.Rendering, error) {
 		return nil, err
 	}
 	if err := p.wait(); err != nil {
+		return nil, err
+	}
+	if err := p.clear(p.Options.Include, false); err != nil {
 		return nil, err
 	}
 	return p.capture()
@@ -543,5 +547,6 @@ func (p *page) capture() (*scrape.Rendering, error) {
 	if p.Image {
 		out.Picture, err = p.picture()
 	}
+	out.Banner = p.showing().banner
 	return out, err
 }

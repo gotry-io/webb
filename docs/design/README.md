@@ -3,6 +3,7 @@
 | Document | Topic |
 |---|---|
 | [reading.md](reading.md) | Requests, Chromium, main content, formats, failures |
+| [consent.md](consent.md) | Banners that ask for consent: how they are known, what is left out, what is never answered |
 | [actions.md](actions.md) | What is done to a page before it is read: click, fill, scroll, wait |
 | [sessions.md](sessions.md) | Pages behind a login: where a session comes from, where it is sent, when it has run out |
 | [documents.md](documents.md) | PDF and Office documents, CSV files and feeds as pages |

@@ -140,6 +140,7 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
 | `mobile` | `false` | In Chromium, show the page as a phone does |
 | `viewport` | | The size of Chromium's window, as in `{"width": 1280, "height": 800}` |
 | `full_page` | `false` | Take the [screenshot](screenshots.md#taking-one) of the whole page, up to 20,000 pixels high, and not of the window |
+| `consent_banners` | `false` | Read the page with its [consent banner](consent.md), which is left out of it otherwise |
 | `inline_images` | `false` | Keep in the Markdown the images whose data the page itself holds |
 | `pdf_pages` | `0`: all | Read only so many pages of a PDF, from the first |
 | `body` | | What to send with the request, which it makes [a POST](reading.md#forms-and-search-apis): a form's fields, as in `q=lamp&sort=price`, or JSON. Only for what may be sent again and again, such as a search, and never an order or a message: a monitor sends it with every check |
@@ -165,6 +166,7 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
 | `fields` | The values asked for, by name. One that the page does not have is `null` |
 | `entries` | The list asked for, in the page's order, each entry with its fields |
 | `model` | What a language model made of the page: its `name`, the `answer` to `ask`, the `summary`, `cut` when it was given the beginning of the page only, and the `input_tokens` and `output_tokens` it used |
+| `consent_banner` | The [consent banner](consent.md) that was left out, as a CSS selector |
 | `warning` | What a reader should know, such as that a part may be missing |
 
 ## Listing a site's addresses

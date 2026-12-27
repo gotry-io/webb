@@ -33,6 +33,9 @@ type Selection struct {
 	Exclude []*Selector
 	Lines   bool // JSON is given in lines, for a comparison
 	Files   bool // a file that is none of a page's types is described
+
+	Banners bool      // a consent banner belongs to the page
+	Banner  *Selector // one that another reading of the page had, nil for none
 }
 
 // Select compiles a selection. It fails on a selector that is none.
@@ -216,6 +219,7 @@ func ofHTML(ctx context.Context, body []byte, contentType, address string, s Sel
 		return nil, err
 	}
 	c := &Content{Metadata: metadataOf(doc, base), Scripts: scripted(doc)}
+	s.withoutConsent(ctx, doc)
 	c.Shell = c.Scripts && letters(bodyOf(doc)) < fewLetters
 	page := pageOf(address)
 	if s.Main && len(s.Include) == 0 {

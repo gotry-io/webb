@@ -86,6 +86,7 @@ type Options struct {
 	Viewport     *Viewport         `json:"viewport"`
 	FullPage     bool              `json:"full_page"`
 	InlineImages bool              `json:"inline_images"`
+	Banners      bool              `json:"consent_banners"` // they belong to the page
 	PDFPages     int               `json:"pdf_pages"`       // all when 0
 	Method       string            `json:"method,omitzero"` // GET when empty, and POST with a body
 	Body         string            `json:"body,omitzero"`
@@ -107,6 +108,8 @@ type Options struct {
 	Lines bool   `json:"-"` // JSON is written in lines, for a comparison
 	Files bool   `json:"-"` // a file that webb cannot read is described, for a comparison
 
+	Banner string `json:"-"` // the consent banner that another reading of the page had, as a selector
+
 	visit      *session.Visit // the session as the page uses it, nil when it uses none
 	selection  content.Selection
 	choice     *content.Choice     // of lines, nil for all
@@ -127,7 +130,7 @@ func (o Options) Asking() Options {
 	a.Method, a.Body = o.Method, o.Body
 	a.Headers, a.Session, a.Proxy, a.Languages, a.Insecure = o.Headers, o.Session, o.Proxy, o.Languages, o.Insecure
 	if o.wants(Screenshot) {
-		a.Formats, a.FullPage, a.Include, a.Exclude = []string{Screenshot}, o.FullPage, o.Include, o.Exclude
+		a.Formats, a.FullPage, a.Include, a.Exclude, a.Banners = []string{Screenshot}, o.FullPage, o.Include, o.Exclude, o.Banners
 	}
 	return a
 }

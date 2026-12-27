@@ -23,6 +23,7 @@ It is for what a text does not say: a chart, a map, a price that is an image, a 
 | `include` | the part of the page that holds all the elements its selectors match, whether the window shows them or not |
 | `exclude` | the same without these elements: they are not to be seen, and their room stays empty, so that nothing else moves |
 
+- A [consent banner](consent.md) is not in the picture, and `consent_banners` keeps it there.
 - The [browser](reading.md#chromium) looks for these selectors. One that only webb [knows](extraction.md#selectors) is refused beside a screenshot.
 - `content` is about text. A picture of the main content is one with `include`.
 - When no element matches `include`, or none that is shown, the page is `empty`.

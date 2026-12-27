@@ -47,6 +47,8 @@ type Document struct {
 
 	Model *model.Said `json:"model,omitzero"` // what a language model made of the page
 
+	ConsentBanner string `json:"consent_banner,omitempty"` // that was left out, as a selector
+
 	Session string `json:"session,omitempty"` // that it was read with
 	Warning string `json:"warning,omitempty"`
 }
@@ -104,6 +106,8 @@ type Rendering struct {
 	// Hosts of the same domain that the page wanted data from and the session does not
 	// name, so that it was a stranger there, and those that let no stranger in.
 	Unnamed, Denied []string
+
+	Banner string // the consent banner that is left out of it, as a selector
 
 	// Unfinished are the actions that ended at their number where the page went on, each
 	// with what that means.
@@ -259,6 +263,9 @@ func (r *Reader) read(all context.Context, u *url.URL, o Options) (page *Page, e
 	if o.visit != nil {
 		err = welcome(o.visit, u, resp, err)
 	}
+	if err == nil {
+		err = gate(u, resp)
+	}
 	may := o.Browser == Auto && without == ""
 	if err != nil {
 		if may && failure.Is(err, failure.Refused, failure.Challenge, failure.HTTPError, failure.Network, failure.Session) {
@@ -355,10 +362,13 @@ func (r *Reader) look(ctx context.Context, u *url.URL, o Options, within time.Du
 		}
 		err = welcome(o.visit, u, resp, err)
 	}
+	if err == nil {
+		err = gate(u, &shown.Response)
+	}
 	if err != nil {
 		return nil, held{}, err
 	}
-	page, h, err := r.document(ctx, u.String(), &shown.Response, shown.Picture, o)
+	page, h, err := r.document(ctx, u.String(), &shown.Response, shown, o)
 	if page != nil {
 		for _, text := range shown.Unfinished {
 			page.warn(text)
@@ -398,8 +408,11 @@ func (p *Page) warn(text string) {
 }
 
 // document makes the formats of a response, and takes the values from it. at is the address
-// that was asked for.
-func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, picture *Picture, o Options) (*Page, held, error) {
+// that was asked for. shown is what Chromium knows beside the response, nil without it.
+func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, shown *Rendering, o Options) (*Page, held, error) {
+	if shown == nil {
+		shown = &Rendering{}
+	}
 	ctx, end := r.large.Begin(ctx)
 	defer end()
 	body, contentType, pages, warning := resp.Body, resp.Type, 0, ""
@@ -426,6 +439,10 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 	c, err := &content.Content{}, unmade
 	if unmade == nil {
 		o.selection.Whole, o.selection.Lines, o.selection.Files = o.Whole, o.Lines || o.choice != nil, o.Files && o.wants(Markdown)
+		o.selection.Banners = o.Banners
+		if o.Banner != "" {
+			o.selection.Banner, _ = content.ParseSelector(o.Banner) // nil for one that only a browser knows
+		}
 		c, err = content.Of(ctx, body, contentType, resp.URL, o.selection, o.InlineImages)
 	}
 	switch {
@@ -437,7 +454,7 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 	}
 	h := held{Scripts: c.Scripts && kind == "", Shell: c.Shell, Frames: c.Unfinished && kind == "", Letters: c.Letters}
 	page := &Page{Anchors: c.Anchors, Original: resp.Body, Whole: c.Whole, Document: Document{
-		FinalURL: resp.URL, Status: resp.Status, ContentType: resp.Type, Metadata: c.Metadata, PDFPages: pages, Warning: warning,
+		FinalURL: resp.URL, Status: resp.Status, ContentType: resp.Type, Metadata: c.Metadata, PDFPages: pages, ConsentBanner: shown.Banner, Warning: warning,
 	}}
 	if c.Empty && (o.wants(Markdown) || o.wants(HTML) || o.wants(Links)) {
 		what := "the page holds no content"
@@ -446,6 +463,9 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 		}
 		if len(o.Include) > 0 {
 			what = "no element of the page matches include, or those that do hold nothing"
+		}
+		if shown.Banner != "" && len(o.Include) == 0 {
+			return nil, h, failure.New(failure.Empty, "the page holds nothing beside its consent banner, %s; %s", failure.Said(shown.Banner), answering).WithStatus(resp.Status)
 		}
 		f := failure.New(failure.Empty, "%s", what)
 		if c.Elsewhere != "" && len(o.Include) == 0 {
@@ -477,7 +497,10 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 	if o.wants(Links) {
 		page.Links = append([]string{}, c.Links...)
 	}
-	if picture != nil {
+	if shown.Banner != "" && c.Shell {
+		page.warn("the page holds hardly any text beside its consent banner, and may wait for the answer; " + answering)
+	}
+	if picture := shown.Picture; picture != nil {
 		page.Picture = picture
 		page.Screenshot = picture.PNG
 		if picture.Warning != "" {

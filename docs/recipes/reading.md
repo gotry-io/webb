@@ -149,11 +149,10 @@ webb scrape https://quotes.toscrape.com/scroll --actions scroll=50
 
 It goes down by a window at a time, 50 at most, and stops at the end of the page. When a page has more after the last step, webb says so on standard error, and a higher number goes further.
 
-A search behind a cookie banner:
+A search:
 
 ```bash
 webb scrape https://shop.example.com/search \
-  --actions '{"click": "#accept-cookies", "optional": true}' \
   --actions '{"fill": "[name=q]", "with": "desk"}' \
   --actions press=Enter \
   --wait-for .result --include .results
@@ -165,6 +164,8 @@ webb scrape https://shop.example.com/search \
 ```
 
 `--wait-for` names what must be there in the end, so a page on which a step went wrong is a failure and not a short answer. [All actions](../design/actions.md).
+
+A cookie banner needs no click: webb [leaves it out](../design/consent.md), and neither accepts nor refuses for you. When a site shows its page only after an answer, webb says so. Give yours by an action that names the button, or once in the window of `webb session login`.
 
 ## The answer to a form, or of a search API
 
