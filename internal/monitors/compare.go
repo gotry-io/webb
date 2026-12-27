@@ -36,6 +36,11 @@ func (c *check) compared(p *store.Watched, before jsontext.Value, page *scrape.P
 		defer done()
 	}
 	now = said(page)
+	defer func() {
+		if s := r.Held.Screenshot; s != nil {
+			s.ConsentBanner = page.ConsentBanner // it is compared with one that lacks this
+		}
+	}()
 	if now.Screenshot, err = c.def.looks(page, p.Picture); err != nil {
 		return now, r, err
 	}

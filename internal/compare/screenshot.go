@@ -24,6 +24,8 @@ type Screenshot struct {
 	Height int       `json:"height"`
 	At     time.Time `json:"at"` // when it was taken
 
+	ConsentBanner string `json:"consent_banner,omitzero"` // that is not in it, as a selector
+
 	// What is kept with the picture and not here. Two that have different digests are
 	// compared by Picture and Lines. PNG is set in what is to be held when it is none of
 	// those that were compared.

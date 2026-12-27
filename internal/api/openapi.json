@@ -2744,7 +2744,8 @@
           "digest": {"type": "string", "description": "The SHA-256 of the PNG, the same for the same picture"},
           "width": {"type": "integer", "description": "In pixels"},
           "height": {"type": "integer"},
-          "at": {"type": "string", "format": "date-time", "description": "When it was taken"}
+          "at": {"type": "string", "format": "date-time", "description": "When it was taken"},
+          "consent_banner": {"type": "string", "description": "The [consent banner](https://github.com/gotry-io/webb/blob/main/docs/design/consent.md) that was left out of it, as a CSS selector"}
         },
         "required": ["digest", "width", "height", "at"]
       },

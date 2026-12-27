@@ -257,7 +257,7 @@ func (c *check) took(r site.Result) error {
 		return c.failed(p, failure.New(failure.TooLarge, "the page's Markdown is larger than %d MB, and is not compared", compare.MaxMarkdown>>20))
 	}
 	if p.Held != nil && p.Asked == c.asked && p.Made != c.made {
-		if err := c.remake(p); err != nil {
+		if err := c.remake(p, r.Page); err != nil {
 			return err
 		}
 	}
@@ -290,9 +290,12 @@ func (c *check) took(r site.Result) error {
 	return c.store.Watch(c.ctx, c.monitor.Name, p)
 }
 
-// remake makes what is held of a page again from the response it came from. Where that
-// cannot be done, there is nothing to compare the page with.
-func (c *check) remake(p *store.Watched) error {
+// remake makes what is held of a page again from the response it came from, to compare it
+// with what was read now. Where that cannot be done, there is nothing to compare that with. A
+// webb that knows more consent banners finds none new on the page (docs/design/consent.md, In
+// a monitor): the text is made again without the one that is found now, and a picture that
+// shows it is none to compare with.
+func (c *check) remake(p *store.Watched, read *scrape.Page) error {
 	p.Made = c.made
 	from, err := c.store.Change(c.ctx, p.Known)
 	if errors.Is(err, store.ErrNotFound) {
@@ -302,7 +305,9 @@ func (c *check) remake(p *store.Watched) error {
 	if err != nil {
 		return err
 	}
-	page, err := c.crawler.Reader.Remake(c.ctx, from.URL, &fetch.Response{URL: from.Final, Type: from.Type, Body: from.Original, At: from.At}, c.def.Page)
+	o := c.def.Page
+	o.Banner = read.ConsentBanner
+	page, err := c.crawler.Reader.Remake(c.ctx, from.URL, &fetch.Response{URL: from.Final, Type: from.Type, Body: from.Original, At: from.At}, o)
 	if err != nil {
 		p.Asked = ""
 		return c.ctx.Err()
@@ -310,6 +315,10 @@ func (c *check) remake(p *store.Watched) error {
 	var held compare.Held
 	if err := json.Unmarshal(p.Held, &held); err != nil {
 		return err
+	}
+	if held.Screenshot != nil && held.Screenshot.ConsentBanner != read.ConsentBanner {
+		p.Asked = ""
+		return nil
 	}
 	p.Whole = page.Whole
 	now := held.Remade(said(page))

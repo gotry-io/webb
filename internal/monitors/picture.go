@@ -37,7 +37,7 @@ func (d *Definition) looks(page *scrape.Page, held string) (*compare.Screenshot,
 	for i, l := range page.Picture.Lines {
 		lines[i] = compare.Spoken{Text: l.Text, Place: compare.Place{X: l.X, Y: l.Y, Width: l.Width, Height: l.Height}}
 	}
-	s := &compare.Screenshot{Digest: compare.NameOf(data), Width: size.Width, Height: size.Height, At: page.ReadAt, Lines: compare.Speaking(lines), PNG: data}
+	s := &compare.Screenshot{Digest: compare.NameOf(data), Width: size.Width, Height: size.Height, At: page.ReadAt, ConsentBanner: page.ConsentBanner, Lines: compare.Speaking(lines), PNG: data}
 	if s.Digest == held {
 		return s, nil
 	}

@@ -51,6 +51,8 @@ A monitor reads pages on a schedule and tells what changed. What it reads is ask
 
 What a page shows in [frames](reading.md#frames) of its own is compared with it. In the place of another site's frame stands a link, and a change within that frame is none of the page's: a monitor of the frame's own address tells of it.
 
+A [consent banner](consent.md#in-a-monitor) is no part of a page: one that comes on some reads only, or that a later webb knows, is no change.
+
 With rules, what they give is compared and nothing else, unless `formats` names `markdown` or `screenshot` beside them. A monitor takes no other format: the page's HTML at a change is there as [the response itself](#history).
 
 A rule that finds nothing is an `error`, not a change.
