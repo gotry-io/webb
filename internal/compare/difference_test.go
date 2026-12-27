@@ -154,7 +154,11 @@ func TestEdits(t *testing.T) {
 	long := strings.Repeat("All of this stays as it is. ", 80)
 	w := watching(t, page("# News\n\nSeen 3 hours ago\n\nOld.\n\n```\na = 1\nb = 1\n```\n\n"+long+"\n\n## List\n\n- The first of them moves to the end of the list and says the same\n- The second of them stays where it is and says the same as ever"))
 	r := w.check(2*time.Hour, page("# News\n\nSeen 5 hours ago\n\nNew.\n\n```sh\na = 2\nb = 1\n```\n\n"+long+"More.\n\n## List\n\n- The second of them stays where it is and says the same as ever\n- The first of them moves to the end of the list and says the same"))
-	want := []Edit{
+	want := []struct {
+		op   Op
+		text string
+		code bool
+	}{
 		{Removed, "Old.", false}, {Removed, "```", false}, {Added, "New.", false}, {Added, "```sh", false},
 		{Removed, "a = 1", true}, {Added, "a = 2", true},
 		{Removed, strings.TrimSpace(long), false}, {Added, long + "More.", false},
@@ -162,9 +166,13 @@ func TestEdits(t *testing.T) {
 	if len(r.Edits) != len(want) {
 		t.Fatalf("%d lines came and went, want %d", len(r.Edits), len(want))
 	}
+	holds := table{}.lines(r.Held.Markdown)
 	for i, e := range r.Edits {
-		if e != want[i] {
+		if e.Op != want[i].op || e.Text != want[i].text || e.Code != want[i].code {
 			t.Errorf("line %d is %+v, want %+v", i, e, want[i])
+		}
+		if e.Op == Added && holds[e.at].text != e.Text {
+			t.Errorf("%q came as line %d, where %q stands", e.Text, e.at, holds[e.at].text)
 		}
 	}
 	if r := w.check(time.Hour, w.held.Content); r.Edits != nil {

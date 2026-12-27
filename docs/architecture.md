@@ -98,7 +98,7 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/site` | Reading a site: `robots.txt`, sitemaps, links, order and limits |
 | `internal/diff` | Where two sequences differ, for texts by line and pictures by row |
 | `internal/picture` | Screenshots: where two differ, what two of three agree on, and the one a person is shown |
-| `internal/compare` | Whether a page has changed, and the difference |
+| `internal/compare` | Whether a page has changed, the difference, and where on a picture of the page it stands |
 | `internal/condition` | What a monitor's user waits for: conditions on values and texts |
 | `internal/number` | The numbers in what programs and people write |
 | `internal/schedule` | When a check is due: phrases and cron expressions in a time zone |

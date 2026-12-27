@@ -60,6 +60,9 @@ type Edit struct {
 	Op   Op // Added or Removed
 	Text string
 	Code bool // it stands in a block of code
+
+	at    int    // among the lines that are held from now on, and of one that went where it stood
+	other string // the line it took the place of, or that took its, "" for none
 }
 
 // Words are a piece of a line, and whether the other line lacks it.
@@ -127,7 +130,7 @@ func (d *Difference) show(held, now []line, changes []change) (edits []Edit) {
 	near := make([]bool, len(all))
 	var in, was outline
 	section := make([]int, len(all)) // the place of its heading
-	last := -1
+	last, stands := -1, 0
 	for i, s := range all {
 		var f form
 		if s.op != Added {
@@ -140,7 +143,14 @@ func (d *Difference) show(held, now []line, changes []change) (edits []Edit) {
 		}
 		section[i] = last
 		if s.op != Kept {
-			edits = append(edits, Edit{s.op, s.line.text, f == code})
+			e := Edit{Op: s.op, Text: s.line.text, Code: f == code, at: stands}
+			if s.other != nil {
+				e.other = s.other.text
+			}
+			edits = append(edits, e)
+		}
+		if s.op != Removed {
+			stands++
 		}
 	}
 	for i := range all {

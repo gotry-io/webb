@@ -108,13 +108,7 @@ func plain(text string) string {
 		}
 	}
 	if !simple {
-		text = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
-			switch r {
-			case '\u00ad', '\u200b', '\u200c', '\u200d', '\u2060', '\ufeff': // soft hyphen, zero width
-				return -1
-			}
-			return r
-		}, text)), " ")
+		text = strings.Join(strings.Fields(strings.Map(seen, text)), " ")
 	}
 	if text != "" && text[0] >= '0' && text[0] <= '9' {
 		text = numbered.ReplaceAllString(text, "1. ")
@@ -123,6 +117,15 @@ func plain(text string) string {
 		text = query.ReplaceAllStringFunc(text, untracked)
 	}
 	return text
+}
+
+// seen leaves out signs that show nothing.
+func seen(r rune) rune {
+	switch r {
+	case '\u00ad', '\u200b', '\u200c', '\u200d', '\u2060', '\ufeff': // soft hyphen, zero width
+		return -1
+	}
+	return r
 }
 
 func untracked(query string) string {
