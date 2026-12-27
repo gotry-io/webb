@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/klauspost/compress/zstd"
 	_ "modernc.org/sqlite" // the driver
@@ -325,11 +326,10 @@ func (s *Store) Number(name string) (int64, bool) {
 // Close closes the data directory.
 func (s *Store) Close() error {
 	var errs []error
-	if s.reads != nil {
-		errs = append(errs, s.reads.Close())
-	}
-	if s.write != nil {
-		errs = append(errs, s.write.Close())
+	for _, db := range []*sql.DB{s.reads, s.write} {
+		if db != nil {
+			errs = append(errs, closed(db))
+		}
 	}
 	if s.dec != nil {
 		s.dec.Close()
@@ -338,6 +338,21 @@ func (s *Store) Close() error {
 		errs = append(errs, s.lock.Close())
 	}
 	return errors.Join(errs...)
+}
+
+// closed closes the connections to the database, and returns when they are closed. Close alone
+// does not wait for those in use: a transaction whose context has ended is rolled back beside
+// the one that began it, and SQLite writes to the directory until then. The one connection that
+// may be open is had once every other has ended.
+func closed(db *sql.DB) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(0)
+	if last, err := db.Conn(ctx); err == nil {
+		last.Close()
+	}
+	return db.Close()
 }
 
 // change makes changes in one transaction.

@@ -2,6 +2,7 @@ package store
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -250,6 +251,30 @@ func TestTheDirectoryIsItsUsersOwn(t *testing.T) {
 	}
 	if len(entries) < 3 {
 		t.Errorf("%v", entries)
+	}
+}
+
+// What was going on when a server ends is given up beside those who end it.
+func TestNothingIsWrittenOnceItIsClosed(t *testing.T) {
+	for range 100 {
+		dir := t.TempDir()
+		s, _ := open(t, dir)
+		ctx, stop := context.WithCancel(t.Context())
+		for range 4 {
+			rows, err := s.reads.QueryContext(ctx, "SELECT name FROM sqlite_schema")
+			if err != nil || !rows.Next() {
+				t.Fatal(err)
+			}
+		}
+		tx, err := s.write.BeginTx(ctx, nil)
+		check(t, err)
+		_, err = tx.Exec("INSERT INTO identity (id) SELECT 'other' WHERE false")
+		check(t, err)
+		stop()
+		check(t, s.Close())
+		if beside, _ := filepath.Glob(filepath.Join(dir, "webb.db-*")); beside != nil {
+			t.Fatalf("closed, and there are %v", beside)
+		}
 	}
 }
 
