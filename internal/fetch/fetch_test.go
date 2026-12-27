@@ -113,6 +113,10 @@ func TestChallengesAreNotPages(t *testing.T) {
 	if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL)}); !failure.Is(err, failure.Challenge) || !strings.Contains(err.Error(), "reCAPTCHA") {
 		t.Errorf("a challenge page of Google's: %v", err)
 	}
+	page = `<p>Unfortunately, bots use DuckDuckGo too.</p><form id="challenge-form" action="//duckduckgo.com/anomaly.js?sv=html" method="POST">`
+	if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL)}); !failure.Is(err, failure.Challenge) || !strings.Contains(err.Error(), "DuckDuckGo") {
+		t.Errorf("a challenge page of a search engine's: %v", err)
+	}
 	status = http.StatusTooManyRequests // as some protection services answer with
 	if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL)}); !failure.Is(err, failure.Challenge) {
 		t.Errorf("a challenge page with status 429: %v", err)

@@ -19,6 +19,7 @@ var marks = []struct{ service, text string }{
 	{"Imperva", "Incapsula incident ID"},
 	{"DataDome", "captcha-delivery.com"},
 	{"HUMAN", `id="px-captcha"`},
+	{"DuckDuckGo", `id="challenge-form" action="//duckduckgo.com/anomaly.js`},
 	{"Alibaba Cloud", "/_____tmd_____/punish"},
 	{"Tencent EdgeOne", "window.EOJsChallengeSDK){try{var s=new window.EOJsChallengeSDK("},
 	{"Vercel", "<title>Vercel Security Checkpoint</title>"},
