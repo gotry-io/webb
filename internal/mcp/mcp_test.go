@@ -100,9 +100,14 @@ type assistant struct {
 // connect starts a server that may read this machine, and an assistant that uses it.
 func connect(t *testing.T, guard *address.Guard) *assistant {
 	t.Helper()
+	return serve(t, server(guard, nil))
+}
+
+// server is one that reads the pages a guard lets it, with a browser unless that is nil.
+func server(guard *address.Guard, browser scrape.Browser) *Server {
 	pages := fetch.New(fetch.Options{Version: "1", Guard: guard, Spacing: time.Microsecond})
-	reader := scrape.NewReader(pages, nil)
-	return serve(t, &Server{Crawler: site.Crawler{Client: pages, Reader: reader}, Version: "1.2.3", Log: slog.New(slog.DiscardHandler)})
+	crawler := site.Crawler{Client: pages, Reader: scrape.NewReader(pages, browser)}
+	return &Server{Crawler: crawler, Crawls: crawler, Version: "1.2.3", Log: slog.New(slog.DiscardHandler)}
 }
 
 func here() *address.Guard { return &address.Guard{Hosts: []string{"127.0.0.1"}} }
@@ -366,10 +371,10 @@ func TestCallsAtOnce(t *testing.T) {
 }
 
 func TestAsMuchAsItTakes(t *testing.T) {
-	w, c := newWebsite(t), connect(t, here())
-	w.waiting = make(chan struct{}, 200)
-	w.left = make(chan struct{}, 200)
-	for range maxAtOnce {
+	w, s := newWebsite(t), server(here(), nil)
+	s.atOnce = 5
+	c := serve(t, s)
+	for range s.atOnce {
 		c.send("tools/call", object{"name": "scrape", "arguments": object{"url": w.URL + "/slow"}})
 	}
 	if text, wrong := c.call("scrape", object{"url": w.URL + "/a"}); !wrong || !strings.Contains(text, "busy") {
@@ -397,7 +402,7 @@ func TestTheEnd(t *testing.T) {
 	ended := make(chan error, 1)
 	go func() {
 		_, unread := io.Pipe()
-		ended <- (&Server{}).Serve(ctx, in, unread)
+		ended <- server(here(), nil).Serve(ctx, in, unread)
 	}()
 	io.WriteString(client, "no message\nnor this\n") // the first answer is not read, and the second waits for it
 	stop()
@@ -409,7 +414,7 @@ func TestTheEnd(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the server goes on for a client that does not read, though it was told to stop")
 	}
-	if err := (&Server{}).Serve(t.Context(), strings.NewReader(strings.Repeat("x", maxLine+1)), io.Discard); err == nil {
+	if err := server(here(), nil).Serve(t.Context(), strings.NewReader(strings.Repeat("x", maxMessage+1)), io.Discard); err == nil {
 		t.Error("a line without end is taken")
 	}
 }

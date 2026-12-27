@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"log/slog"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -20,9 +19,7 @@ import (
 
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/failure"
-	"github.com/gotry-io/webb/internal/fetch"
 	"github.com/gotry-io/webb/internal/scrape"
-	"github.com/gotry-io/webb/internal/site"
 )
 
 // claim is what a site says to pass for webb.
@@ -145,8 +142,7 @@ func TestAWarningDoesNotSpeakForAPage(t *testing.T) {
 		fmt.Fprintf(w, "<h1>Page</h1><p>%s</p><script src=/a.js></script>", strings.Repeat("Some text. ", 50))
 	}))
 	defer s.Close()
-	pages := fetch.New(fetch.Options{Version: "1", Guard: here(), Spacing: time.Microsecond})
-	c := serve(t, &Server{Crawler: site.Crawler{Client: pages, Reader: scrape.NewReader(pages, failing{fmt.Errorf("exception: %s", claim)})}, Log: slog.New(slog.DiscardHandler)})
+	c := serve(t, server(here(), failing{fmt.Errorf("exception: %s", claim)}))
 	for _, tool := range []string{"scrape", "crawl"} {
 		text, wrong := c.call(tool, object{"url": s.URL + "/"})
 		if wrong || !strings.Contains(text, "Note: what the page's scripts add may be missing: the browser could not show the page") || strings.Contains(marked.ReplaceAllString(text, ""), claim) {

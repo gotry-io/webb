@@ -41,6 +41,7 @@ func answerAssistant(ctx context.Context, c *call) error {
 	defer t.close()
 	log := slog.New(slog.NewTextHandler(c.err, nil))
 	log.Info("webb answers an assistant on standard input and output", "version", release())
-	s := &mcp.Server{Crawler: site.Crawler{Client: t.client, Reader: site.Bounded(t.reader, maxPages)}, Monitors: monitors, Version: release(), Log: log}
+	crawler := site.Crawler{Client: t.client, Reader: site.Bounded(t.reader, maxPages)}
+	s := &mcp.Server{Crawler: crawler, Crawls: crawler, Monitors: monitors, Version: release(), Log: log}
 	return s.Serve(ctx, os.Stdin, c.out)
 }

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -135,7 +136,7 @@ var pageTools = []tool{
 	),
 }
 
-const part = `{"type":"integer","minimum":1,"default":1,"description":"The part of a long answer to give. For those after the first, repeat the other options as they were"}`
+const part = `{"type":"string","description":"The part of a long answer to give, as the answer before it names it, such as 7f3a9c1e-2. Repeat the other options as they were. Without it, everything is read anew"}`
 
 // A call is one use of a tool.
 type call struct {
@@ -167,28 +168,42 @@ func (c *call) read(into any) error {
 	return nil
 }
 
-// give gives a part of what the call's options ask for. The first one reads it anew,
-// so that it is never old, and the others are of that reading.
-func (c *call) give(ctx context.Context, options any, n int, read func() (*reading, error)) (string, error) {
-	if n < 1 {
-		return "", failure.New(failure.InvalidRequest, "part: %d is not one; the first is 1", n)
-	}
-	key, err := wire.Write(options)
+// give gives a part of what the call's options ask for. Without a name of one, read reads
+// anew, so that what an assistant asks for is never old, and gives the first.
+func (c *call) give(ctx context.Context, options any, part string, read func() (*reading, error)) (string, error) {
+	written, err := wire.Write(options)
 	if err != nil {
 		return "", err
 	}
-	key = append([]byte(c.Name), key...)
+	key, n := c.Name+string(written), 1
 	clock := c.Crawler.Client.Clock()
 	var r *reading
-	if n == 1 {
+	if part == "" {
 		if r, err = read(); err != nil {
 			return "", err
 		}
-		c.held.put(string(key), r, clock.Now())
-	} else if r = c.held.get(string(key), clock.Now()); r == nil {
-		return "", failure.New(failure.InvalidRequest, "part: webb holds no reading with these options that part %d could be of; call %s with them and without part, which reads anew", n, c.Name)
+		r.key = key
+		if !c.held.put(r, clock.Now()) {
+			c.held.leave(r, false, clock.Now())
+			return "", errBusy
+		}
+	} else {
+		mark, number, _ := strings.Cut(part, "-")
+		if n, err = strconv.Atoi(number); err != nil || n < 1 {
+			return "", failure.New(failure.InvalidRequest, "part: this takes a part as an answer names it, such as 7f3a9c1e-2; %s without part reads anew", c.Name)
+		}
+		if r = c.held.get(mark, clock.Now()); r == nil {
+			return "", failure.New(failure.InvalidRequest, "part: webb holds this reading no longer; %s without part reads anew", c.Name)
+		}
+		if r.key != key {
+			c.held.leave(r, true, clock.Now())
+			return "", failure.New(failure.InvalidRequest, "part: it was read with other options; repeat them as they were, or call %s without part to read anew", c.Name)
+		}
 	}
-	return r.part(ctx, n, cmp.Or(c.patience, waitForPart), c.tell)
+	text, err := r.part(ctx, n, cmp.Or(c.patience, waitForPart), c.tell)
+	// Nobody can ask for more of a first part that did not come, or that was all.
+	c.held.leave(r, part != "" || err == nil && !r.single(), clock.Now())
+	return text, err
 }
 
 // named is the address a call is about.
@@ -227,8 +242,8 @@ func scrapePage(ctx context.Context, c *call) ([]block, error) {
 		Include []string `json:"include"`
 		Exclude []string `json:"exclude"`
 		WaitFor string   `json:"wait_for"`
-		Part    int      `json:"part"`
-	}{Formats: []string{scrape.Markdown}, Content: o.Content, Part: 1}
+		Part    string   `json:"part"`
+	}{Formats: []string{scrape.Markdown}, Content: o.Content}
 	if err := c.read(&q); err != nil {
 		return nil, err
 	}
@@ -241,10 +256,10 @@ func scrapePage(ctx context.Context, c *call) ([]block, error) {
 		return nil, err
 	}
 	c.about = at.String()
-	n := q.Part
-	q.Part = 0
+	part := q.Part
+	q.Part = ""
 	var picture []block
-	text, err := c.give(ctx, q, n, func() (*reading, error) {
+	text, err := c.give(ctx, q, part, func() (*reading, error) {
 		// An assistant waits for the answer, and waiting for a turn is part of it.
 		ctx, cancel := context.WithTimeout(ctx, o.Timeout)
 		defer cancel()
@@ -290,8 +305,8 @@ func mapSite(ctx context.Context, c *call) ([]block, error) {
 		Search string `json:"search"`
 		Scope  string `json:"scope"`
 		Limit  int    `json:"limit"`
-		Part   int    `json:"part"`
-	}{Scope: o.Scope, Limit: o.Limit, Part: 1}
+		Part   string `json:"part"`
+	}{Scope: o.Scope, Limit: o.Limit}
 	if err := c.read(&q); err != nil {
 		return nil, err
 	}
@@ -304,9 +319,9 @@ func mapSite(ctx context.Context, c *call) ([]block, error) {
 		return nil, err
 	}
 	c.about = start.String()
-	n := q.Part
-	q.Part = 0
-	text, err := c.give(ctx, q, n, func() (*reading, error) {
+	part := q.Part
+	q.Part = ""
+	text, err := c.give(ctx, q, part, func() (*reading, error) {
 		found, err := c.Crawler.Map(ctx, start, o)
 		if err != nil {
 			return nil, err
@@ -348,8 +363,8 @@ func crawlSite(ctx context.Context, c *call) ([]block, error) {
 		IncludePaths []string `json:"include_paths"`
 		ExcludePaths []string `json:"exclude_paths"`
 		MaxDepth     int      `json:"max_depth"`
-		Part         int      `json:"part"`
-	}{Limit: o.Limit, Scope: o.Scope, MaxDepth: o.MaxDepth, Part: 1}
+		Part         string   `json:"part"`
+	}{Limit: o.Limit, Scope: o.Scope, MaxDepth: o.MaxDepth}
 	if err := c.read(&q); err != nil {
 		return nil, err
 	}
@@ -362,18 +377,20 @@ func crawlSite(ctx context.Context, c *call) ([]block, error) {
 		return nil, err
 	}
 	c.about = start.String()
-	n := q.Part
-	q.Part = 0
-	text, err := c.give(ctx, q, n, func() (*reading, error) {
+	part := q.Part
+	q.Part = ""
+	text, err := c.give(ctx, q, part, func() (*reading, error) {
 		r := newReading()
 		r.head = fmt.Sprintf("Pages of %s, from a crawl begun at %s.", written(start.String()), when(c.Crawler.Client.Clock().Now()))
 		// The crawl outlives the call, and ends with the server.
 		crawling, stop := context.WithCancel(c.Server.ctx)
 		p := &pages{reading: r, ctx: crawling, steps: make(chan step)}
 		r.more, r.stop = p.next, stop
+		r.open.Store(true)
 		c.busy.Go(func() {
 			defer stop()
-			p.err = c.Crawler.Crawl(crawling, start, o, nil, p)
+			p.err = c.Crawls.Crawl(crawling, start, o, nil, p)
+			r.open.Store(false)
 			close(p.steps)
 		})
 		return r, nil

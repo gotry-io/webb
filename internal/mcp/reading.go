@@ -20,17 +20,21 @@ const (
 	maxPart     = 30_000
 	maxHeld     = 32 << 20 // of text, in all readings together
 	maxReadings = 100
+	maxOpen     = 10 // crawls that have not ended
 	keptFor     = time.Hour
 )
 
 // A reading is what a call read, in parts that each fit an answer. What pages say stands
-// between lines with a mark that no page can know (docs/design/mcp.md, Answers).
+// between lines with a mark that no page can know (docs/design/mcp.md, Answers). The mark
+// also names the reading, for the calls that ask for its other parts.
 type reading struct {
 	mark string
+	key  string // the tool and the options that read it
 	head string // what is said above every part
 
 	more func(ctx context.Context, tell func(string)) error // adds what comes next, or ends the reading
 	stop func()                                             // ends what still reads
+	open atomic.Bool                                        // something still reads for it
 	size atomic.Int64                                       // of all parts, in bytes
 
 	mu     sync.Mutex
@@ -38,6 +42,10 @@ type reading struct {
 	filled strings.Builder // the part being filled
 	ended  bool            // there will be no more parts
 	last   string          // what is said above the last part
+
+	// The shelf's own.
+	users int       // calls that wait for a part
+	used  time.Time // when the last of them was answered
 }
 
 func newReading() *reading { return &reading{mark: newMark(), stop: func() {}} }
@@ -114,8 +122,11 @@ func (r *reading) end(last string) {
 	r.ended, r.last = true, last
 }
 
+// name is what a call asks for a part by.
+func (r *reading) name(n int) string { return fmt.Sprintf("%s-%d", r.mark, n) }
+
 // part returns the answer that is part n, once it is read. After patience it is what was
-// read by then.
+// read by then. When ctx ends, what comes next is left to the next call.
 func (r *reading) part(ctx context.Context, n int, patience time.Duration, tell func(string)) (string, error) {
 	waiting, cancel := context.WithTimeout(ctx, patience)
 	defer cancel()
@@ -125,12 +136,11 @@ func (r *reading) part(ctx context.Context, n int, patience time.Duration, tell 
 	case r.ended && n > len(r.parts):
 		return "", failure.New(failure.InvalidRequest, "part: there are %d, and no part %d", len(r.parts), n)
 	case n > len(r.parts)+1:
-		return "", failure.New(failure.InvalidRequest, "part: they are read in order, and the next one is %d", len(r.parts)+1)
+		return "", failure.New(failure.InvalidRequest, "part: they are read in order, and the next one is %s", r.name(len(r.parts)+1))
 	}
 	for len(r.parts) < n {
 		switch err := r.more(waiting, tell); {
-		case ctx.Err() != nil: // nobody waits any longer
-			r.stop()
+		case ctx.Err() != nil:
 			return "", ctx.Err()
 		case waiting.Err() != nil:
 			if r.filled.Len() == 0 {
@@ -150,9 +160,9 @@ func (r *reading) part(ctx context.Context, n int, patience time.Duration, tell 
 	case last && n > 1:
 		lines = append(lines, fmt.Sprintf("Part %d of %d.", n, n))
 	case r.ended && !last:
-		lines = append(lines, fmt.Sprintf("Part %d of %d. The same call with part: %d gives the next.", n, len(r.parts), n+1))
+		lines = append(lines, fmt.Sprintf("Part %d of %d. The same call with part: %s gives the next.", n, len(r.parts), r.name(n+1)))
 	case !last:
-		lines = append(lines, fmt.Sprintf("Part %d. The same call with part: %d gives the next.", n, n+1))
+		lines = append(lines, fmt.Sprintf("Part %d. The same call with part: %s gives the next.", n, r.name(n+1)))
 	}
 	return r.under(lines, r.parts[n-1]), nil
 }
@@ -168,66 +178,94 @@ func (r *reading) under(lines []string, text string) string {
 	return strings.Join(lines, "\n") + "\n" + text
 }
 
+// single reports whether a reading came whole in one part.
+func (r *reading) single() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.ended && len(r.parts) == 1
+}
+
 // A shelf holds the readings whose parts may be asked for, the last used first.
 type shelf struct {
 	mu   sync.Mutex
-	held []holding
+	held []*reading
 }
 
-type holding struct {
-	*reading
-	key  string // of the call that read it
-	used time.Time
-}
-
-// put holds a reading, in place of an older one of the same call.
-func (s *shelf) put(key string, r *reading, now time.Time) {
+// put holds a new reading for the call that began it, and reports whether there is room.
+func (s *shelf) put(r *reading, now time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if old := s.take(key, now); old != nil {
-		old.stop()
-	}
-	s.hold(holding{r, key, now})
+	r.users, r.used = 1, now
+	s.held = slices.Insert(s.held, 0, r)
+	return s.fit(now)
 }
 
-// get returns the reading of a call, nil when it is not held.
-func (s *shelf) get(key string, now time.Time) *reading {
+// get returns the reading of a mark for a call, nil when it is not held.
+func (s *shelf) get(mark string, now time.Time) *reading {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	r := s.take(key, now)
-	if r != nil {
-		s.hold(holding{r, key, now})
-	}
-	return r
-}
-
-// take takes a reading away. One that was not used for long is as good as none.
-func (s *shelf) take(key string, now time.Time) *reading {
-	at := slices.IndexFunc(s.held, func(h holding) bool { return h.key == key })
+	s.fit(now)
+	at := slices.IndexFunc(s.held, func(r *reading) bool { return r.mark == mark })
 	if at < 0 {
 		return nil
 	}
-	h := s.held[at]
-	s.held = slices.Delete(s.held, at, at+1)
-	if now.Sub(h.used) > keptFor {
-		h.stop()
-		return nil
-	}
-	return h.reading
+	s.held[at].users++
+	return s.held[at]
 }
 
-// hold puts a reading first, and lets go of those there is no room or time for.
-func (s *shelf) hold(first holding) {
-	s.held = slices.Insert(s.held, 0, first)
-	sum := int64(0)
-	for i, h := range s.held {
-		sum += h.size.Load()
-		if i > 0 && (i >= maxReadings || sum > maxHeld || first.used.Sub(h.used) > keptFor) {
-			for _, old := range s.held[i:] {
-				old.stop()
-			}
-			s.held = slices.Delete(s.held, i, len(s.held))
-			return
+// leave ends a call's use of a reading, and with keep holds it for the next.
+func (s *shelf) leave(r *reading, keep bool, now time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r.users--
+	r.used = now
+	s.held = slices.DeleteFunc(s.held, func(h *reading) bool { return h == r })
+	if keep {
+		s.held = slices.Insert(s.held, 0, r)
+	} else {
+		r.stop()
+	}
+	s.fit(now)
+}
+
+// tidy lets go of the readings that nobody asked for in time.
+func (s *shelf) tidy(now time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fit(now)
+}
+
+// fit lets go of the readings there is no room or time for, the last used first to stay.
+// Those that a call waits for stay in any case, and it reports whether there is room for
+// them.
+func (s *shelf) fit(now time.Time) bool {
+	size, readings, open := int64(0), 0, 0
+	count := func(r *reading) {
+		size += r.size.Load()
+		readings++
+		if r.open.Load() {
+			open++
 		}
 	}
+	for _, r := range s.held {
+		if r.users > 0 {
+			count(r)
+		}
+	}
+	room := open <= maxOpen
+	first := true
+	s.held = slices.DeleteFunc(s.held, func(r *reading) bool {
+		if r.users > 0 {
+			return false
+		}
+		full := readings >= maxReadings || size+r.size.Load() > maxHeld && !first || r.open.Load() && open >= maxOpen
+		first = false
+		if full || now.Sub(r.used) > keptFor {
+			r.stop()
+			return true
+		}
+		count(r)
+		return false
+	})
+	return room
 }

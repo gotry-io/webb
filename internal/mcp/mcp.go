@@ -1,16 +1,15 @@
 // Package mcp gives AI assistants webb as a tool, over the Model Context Protocol
-// (docs/design/mcp.md). This file holds the protocol, and tools.go what webb does.
+// (docs/design/mcp.md). This file holds the protocol, stdio.go and http.go the two ways it
+// is spoken, and tools.go what webb does.
 package mcp
 
 import (
-	"bufio"
-	"bytes"
+	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"slices"
 	"sync"
@@ -23,42 +22,76 @@ import (
 
 const (
 	// revision is the one whose requests each name their version.
-	revision  = "2026-07-28"
-	maxLine   = 4 << 20
-	maxAtOnce = 100 // calls under way
+	revision   = "2026-07-28"
+	maxMessage = 4 << 20
+	maxAtOnce  = 100 // calls under way
 )
 
 // handshakes are the revisions that begin with one, the latest first.
 var handshakes = []string{"2025-11-25", "2025-06-18", "2024-11-05"}
 
-// The protocol's error codes: JSON-RPC's own, and that of an unknown version.
+// The protocol's error codes: JSON-RPC's own, and those of an unknown version and of a
+// header that says something else than its message.
 const (
 	notJSON        = -32700
 	notARequest    = -32600
 	unknownMethod  = -32601
 	invalidParams  = -32602
+	headerMismatch = -32020
 	unknownVersion = -32022
 )
 
-// A Server answers one assistant.
+// A Server answers one assistant over standard input and output (Serve), or any number of
+// them at an address (Handler).
 type Server struct {
-	Crawler  site.Crawler
+	Crawler  site.Crawler   // reads the pages and maps that a call waits for
+	Crawls   site.Crawler   // reads for crawls
 	Monitors *client.Client // the server whose monitors it has, nil for none
 	Version  string         // webb's
 	Log      *slog.Logger
+	// Place takes one of the places for calls under way, and returns what gives it back.
+	// When nil, there are maxAtOnce.
+	Place func() (done func(), err error)
 
+	// Tests have them lower.
+	atOnce   int           // calls under way, maxAtOnce when 0
 	patience time.Duration // how long a crawl's call waits for its part, waitForPart when 0
+	taking   time.Duration // how long a client may take to read an answer, waitForClient when 0
 
-	ctx       context.Context // ends with Serve
-	busy      sync.WaitGroup  // the calls and crawls under way
-	held      shelf
-	handshake bool // the client began with one
+	ctx  context.Context // ends with the server
+	end  func()
+	mu   sync.Mutex     // held while ctx ends, and while a message is counted in busy
+	busy sync.WaitGroup // the calls and crawls under way
+	held shelf
+}
 
-	told  <-chan struct{} // closed when webb is told to stop
-	lines chan []byte     // to the client
-
-	mu       sync.Mutex
-	underWay map[string]context.CancelFunc // by the request's id
+// begin has the server hold readings, until end.
+func (s *Server) begin(ctx context.Context) (end func()) {
+	if s.Place == nil {
+		places := make(chan struct{}, cmp.Or(s.atOnce, maxAtOnce))
+		s.Place = func() (func(), error) {
+			select {
+			case places <- struct{}{}:
+				return func() { <-places }, nil
+			default:
+				return nil, errBusy
+			}
+		}
+	}
+	ctx, stop := context.WithCancel(ctx)
+	s.ctx = ctx
+	clock := s.Crawler.Client.Clock()
+	s.busy.Go(func() {
+		for clock.Sleep(ctx, keptFor/10) == nil {
+			s.held.tidy(clock.Now())
+		}
+	})
+	return func() {
+		s.mu.Lock()
+		stop()
+		s.mu.Unlock()
+		s.busy.Wait()
+	}
 }
 
 // A message is what a client sends. An id is a string or a number, kept as it came.
@@ -101,56 +134,50 @@ type reply struct {
 	Error   *mistake       `json:"error,omitzero"`
 }
 
-// Serve answers the messages on in until it ends or ctx does. What is under way then is
-// ended. A read of in may outlast it, for nothing can end one, and so may a write to a client
-// that does not read, when ctx ends.
-func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
-	s.told, s.lines, s.underWay = ctx.Done(), make(chan []byte), map[string]context.CancelFunc{}
-	ctx, cancel := context.WithCancel(ctx)
-	s.ctx = ctx
-	written := make(chan struct{})
-	go func() {
-		defer close(written)
-		for line := range s.lines {
-			out.Write(line) // the client is gone when it fails, and so will be the input
-		}
-	}()
-	defer func() {
-		cancel()
-		s.busy.Wait()
-		close(s.lines)
-		select {
-		case <-written:
-		case <-s.told:
-		}
-	}()
+// text is a reply as it is sent. What pages hold need not be sound text, and is made so.
+func (r reply) text() ([]byte, error) {
+	r.Version = "2.0"
+	return json.Marshal(r, jsontext.AllowInvalidUTF8(true), json.Deterministic(true))
+}
 
-	lines, ended := make(chan []byte), make(chan error, 1)
-	go func() {
-		scanner := bufio.NewScanner(in)
-		scanner.Buffer(nil, maxLine)
-		for scanner.Scan() {
-			select {
-			case lines <- bytes.Clone(scanner.Bytes()):
-			case <-ctx.Done():
-				return
-			}
-		}
-		ended <- scanner.Err()
-	}()
-	for {
-		select {
-		case line := <-lines:
-			s.take(line)
-		case err := <-ended:
-			if errors.Is(err, bufio.ErrTooLong) {
-				return fmt.Errorf("the client sent a message of more than %d MB", maxLine>>20)
-			}
-			return err
-		case <-ctx.Done():
-			return nil
-		}
+// read reads a message, or says why it is none.
+func read(text []byte) (message, *mistake) {
+	if !jsontext.Value(text).IsValid() {
+		return message{}, &mistake{Code: notJSON, Message: "the message is not JSON"}
 	}
+	var m message
+	if err := json.Unmarshal(text, &m); err != nil || m.Version != "2.0" || (m.Method == "" && m.Result == nil && m.Error == nil) {
+		return message{}, &mistake{Code: notARequest, Message: "the message is not one of JSON-RPC 2.0"}
+	}
+	return m, nil
+}
+
+// asks reports whether a message is a request. Others are not answered: notifications, and
+// answers, for webb asks nothing.
+func (m message) asks() bool { return m.Method != "" && m.ID != nil }
+
+func (m message) params() (params, *mistake) {
+	var p params
+	if m.Params != nil && json.Unmarshal(m.Params, &p) != nil {
+		return p, &mistake{Code: invalidParams, Message: "the params are not those of " + m.Method}
+	}
+	return p, nil
+}
+
+// current returns what is wrong with a request that has to name the revision it is in.
+func (p params) current() *mistake {
+	switch {
+	case p.Meta.Version == "" || p.Meta.Capabilities == nil:
+		return &mistake{Code: invalidParams, Message: "the request does not name its protocol version and the client's capabilities in _meta, and there was no initialize"}
+	case p.Meta.Version != revision:
+		return unknown(p.Meta.Version)
+	}
+	return nil
+}
+
+// unknown is what is wrong with a revision webb does not have.
+func unknown(version string) *mistake {
+	return &mistake{Code: unknownVersion, Message: "webb does not have this version of the protocol", Data: map[string]any{"supported": []string{revision}, "requested": version}}
 }
 
 // tools are those an assistant has: for monitors only with a server.
@@ -168,89 +195,46 @@ func (s *Server) instructions() string {
 	return instructions + watching
 }
 
-// take takes one line, and begins to answer it.
-func (s *Server) take(line []byte) {
-	if len(bytes.TrimSpace(line)) == 0 {
-		return
-	}
-	if !jsontext.Value(line).IsValid() {
-		s.send(reply{Error: &mistake{Code: notJSON, Message: "the message is not JSON"}})
-		return
-	}
-	var m message
-	var p params
-	err := json.Unmarshal(line, &m)
-	if err != nil || m.Version != "2.0" || (m.Method == "" && m.Result == nil && m.Error == nil) {
-		s.send(reply{Error: &mistake{Code: notARequest, Message: "the message is not one of JSON-RPC 2.0"}})
-		return
-	}
-	if m.Params != nil {
-		err = json.Unmarshal(m.Params, &p)
-	}
-	switch {
-	case m.Method == "": // an answer, and webb asks nothing
-	case m.ID == nil:
-		if m.Method == "notifications/cancelled" {
-			s.cancel(string(p.Cancelled))
-		}
-	case err != nil:
-		s.send(reply{ID: m.ID, Error: &mistake{Code: invalidParams, Message: "the params are not those of " + m.Method}})
-	default:
-		if wrong := s.answer(m, p); wrong != nil {
-			s.send(reply{ID: m.ID, Error: wrong})
-		}
-	}
-}
-
-// answer answers a request, or returns why it does not.
-func (s *Server) answer(m message, p params) *mistake {
+// answer answers a request that is not a call of a tool.
+func (s *Server) answer(m message, p params) (map[string]any, *mistake) {
+	// The tools and the instructions stay what they are while webb runs.
+	const hour = 3_600_000
 	switch {
 	case m.Method == "initialize":
-		s.handshake = true
 		agreed := p.Version
 		if !slices.Contains(handshakes, agreed) {
 			agreed = handshakes[0]
 		}
-		s.complete(m.ID, map[string]any{"protocolVersion": agreed, "capabilities": capabilities, "serverInfo": s.who(), "instructions": s.instructions()})
-		return nil
+		return s.complete(map[string]any{"protocolVersion": agreed, "capabilities": capabilities, "serverInfo": s.who(), "instructions": s.instructions()}), nil
 	case m.Method == "ping" && p.Meta.Version == "":
-		s.send(reply{ID: m.ID, Result: struct{}{}})
-		return nil
-	case p.Meta.Version == "" && s.handshake:
-	case p.Meta.Version == "" || p.Meta.Capabilities == nil:
-		return &mistake{Code: invalidParams, Message: "the request does not name its protocol version and the client's capabilities in _meta, and there was no initialize"}
-	case p.Meta.Version != revision:
-		return &mistake{Code: unknownVersion, Message: "webb does not have this version of the protocol", Data: map[string]any{"supported": []string{revision}, "requested": p.Meta.Version}}
+		return map[string]any{}, nil
+	case m.Method == "server/discover":
+		return s.complete(map[string]any{"supportedVersions": []string{revision}, "capabilities": capabilities, "instructions": s.instructions(), "ttlMs": hour, "cacheScope": "public"}), nil
+	case m.Method == "tools/list":
+		return s.complete(map[string]any{"tools": s.tools(), "ttlMs": hour, "cacheScope": "public"}), nil
 	}
-	// The tools and the instructions stay what they are while webb runs.
-	const hour = 3_600_000
+	return nil, &mistake{Code: unknownMethod, Message: fmt.Sprintf("webb does not have the method %q", m.Method)}
+}
+
+// tool is the one a call is for.
+func (s *Server) tool(p params) (tool, *mistake) {
 	tools := s.tools()
-	switch m.Method {
-	case "server/discover":
-		s.complete(m.ID, map[string]any{"supportedVersions": []string{revision}, "capabilities": capabilities, "instructions": s.instructions(), "ttlMs": hour, "cacheScope": "public"})
-	case "tools/list":
-		s.complete(m.ID, map[string]any{"tools": tools, "ttlMs": hour, "cacheScope": "public"})
-	case "tools/call":
-		at := slices.IndexFunc(tools, func(t tool) bool { return t.Name == p.Name })
-		if at < 0 {
-			return &mistake{Code: invalidParams, Message: fmt.Sprintf("webb has no tool %q", p.Name)}
-		}
-		s.begin(m.ID, tools[at], p)
-	default:
-		return &mistake{Code: unknownMethod, Message: fmt.Sprintf("webb does not have the method %q", m.Method)}
+	at := slices.IndexFunc(tools, func(t tool) bool { return t.Name == p.Name })
+	if at < 0 {
+		return tool{}, &mistake{Code: invalidParams, Message: fmt.Sprintf("webb has no tool %q", p.Name)}
 	}
-	return nil
+	return tools[at], nil
 }
 
 var capabilities = map[string]any{"tools": struct{}{}}
 
 func (s *Server) who() any { return map[string]string{"name": "webb", "version": s.Version} }
 
-// complete answers a request with a result.
-func (s *Server) complete(id jsontext.Value, result map[string]any) {
+// complete is a result with what the protocol wants beside it.
+func (s *Server) complete(result map[string]any) map[string]any {
 	result["resultType"] = "complete"
 	result["_meta"] = map[string]any{"io.modelcontextprotocol/serverInfo": s.who()}
-	s.send(reply{ID: id, Result: result})
+	return result
 }
 
 // A block is a part of a tool's result: a text, or an image in base64.
@@ -261,66 +245,27 @@ type block struct {
 	MIMEType string `json:"mimeType,omitzero"`
 }
 
-// begin runs a tool beside the calls under way.
-func (s *Server) begin(id jsontext.Value, t tool, p params) {
-	ctx, cancel := context.WithCancel(s.ctx)
-	s.mu.Lock()
-	full := len(s.underWay) >= maxAtOnce
-	if !full {
-		s.underWay[string(id)] = cancel
-	}
-	s.mu.Unlock()
-	if full {
-		cancel()
-		s.complete(id, map[string]any{"isError": true, "content": []block{{Type: "text", Text: "busy: webb does as much at a time as it can. Call again when other calls have ended."}}})
-		return
-	}
-	told := 0
-	c := &call{Server: s, tool: t, arguments: p.Arguments, tell: func(message string) {
-		if told++; p.Meta.Progress != nil && ctx.Err() == nil {
-			s.send(reply{Method: "notifications/progress", Params: map[string]any{"progressToken": p.Meta.Progress, "progress": told, "message": message}})
-		}
-	}}
-	s.busy.Go(func() {
-		content, err := t.run(ctx, c)
-		result := map[string]any{"content": content}
-		if err != nil {
-			if failure.Of(err) == nil && ctx.Err() == nil {
-				s.Log.Error("a call failed", "tool", t.Name, "error", err)
-			}
-			result = map[string]any{"isError": true, "content": []block{{Type: "text", Text: t.sorry(c, err)}}}
-		}
-		s.mu.Lock()
-		delete(s.underWay, string(id))
-		cancelled := ctx.Err() != nil
-		s.mu.Unlock()
-		cancel()
-		if !cancelled {
-			s.complete(id, result)
-		}
-	})
+// errBusy is why something is not begun: webb has as much under way as it takes.
+var errBusy = errors.New("busy")
+
+const busy = "busy: webb does as much at a time as it can. Call again when other calls have ended."
+
+// refused is the result of a call that brought nothing, and says why.
+func refused(why string) map[string]any {
+	return map[string]any{"isError": true, "content": []block{{Type: "text", Text: why}}}
 }
 
-// cancel ends a call that nobody waits for.
-func (s *Server) cancel(id string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if end := s.underWay[id]; end != nil {
-		end()
+// run runs a tool and returns its result. tell is told how far it is.
+func (s *Server) run(ctx context.Context, t tool, p params, tell func(string)) map[string]any {
+	c := &call{Server: s, tool: t, arguments: p.Arguments, tell: tell}
+	content, err := t.run(ctx, c)
+	switch {
+	case err == nil:
+		return s.complete(map[string]any{"content": content})
+	case errors.Is(err, errBusy):
+		return s.complete(refused(busy))
+	case failure.Of(err) == nil && ctx.Err() == nil:
+		s.Log.Error("a call failed", "tool", t.Name, "error", err)
 	}
-}
-
-// send has one message written, on a line of its own.
-func (s *Server) send(r reply) {
-	r.Version = "2.0"
-	// What pages hold need not be sound text, and is made so.
-	line, err := json.Marshal(r, jsontext.AllowInvalidUTF8(true), json.Deterministic(true))
-	if err != nil {
-		s.Log.Error("writing a message failed", "error", err)
-		return
-	}
-	select {
-	case s.lines <- append(line, '\n'):
-	case <-s.told:
-	}
+	return s.complete(refused(t.sorry(c, err)))
 }

@@ -141,6 +141,14 @@ func notDone(_ *call, err error) string {
 	return strings.Join(lines, "\n")
 }
 
+// there says on which server the monitors are, unless it is the one that is asked.
+func (c *call) there() string {
+	if at := c.Monitors.Server(); at != "" {
+		return " on " + written(at)
+	}
+	return ""
+}
+
 func oneLine(text string) string { return strings.Join(strings.Fields(text), " ") }
 
 // said is what others said of a page or a destination, for the marked lines: of a server's
@@ -189,14 +197,14 @@ func (r *reading) wrong(m *client.Monitor) {
 func listMonitors(ctx context.Context, c *call) ([]block, error) {
 	q := struct {
 		Name string `json:"name"`
-		Part int    `json:"part"`
-	}{Part: 1}
+		Part string `json:"part"`
+	}{}
 	if err := c.read(&q); err != nil {
 		return nil, err
 	}
-	n := q.Part
-	q.Part = 0
-	words, err := c.give(ctx, q, n, func() (*reading, error) {
+	part := q.Part
+	q.Part = ""
+	words, err := c.give(ctx, q, part, func() (*reading, error) {
 		if q.Name != "" {
 			return c.showMonitor(ctx, q.Name)
 		}
@@ -209,7 +217,7 @@ func listMonitors(ctx context.Context, c *call) ([]block, error) {
 			return nil, err
 		}
 		r := newReading()
-		r.head = fmt.Sprintf("%s on %s. ", count(len(all), "monitor", "monitors"), written(c.Monitors.Server())) + destinations(to)
+		r.head = count(len(all), "monitor", "monitors") + c.there() + ". " + destinations(to)
 		for _, m := range all {
 			r.say(standing(&m))
 			r.wrong(&m)
@@ -280,8 +288,8 @@ func readChanges(ctx context.Context, c *call) ([]block, error) {
 		Monitor string `json:"monitor"`
 		Last    int    `json:"last"`
 		Cursor  string `json:"cursor"`
-		Part    int    `json:"part"`
-	}{Part: 1}
+		Part    string `json:"part"`
+	}{}
 	if err := c.read(&q); err != nil {
 		return nil, err
 	}
@@ -291,9 +299,9 @@ func readChanges(ctx context.Context, c *call) ([]block, error) {
 	if q.Last == 0 && q.Cursor == "" {
 		q.Last = last
 	}
-	n := q.Part
-	q.Part = 0
-	words, err := c.give(ctx, q, n, func() (*reading, error) {
+	part := q.Part
+	q.Part = ""
+	words, err := c.give(ctx, q, part, func() (*reading, error) {
 		changes, next, err := c.Monitors.Changes(ctx, client.Query{Monitor: q.Monitor, Cursor: q.Cursor, Last: q.Last})
 		if err != nil {
 			return nil, err
@@ -474,7 +482,7 @@ func writeMonitor(ctx context.Context, c *call) ([]block, error) {
 	if err != nil {
 		return nil, err
 	}
-	did := fmt.Sprintf("%s: %s on %s.", m.Name, m.Outcome, written(c.Monitors.Server()))
+	did := m.Name + ": " + m.Outcome + c.there() + "."
 	if !c.Monitors.Due(m, before) {
 		return text(did + " It reads what it read before. " + standing(m)), nil
 	}

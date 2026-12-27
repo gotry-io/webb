@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"regexp"
 	"strings"
 	"testing"
@@ -15,7 +14,6 @@ import (
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/fetch"
 	"github.com/gotry-io/webb/internal/scrape"
-	"github.com/gotry-io/webb/internal/site"
 )
 
 var marked = regexp.MustCompile(`(?s)<(\w+) ([0-9a-f]{8})>\n(.*?)\n</(\w+) ([0-9a-f]{8})>`)
@@ -65,6 +63,8 @@ func TestTheToolsAreListed(t *testing.T) {
 				values = []any{[]string{"p"}}
 			case option == "url":
 				values = []any{"http://127.0.0.1:1/"}
+			case option == "part": // names a reading there is
+				continue
 			case about["type"] == "integer":
 				values = []any{about["minimum"], about["default"]}
 			case values == nil:
@@ -143,9 +143,7 @@ func (s screen) Show(_ context.Context, v scrape.View) (*scrape.Rendering, error
 
 func TestScreenshot(t *testing.T) {
 	image := []byte("\x89PNG a picture")
-	pages := fetch.New(fetch.Options{Version: "1", Guard: here()})
-	s := &Server{Crawler: site.Crawler{Client: pages, Reader: scrape.NewReader(pages, screen(image))}, Log: slog.New(slog.DiscardHandler)}
-	c := serve(t, s)
+	c := serve(t, server(here(), screen(image)))
 	m := c.ask("tools/call", object{"name": "scrape", "arguments": object{"url": "http://127.0.0.1/", "formats": []string{"screenshot"}}})
 	content, _ := m["result"].(object)["content"].([]any)
 	if len(content) != 2 {
@@ -159,14 +157,19 @@ func TestScreenshot(t *testing.T) {
 	}
 }
 
+// next is the part that an answer says comes after it, empty when there is none.
+func next(text string) string {
+	if found := regexp.MustCompile(`part: ([0-9a-f]{8}-\d+) gives the next`).FindStringSubmatch(text); found != nil {
+		return found[1]
+	}
+	return ""
+}
+
 func TestALongPageInParts(t *testing.T) {
 	w, c := newWebsite(t), connect(t, here())
 	var whole []string
+	arguments := object{"url": w.URL + "/long"}
 	for part, parts := 1, 1; part <= parts; part++ {
-		arguments := object{"url": w.URL + "/long"}
-		if part > 1 {
-			arguments["part"] = part
-		}
 		text, wrong := c.call("scrape", arguments)
 		if wrong {
 			t.Fatal(text)
@@ -177,8 +180,10 @@ func TestALongPageInParts(t *testing.T) {
 		if _, err := fmt.Sscanf(text[strings.Index(text, "Part "):], fmt.Sprintf("Part %d of %%d.", part), &parts); err != nil {
 			t.Fatalf("which part it is: %v: %.300s", err, text)
 		}
-		if more := strings.Contains(text, fmt.Sprintf("part: %d gives the next", part+1)); more != (part < parts) {
+		if more := next(text) != ""; more != (part < parts) {
 			t.Errorf("part %d of %d says that there are more: %t", part, parts, more)
+		} else if more {
+			arguments["part"] = next(text)
 		}
 		whole = append(whole, quoted(t, text)...)
 	}
@@ -192,56 +197,125 @@ func TestALongPageInParts(t *testing.T) {
 	if n := w.asked.Load(); n != 1 {
 		t.Errorf("the site was asked %d times", n)
 	}
-	// The first part again is a new reading, and so are those after it.
-	c.call("scrape", object{"url": w.URL + "/long"})
-	if text, _ := c.call("scrape", object{"url": w.URL + "/long", "part": 1}); !strings.Contains(text, "Reading 3\n") {
-		t.Errorf("an old reading is given for a new one: %.300s", text)
-	}
-	for part, says := range map[int]string{9: "part: there are", 0: "part: 0 is not", -1: "part: -1 is not"} {
-		if text, wrong := c.call("scrape", object{"url": w.URL + "/long", "part": part}); !wrong || !strings.Contains(text, says) {
-			t.Errorf("part %d: %.300s", part, text)
+	// Without a part it is a new reading. The parts of the one before are still its own.
+	mark, _, _ := strings.Cut(arguments["part"].(string), "-")
+	text, _ := c.call("scrape", object{"url": w.URL + "/long"})
+	again, _, _ := strings.Cut(next(text), "-")
+	for reading, says := range map[string]string{mark: "Reading 1\n", again: "Reading 2\n"} {
+		if text, _ := c.call("scrape", object{"url": w.URL + "/long", "part": reading + "-1"}); !strings.Contains(text, says) {
+			t.Errorf("part 1 of the one that says %q: %.300s", says, text)
 		}
 	}
-	// A part of what is not held.
-	if text, wrong := c.call("scrape", object{"url": w.URL + "/a", "part": 2}); !wrong || !strings.Contains(text, "without part") {
-		t.Errorf("a part of what was not read: %s", text)
+	for part, says := range map[any]string{
+		mark + "-9": "part: there are", mark + "-0": "as an answer names it", mark: "as an answer names it", "2": "as an answer names it",
+		2: "part: this option takes a text", "00000000-2": "without part reads anew",
+	} {
+		if text, wrong := c.call("scrape", object{"url": w.URL + "/long", "part": part}); !wrong || !strings.Contains(text, says) {
+			t.Errorf("part %v: %.300s", part, text)
+		}
+	}
+	// What was changed beside the part would be passed over.
+	for tool, options := range map[string]object{"scrape": {"url": w.URL + "/long", "content": "all"}, "map": {"url": w.URL + "/long"}} {
+		options["part"] = mark + "-2"
+		if text, wrong := c.call(tool, options); !wrong || !strings.Contains(text, "other options") {
+			t.Errorf("a part with other options: %.300s", text)
+		}
+	}
+	// What came whole is not held.
+	text, _ = c.call("scrape", object{"url": w.URL + "/a"})
+	mark = marked.FindStringSubmatch(text)[2]
+	if text, wrong := c.call("scrape", object{"url": w.URL + "/a", "part": mark + "-1"}); !wrong || !strings.Contains(text, "holds this reading no longer") {
+		t.Errorf("a page of one part is held: %s", text)
 	}
 }
 
 func TestWhatIsHeld(t *testing.T) {
 	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	s := &shelf{}
-	put := func(key string, size int) *reading {
+	put := func(size int) *reading {
 		r := newReading()
 		r.add("", "page", strings.Repeat("x", size))
 		r.end("")
-		s.put(key, r, now)
+		if !s.put(r, now) {
+			t.Error("there is no room")
+		}
+		s.leave(r, true, now)
 		return r
 	}
-	first := put("a", 100)
-	put("b", 100)
-	if s.get("a", now.Add(59*time.Minute)) != first || s.get("c", now) != nil {
+	holds := func(r *reading) bool {
+		got := s.get(r.mark, now)
+		if got != nil {
+			s.leave(got, true, now)
+		}
+		return got == r
+	}
+	a, b := put(100), put(100)
+	now = now.Add(59 * time.Minute)
+	if !holds(a) || s.get("c", now) != nil {
 		t.Error("what was put there is not there")
 	}
-	if s.get("b", now.Add(61*time.Minute)) != nil {
-		t.Error("a reading is held for more than an hour after it was used")
+	now = now.Add(2 * time.Minute)
+	if holds(b) || !holds(a) {
+		t.Error("a reading is held for an hour after it was used, and no longer")
 	}
-	now = now.Add(time.Hour)
-	put("large", maxHeld-50)
-	if s.get("a", now) != nil || s.get("large", now) == nil {
+	large := put(maxHeld - 50)
+	if holds(a) || !holds(large) {
 		t.Error("the oldest does not make room for the newest")
 	}
-	put("larger", maxHeld+50)
-	if s.get("large", now) != nil || s.get("larger", now) == nil {
+	larger := put(maxHeld + 50)
+	if holds(large) || !holds(larger) {
 		t.Error("the newest is not held, whatever its size")
 	}
 	ended := false
-	put("crawl", 1).stop = func() { ended = true }
-	for i := range maxReadings {
-		put(fmt.Sprint(i), 1)
+	crawl := put(1)
+	crawl.stop = func() { ended = true }
+	last := put(1)
+	for range maxReadings - 1 {
+		put(1)
 	}
-	if !ended || s.get("crawl", now) != nil || s.get("0", now) == nil {
+	if !ended || holds(crawl) || !holds(last) {
 		t.Errorf("a crawl goes on after %d newer readings", maxReadings)
+	}
+	now = now.Add(2 * time.Hour)
+	if s.tidy(now); len(s.held) != 0 {
+		t.Errorf("%d readings are held that nobody asked for", len(s.held))
+	}
+}
+
+func TestCrawlsThatAreHeld(t *testing.T) {
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	s := &shelf{}
+	ended := map[*reading]bool{}
+	begin := func() (*reading, bool) {
+		r := newReading()
+		r.open.Store(true)
+		r.stop = func() { ended[r] = true }
+		return r, s.put(r, now)
+	}
+	var all []*reading
+	for range maxOpen {
+		r, room := begin()
+		if !room {
+			t.Fatal("there is no room")
+		}
+		all = append(all, r)
+	}
+	// All are waited for, and none ends for another.
+	r, room := begin()
+	if room || len(ended) > 0 {
+		t.Errorf("one crawl too many: %t, %d ended", room, len(ended))
+	}
+	s.leave(r, false, now)
+	// The one that was left the longest ends for a new one, and not one that is waited for.
+	s.leave(all[3], true, now)
+	s.leave(all[5], true, now)
+	if _, room := begin(); !room || !ended[all[3]] || ended[all[5]] || ended[all[0]] {
+		t.Errorf("a new crawl: %t, and it ended the wrong ones", room)
+	}
+	// One that has read all it wanted takes no room.
+	all[0].open.Store(false)
+	if _, room := begin(); !room || ended[all[5]] {
+		t.Error("a crawl that has ended takes the room of one that has not")
 	}
 }
 
@@ -352,7 +426,7 @@ func TestACrawlIsReadAsItIsAskedFor(t *testing.T) {
 	w, c := newWebsite(t), connect(t, here())
 	arguments := object{"url": w.URL + "/big/"}
 	text, wrong := c.call("crawl", arguments)
-	if wrong || !strings.Contains(text, "Part 1.") || !strings.Contains(text, "part: 2 gives the next") {
+	if wrong || !strings.Contains(text, "Part 1.") || !strings.HasSuffix(next(text), "-2") {
 		t.Fatalf("%.500s", text)
 	}
 	if len(text) > maxPart+3000 {
@@ -363,9 +437,9 @@ func TestACrawlIsReadAsItIsAskedFor(t *testing.T) {
 	if asked := int(w.asked.Load()); asked > first+10 {
 		t.Errorf("%d requests for %d pages that were given", asked, first)
 	}
-	// The same part again is the same, and those after the next are not there yet.
-	arguments["part"] = 3
-	if text, wrong := c.call("crawl", arguments); !wrong || !strings.Contains(text, "the next one is 2") {
+	// Those after the next part are not there yet.
+	arguments["part"] = strings.TrimSuffix(next(text), "2") + "3"
+	if text, wrong := c.call("crawl", arguments); !wrong || !strings.Contains(text, "the next one is "+next(text)) {
 		t.Errorf("a part too far: %.500s", text)
 	}
 	pages := map[string]int{}
@@ -380,7 +454,7 @@ func TestACrawlIsReadAsItIsAskedFor(t *testing.T) {
 		if part > 60 {
 			t.Fatal("the crawl does not end")
 		}
-		arguments["part"] = part
+		arguments["part"] = next(text)
 		if text, wrong = c.call("crawl", arguments); wrong {
 			t.Fatal(text)
 		}
@@ -401,15 +475,17 @@ func TestACrawlIsReadAsItIsAskedFor(t *testing.T) {
 
 func TestACrawlThatTakesItsTime(t *testing.T) {
 	w := newWebsite(t)
-	pages := fetch.New(fetch.Options{Version: "1", Guard: here(), Spacing: time.Microsecond})
-	s := &Server{Crawler: site.Crawler{Client: pages, Reader: scrape.NewReader(pages, nil)}, Log: slog.New(slog.DiscardHandler), patience: 50 * time.Millisecond}
+	s := server(here(), nil)
+	s.patience = 50 * time.Millisecond
 	c := serve(t, s)
 	// The crawl goes on while it is asked for, and may need more than once to come to its page.
+	arguments := object{"url": w.URL + "/slow"}
 	for part := 1; part == 1 || len(w.waiting) == 0; part++ {
-		text, wrong := c.call("crawl", object{"url": w.URL + "/slow", "part": part})
-		if wrong || !strings.Contains(text, "No new page has been read yet") || !strings.Contains(text, fmt.Sprintf("part: %d gives the next", part+1)) {
+		text, wrong := c.call("crawl", arguments)
+		if wrong || !strings.Contains(text, "No new page has been read yet") || !strings.HasSuffix(next(text), fmt.Sprintf("-%d", part+1)) {
 			t.Fatal(text)
 		}
+		arguments["part"] = next(text)
 	}
 	c.in.Close()
 	<-c.ended
@@ -417,6 +493,36 @@ func TestACrawlThatTakesItsTime(t *testing.T) {
 	case <-w.left:
 	case <-time.After(10 * time.Second):
 		t.Error("the crawl goes on after its server ended")
+	}
+}
+
+// A call that ends early leaves its crawl to the next one, and a crawl nobody was told of
+// ends.
+func TestACrawlWhoseCallIsCancelled(t *testing.T) {
+	const cancelled = `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":%d}}`
+	w := newWebsite(t)
+	s := server(here(), nil)
+	s.patience = 300 * time.Millisecond
+	c := serve(t, s)
+	arguments := object{"url": w.URL + "/slow"}
+	for len(w.waiting) == 0 {
+		text, _ := c.call("crawl", arguments)
+		arguments["part"] = next(text)
+	}
+	id, _ := c.send("tools/call", object{"name": "crawl", "arguments": arguments})
+	c.write(fmt.Sprintf(cancelled, id))
+	if text, wrong := c.call("crawl", arguments); wrong || !strings.Contains(text, "No new page") || len(w.left) > 0 {
+		t.Errorf("a crawl after a call for its part was cancelled: %s", text)
+	}
+
+	w, c = newWebsite(t), connect(t, here())
+	id, _ = c.send("tools/call", object{"name": "crawl", "arguments": object{"url": w.URL + "/slow"}})
+	<-w.waiting
+	c.write(fmt.Sprintf(cancelled, id))
+	select {
+	case <-w.left:
+	case <-time.After(10 * time.Second):
+		t.Error("a crawl goes on that nobody can ask for")
 	}
 }
 

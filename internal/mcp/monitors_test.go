@@ -19,15 +19,16 @@ import (
 )
 
 // watcher is an assistant that has the monitors of a server.
-func watcher(t *testing.T, server, token string) *assistant {
+func watcher(t *testing.T, at, token string) *assistant {
 	t.Helper()
-	monitors, err := client.New(client.Options{Server: server, Token: token, Version: "1"})
+	monitors, err := client.New(client.Options{Server: at, Token: token, Version: "1"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(monitors.Close)
-	pages := fetch.New(fetch.Options{Version: "1", Guard: here(), Spacing: time.Microsecond})
-	return serve(t, &Server{Crawler: site.Crawler{Client: pages, Reader: scrape.NewReader(pages, nil)}, Monitors: monitors, Version: "1.2.3", Log: slog.New(slog.DiscardHandler)})
+	s := server(here(), nil)
+	s.Monitors = monitors
+	return serve(t, s)
 }
 
 func TestTheToolsForMonitors(t *testing.T) {
