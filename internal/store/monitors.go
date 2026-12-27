@@ -18,8 +18,10 @@ type Monitor struct {
 	Paused     bool
 	Created    time.Time
 	Due        time.Time // when it is to be checked next
+	All        time.Time // when all it reads is due, where only what failed is due at Due; zero otherwise
 	Settled    bool      // its last check has seen all of its pages
 	Failures   int       // checks in a row in which its site could not be read
+	Tries      int       // how often its site was read again since, before its time
 	Found      int64     // the last change its checks have found that ended
 
 	// How it stands.
@@ -72,11 +74,12 @@ type Watched struct {
 	Aside    json.RawMessage  // what differed the last time and was not told
 	Warnings failure.Warnings // nil for none
 	Judged   json.RawMessage  // what the monitor's conditions know of it
-	Failures int              // in a row
+	Failures int              // in a row, at times of the schedule
+	Tries    int              // how often it was read again since, before its time
 	Failure  *failure.Error   // why it could not be read the last time
 	Read     time.Time        // zero until it was
 	Changed  time.Time        // zero until it did
-	Due      time.Time        // not to be read before, after failures
+	Due      time.Time        // not to be read before, after failures, and then before the others
 
 	// The digests of the pictures that Held and Doubt name, "" for none.
 	Picture, Doubted string
@@ -172,7 +175,7 @@ func (s *Store) PutMonitor(ctx context.Context, name string, definition json.Raw
 		return false, err
 	}
 	err = s.change(ctx, func(tx *sql.Tx) error {
-		done, err := tx.Exec("UPDATE monitors SET definition = ?, due = ?, settled = settled AND NOT ? WHERE name = ?", string(definition), millis(due), anew, name)
+		done, err := tx.Exec("UPDATE monitors SET definition = ?, due = ?, all_due = 0, settled = settled AND NOT ? WHERE name = ?", string(definition), millis(due), anew, name)
 		if err != nil {
 			return err
 		}
@@ -199,7 +202,7 @@ func (s *Store) PutMonitor(ctx context.Context, name string, definition json.Raw
 	return created, err
 }
 
-const monitorColumns = `SELECT name, definition, paused, created, due, settled, failures, found,
+const monitorColumns = `SELECT name, definition, paused, created, due, all_due, settled, failures, tries, found,
 	(SELECT count(*) FROM pages WHERE monitor = name AND state <> 'removed'),
 	(SELECT count(*) FROM pages WHERE monitor = name AND state = 'failed'),
 	coalesce((SELECT ended FROM checks WHERE monitor = name ORDER BY id DESC LIMIT 1), 0),
@@ -209,12 +212,12 @@ FROM monitors `
 func scanMonitor(row interface{ Scan(...any) error }) (*Monitor, error) {
 	var m Monitor
 	var definition string
-	var created, due, checked int64
+	var created, due, all, checked int64
 	var why sql.NullString
-	if err := row.Scan(&m.Name, &definition, &m.Paused, &created, &due, &m.Settled, &m.Failures, &m.Found, &m.Pages, &m.Failing, &checked, &why); err != nil {
+	if err := row.Scan(&m.Name, &definition, &m.Paused, &created, &due, &all, &m.Settled, &m.Failures, &m.Tries, &m.Found, &m.Pages, &m.Failing, &checked, &why); err != nil {
 		return nil, err
 	}
-	m.Definition, m.Created, m.Due, m.Checked = json.RawMessage(definition), timeOf(created), timeOf(due), timeOf(checked)
+	m.Definition, m.Created, m.Due, m.All, m.Checked = json.RawMessage(definition), timeOf(created), timeOf(due), timeOf(all), timeOf(checked)
 	var err error
 	m.Failure, err = kept(why)
 	return &m, err
@@ -276,7 +279,7 @@ func (s *Store) Rewind(ctx context.Context) error {
 		const ahead = "due > ?1 AND (SELECT ended FROM checks WHERE monitor = name ORDER BY id DESC LIMIT 1) > ?1"
 		for _, query := range []string{
 			"UPDATE pages SET due = 0 WHERE due > ?1 AND monitor IN (SELECT name FROM monitors WHERE " + ahead + ")",
-			"UPDATE monitors SET due = ?1 WHERE " + ahead,
+			"UPDATE monitors SET due = ?1, all_due = 0 WHERE " + ahead,
 		} {
 			if _, err := tx.Exec(query, now.UnixMilli()); err != nil {
 				return err
@@ -293,7 +296,7 @@ const longestPause = 25 * time.Hour
 // Hurry has a monitor due now, and all of its pages.
 func (s *Store) Hurry(ctx context.Context, name string) error {
 	return s.change(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.Exec("UPDATE monitors SET due = ? WHERE name = ?", s.clock.Now().UnixMilli(), name); err != nil {
+		if _, err := tx.Exec("UPDATE monitors SET due = ?, all_due = 0 WHERE name = ?", s.clock.Now().UnixMilli(), name); err != nil {
 			return err
 		}
 		_, err := tx.Exec("UPDATE pages SET due = 0 WHERE monitor = ?", name)
@@ -350,7 +353,7 @@ func (s *Store) WatchedPage(ctx context.Context, monitor, key string) (*Watched,
 	return p, err
 }
 
-const watchedColumns = "key, url, first, state, title, asked, made, known, whole, as_sent, aside, warnings, judged, failures, error, coalesce(read, 0), coalesce(changed, 0), due, coalesce(picture, ''), coalesce(doubted, '')"
+const watchedColumns = "key, url, first, state, title, asked, made, known, whole, as_sent, aside, warnings, judged, failures, tries, error, coalesce(read, 0), coalesce(changed, 0), due, coalesce(picture, ''), coalesce(doubted, '')"
 
 func (s *Store) scanWatched(row interface{ Scan(...any) error }, id *int64) (*Watched, error) {
 	var (
@@ -360,7 +363,7 @@ func (s *Store) scanWatched(row interface{ Scan(...any) error }, id *int64) (*Wa
 		read, changed, due  int64
 		held, doubt, judged []byte
 	)
-	if err := row.Scan(id, &p.Key, &p.URL, &p.First, &p.State, &p.Title, &p.Asked, &p.Made, &p.Known, &p.Whole, &p.AsSent, &aside, &warnings, &judged, &p.Failures, &why, &read, &changed, &due, &p.Picture, &p.Doubted, &held, &doubt); err != nil {
+	if err := row.Scan(id, &p.Key, &p.URL, &p.First, &p.State, &p.Title, &p.Asked, &p.Made, &p.Known, &p.Whole, &p.AsSent, &aside, &warnings, &judged, &p.Failures, &p.Tries, &why, &read, &changed, &due, &p.Picture, &p.Doubted, &held, &doubt); err != nil {
 		return nil, err
 	}
 	p.Read, p.Changed, p.Due = timeOf(read), timeOf(changed), timeOf(due)
@@ -407,11 +410,11 @@ func (s *Store) Watch(ctx context.Context, monitor string, p *Watched, changes .
 				p.Known = c.ID
 			}
 		}
-		_, err := tx.Exec(`INSERT INTO pages (monitor, key, url, first, state, title, asked, made, known, whole, as_sent, held, doubt, aside, warnings, judged, failures, error, read, changed, due, picture, doubted)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), nullif(?, 0), ?, nullif(?, ''), nullif(?, ''))
+		_, err := tx.Exec(`INSERT INTO pages (monitor, key, url, first, state, title, asked, made, known, whole, as_sent, held, doubt, aside, warnings, judged, failures, tries, error, read, changed, due, picture, doubted)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), nullif(?, 0), ?, nullif(?, ''), nullif(?, ''))
 			ON CONFLICT (monitor, key) DO UPDATE SET url = excluded.url, first = excluded.first, state = excluded.state, title = excluded.title, asked = excluded.asked, made = excluded.made, known = excluded.known, whole = excluded.whole, as_sent = excluded.as_sent,
-				held = excluded.held, doubt = excluded.doubt, aside = excluded.aside, warnings = excluded.warnings, judged = excluded.judged, failures = excluded.failures, error = excluded.error, read = excluded.read, changed = excluded.changed, due = excluded.due, picture = excluded.picture, doubted = excluded.doubted`,
-			monitor, p.Key, p.URL, p.First, p.State, p.Title, p.Asked, p.Made, p.Known, p.Whole, p.AsSent, s.pack(p.Held), s.pack(p.Doubt), text(p.Aside), string(warnings), s.pack(p.Judged), p.Failures, why, millis(p.Read), millis(p.Changed), millis(p.Due), p.Picture, p.Doubted)
+				held = excluded.held, doubt = excluded.doubt, aside = excluded.aside, warnings = excluded.warnings, judged = excluded.judged, failures = excluded.failures, tries = excluded.tries, error = excluded.error, read = excluded.read, changed = excluded.changed, due = excluded.due, picture = excluded.picture, doubted = excluded.doubted`,
+			monitor, p.Key, p.URL, p.First, p.State, p.Title, p.Asked, p.Made, p.Known, p.Whole, p.AsSent, s.pack(p.Held), s.pack(p.Doubt), text(p.Aside), string(warnings), s.pack(p.Judged), p.Failures, p.Tries, why, millis(p.Read), millis(p.Changed), millis(p.Due), p.Picture, p.Doubted)
 		return err
 	})
 }
@@ -465,7 +468,7 @@ func (s *Store) EndCheck(ctx context.Context, m *Monitor, c *Check, changes ...*
 		return err
 	}
 	return s.change(ctx, func(tx *sql.Tx) error {
-		done, err := tx.Exec("UPDATE monitors SET due = ?, settled = ?, failures = ? WHERE name = ?", millis(m.Due), m.Settled, m.Failures, m.Name)
+		done, err := tx.Exec("UPDATE monitors SET due = ?, all_due = ?, settled = ?, failures = ?, tries = ? WHERE name = ?", millis(m.Due), millis(m.All), m.Settled, m.Failures, m.Tries, m.Name)
 		if err != nil {
 			return err
 		}

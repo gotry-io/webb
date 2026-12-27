@@ -359,7 +359,7 @@ func (r *Runner) check(ctx context.Context, m *store.Monitor) {
 			return
 		}
 	}
-	c := &check{Runner: r, ctx: ctx, monitor: m, started: r.clock.Now(), counts: map[store.PageState]int{}, seen: map[string]bool{}, second: map[string]bool{}, direct: map[string]bool{}}
+	c := &check{Runner: r, ctx: ctx, monitor: m, started: r.clock.Now(), between: m.All.After(r.clock.Now()), counts: map[store.PageState]int{}, seen: map[string]bool{}, second: map[string]bool{}, direct: map[string]bool{}}
 	err := c.run()
 	if ctx.Err() != nil {
 		return

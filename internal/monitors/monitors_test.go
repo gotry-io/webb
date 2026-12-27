@@ -157,15 +157,27 @@ func (b *bench) monitor(name string) *store.Monitor {
 	return m
 }
 
-// comes makes the next check of a monitor when it is due, and returns what was found.
+// comes makes the next check of a monitor at a time of its schedule, and those that come
+// before it, and returns what was found.
 func (b *bench) comes(name string) string {
+	b.t.Helper()
+	for {
+		all := b.monitor(name).All.IsZero()
+		b.once(name)
+		if all {
+			return b.found(name)
+		}
+	}
+}
+
+// once makes the next check of a monitor when it is due, whatever for.
+func (b *bench) once(name string) {
 	b.t.Helper()
 	m := b.monitor(name)
 	if wait := m.Due.Sub(b.now.Now()); wait > 0 {
 		b.now.Advance(wait)
 	}
 	b.check(b.t.Context(), m)
-	return b.found(name)
 }
 
 // found are the changes since they were last looked at, as in "changed /a, new /b". Those
@@ -471,6 +483,126 @@ func TestAPageThatCannotBeRead(t *testing.T) {
 	b.comes("m")
 	if waited := b.now.Now().Sub(last); waited > 30*time.Minute {
 		t.Errorf("a page that can be read again is read after %s", waited)
+	}
+}
+
+// asks makes the next check of a monitor, whatever for, and says how long after the last one
+// it came, to the minute, and what was asked for.
+func (b *bench) asks(name string) string {
+	b.t.Helper()
+	b.show(nil)
+	last := b.now.Now()
+	b.once(name)
+	slices.Sort(b.asked)
+	return fmt.Sprintf("%s %s", b.now.Now().Sub(last).Round(time.Minute), strings.Join(slices.Compact(b.asked), " "))
+}
+
+func TestAFailureThatMayPass(t *testing.T) {
+	b := newBench(t, map[string]string{"/a": "one", "/b": "one", "/c": "one"})
+	b.put("m", `{"urls": ["@/a", "@/b", "@/c"], "schedule": "every 24h"}`)
+	b.comes("m")
+	b.show(map[string]string{"/a": "500", "/c": "403"})
+	b.once("m")
+	due := b.now.Now().Add(24 * time.Hour)
+	b.want("they stand", b.stands("m"), "/a failed, /b same, /c failed")
+	b.want("the one that may be well is read again", b.asks("m"), "5m0s /a")
+	b.show(map[string]string{"/a": "two"})
+	b.want("and once more", b.asks("m"), "1h0m0s /a")
+	b.want("it is well", b.found("m"), "changed /a")
+	if m := b.monitor("m"); m.Due.Sub(due).Abs() > time.Minute || !m.All.IsZero() {
+		t.Errorf("then all are due %s, not %s", m.Due, due)
+	}
+
+	// While it lasts, it is told after three times of the schedule, and then left to it.
+	b.show(map[string]string{"/a": "500"})
+	for range 2 {
+		b.once("m")
+		b.want("again", b.asks("m"), "5m0s /a")
+		b.want("again", b.asks("m"), "1h0m0s /a")
+	}
+	b.want("nobody is told yet", b.found("m"), "failed /c refused")
+	b.once("m")
+	b.want("the third day", b.found("m"), "failed /a http_error")
+	if m := b.monitor("m"); !m.All.IsZero() {
+		t.Errorf("a failure that was told is looked at %s, before %s", m.Due, m.All)
+	}
+}
+
+func TestReadingAgainKeepsToTheSchedule(t *testing.T) {
+	for schedule, want := range map[string]string{"every 30m": "5m0s", "every 5m": "", "every 1h from 8:00 to 8:04": ""} {
+		b := newBench(t, map[string]string{"/a": "one", "/b": "one"})
+		b.put("m", `{"urls": ["@/a", "@/b"], "schedule": "`+schedule+`"}`)
+		b.comes("m")
+		b.show(map[string]string{"/a": "500"})
+		b.once("m")
+		if want != "" {
+			b.want(schedule, b.asks("m"), want+" /a")
+		}
+		b.want(schedule+": then all are", strings.Fields(b.asks("m"))[1], "/a")
+		b.want(schedule+": with the other", b.stands("m"), "/a failed, /b same")
+		if len(b.asked) < 2 || !slices.Contains(b.asked, "/b") {
+			t.Errorf("%s: asked for %q", schedule, b.asked)
+		}
+	}
+}
+
+func TestReadingASiteAgain(t *testing.T) {
+	b := newBench(t, map[string]string{"/": `<p>Start</p><a href="/a">a</a>`, "/a": "one"})
+	b.put("m", `{"site": "@/", "schedule": "every 24h"}`)
+	b.comes("m")
+	due := b.monitor("m").Due.Add(24 * time.Hour)
+	b.show(map[string]string{"/": "500"})
+	b.once("m")
+	last := b.now.Now()
+	b.once("m")
+	if m := b.monitor("m"); b.now.Now().Sub(last).Round(time.Minute) != 5*time.Minute || m.Failures != 1 {
+		t.Errorf("read again after %s, with %d failures", b.now.Now().Sub(last), m.Failures)
+	}
+	b.show(map[string]string{"/": `<p>Start</p><a href="/a">a</a>`, "/a": "two"})
+	b.once("m")
+	b.want("the site is there", b.found("m"), "changed /a")
+	if m := b.monitor("m"); m.Due.Sub(due).Abs() > time.Minute || m.Failures != 0 || !m.All.IsZero() {
+		t.Errorf("it is due %s, not %s, after %d failures", m.Due, due, m.Failures)
+	}
+}
+
+// Reading two pages of a site takes longer than the time that is left here.
+func TestATimeThatComesWhileReadingAgain(t *testing.T) {
+	b := newBench(t, map[string]string{"/a": "one", "/b": "one", "/c": "one"})
+	b.put("m", `{"urls": ["@/a", "@/b", "@/c"], "schedule": "every 24h"}`)
+	b.comes("m")
+	b.show(map[string]string{"/a": "500", "/b": "500"})
+	b.once("m")
+	m := b.monitor("m")
+	m.All = m.Due.Add(100 * time.Millisecond)
+	if err := b.store.EndCheck(t.Context(), m, &store.Check{Started: b.now.Now(), Ended: b.now.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	b.want("those that failed", b.asks("m"), "5m0s /a /b")
+	b.want("and then all, at once", b.asks("m"), "0s /a /b /c")
+}
+
+// What somebody asks for, or what comes late, is a check of all.
+func TestReadingAgainGivesWay(t *testing.T) {
+	for what, do := range map[string]func(b *bench){
+		"by hand": func(b *bench) {
+			if err := b.Check(t.Context(), "m"); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"late": func(b *bench) { b.now.Advance(25 * time.Hour) },
+	} {
+		b := newBench(t, map[string]string{"/a": "one", "/b": "one"})
+		b.put("m", `{"urls": ["@/a", "@/b"], "schedule": "every 24h"}`)
+		b.comes("m")
+		b.show(map[string]string{"/a": "500"})
+		b.once("m")
+		b.show(nil)
+		do(b)
+		b.once("m")
+		if !slices.Contains(b.asked, "/a") || !slices.Contains(b.asked, "/b") {
+			t.Errorf("%s: asked for %q", what, b.asked)
+		}
 	}
 }
 

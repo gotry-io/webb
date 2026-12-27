@@ -99,6 +99,8 @@ CREATE TABLE monitors (
 	due        INTEGER NOT NULL,           -- when it is to be checked next
 	settled    INTEGER NOT NULL DEFAULT 0, -- 1 when its last check has seen all of its pages
 	failures   INTEGER NOT NULL DEFAULT 0, -- checks in a row in which its site could not be read
+	tries      INTEGER NOT NULL DEFAULT 0, -- how often its site was read again since, before its time
+	all_due    INTEGER NOT NULL DEFAULT 0, -- when all it reads is due, where only what failed is due before; 0 otherwise
 	found      INTEGER NOT NULL DEFAULT 0  -- the last change its checks have found that ended
 ) STRICT;
 CREATE INDEX monitors_by_due ON monitors (paused, due);
@@ -131,7 +133,8 @@ CREATE TABLE pages (
 	aside    TEXT,                       -- what differed the last time and was not told, as JSON
 	warnings TEXT NOT NULL,              -- what a reader of the page should know, as JSON
 	judged   BLOB,                       -- what the monitor's conditions know of it, as JSON, compressed
-	failures INTEGER NOT NULL DEFAULT 0, -- in a row
+	failures INTEGER NOT NULL DEFAULT 0, -- in a row, at times of the schedule
+	tries    INTEGER NOT NULL DEFAULT 0, -- how often it was read again since, before its time
 	error    TEXT,                       -- why it could not be read the last time, as JSON
 	read     INTEGER,
 	changed  INTEGER,

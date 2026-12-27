@@ -30,7 +30,7 @@ A monitor reads pages on a schedule and tells what changed. What it reads is ask
 - **An address with nothing there yet** can be watched too. A page that was `not_found` when it was looked for the first time is told as `new` when it appears, whether that is a page of a list, the start page of a site, or one behind a broken link. Whoever watched an address that was not there wants to hear that it is there now, and once: such a page is `new`, and not `recovered` too. After any other failure nobody can say whether the page was there, so what is read then is what the monitor begins with.
 - **A page that loads in parts** is asked for with `wait_for`, which names an element it must hold. Without that element it is `failed` and never a change.
 - **A page behind a login** is read with a [session](sessions.md). When that has run out, the page is `failed` with the code `session`, where a [sign](sessions.md#a-session-that-ran-out) shows it. `wait_for` or a required field that only a logged-in reader is shown makes sure of it on every site.
-- **After failures:** a page that could not be read three times in a row is told of, once, and again when it can be read. From then on its checks [move apart](#schedules). So it is with a site whose start page cannot be read, the pages below it standing as they are.
+- **After failures:** a page that could not be read three times in a row is told of, once, and again when it can be read. From then on its checks [move apart](#schedules). What may have passed in a moment is [read again sooner](#after-a-failure-that-may-pass), and that is not counted. So it is with a site whose start page cannot be read, the pages below it standing as they are.
 - **An outage of webb's own** is no failure of the pages. When a site does not answer, and no other one did in the last minute, webb connects to the last three others that answered. If none lets it in, the pages are `failed` with an error that says so, and the failure does not count. This holds for up to a day after the last answer, and not for a server that has read only one site, which cannot tell.
 - A check that is still running when the next is due takes its place.
 
@@ -360,6 +360,20 @@ Anything else is refused, with the form that was probably meant.
 - **A check that was missed,** because webb did not run or the monitor was paused, is made once, as soon as it can be.
 
 The forms are few on purpose. When the clocks change, webb does what the `cron` of Linux systems does: a daily job that was skipped runs right after, and one whose time comes twice runs once. That is what a person means by "daily". Some libraries, such as the one Kubernetes uses, leave the skipped one out.
+
+### After a failure that may pass
+
+A connection that breaks says little of a page, and a page that is read once a day would not be known for a day because of it. So a page is read again after 5 minutes, and an hour after that, when it could not be read for one of these reasons:
+
+- there was no answer (`network`), or it took too long (`timeout`);
+- the server had an error of its own (`http_error` with a status from 500 on);
+- Chromium did not load the page (`browser`).
+
+- **Only what comes sooner than the schedule** is added: a page that is read every 30 minutes is read again once, and one that is read every 5 minutes not at all. [Hours](#hours) hold for it too.
+- **Only the pages that failed are read,** and a site from its start page when that one could not be read. The others wait for their time.
+- **Nobody is told sooner.** Of the three failures in a row that are told, each is at a time of the schedule. A site that is down for an afternoon is no news to somebody who has it read once a day. Once a failure was told, the page is read at the times of the schedule only.
+
+Compared in December 2026, from their documentation: Uptime Kuma has a number of retries, at an interval of their own, before it says that a service is down. That of changedetection.io and of Firecrawl's monitors names no reading before the next check.
 
 ### Hours
 

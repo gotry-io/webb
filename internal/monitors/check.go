@@ -24,6 +24,10 @@ import (
 // patience is how many failures in a row are told.
 const patience = 3
 
+// pauses are before what could not be read for a reason that may pass is read again, where
+// the schedule takes longer.
+var pauses = []time.Duration{5 * time.Minute, time.Hour}
+
 // untold is how long a change is kept that a destination is still to be told of, when the
 // monitor keeps its history for less.
 const untold = 7 * 24 * time.Hour
@@ -41,11 +45,13 @@ type check struct {
 	asked   string // a digest of how the site is asked for a page
 	made    string // a digest of what is made of its answer, and by which webb
 	started time.Time
+	between bool // it comes before its time, for what could not be read
 	counts  map[store.PageState]int
 
 	pages   int       // that were read, or failed
 	left    int       // that the limit left out
 	soonest time.Time // when the first of its pages may be read again
+	retry   time.Time // when the first of those that failed is to be read before its time, zero for none
 	start   *site.Result
 	begun   bool // the site's start page, which was not there, is there now
 
@@ -114,8 +120,8 @@ func (c *check) each(do func(p *store.Watched)) error {
 	}
 }
 
-// ready are the listed pages that do not wait after failures. The monitor forgets those
-// that are listed no more.
+// ready are the listed pages that do not wait after failures, and between two times of the
+// schedule only those that have waited. The monitor forgets those that are listed no more.
 func (c *check) ready(pages []site.Target) ([]site.Target, error) {
 	var keys []string
 	for _, t := range pages {
@@ -124,14 +130,22 @@ func (c *check) ready(pages []site.Target) ([]site.Target, error) {
 	if err := c.store.Forget(c.ctx, c.monitor.Name, keys); err != nil {
 		return nil, err
 	}
-	waits := map[string]bool{}
+	reads := map[string]bool{}
+	for _, key := range keys {
+		reads[key] = !c.between
+	}
 	err := c.each(func(p *store.Watched) {
+		if c.between && !p.Due.IsZero() {
+			reads[p.Key] = true
+		}
 		if p.Due.After(c.started) {
-			waits[p.Key] = true
+			reads[p.Key] = false
+		}
+		if !reads[p.Key] {
 			c.await(p.Due)
 		}
 	})
-	return slices.DeleteFunc(pages, func(t site.Target) bool { return waits[t.URL] }), err
+	return slices.DeleteFunc(pages, func(t site.Target) bool { return !reads[t.URL] }), err
 }
 
 // await takes note of when a page may be read again, the zero time for whenever.
@@ -473,7 +487,7 @@ func (c *check) holds(p *store.Watched, read site.Result, r compare.Result) erro
 	}
 	c.def.warn(page)
 	p.Title, p.Asked, p.Made, p.Held, p.Picture, p.Read, p.Warnings = page.Title, c.asked, c.made, held, shows, page.ReadAt, page.Warnings
-	p.Failures, p.Failure, p.Due = 0, nil, time.Time{}
+	p.Failures, p.Tries, p.Failure, p.Due = 0, 0, nil, time.Time{}
 	c.counts[p.State]++
 	c.await(p.Due)
 	return c.keep(p, changes)
@@ -548,9 +562,12 @@ func (c *check) failed(p *store.Watched, err error) error {
 		p.First = false // it is new when it comes to be there
 	}
 	gone := why.Code == failure.NotFound && p.Failure != nil && p.Failure.Code == failure.NotFound
-	counts := !c.offline(p.URL, why)
+	counts := !c.offline(p.URL, why) && !c.between
 	if counts {
 		p.Failures++
+	}
+	if !c.between {
+		p.Tries = 0
 	}
 	var changes []*store.Change
 	was := p.State
@@ -581,11 +598,34 @@ func (c *check) failed(p *store.Watched, err error) error {
 		p.Due = time.Time{}
 		if p.Failures >= patience || !why.RetryAt.IsZero() {
 			p.Due = c.def.next(c.monitor.Name, now, p.Failures, why)
+		} else if p.Due = c.sooner(p.Tries, why); !p.Due.IsZero() {
+			p.Tries++
+			if c.retry.IsZero() || p.Due.Before(c.retry) {
+				c.retry = p.Due
+			}
 		}
 	}
 	c.counts[p.State]++
 	c.await(p.Due)
 	return c.keep(p, changes)
+}
+
+// sooner is when what could not be read is read again before its time, after so many times
+// that it was, or the zero time where the schedule comes first or the reason will not pass.
+func (c *check) sooner(tries int, why *failure.Error) time.Time {
+	passes := failure.Is(why, failure.Network, failure.Timeout, failure.Browser) || why.Code == failure.HTTPError && why.Status >= 500
+	if !passes || tries >= len(pauses) {
+		return time.Time{}
+	}
+	now, all := c.clock.Now(), c.monitor.All
+	if !c.between {
+		all = c.def.next(c.monitor.Name, now, 0, nil)
+	}
+	at := now.Add(pauses[tries])
+	if !at.Before(all) || !c.def.times.Open(at) {
+		return time.Time{}
+	}
+	return at
 }
 
 // absent keeps that a site's start page is not there, when it never was, though there is
@@ -620,8 +660,11 @@ func (c *check) end(why *failure.Error) error {
 	tell := func(kind store.Kind) {
 		changes = append(changes, &store.Change{URL: c.def.Site, At: now, Kind: kind, Failure: why})
 	}
+	if why == nil || !c.between {
+		m.Tries = 0
+	}
 	switch {
-	case why != nil && c.offline(c.def.Site, why):
+	case why != nil && (c.offline(c.def.Site, why) || c.between):
 	case why != nil:
 		if m.Failures++; m.Failures == patience {
 			tell(store.PageFailed)
@@ -635,6 +678,17 @@ func (c *check) end(why *failure.Error) error {
 	m.Due = c.def.next(m.Name, now, m.Failures, why)
 	if c.list() && c.soonest.After(m.Due) {
 		m.Due = c.def.from(m.Name, c.soonest)
+	}
+	if c.between && !m.All.After(now) && (why == nil || why.RetryAt.IsZero()) {
+		m.Due = m.All // which came while this one ran, and is still to be made
+	}
+	if why != nil && m.Failures < patience && why.RetryAt.IsZero() {
+		if c.retry = c.sooner(m.Tries, why); !c.retry.IsZero() {
+			m.Tries++
+		}
+	}
+	if m.All = (time.Time{}); !c.retry.IsZero() && c.retry.Before(m.Due) {
+		m.All, m.Due = m.Due, c.retry
 	}
 	if err := c.store.EndCheck(c.ctx, m, came, changes...); err != nil {
 		return err
