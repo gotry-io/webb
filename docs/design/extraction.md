@@ -22,8 +22,9 @@ gives `"fields": {"price": "$20", "buy": "https://example.com/buy/pro"}`.
 
 - A field is a [selector](#selectors). With `@` and a name after it, it takes that attribute of the element and not its text: `a@href`.
 - With a [pattern](#texts-and-patterns) behind it, it takes [a part](#a-part-of-a-value) of what is there: `"h1 /v([\d.]+)/"`.
-- Or it is an object: `selector`, `attribute`, a [`path`](#json) into JSON, `match` for the pattern, and `required`. `"a@href"` is short for `{"selector": "a", "attribute": "href"}`.
+- Or it is an object: `selector`, `attribute`, a [`path`](#json) into JSON, `match` for the pattern, `all` and `required`. `"a@href"` is short for `{"selector": "a", "attribute": "href"}`.
 - A value is the text a reader sees in the first element that matches, with its white space collapsed, or that element's attribute. An address is made absolute.
+- With `all`, it is the list of what every element that matches has, or every place its path leads to: `{"selector": ".tag", "all": true}` gives `["News", "API"]`. Those that hold nothing, or do not have its pattern, are left out.
 - A field is `null` when nothing matches or the match holds nothing. When a `required` one is, or all of them are, the read fails as `empty`: the page changed its form, or the rule is wrong.
 
 | On the page | Its rule |
@@ -36,7 +37,8 @@ gives `"fields": {"price": "$20", "buy": "https://example.com/buy/pro"}`.
 | The choice of a `<select>` | `select option[selected]` |
 | A cell of a table, by its row | `tr:has(th:contains("Price")) td` |
 | The number in "128 in stock at 3 shops" | [`.stock /(\d+) in stock/`](#a-part-of-a-value) |
-| What occurs many times, such as a table's rows | [Entries](#entries) |
+| Every tag of a post, every image of a product | `{"selector": ".tag", "all": true}`, `{"selector": ".gallery img", "attribute": "src", "all": true}` |
+| What occurs many times and has values of its own, such as a table's rows | [Entries](#entries) |
 
 An attribute is what the page's HTML says. What a script or a visitor has typed or chosen since is not in it. It is in the text of a [text area](reading.md#text-areas).
 
@@ -58,7 +60,7 @@ gives `{"version": "2.4.1", "stock": "128", "thread": "4711"}`.
 
 - **The value is what the group matches,** the part in parentheses, or all that the pattern matches where it has none. It can have one group. Others that hold it together are written `(?:…)`.
 - **It looks at the value** that the rule would give without it: a text with its white space collapsed, an attribute, an address in full. Of JSON it looks at the text, and at anything that is none as JSON writes it.
-- **In the first element that matches, and in no other.** `.price /([\d.]+) €/` gives nothing when the price of a sold-out lamp makes way for "Sold out", and not the price of the next lamp on the page. An element is found by its text with `:contains`: `p:contains("Version") /Version ([\d.]+)/`.
+- **In the first element that matches, and in no other,** but for `all`. `.price /([\d.]+) €/` gives nothing when the price of a sold-out lamp makes way for "Sold out", and not the price of the next lamp on the page. An element is found by its text with `:contains`: `p:contains("Version") /Version ([\d.]+)/`.
 - **When it is not there,** the field holds nothing, with all that [follows](#fields): it is `null`, and a failure where it is `required` or no field holds anything. The failure says in which text the pattern was looked for.
 - Of [entries](#entries) it takes a part in the same way: `"points": ".score /\\d+/"`, or `"/\\d+/"` for the text of the entry itself. As an object it is `match`: `{"path": "tag_name", "match": "/v(.+)/"}`.
 
@@ -172,7 +174,7 @@ For a response that is JSON, whatever type the server names, `path` stands where
 }
 ```
 
-- Positions are counted from 0. `*` stands for every name or position. A field takes the first value a path leads to, and entries take all.
+- Positions are counted from 0. `*` stands for every name or position. A field takes the first value a path leads to, or with `all` a list of them, and entries take all.
 - An empty `path` is the whole document. A dot, a star or a backslash that belongs to a name has a backslash before it: `models.v1\.5.price`, which JSON writes as `"models.v1\\.5.price"`.
 - A value is given as the JSON has it: a text, a number, a list or an object. `null` and an empty text are nothing.
 - The entries are the items of the list that `path` leads to. What it leads to that is no list is an entry itself, since many sources write a list of one that way. A path that leads nowhere fails as `empty` even with `allow_empty`: an empty list is still there.

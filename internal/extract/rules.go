@@ -43,7 +43,9 @@ type Field struct {
 	// Match is the pattern whose group the value is, empty for all that is there.
 	Match string `json:"match,omitzero"`
 	// Above looks for a field of an entry over it, and not in it.
-	Above    bool `json:"above,omitzero"`
+	Above bool `json:"above,omitzero"`
+	// All takes the value of every element that matches, or of every place the path leads to.
+	All      bool `json:"all,omitzero"`
 	Required bool `json:"required,omitzero"`
 }
 
@@ -152,6 +154,7 @@ type field struct {
 	path      path             // nil for the text or the attribute as it is
 	match     *pattern.Pattern // nil for all of it
 	above     bool             // it is over the entry, and has a selector
+	all       bool             // it is the list of all there are, and has a selector or a path
 	required  bool
 }
 
@@ -262,7 +265,7 @@ func compile(option string, rules map[string]Field, in holder) ([]field, error) 
 	var out []field
 	for _, name := range slices.Sorted(maps.Keys(rules)) {
 		rule, at := rules[name], option+"."+name
-		f := field{name: name, attribute: strings.ToLower(rule.Attribute), above: rule.Above, required: rule.Required}
+		f := field{name: name, attribute: strings.ToLower(rule.Attribute), above: rule.Above, all: rule.All, required: rule.Required}
 		switch {
 		case name == "":
 			return nil, invalid("%s: a field needs a name", option)
@@ -270,6 +273,10 @@ func compile(option string, rules map[string]Field, in holder) ([]field, error) 
 			return nil, invalid("%s: above is for the fields of entries that are elements", at)
 		case rule.Above && rule.Selector == "":
 			return nil, invalid("%s: above needs a selector, which says what stands over the entry", at)
+		case rule.All && rule.Above:
+			return nil, invalid("%s: above is the one element nearest over the entry, and all are many", at)
+		case rule.All && rule.Selector == "" && rule.Path == nil:
+			return nil, invalid("%s: all needs a selector or a path that can lead to more than one value", at)
 		case in == inJSON && (rule.Path == nil || rule.Selector != "" || rule.Attribute != ""):
 			return nil, invalid(`%s: these entries are JSON, where a field is a path, as in {"path": "title"}`, at)
 		case in == inPage && rule.Selector == "" && (rule.Path == nil || rule.Attribute != ""):

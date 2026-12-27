@@ -1923,6 +1923,11 @@
                 "default": false,
                 "description": "Of an entry's field: look [over the entry](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#lists-made-of-headings) and not in it, for the last element that matches among those that begin before it, such as the heading with the day"
               },
+              "all": {
+                "type": "boolean",
+                "default": false,
+                "description": "Take a list of what every element that matches has, or of every value the path leads to, and not the first alone: the tags of a post, say"
+              },
               "required": {
                 "type": "boolean",
                 "default": false,

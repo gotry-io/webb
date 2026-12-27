@@ -2,6 +2,7 @@ package extract
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	jsonv1 "encoding/json"
 	"encoding/json/jsontext"
@@ -215,17 +216,13 @@ func (r *reading) values(in place, fields []field) (Values, error) {
 		if err != nil {
 			return nil, err
 		}
-		if f.match != nil && v != nil {
-			text := textOf(v)
-			v = quoted(f.match.Part(r.ctx, text))
-			if err := r.late(); err != nil {
+		if f.match != nil && !f.all && v != nil {
+			whole := v
+			if v, err = r.part(f, whole); err != nil {
 				return nil, err
 			}
 			if v == nil && f.required {
-				return nil, failure.New(failure.Empty, "%s is required, and %s is not in “%s”: the page has another form, or the pattern is wrong", f.name, f.match, failure.Said(begins(text)))
-			}
-			if v == nil && r.missed == nil {
-				r.missed = &missed{f.match.String(), begins(text)}
+				return nil, failure.New(failure.Empty, "%s is required, and %s is not in “%s”: the page has another form, or the pattern is wrong", f.name, f.match, failure.Said(begins(textOf(whole))))
 			}
 		}
 		if v == nil {
@@ -233,12 +230,26 @@ func (r *reading) values(in place, fields []field) (Values, error) {
 				return nil, failure.New(failure.Empty, "%s is required and matched nothing: the page has another form, or the rule is wrong", f.name)
 			}
 		}
-		if err := r.count(f.name, v); err != nil {
+		counted := v
+		if f.all {
+			counted = nil // its values were, one by one
+		}
+		if err := r.count(f.name, counted); err != nil {
 			return nil, err
 		}
 		out[f.name] = v
 	}
 	return out, nil
+}
+
+// part is what a field's pattern takes of a value, nil when it is not there.
+func (r *reading) part(f field, v jsontext.Value) (jsontext.Value, error) {
+	text := textOf(v)
+	v = quoted(f.match.Part(r.ctx, text))
+	if v == nil && r.missed == nil {
+		r.missed = &missed{f.match.String(), begins(text)}
+	}
+	return v, r.late()
 }
 
 // begins is a text that does not have a pattern, as far as it is said.
@@ -268,19 +279,52 @@ func (r *reading) count(name string, v jsontext.Value) error {
 
 // value is that of a field in a place, nil when it holds nothing.
 func (r *reading) value(in place, f field) (jsontext.Value, error) {
+	if f.all {
+		return r.every(in, f)
+	}
 	var out jsontext.Value
-	first := func(v jsontext.Value) (bool, error) {
-		var err error
-		out, err = clean(v)
-		return out == nil, err
+	err := r.find(in, f, func(v jsontext.Value) bool {
+		out = v
+		return v == nil && f.path != nil // an element without a text is the one that was meant
+	})
+	return out, err
+}
+
+// every is the list of all that a field leads to in a place, nil when there is none.
+func (r *reading) every(in place, f field) (jsontext.Value, error) {
+	var list []jsontext.Value
+	var failed error
+	err := r.find(in, f, func(v jsontext.Value) bool {
+		if f.match != nil && v != nil {
+			v, failed = r.part(f, v)
+		}
+		if v != nil && failed == nil {
+			list = append(list, v)
+			failed = r.count("", v)
+		}
+		return failed == nil
+	})
+	if err = cmp.Or(failed, err); err != nil || list == nil {
+		return nil, err
+	}
+	return json.Marshal(list)
+}
+
+// find visits what a field leads to in a place, in its order, until visit wants no more: the
+// values that a path leads to, and otherwise that of each element, nil for one that holds
+// nothing.
+func (r *reading) find(in place, f field, visit func(jsontext.Value) (more bool)) error {
+	leads := func(v jsontext.Value) (bool, error) {
+		v, err := clean(v)
+		return err == nil && visit(v), err
 	}
 	if in.node == nil {
-		_, err := r.walk(in.json, f.path, first)
-		return out, err
+		_, err := r.walk(in.json, f.path, leads)
+		return err
 	}
 	look := func(n *html.Node) (bool, error) {
 		if f.path != nil {
-			return r.walk(held(n, f.attribute), f.path, first)
+			return r.walk(held(n, f.attribute), f.path, leads)
 		}
 		text := attribute(n, f.attribute)
 		switch {
@@ -290,22 +334,20 @@ func (r *reading) value(in place, f field) (jsontext.Value, error) {
 		default:
 			text = content.TextOf(n)
 		}
-		out = quoted(text)
-		return false, nil
+		return visit(quoted(text)), nil
 	}
-	var err error
 	switch {
 	case f.selector == nil:
-		_, err = look(in.node)
+		_, err := look(in.node)
+		return err
 	case f.above:
-		var n *html.Node
-		if n, err = r.above(in.node, f.selector); n != nil {
+		n, err := r.above(in.node, f.selector)
+		if n != nil {
 			_, err = look(n)
 		}
-	default:
-		err = r.within(in, f.selector, look)
+		return err
 	}
-	return out, err
+	return r.within(in, f.selector, look)
 }
 
 // within visits the elements of a place that a selector matches, as each does.
