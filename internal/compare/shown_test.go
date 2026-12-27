@@ -1,6 +1,7 @@
 package compare
 
 import (
+	"encoding/json/jsontext"
 	"image"
 	"math/rand/v2"
 	"slices"
@@ -284,6 +285,30 @@ func TestLongPagesAreLookedThrough(t *testing.T) {
 	pieces, all := drawn(strings.Join(shows, "\n"))
 	start := time.Now()
 	came.On(pieces, all)
+	if took := time.Since(start); took > 20*time.Second {
+		t.Errorf("it took %v", took)
+	}
+}
+
+// So is one that is made to take long: with as many words as a picture has at most, a list of
+// as many new values as a difference holds, and many lines that went beside one of many words.
+func TestPagesMadeToTakeLongAreLookedThrough(t *testing.T) {
+	var pieces []Piece
+	for y := range 5_000 {
+		pieces = append(pieces, Piece{Text: strings.Repeat("1 ", 200), On: true, Place: Place{Y: y, Width: 10, Height: 1}})
+	}
+	r := &Result{Difference: &Difference{}, Held: Held{Content: Content{Markdown: strings.Repeat("1 ", 100_000)}}}
+	for i := range 1_000 {
+		title := "t" + strconv.Itoa(i)
+		pieces[i].Text = title + " " + pieces[i].Text
+		r.Difference.Entries = append(r.Difference.Entries, Entry{Key: title, Op: Turned,
+			Fields: Values{"title": value(title), "price": jsontext.Value("7")}, Before: Values{"price": jsontext.Value("8")}})
+	}
+	for range 100_000 {
+		r.Edits = append(r.Edits, Edit{Op: Removed, Text: "gone"})
+	}
+	start := time.Now()
+	r.On(pieces, image.Rect(0, 0, 100, 5_000))
 	if took := time.Since(start); took > 20*time.Second {
 		t.Errorf("it took %v", took)
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"image"
+	"math/big"
 	"slices"
 	"strings"
 	"unicode"
@@ -62,7 +63,7 @@ func (r *Result) On(pieces []Piece, picture image.Rectangle) []Place {
 	s := see(pieces)
 	places := s.lines(r.Held.Markdown, r.Edits)
 	for _, f := range r.Difference.Fields {
-		if stands := s.value(r.Held.Fields[f.Name]); len(stands) <= mostSame {
+		if stands := s.value(r.Held.Fields[f.Name], stretch{0, len(s.words)}); len(stands) <= mostSame {
 			for _, at := range stands {
 				places = append(places, s.places(at)...)
 			}
@@ -83,8 +84,9 @@ type sight struct {
 	pieces []Piece
 	words  []string
 	keys   []int32
-	of     []int  // the piece in which each begins
-	taken  []bool // the page's text has it too
+	of     []int      // the piece in which each begins
+	taken  []bool     // the page's text has it too
+	says   []*big.Rat // the number that each is, nil for none; read once, when one is looked for
 }
 
 func see(pieces []Piece) *sight {
@@ -161,6 +163,33 @@ func (s *sight) lines(markdown string, edits []Edit) (out []image.Rectangle) {
 		}
 		return found[line]
 	}
+	// ends are where the words of a line stand from the first to the last, for one of which half
+	// are there. A page may have lost a hundred thousand lines beside one of as many words.
+	type end struct {
+		at           stretch
+		known, there bool
+	}
+	ended := make([]end, len(lines))
+	ends := func(line int) (stretch, bool) {
+		if line < 0 || line >= len(lines) {
+			return stretch{}, false
+		}
+		of := &ended[line]
+		if !of.known {
+			found, stands := 0, where(line)
+			for _, n := range stands {
+				if n < 0 {
+					continue
+				}
+				if found++; found == 1 {
+					of.at.from = n
+				}
+				of.at.to = n + 1
+			}
+			of.known, of.there = true, found > 0 && found*2 >= len(stands)
+		}
+		return of.at, of.there
+	}
 	came := map[int]bool{}
 	for _, e := range edits {
 		if e.Op == Added && e.at < len(lines) {
@@ -171,7 +200,7 @@ func (s *sight) lines(markdown string, edits []Edit) (out []image.Rectangle) {
 	}
 	for _, e := range edits {
 		if e.Op == Removed && e.other == "" && !came[e.at] && !came[e.at-1] {
-			out = append(out, s.gone(e, where)...)
+			out = append(out, s.gone(e, ends)...)
 		}
 	}
 	return out
@@ -356,26 +385,13 @@ func (s *sight) still(gone []int32, at stretch) bool {
 
 // gone gives the place between the lines around one that went, or beside the nearer of them
 // where they stand far apart, as around a film. It is nil when neither is there or the picture
-// still shows the line. where says where the words of a line stand.
-func (s *sight) gone(e Edit, where func(line int) []int) []image.Rectangle {
+// still shows the line. ends says where a line stands, and whether it does.
+func (s *sight) gone(e Edit, ends func(line int) (stretch, bool)) []image.Rectangle {
 	near := func(line, by int) (at stretch, away int) { // in lines, 0 for none
 		for away = range neighbors {
-			at = stretch{-1, -1}
-			stands := where(line)
-			found := 0
-			for _, n := range stands {
-				if n < 0 {
-					continue
-				}
-				if found++; at.from < 0 {
-					at.from = n
-				}
-				at.to = n + 1
-			}
-			if found > 0 && found*2 >= len(stands) {
+			if at, there := ends(line + away*by); there {
 				return at, away + 1
 			}
-			line += by
 		}
 		return stretch{}, 0
 	}
@@ -414,20 +430,26 @@ func (s *sight) gone(e Edit, where func(line int) []int) []image.Rectangle {
 	return []image.Rectangle{at}
 }
 
-// value gives the stretches of words that say a value.
-func (s *sight) value(v jsontext.Value) (out []stretch) {
+// value gives the stretches of words that say a value and touch some words. A page may have a
+// million of them, and a list a thousand values to look for.
+func (s *sight) value(v jsontext.Value, near stretch) (out []stretch) {
 	switch v.Kind() {
 	case '0':
 		is, err := number.Of(v, true)
 		if err != nil {
 			return nil
 		}
-		for i, w := range s.words {
-			if !figured(w) {
-				continue
+		if s.says == nil {
+			s.says = make([]*big.Rat, len(s.words))
+			for i, w := range s.words {
+				if figured(w) {
+					text, _ := json.Marshal(w)
+					s.says[i], _ = number.Of(text, false)
+				}
 			}
-			text, _ := json.Marshal(w)
-			if n, err := number.Of(text, false); err == nil && n.Cmp(is) == 0 {
+		}
+		for i := max(near.from-1, 0); i < min(near.to+1, len(s.says)); i++ {
+			if n := s.says[i]; n != nil && n.Cmp(is) == 0 {
 				out = append(out, stretch{i, i + 1})
 			}
 		}
@@ -436,18 +458,18 @@ func (s *sight) value(v jsontext.Value) (out []stretch) {
 		if json.Unmarshal(v, &text) != nil {
 			return nil
 		}
-		return s.text(text)
+		return s.text(text, near)
 	}
 	return out
 }
 
-// text gives the stretches of words that are a text.
-func (s *sight) text(text string) (out []stretch) {
+// text gives the stretches of words that are a text and touch some words.
+func (s *sight) text(text string, near stretch) (out []stretch) {
 	_, keys := s.read(text)
 	if len(keys) == 0 {
 		return nil
 	}
-	for i := 0; i+len(keys) <= len(s.keys); i++ {
+	for i := max(near.from-len(keys), 0); i <= min(near.to, len(s.keys)-len(keys)); i++ {
 		if s.keys[i] == keys[0] && slices.Equal(s.keys[i:i+len(keys)], keys) {
 			out = append(out, stretch{i, i + len(keys)})
 			i += len(keys) - 1
@@ -462,7 +484,7 @@ func (s *sight) entry(e Entry) (out []image.Rectangle) {
 	if e.HeldBack || e.Op == Gone {
 		return nil
 	}
-	titles := s.text(e.name())
+	titles := s.text(e.name(), stretch{0, len(s.words)})
 	if len(titles) > mostSame {
 		return nil
 	}
@@ -470,7 +492,7 @@ func (s *sight) entry(e Entry) (out []image.Rectangle) {
 		places := s.places(title)
 		for name := range e.Before {
 			nearest, far := stretch{}, beside+1
-			for _, at := range s.value(e.Fields[name]) {
+			for _, at := range s.value(e.Fields[name], stretch{title.from - beside, title.to + beside}) {
 				if d := max(at.from-title.to, title.from-at.to, 0); d < far {
 					nearest, far = at, d
 				}
