@@ -14,7 +14,6 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/andybalholm/cascadia"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 	"golang.org/x/net/html/charset"
@@ -331,7 +330,7 @@ func (s Selection) of(ctx context.Context, doc *html.Node, page string, about Me
 	remove(skipping(doc, page))
 	if found := titled([]*html.Node{doc}); len(found) > 1 {
 		remove(found[:1])
-		body := cascadia.Query(doc, cascadia.MustCompile("body"))
+		body := bodyOf(doc)
 		body.InsertBefore(found[0], body.FirstChild)
 	}
 	return []*html.Node{doc}, true

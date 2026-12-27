@@ -99,16 +99,17 @@ func TestFramesAsElements(t *testing.T) {
 // A page is not whole without what only a browser puts into its own frames.
 func TestFramesThatABrowserFills(t *testing.T) {
 	for page, want := range map[string]bool{
-		`<p>Text</p><iframe src="/table"></iframe>`:                              true,
-		`<frameset><frame src="menu.html"></frameset>`:                           true,
-		`<p>Text</p><iframe srcdoc="<script>write()</script>"></iframe>`:         true,
-		`<p>Text</p><iframe src="/table" hidden></iframe>`:                       false,
-		`<p>Text</p><iframe src="/table" srcdoc="<p>Table</p>"></iframe>`:        false,
-		`<p>Text</p><iframe src="/table" sandbox="allow-scripts"></iframe>`:      false,
-		`<p>Text</p><iframe src="/a" sandbox="Allow-Same-Origin"></iframe>`:      true,
-		`<p>Text</p><iframe src="http://example.com/table"></iframe>`:            false,
-		`<p>Text</p><iframe src="https://www.example.com/table"></iframe>`:       false,
-		`<form>Name <iframe src="/a"></iframe></form><p>And much more text.</p>`: true,
+		`<p>Text</p><iframe src="/table"></iframe>`:                                true,
+		`<frameset><frame src="menu.html"></frameset>`:                             true,
+		`<script src="a.js"></script><frameset><frame src="menu.html"></frameset>`: true,
+		`<p>Text</p><iframe srcdoc="<script>write()</script>"></iframe>`:           true,
+		`<p>Text</p><iframe src="/table" hidden></iframe>`:                         false,
+		`<p>Text</p><iframe src="/table" srcdoc="<p>Table</p>"></iframe>`:          false,
+		`<p>Text</p><iframe src="/table" sandbox="allow-scripts"></iframe>`:        false,
+		`<p>Text</p><iframe src="/a" sandbox="Allow-Same-Origin"></iframe>`:        true,
+		`<p>Text</p><iframe src="http://example.com/table"></iframe>`:              false,
+		`<p>Text</p><iframe src="https://www.example.com/table"></iframe>`:         false,
+		`<form>Name <iframe src="/a"></iframe></form><p>And much more text.</p>`:   true,
 	} {
 		if c := of(t, page, selection(t, true, nil, nil)); (c.Unfinished || c.Scripts) != want {
 			t.Errorf("%s: unfinished %t, scripts %t, want either %t", page, c.Unfinished, c.Scripts, want)
