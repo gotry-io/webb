@@ -80,16 +80,20 @@ func idsIn(to map[string]bool, n *html.Node, keys ...string) {
 	}
 }
 
-// namesOf are the headings that name some elements and stand outside of them.
-func namesOf(doc *html.Node, elements []*html.Node) []*html.Node {
+// namesOf are the headings that name some elements and stand outside of them: by what the
+// element says, or before it and only heard.
+func namesOf(doc *html.Node, elements []*html.Node) (names []*html.Node) {
 	ids := map[string]bool{}
 	for _, n := range elements {
 		idsIn(ids, n, "aria-labelledby")
+		if name := nextTo(n, before); name != nil && isHeading(name) && onlyHeard(name) {
+			names = append(names, name)
+		}
 	}
 	if len(ids) == 0 {
-		return nil
+		return names
 	}
-	return matching(doc, func(n *html.Node) bool { return isHeading(n) && ids[attribute(n, "id")] })
+	return append(names, matching(doc, func(n *html.Node) bool { return isHeading(n) && ids[attribute(n, "id")] })...)
 }
 
 func isHeading(n *html.Node) bool { return slices.Contains(headings, n.DataAtom) }

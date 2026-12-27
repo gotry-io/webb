@@ -12,6 +12,11 @@ func TestWhatStandsWithinTheMainContent(t *testing.T) {
 		"navigation and its name": {
 			`<main><h1>T</h1>` + text + `<h2 id="more">More</h2><nav aria-labelledby="more"><a href="/b">B</a></nav></main>`,
 			"# T\n\n" + said},
+		"navigation and the name before it that is only heard": {
+			`<main><h2 class="Styles-VisuallyHidden-x">Main menu</h2><nav><a href="/b">B</a></nav><h1>T</h1>` + text + `<h2 class="sr-only">Notes</h2><p>One</p></main>`,
+			"# T\n\n" + said + "\n\n## Notes\n\nOne"},
+		"a heading before a menu stays": {
+			`<main><h2>Pricing</h2><nav><a href="/b">B</a></nav>` + text + `</main>`, "## Pricing\n\n" + said},
 		"a dialog": {
 			`<main>` + text + `<div role="dialog"><h2>Share</h2></div><dialog>Sign in</dialog><div popover>Cite</div></main>`, said},
 		"a menu that opens over the page": {

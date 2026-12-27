@@ -228,7 +228,7 @@ A page's `main` holds more than its content. Left out of it, in each case above,
 
 | | Because |
 |---|---|
-| Navigation: `nav` and its role, with the heading that names it in `aria-labelledby` | it leads to other pages |
+| Navigation: `nav` and its role, with the heading that names it in `aria-labelledby`, or that stands before it and is only heard (`sr-only`, `visually-hidden`) | it leads to other pages |
 | What opens over the page: `dialog`, the roles `dialog`, `alertdialog` and `menu`, `popover`, and a tooltip that is the name of a control or is hidden from assistive technology | nobody sees it before something is pressed or pointed at |
 | What has the attribute `hidden` | nobody sees it, such as a message for a form that was sent |
 | What Chromium does not show and shows elsewhere, [the same for another window](#the-same-for-another-window) | it is said already |

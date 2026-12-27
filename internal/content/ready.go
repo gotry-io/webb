@@ -191,8 +191,18 @@ func raiseNumbers(doc *html.Node) {
 	}
 }
 
-// heard are the class names of what is there for one who listens alone.
-var heard = []string{"sr-only", "visually-hidden", "visuallyhidden", "screen-reader-text", "screen-reader-only"}
+// heard are the class names of what is there for one who listens alone, and any name with
+// one of heardIn in it is another: what builds a page's style adds to them.
+var (
+	heard   = []string{"sr-only", "screen-reader-text", "screen-reader-only"}
+	heardIn = []string{"visually-hidden", "visuallyhidden"}
+)
+
+func onlyHeard(n *html.Node) bool {
+	return slices.ContainsFunc(classes(n), func(c string) bool {
+		return slices.Contains(heard, c) || slices.ContainsFunc(heardIn, func(name string) bool { return strings.Contains(strings.ToLower(c), name) })
+	})
+}
 
 // unspaced are the scripts that have no space between two words.
 var unspaced = []*unicode.RangeTable{unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar}
@@ -255,7 +265,7 @@ func spaceApart(doc *html.Node) {
 			defer func() { last = ' ' }()
 		}
 		link := n.DataAtom == atom.A || n.DataAtom == atom.Label || isControl(n)
-		alone := attribute(n, "role") == "img" || slices.ContainsFunc(classes(n), func(c string) bool { return slices.Contains(heard, c) })
+		alone := attribute(n, "role") == "img" || onlyHeard(n)
 		begun, apart = begun || link, apart || alone
 		had := texts
 		for c := range n.ChildNodes() {
