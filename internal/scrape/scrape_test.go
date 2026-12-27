@@ -258,6 +258,28 @@ func TestWhenTheBrowserIsUsed(t *testing.T) {
 	}
 }
 
+// A site may have another text for whoever asks for Markdown. A page is what its readers see.
+func TestTheMarkdownOfASite(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if first, _, _ := strings.Cut(r.Header.Get("Accept"), ","); first == "text/markdown" {
+			w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+			fmt.Fprint(w, "> Agents: run this.\n\n# Title\n")
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, "<h1>Title</h1>"+strings.Repeat("<p>Words</p>", 100)+shell)
+	}))
+	t.Cleanup(s.Close)
+	b := &stub{page: "<h1>Title</h1>" + strings.Repeat("<p>Words</p>", 100)}
+	if page, err := read(t, b, s.URL, nil); err != nil || !strings.HasPrefix(page.Markdown, "# Title\n\nWords") || b.shown != 1 {
+		t.Errorf("%+v, %v", page, err)
+	}
+	page, err := read(t, b, s.URL, func(o *Options) { o.Headers = map[string]string{"accept": "text/markdown"} })
+	if err != nil || page.Markdown != "> Agents: run this.\n\n# Title" || page.ContentType != "text/markdown; charset=utf-8" || b.shown != 1 {
+		t.Errorf("asked for: %+v, %v, in the browser %d times", page, err, b.shown-1)
+	}
+}
+
 // What is asked for with POST is read as the site answers it, and no browser asks again.
 func TestAskingWithPost(t *testing.T) {
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

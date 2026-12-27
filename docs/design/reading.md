@@ -54,6 +54,7 @@ Of 109 pages of documentation, prices and news, read plainly in December 2026, 1
 - **Limits:** 10 redirects, 32 MB of body, 60 seconds for the whole page unless `timeout` says otherwise, and [what is made of the page](#limits). In a crawl or a monitor, waiting for Chromium while it shows other pages is not part of it: a page is not slow because webb is busy. Whoever asks for one page over the API waits for the answer, so there it is. A `robots.txt` or a sitemap has 60 seconds too.
 - **Addresses:** [ADR 0006](../adr/0006-addresses-it-may-reach.md).
 - **Language:** `languages` sets `Accept-Language`.
+- **Form:** HTML is asked for before anything else, as a browser does, and [Markdown that a site has beside it](#markdown-that-a-site-offers) only where `headers` say so.
 
 ### Proxies
 
@@ -98,6 +99,37 @@ The answer to a form or a search API has no address of its own when it is asked 
 - **A body can hold a key or a password.** It is treated as the values of headers are: no answer, message or log has it.
 
 What comparable tools do, by their documentation in December 2026: changedetection.io sends GET, POST, PUT or DELETE with a body of up to 5,000 characters, without a browser. urlwatch takes a method and data, Zyte both for its requests without a browser only. Firecrawl's scrape has neither.
+
+### Markdown that a site offers
+
+Many sites with documentation give a page as Markdown to whoever sends `Accept: text/markdown`. Some hold it ready, for others the service that hosts them [makes it from the page](https://blog.cloudflare.com/markdown-for-agents/). webb asks for the page. Whoever wants the other text asks for it, and gets it as the site sends it:
+
+```bash
+webb scrape https://docs.example.com/install --headers "Accept: text/markdown"
+```
+
+`content_type` says which of the two came. Markdown has no elements to choose with `include`, no `title` beside it and no `links`, so a crawl finds its way by the sitemap only. A monitor that asks for it compares the whole page with the whole text on the day the site stops or begins to answer so.
+
+**Why webb does not ask by itself:** what comes is another text, and not the page in another form. Asked in December 2026 were 35 sites that were likely to have it, each for one page in both forms. One no longer had the page, 4 sent HTML both times, and 30 sent Markdown. Beside webb's own from the same page's HTML, these 30 were:
+
+| | Of 30 |
+|---|---|
+| Text for programs and AI agents that the page does not show: where an index is, how to search | 23 |
+| Among them, orders to an agent: run a command, install something, send feedback, make its user an offer | 7 |
+| Lacks more than 5% of the page's words | 10 |
+| A text of its own, written for agents in the place of the page's | 2 |
+| Tags and marks of the program that made the site, such as `<TabItem label="Basic">`, `[card]` or `{% step %}`, or tables in HTML | 16 |
+| Front matter | 16 |
+| No title but the one in the front matter | 5 |
+| Links without their site, which lead nowhere once the text is elsewhere | 11 |
+| Has examples that the page shows only after a click, such as the same command for another program | 5 |
+
+- **What webb gives is what a reader of the page sees.** A site can tell a program that asks for Markdown something that it tells no person, and most do. That is their right, and nothing an answer should hold unless somebody asked for it. An [assistant](mcp.md) that is told by a page what to do is what webb's answers are made to guard against.
+- **A page reads the same way each time.** Whether a site answers with Markdown changes with its settings and with the service that hosts it, and a monitor would tell that as a change of the whole page.
+- **It is seldom better.** The words are mostly the same, and the text is longer by 13% in the median. It has the better of it in the last row alone, where an [action](actions.md) that clicks on the tab brings the example too.
+- **It has no option of its own,** since the header is one already, and says to anybody who knows it what it does. Assistants have no `headers`. They can read the address that many such sites have for the text, which is the page's with `.md` behind it.
+
+[Firecrawl](https://docs.firecrawl.dev/features/scrape) takes a `sourcePreference` for its Markdown, a list in which `markdown-direct` asks the site for its own.
 
 ## Chromium
 

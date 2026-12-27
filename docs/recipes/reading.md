@@ -29,6 +29,7 @@ webb crawl https://docs.example.com/guide --limit 500 |
 ```
 
 - `--addresses none` leaves the addresses of links and images out of the text and keeps all they say, which makes [most pages a third shorter](../design/reading.md#addresses-in-the-markdown) for a model.
+- Many such sites offer Markdown themselves, which `--headers "Accept: text/markdown"` asks for. It often has [more in it than the page](../design/reading.md#markdown-that-a-site-offers), such as orders to AI agents.
 - From `/guide`, only that page and those below it are read. `--exclude-paths '/archive/'` leaves some of them out.
 - Pages that could not be read are named on standard error, and webb's exit status is then 1. In a pipe, a shell sees that with `set -o pipefail`.
 - To keep the index current, [watch the site](watching.md#terms-a-policy-or-documentation-change) and read again what changed.
