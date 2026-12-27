@@ -131,7 +131,7 @@ func TestDocumentsEndWithTheirTime(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
 			defer cancel()
 			start := time.Now()
-			_, err := reader.Read(ctx, body, KindOf(body, ""), 0)
+			_, err := reader.Read(ctx, body, KindOf(body, ""), Options{})
 			if took := time.Since(start); !failure.Is(err, failure.Timeout) || took > 10*time.Second {
 				t.Errorf("got %v after %v, want a timeout", err, took)
 			}
@@ -173,7 +173,7 @@ func TestPagesOfManyPieces(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
-			if _, err := reader.Read(ctx, pdfOf("", "", content), PDF, 0); err != nil {
+			if _, err := reader.Read(ctx, pdfOf("", "", content), PDF, Options{}); err != nil {
 				t.Error(err)
 			}
 		})

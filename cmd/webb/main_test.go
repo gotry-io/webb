@@ -428,7 +428,7 @@ func TestCommandsThatAreNotUnderstood(t *testing.T) {
 		{[]string{"scrape", "example.com", "-o", "a.md"}, "there is no option -o; did you mean --output?"},
 		{[]string{"map", "example.com", "-x", "5"}, "webb: there is no option -x\n"},
 		{[]string{"scrape", "example.com", "--timeout", "5"}, `--timeout does not take "5": write a number with its unit, as in 30s or 5m`},
-		{[]string{"scrape", "example.com", "--pdf-pages", "all"}, `--pdf-pages does not take "all": write a whole number`},
+		{[]string{"scrape", "example.com", "--pdf-pages", "all"}, `pdf_pages: "all" names no pages`},
 		{[]string{"scrape", "example.com", "--mobile=perhaps"}, `--mobile does not take "perhaps": write it alone`},
 		{[]string{"scrape", "example.com", "--timeout"}, "--timeout needs a value: --timeout <time>"},
 		{[]string{"scrape", "example.com", "--=5"}, `"--=5" is not an option`},

@@ -55,7 +55,28 @@ A PDF says where each piece of text stands and in which font, and not what it is
 
 A page that is only an image has no text, and webb does not recognize text in images. A document of such pages is `empty` and says so, and one that has some is read with a `warning` that names them.
 
-The `title` is the document's own, and `pdf_pages` counts the pages that were read: all of them, at most 5,000, unless the [option](api.md#reading-a-page) of that name asks for the first ones only.
+The `title` is the document's own, and `pdf_pages` says how many pages it has.
+
+### Its pages
+
+Whoever quotes a PDF needs the page. So the Markdown says where each one but the first begins, in a comment that a rendered page does not show:
+
+```
+The rates for 2027 are in the table below.
+
+<!-- page 12 -->
+
+## Exceptions
+```
+
+- **The mark stands before the first paragraph, item or table that begins on the page.** What goes on over the end of a page is read in one piece and belongs to the page it begins on. A page on which nothing begins has no mark. In a list the mark ends the item before, since a comment between two items would make two lists of them.
+- **Pages are counted from the first of the file,** as the [address of a page](https://www.rfc-editor.org/rfc/rfc8118.txt) counts them: page 12 is `report.pdf#page=12`, whatever number is printed on it. That is what a reader's program shows, and what Claude's [citations](https://platform.claude.com/docs/en/build-with-claude/citations) count.
+- **The mark is always there, and no option asks for it.** A model that is asked for its source, and whoever looks a passage up, need it and would not know of an option. In a document of text it takes less than one character of a hundred, and a program that indexes the text leaves comments out, or keeps the page with the passage. `exclude_lines` with `/^<!-- page/` leaves them out.
+- **A monitor reads without them.** A paragraph that is added on page 3 moves the breaks of all pages after it, and none of these is a change.
+
+`pdf_pages` as an [option](api.md#reading-a-page) reads some of the pages: `12`, `3-12`, or `300-` for all from one on. That is for a manual of which a chapter is wanted, and for one of more than 5,000 pages, which are the most that are read at a time. The marks and the warnings keep the numbers of the document. What repeats on most pages is only seen where several are read, so a page read alone shows its header.
+
+Other tools mark pages when asked (December 2026): Firecrawl with `<!-- page 12 -->`, Marker with the number and a line of hyphens, PyMuPDF4LLM with `--- end of page=11 ---`, Docling with a text of one's own that holds no number. LlamaParse separates them with `---` unless told otherwise.
 
 ## Safety
 

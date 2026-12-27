@@ -14,6 +14,7 @@ func TestContents(t *testing.T) {
 	}{
 		{"headings", []string{"\n<page 1a>\n# One\n\ntext\n\n## [Two](https://example.com/a_b)\n", "text\n#hashtag\n", "### Three #3\n"}, "Part 1: One; Two\nPart 3: Three #3"},
 		{"code over two parts", []string{"````sh\n# no\n```\n", "# no\n````\n# yes\n"}, "Part 2: yes"},
+		{"pages", []string{"<!-- page 2 -->\n# One\n1. a <!-- page 3 -->\n", "text", "<!-- page 4 -->"}, "Part 1, up to page 3: One\nPart 3, up to page 4"},
 		{"none", []string{"text", "text"}, ""},
 		{"a long one", []string{"# " + strings.Repeat("word ", 30), ""}, "Part 1: " + strings.TrimSpace(strings.Repeat("word ", 16)) + "…"},
 	} {

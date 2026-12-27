@@ -186,6 +186,15 @@ func TestShell(t *testing.T) {
 	}
 }
 
+// The element is the one that DPUB-ARIA has for a page of a printed edition.
+func TestWhereAPageBegins(t *testing.T) {
+	c := of(t, `<p>One.</p><span role="doc-pagebreak" aria-label="2"></span><p>Two.</p><ol><li>a <span role="doc-pagebreak" aria-label="3"></span></li><li>b</li></ol>
+		<span role="doc-pagebreak" aria-label="--><b>"></span><span role="doc-pagebreak" aria-label="4">4</span>`, selection(t, true, nil, nil))
+	if want := "One.\n\n<!-- page 2 -->\n\nTwo.\n\n1. a <!-- page 3 -->\n2. b\n\n4"; c.Markdown != want {
+		t.Errorf("got\n%s\nwant\n%s", c.Markdown, want)
+	}
+}
+
 func TestOtherTypes(t *testing.T) {
 	s := selection(t, true, nil, nil)
 	for _, test := range []struct{ kind, body, want string }{

@@ -12,6 +12,7 @@ import (
 	"golang.org/x/net/http/httpguts"
 
 	"github.com/gotry-io/webb/internal/content"
+	"github.com/gotry-io/webb/internal/document"
 	"github.com/gotry-io/webb/internal/extract"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/fetch"
@@ -87,7 +88,7 @@ type Options struct {
 	FullPage     bool              `json:"full_page"`
 	InlineImages bool              `json:"inline_images"`
 	Banners      bool              `json:"consent_banners"` // they belong to the page
-	PDFPages     int               `json:"pdf_pages"`       // all when 0
+	PDFPages     string            `json:"pdf_pages"`       // all when empty
 	Method       string            `json:"method,omitzero"` // GET when empty, and POST with a body
 	Body         string            `json:"body,omitzero"`
 	Headers      map[string]string `json:"headers"`
@@ -105,13 +106,14 @@ type Options struct {
 	Sites *Sites `json:"-"` // what a crawl has learned
 	Found bool   `json:"-"` // a crawl came upon the page, and its user did not name it
 	Whole bool   `json:"-"` // its main content is all but its frame, whatever it calls main
-	Lines bool   `json:"-"` // JSON is written in lines, for a comparison
+	Lines bool   `json:"-"` // for a comparison: JSON is written in lines, and a PDF without where its pages begin
 	Files bool   `json:"-"` // a file that webb cannot read is described, for a comparison
 
 	Banner string `json:"-"` // the consent banner that another reading of the page had, as a selector
 
 	visit      *session.Visit // the session as the page uses it, nil when it uses none
 	selection  content.Selection
+	pages      document.Pages
 	choice     *content.Choice     // of lines, nil for all
 	extraction *extract.Extraction // nil when there are no rules
 }
@@ -207,8 +209,8 @@ func (o *Options) Compile() error {
 	if o.FullPage && !o.wants(Screenshot) {
 		return invalid("full_page: this is for a screenshot, which formats does not name; the page with its frame is content: all")
 	}
-	if o.PDFPages < 0 {
-		return invalid("pdf_pages: %d is no number of pages", o.PDFPages)
+	if o.pages, err = document.PagesOf(o.PDFPages); err != nil {
+		return invalid("pdf_pages: %v", err)
 	}
 	if o.Browser != Auto && o.Browser != Always && o.Browser != Never {
 		return invalid("browser: %q is not auto, always or never", o.Browser)

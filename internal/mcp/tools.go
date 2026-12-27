@@ -101,6 +101,7 @@ var pageTools = []tool{
 		[2]string{"include", `{"type":"array","items":{"type":"string"},"description":"CSS selectors of the only elements to take"}`},
 		[2]string{"exclude", `{"type":"array","items":{"type":"string"},"description":"CSS selectors of elements to leave out"}`},
 		[2]string{"wait_for", `{"type":"string","description":"Wait for an element that matches this CSS selector, on a page that loads its content late"}`},
+		[2]string{"pdf_pages", `{"type":"string","description":"Only these pages of a PDF: one as 12, some as 3-12, or all from one on as 300-","examples":["12","3-12","300-"]}`},
 		[2]string{"part", part},
 	),
 	tool{
@@ -243,12 +244,13 @@ func scrapePage(ctx context.Context, c *call) ([]block, error) {
 		Include []string `json:"include"`
 		Exclude []string `json:"exclude"`
 		WaitFor string   `json:"wait_for"`
+		Pages   string   `json:"pdf_pages"`
 		Part    string   `json:"part"`
 	}{Formats: []string{scrape.Markdown}, Content: o.Content}
 	if err := c.read(&q); err != nil {
 		return nil, err
 	}
-	o.Formats, o.Content, o.Include, o.Exclude, o.WaitFor, o.Timeout = q.Formats, q.Content, q.Include, q.Exclude, q.WaitFor, timeout
+	o.Formats, o.Content, o.Include, o.Exclude, o.WaitFor, o.PDFPages, o.Timeout = q.Formats, q.Content, q.Include, q.Exclude, q.WaitFor, q.Pages, timeout
 	if err := o.Compile(); err != nil {
 		return nil, err
 	}
@@ -272,6 +274,9 @@ func scrapePage(ctx context.Context, c *call) ([]block, error) {
 		r.head = fmt.Sprintf("%s, read at %s.", written(page.FinalURL), when(page.ReadAt))
 		if at.Fragment = ""; at.String() != page.FinalURL {
 			r.head += fmt.Sprintf(" It was asked for as %s.", written(at.String()))
+		}
+		if page.PDFPages > 0 {
+			r.head += fmt.Sprintf(" It is a PDF of %d pages.", page.PDFPages)
 		}
 		if page.Warning != "" {
 			r.head += "\nNote: " + page.Warning + "."

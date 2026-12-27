@@ -41,7 +41,7 @@ func FuzzXML(f *testing.F) {
 			t.Fatal(err)
 		}
 		for kind, body := range map[Kind][]byte{Word: b.Bytes(), PowerPoint: b.Bytes(), ODF: b.Bytes(), EPUB: b.Bytes(), Feed: []byte(part)} {
-			p, err := reader.Read(t.Context(), body, kind, 0)
+			p, err := reader.Read(t.Context(), body, kind, Options{})
 			if err != nil {
 				continue
 			}
@@ -62,7 +62,7 @@ func FuzzRTF(f *testing.F) {
 		f.Add([]byte(seed))
 	}
 	f.Fuzz(func(t *testing.T, body []byte) {
-		p, err := reader.Read(t.Context(), body, RTF, 0)
+		p, err := reader.Read(t.Context(), body, RTF, Options{})
 		if err != nil {
 			return
 		}
@@ -83,7 +83,7 @@ func FuzzWorkbook(f *testing.F) {
 		more := sharing(text)
 		more["xl/styles.xml"] = styled(format)
 		for kind, body := range map[Kind][]byte{Excel: book(t, rows, more), CSV: []byte(rows)} {
-			p, err := reader.Read(t.Context(), body, kind, 0)
+			p, err := reader.Read(t.Context(), body, kind, Options{})
 			if err != nil {
 				continue
 			}

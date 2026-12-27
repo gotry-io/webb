@@ -39,7 +39,7 @@ func TestEPUB(t *testing.T) {
 			<math xmlns="http://www.w3.org/1998/Math/MathML" altimg="m.png"><mi>x</mi></math></body>`},
 		{"two.xhtml", `<body><nav><ol><li><a href="#s">Within</a></li></ol></nav><h2 id="s">Two</h2><table><tr><td colspan="2">a</td></tr></table></body>`},
 	}, nil)
-	p, err := reader.Read(t.Context(), body, KindOf(body, ""), 0)
+	p, err := reader.Read(t.Context(), body, KindOf(body, ""), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,9 +3,12 @@ package document
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"regexp"
 	"runtime"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -26,9 +29,36 @@ import (
 const (
 	pdfsAtOnce = 2
 	pdfMemory  = 256 << 20 // for one document, in bytes
-	pdfPages   = 5000      // of one document
+	pdfPages   = 5000      // that are read at a time
 	pdfLetters = 500_000   // of one page, which take 200 bytes each and more
 )
+
+// Pages are those of a PDF that are read, counted from 1. The last is 0 for the end of the
+// document.
+type Pages struct{ First, Last int }
+
+var pagesText = regexp.MustCompile(`^([1-9]\d{0,8})(-([1-9]\d{0,8})?)?$`)
+
+// PagesOf reads which pages are named: one, as in "12", some, as in "3-12", or all from
+// one on, as in "300-". An empty text names all.
+func PagesOf(text string) (Pages, error) {
+	if text == "" {
+		return Pages{}, nil
+	}
+	m := pagesText.FindStringSubmatch(text)
+	if m == nil {
+		return Pages{}, fmt.Errorf(`%q names no pages: write one as "12", some as "3-12", or all from one on as "300-"`, text)
+	}
+	var p Pages
+	p.First, _ = strconv.Atoi(m[1])
+	if p.Last, _ = strconv.Atoi(m[3]); m[2] == "" {
+		p.Last = p.First
+	}
+	if p.Last > 0 && p.Last < p.First {
+		return Pages{}, fmt.Errorf("%q ends before it begins", text)
+	}
+	return p, nil
+}
 
 // An engine is PDFium, loaded for the first PDF.
 type engine struct {
@@ -95,8 +125,8 @@ func (e *engine) close() {
 	pool.Close()
 }
 
-// read turns a PDF into a page, up to as many of its pages as most says unless that is 0.
-func (e *engine) read(ctx context.Context, body []byte, most int, p *page) error {
+// read turns a PDF into a page.
+func (e *engine) read(ctx context.Context, body []byte, o Options, p *page) error {
 	pool, turns, err := e.load()
 	if err != nil {
 		return err
@@ -133,7 +163,7 @@ func (e *engine) read(ctx context.Context, body []byte, most int, p *page) error
 			f.Close()
 		}
 	}()
-	err = readPDF(ctx, f, body, most, p)
+	err = readPDF(ctx, f, body, o, p)
 	if memory.short {
 		// PDFium has ended, or gone on without what it had no room for.
 		return failure.New(failure.TooLarge, "the PDF document needs more than %d MB of memory to be read", pdfMemory>>20)
@@ -141,7 +171,7 @@ func (e *engine) read(ctx context.Context, body []byte, most int, p *page) error
 	return err
 }
 
-func readPDF(ctx context.Context, f pdfium.Pdfium, body []byte, most int, p *page) error {
+func readPDF(ctx context.Context, f pdfium.Pdfium, body []byte, o Options, p *page) error {
 	doc, err := f.OpenDocument(&requests.OpenDocument{File: &body})
 	if errors.Is(err, pdferrors.ErrPassword) || errors.Is(err, pdferrors.ErrSecurity) {
 		return protected(PDF)
@@ -153,25 +183,29 @@ func readPDF(ctx context.Context, f pdfium.Pdfium, body []byte, most int, p *pag
 	if err != nil {
 		return err
 	}
-	last := count.PageCount
-	if most > 0 {
-		last = min(last, most)
+	p.pages = count.PageCount
+	first, last := max(o.Pages.First, 1), p.pages
+	if o.Pages.Last > 0 {
+		last = min(last, o.Pages.Last)
 	}
-	if last > pdfPages {
-		return failure.New(failure.TooLarge, "the PDF document has %d pages, more than %d", last, pdfPages)
+	switch {
+	case p.pages > 0 && first > p.pages:
+		return failure.New(failure.Empty, "the PDF document has %d pages, and no page %d", p.pages, first)
+	case last-first >= pdfPages:
+		return failure.New(failure.TooLarge, "the PDF document has %d pages, and more than %d are not read at a time", p.pages, pdfPages)
 	}
 	if title, err := f.FPDF_GetMetaText(&requests.FPDF_GetMetaText{Document: doc.Document, Tag: "Title"}); err == nil {
 		p.title = title.Value
 	}
 	var pages [][]piece
 	said, pieces := content.NewBudget(ctx, content.MaxHTML), 0
-	for i := range last {
-		loaded, err := f.FPDF_LoadPage(&requests.FPDF_LoadPage{Document: doc.Document, Index: i})
+	for number := first; number <= last; number++ {
+		loaded, err := f.FPDF_LoadPage(&requests.FPDF_LoadPage{Document: doc.Document, Index: number - 1})
 		if err != nil {
 			return err
 		}
 		at := requests.Page{ByReference: &loaded.Page}
-		if err := countLetters(f, at, i+1); err != nil {
+		if err := countLetters(f, at, number); err != nil {
 			return err
 		}
 		text, err := f.GetPageTextStructured(&requests.GetPageTextStructured{Page: at, Mode: requests.GetPageTextStructuredModeRects, CollectFontInformation: true})
@@ -189,7 +223,7 @@ func readPDF(ctx context.Context, f pdfium.Pdfium, body []byte, most int, p *pag
 		}
 		if len(letters.Chars) == 0 {
 			if shown, err := f.FPDFPage_CountObjects(&requests.FPDFPage_CountObjects{Page: at}); err == nil && shown.Count > 0 {
-				p.pictures = append(p.pictures, i+1)
+				p.pictures = append(p.pictures, number)
 			}
 		}
 		page := apart(ctx, lines, letters.Chars, pdfLinks(f, doc.Document, loaded.Page, said))
@@ -204,8 +238,7 @@ func readPDF(ctx context.Context, f pdfium.Pdfium, body []byte, most int, p *pag
 			return tooLarge("has more than %d pieces of text", content.MaxNodes)
 		}
 	}
-	write(pages, p)
-	p.pages = last
+	write(pages, first, o.Marks, p)
 	return nil
 }
 

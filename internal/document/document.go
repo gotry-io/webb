@@ -124,10 +124,16 @@ func packed(body []byte) Kind {
 // A Page is a document as an HTML page.
 type Page struct {
 	HTML  []byte
-	Pages int // that were read of a PDF
-	// Pictures are the pages of a PDF, counted from 1, that show something but hold no
-	// text.
+	Pages int // that a PDF has
+	// Pictures are the pages that were read of a PDF, counted from 1, that show something
+	// but hold no text.
 	Pictures []int
+}
+
+// Options say what is read of a PDF.
+type Options struct {
+	Pages Pages
+	Marks bool // it is said where each page begins
 }
 
 // A Reader turns documents into pages. It is safe for concurrent use.
@@ -138,9 +144,8 @@ type Reader struct {
 // Close lets go of what reading PDFs holds.
 func (r *Reader) Close() { r.pdf.close() }
 
-// Read turns a document into a page, a PDF up to as many pages as it may have unless
-// that is 0. What cannot be turned is a failure.
-func (r *Reader) Read(ctx context.Context, body []byte, kind Kind, pdfPages int) (*Page, error) {
+// Read turns a document into a page. What cannot be turned is a failure.
+func (r *Reader) Read(ctx context.Context, body []byte, kind Kind, o Options) (*Page, error) {
 	p := &page{Budget: content.NewBudget(ctx, content.MaxHTML), notes: &[]string{}}
 	var err error
 	if kind.Text() && len(body) > content.LargeBytes {
@@ -150,7 +155,7 @@ func (r *Reader) Read(ctx context.Context, body []byte, kind Kind, pdfPages int)
 	}
 	switch kind {
 	case PDF:
-		err = r.pdf.read(ctx, body, pdfPages, p)
+		err = r.pdf.read(ctx, body, o, p)
 	case Word:
 		err = word(ctx, body, p)
 	case Excel:

@@ -22,10 +22,14 @@ type heading struct {
 	text      string
 }
 
+// begins is what a PDF's Markdown has where a page begins.
+var begins = regexp.MustCompile(`<!-- page (\d+) -->`)
+
 var linked = regexp.MustCompile(`!?\[([^\]]*)\]\([^)]*\)`)
 
-// contents says which headings are in each part of a page, for whoever looks for one of
-// them. The highest come first where there is no room for all.
+// contents says which headings are in each part of a page, and which pages of a PDF, for
+// whoever looks for one of them. The highest headings come first where there is no room
+// for all.
 func contents(parts []string) string {
 	each := max(maxContents/len(parts), minContents)
 	var lines []string
@@ -60,7 +64,10 @@ func contents(parts []string) string {
 				break
 			}
 		}
-		if len(shown) == 0 {
+		where := fmt.Sprintf("Part %d", n+1)
+		if pages := begins.FindAllStringSubmatch(part, -1); pages != nil {
+			where += ", up to page " + pages[len(pages)-1][1]
+		} else if len(shown) == 0 {
 			continue
 		}
 		slices.SortFunc(shown, func(a, b heading) int { return cmp.Compare(a.at, b.at) })
@@ -71,7 +78,7 @@ func contents(parts []string) string {
 		if len(shown) < len(all) {
 			texts = append(texts, "…")
 		}
-		lines = append(lines, fmt.Sprintf("Part %d: %s", n+1, strings.Join(texts, "; ")))
+		lines = append(lines, strings.TrimSuffix(where+": "+strings.Join(texts, "; "), ": "))
 	}
 	return strings.Join(lines, "\n")
 }

@@ -67,6 +67,8 @@ func TestTheToolsAreListed(t *testing.T) {
 				continue
 			case about["type"] == "integer":
 				values = []any{about["minimum"], about["default"]}
+			case about["examples"] != nil:
+				values = about["examples"].([]any)
 			case values == nil:
 				values = []any{"p"}
 			}
@@ -366,7 +368,7 @@ func TestWrongArguments(t *testing.T) {
 		"none":                {"scrape", `{}`, "url: "},
 		"no arguments at all": {"scrape", ``, "url: "},
 		"a list":              {"scrape", `[1]`, "not a JSON object"},
-		"an unknown option":   {"scrape", `{"url":"example.com","headers":{"Cookie":"secret"}}`, `no option "headers"; scrape has url, formats, content, include, exclude, wait_for, part`},
+		"an unknown option":   {"scrape", `{"url":"example.com","headers":{"Cookie":"secret"}}`, `no option "headers"; scrape has url, formats, content, include, exclude, wait_for, pdf_pages, part`},
 		"a wrong type":        {"scrape", `{"url":"example.com","include":"main"}`, "include: this option takes a list"},
 		"a wrong value":       {"scrape", `{"url":"example.com","formats":["pdf"]}`, `no format "pdf"`},
 		"no address":          {"scrape", `{"url":"ftp://example.com"}`, "not an http or https address"},

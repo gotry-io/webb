@@ -147,6 +147,9 @@ func TestDocuments(t *testing.T) {
 		"/feed":       {"text/html", `<rss><channel><title>News</title><item><title>One</title><link>/1</link><description>&lt;p&gt;Text&lt;/p&gt;</description></item></channel></rss>`},
 		"/images.pdf": {"application/pdf", "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 9 9]>>endobj\ntrailer<</Root 1 0 R>>"},
 		"/broken.pdf": {"application/pdf", "%PDF-1.4"},
+		"/two.pdf": {"application/pdf", "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Count 2/Kids[3 0 R 4 0 R]/MediaBox[0 0 200 200]/Resources<</Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>>>endobj " +
+			"3 0 obj<</Type/Page/Parent 2 0 R/Contents 5 0 R>>endobj 4 0 obj<</Type/Page/Parent 2 0 R/Contents 6 0 R>>endobj " +
+			"5 0 obj<</Length 33>>stream\nBT /F 9 Tf 9 99 Td (One.) Tj ET  \nendstream endobj 6 0 obj<</Length 33>>stream\nBT /F 9 Tf 9 99 Td (Two.) Tj ET  \nendstream endobj\ntrailer<</Root 1 0 R>>"},
 	}
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", answers[r.URL.Path].contentType)
@@ -177,6 +180,15 @@ func TestDocuments(t *testing.T) {
 	}
 	if page.PDFPages != 1 || !strings.HasPrefix(page.Raw, "<!doctype html>") {
 		t.Errorf("PDF: got %+v", page)
+	}
+	for want, set := range map[string]func(*Options){
+		"One.\n\n<!-- page 2 -->\n\nTwo.": nil,
+		"<!-- page 2 -->\n\nTwo.":         func(o *Options) { o.PDFPages = "2" },
+		"One.\n\nTwo.":                    func(o *Options) { o.Lines = true },
+	} {
+		if page, err := readWith(t, r, s.URL+"/two.pdf", set); err != nil || page.Markdown != want || page.PDFPages != 2 {
+			t.Errorf("a PDF of two pages: got %+v, %v, want %q", page, err, want)
+		}
 	}
 	for path, want := range map[string]failure.Code{"/images.pdf": failure.Empty, "/broken.pdf": failure.UnsupportedType} {
 		_, err := readWith(t, r, s.URL+path, nil)
@@ -838,12 +850,12 @@ func options(text string) (Options, error) {
 func TestOptions(t *testing.T) {
 	o, err := options(`{"formats": ["markdown", "screenshot"], "full_page": true, "viewport": {"width": 800, "height": 600}, "content": "all",
 		"include": ["main"], "exclude": [".ad"], "include_lines": ["a"], "exclude_lines": ["/b/i"], "wait_for": "#content", "wait": "1.5s", "mobile": true, "headers": {"X-A": "1"}, "timeout": "30s",
-		"languages": ["de"], "insecure": true, "inline_images": true, "pdf_pages": 3, "browser": "always"}`)
+		"languages": ["de"], "insecure": true, "inline_images": true, "pdf_pages": "3-7", "browser": "always"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Join(o.Formats, " ") != "markdown screenshot" || !o.FullPage || o.Viewport.Width != 800 || o.Content != All || o.IncludeLines[0] != "a" || o.ExcludeLines[0] != "/b/i" || o.WaitFor != "#content" || o.Wait != 1500*time.Millisecond ||
-		!o.Mobile || o.Headers["X-A"] != "1" || o.Timeout != 30*time.Second || o.Languages[0] != "de" || !o.Insecure || !o.InlineImages || o.PDFPages != 3 || o.Browser != Always {
+		!o.Mobile || o.Headers["X-A"] != "1" || o.Timeout != 30*time.Second || o.Languages[0] != "de" || !o.Insecure || !o.InlineImages || o.PDFPages != "3-7" || o.Browser != Always {
 		t.Errorf("%+v", o)
 	}
 	if o, err := options(`{}`); err != nil || o.Formats[0] != Markdown || o.Content != Main || o.Timeout != time.Minute || o.Browser != Auto {
@@ -895,7 +907,7 @@ func TestOptions(t *testing.T) {
 		`{"viewport": {"width": 1}}`:                                  "viewport",
 		`{"full_page": true}`:                                         "full_page",
 		`{"headers": {"a b": "secret-value"}}`:                        "headers",
-		`{"pdf_pages": -1}`:                                           "pdf_pages",
+		`{"pdf_pages": "-1"}`:                                         "pdf_pages",
 		`{"browser": "sometimes"}`:                                    "browser",
 		`{"browser": "never", "mobile": true}`:                        "browser",
 

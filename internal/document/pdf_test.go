@@ -96,7 +96,7 @@ webb crawl</code></pre>
 }
 
 func TestPagesWithoutText(t *testing.T) {
-	p, err := reader.Read(t.Context(), pdfOf("", "", say("R", 11, 72, 700, "text"), "72 700 m 200 700 l S\n", ""), PDF, 0)
+	p, err := reader.Read(t.Context(), pdfOf("", "", say("R", 11, 72, 700, "text"), "72 700 m 200 700 l S\n", ""), PDF, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,26 +106,56 @@ func TestPagesWithoutText(t *testing.T) {
 	}
 }
 
-func TestTheFirstPagesOfAPDF(t *testing.T) {
-	long := pdfOf("", "", append([]string{say("R", 11, 72, 700, "one"), say("R", 11, 72, 700, "two"), say("R", 11, 72, 700, "three")}, make([]string, pdfPages)...)...)
-	p, err := reader.Read(t.Context(), long, PDF, 2)
-	if err != nil {
-		t.Fatal(err)
+func TestSomePagesOfAPDF(t *testing.T) {
+	long := pdfOf("", "", append([]string{say("R", 11, 72, 700, "One."), say("R", 11, 72, 700, "Two."), say("R", 11, 72, 700, "Three."), "72 700 m 200 700 l S\n"}, make([]string, pdfPages)...)...)
+	for text, want := range map[string]string{"1-2": "One.2Two.", "2": "2Two.", "2-3": "2Two.3Three.", "3-": "", "4": "", "5-6": ""} {
+		pages, err := PagesOf(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := reader.Read(t.Context(), long, PDF, Options{Pages: pages, Marks: true})
+		if text == "3-" {
+			if !failure.Is(err, failure.TooLarge) || !strings.Contains(err.Error(), "has 5004 pages, and more than 5000 are not read at a time") {
+				t.Errorf("%s: %v", text, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, got, _ := strings.Cut(string(p.HTML), "<body>\n")
+		got = strings.NewReplacer("<p>", "", "</p>\n", "", `<span role="doc-pagebreak" aria-label="`, "", `"></span>`, "", "</body></html>\n", "").Replace(got)
+		if p.Pages != 5004 || got != want || (text == "4") != slices.Equal(p.Pictures, []int{4}) {
+			t.Errorf("%s: got %q of %d pages, pictures %v", text, got, p.Pages, p.Pictures)
+		}
 	}
-	if p.Pages != 2 || !strings.Contains(string(p.HTML), "two") || strings.Contains(string(p.HTML), "three") {
-		t.Errorf("got %d pages: %s", p.Pages, p.HTML)
+	if _, err := reader.Read(t.Context(), pdfOf("", "", "", ""), PDF, Options{Pages: Pages{First: 3}}); !failure.Is(err, failure.Empty) || !strings.Contains(err.Error(), "has 2 pages, and no page 3") {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestPagesOf(t *testing.T) {
+	for text, want := range map[string]Pages{"": {}, "12": {12, 12}, "3-12": {3, 12}, "300-": {300, 0}, "7-7": {7, 7}} {
+		if got, err := PagesOf(text); err != nil || got != want {
+			t.Errorf("%q: got %v, %v", text, got, err)
+		}
+	}
+	for _, text := range []string{"0", "-3", "3-2", "all", "1,3", "1 - 3", "9999999999", "0-3"} {
+		if got, err := PagesOf(text); err == nil {
+			t.Errorf("%q: got %v", text, got)
+		}
 	}
 }
 
 func TestPDFsThatCannotBeRead(t *testing.T) {
 	locked := pdfOf("/ID[<00><00>]/Encrypt<</Filter/Standard/V 1/R 2/P -4/O<"+strings.Repeat("00", 32)+">/U<"+strings.Repeat("00", 32)+">>>", "", say("R", 11, 72, 700, "secret"))
 	fails(t, locked, "", failure.Refused, "the PDF document is protected by a password")
-	fails(t, pdfOf("", "", make([]string, pdfPages+1)...), "", failure.TooLarge, "has 5001 pages, more than 5000")
+	fails(t, pdfOf("", "", make([]string, pdfPages+1)...), "", failure.TooLarge, "has 5001 pages, and more than 5000 are not")
 }
 
 func TestAPDFEndsWithItsTime(t *testing.T) {
 	small := pdfOf("", "", say("R", 11, 72, 700, "small"))
-	if _, err := reader.Read(t.Context(), small, PDF, 0); err != nil {
+	if _, err := reader.Read(t.Context(), small, PDF, Options{}); err != nil {
 		t.Fatal(err)
 	}
 	long := pdfOf("", "", strings.Repeat(say("R", 11, 72, 700, "long"), 400_000))
@@ -133,7 +163,7 @@ func TestAPDFEndsWithItsTime(t *testing.T) {
 	defer cancel()
 	ended := make(chan error, 1)
 	go func() {
-		_, err := reader.Read(ctx, long, PDF, 0)
+		_, err := reader.Read(ctx, long, PDF, Options{})
 		ended <- err
 	}()
 	select {
@@ -145,7 +175,7 @@ func TestAPDFEndsWithItsTime(t *testing.T) {
 		t.Fatal("reading went on after its time")
 	}
 	// The next is read as if nothing had been.
-	if _, err := reader.Read(t.Context(), small, PDF, 0); err != nil {
+	if _, err := reader.Read(t.Context(), small, PDF, Options{}); err != nil {
 		t.Error(err)
 	}
 }
@@ -167,13 +197,13 @@ func TestARoomIsGivenWhole(t *testing.T) {
 
 func TestClosingWhileAPDFIsRead(t *testing.T) {
 	var r Reader
-	if _, err := r.Read(t.Context(), pdfOf("", "", say("R", 11, 72, 700, "small")), PDF, 0); err != nil {
+	if _, err := r.Read(t.Context(), pdfOf("", "", say("R", 11, 72, 700, "small")), PDF, Options{}); err != nil {
 		t.Fatal(err)
 	}
 	long := pdfOf("", "", strings.Repeat(say("R", 11, 72, 700, "long"), 400_000))
 	ended := make(chan error, 1)
 	go func() {
-		_, err := r.Read(t.Context(), long, PDF, 0)
+		_, err := r.Read(t.Context(), long, PDF, Options{})
 		ended <- err
 	}()
 	for len(r.pdf.turns) == 0 {
@@ -195,7 +225,7 @@ func TestPDFsAtOnce(t *testing.T) {
 	for i := range 3 * pdfsAtOnce {
 		wait.Go(func() {
 			said := fmt.Sprintf("document %d", i)
-			p, err := reader.Read(t.Context(), pdfOf("", "", say("R", 11, 72, 700, said)), PDF, 0)
+			p, err := reader.Read(t.Context(), pdfOf("", "", say("R", 11, 72, 700, said)), PDF, Options{})
 			if err != nil || !strings.Contains(string(p.HTML), "<p>"+said+"</p>") || p.Pages != 1 {
 				t.Errorf("%s: %v, %v", said, p, err)
 			}

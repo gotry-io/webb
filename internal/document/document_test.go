@@ -19,7 +19,7 @@ var reader Reader
 // readAll reads a document as Read does and returns what is in its body and its title.
 func readAll(t *testing.T, body []byte, contentType string) (title, inside string) {
 	t.Helper()
-	p, err := reader.Read(t.Context(), body, KindOf(body, contentType), 0)
+	p, err := reader.Read(t.Context(), body, KindOf(body, contentType), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func same(t *testing.T, got, want string) {
 
 func fails(t *testing.T, body []byte, contentType string, code failure.Code, says string) {
 	t.Helper()
-	_, err := reader.Read(t.Context(), body, KindOf(body, contentType), 0)
+	_, err := reader.Read(t.Context(), body, KindOf(body, contentType), Options{})
 	if f := failure.Of(err); f == nil || f.Code != code || !strings.Contains(err.Error(), says) {
 		t.Errorf("got %v, want %s that says %q", err, code, says)
 	}

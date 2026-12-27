@@ -334,8 +334,8 @@ func unframed(pages [][]row) [][]row {
 	return out
 }
 
-// write turns a PDF's pages into HTML.
-func write(pages [][]piece, p *page) {
+// write turns a PDF's pages into HTML, the first of them with its number in the document.
+func write(pages [][]piece, first int, marks bool, p *page) {
 	split := make([][]row, len(pages))
 	sizes := map[float64]int{}
 	for i := range pages {
@@ -357,9 +357,13 @@ func write(pages [][]piece, p *page) {
 	}
 	w := &writer{page: p, usual: commonest(sizes), pitch: cmp.Or(commonest(pitches), 1.2)}
 	w.learnHeadings(sizes)
-	for _, rows := range split {
+	for i, rows := range split {
+		if marks && first+i > 1 && len(rows) > 0 {
+			w.turned = first + i
+		}
 		w.write(rows)
 	}
+	w.turned = 0
 	w.end()
 	w.closeList()
 }
@@ -379,6 +383,8 @@ type writer struct {
 	above int    // the level of the last heading that is larger than the text
 	parts [6]int // the levels of the last numbered headings, by how deep their numbers are
 	line  []piece
+
+	turned int // the page that began since the last mark, 0 for none
 }
 
 // learnHeadings gives the sizes larger than the usual one their levels.
@@ -553,8 +559,18 @@ func (w *writer) start(kind string, r *row) {
 	w.open, w.left, w.right = kind, r.left, r.right
 }
 
+// mark says that a page began, where an element ends: what goes on from the page before
+// is read with that one. The element is the one that DPUB-ARIA has for it.
+func (w *writer) mark() {
+	if w.turned > 0 {
+		w.tag(`<span role="doc-pagebreak" aria-label="`, strconv.Itoa(w.turned), `"></span>`)
+		w.turned = 0
+	}
+}
+
 // end writes the open element.
 func (w *writer) end() {
+	defer w.mark()
 	if w.open == "" || len(w.line) == 0 {
 		w.closeList()
 		return
@@ -583,6 +599,10 @@ func (w *writer) end() {
 		}
 		w.tag("<li>")
 		w.inline(unmarked(line), true)
+		if w.turned > 0 {
+			w.tag(" ")
+			w.mark() // between two items it would end the list
+		}
 		w.tag("</li>\n")
 		return
 	default:

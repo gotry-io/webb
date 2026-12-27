@@ -225,6 +225,7 @@ The Markdown says what a reader of the page sees, as a person would write it dow
 | Something said twice, once to be seen (`aria-hidden`) and once to be heard beside it; a `title` that repeats the text of its link or image | It once |
 | Numbers that are raised or lowered | The characters for them, as in x², 10⁻³ and H₂O. As plain digits, 10⁶ would be 106 |
 | A table | A table, without the columns and the rows that hold nothing in any cell. One that says it is for presentation, holds a table or a displayed formula, or has one column then, lays out the page: its cells become blocks |
+| Where a [page of a PDF](documents.md#its-pages) begins | A comment with its number, `<!-- page 12 -->` |
 | `<` and `>` in a text | Themselves, escaped where Markdown would take them for a tag or a quotation |
 
 Formulas are written with dollar signs because GitHub, notebooks and most programs that show Markdown read them so, and language models write them so.

@@ -18,10 +18,38 @@ func set(size, x, y float64, text string) piece {
 }
 
 // laidOut is what is written of pages.
-func laidOut(pages ...[]piece) string {
+func laidOut(pages ...[]piece) string { return markedFrom(1, false, pages...) }
+
+// markedFrom is what is written of pages, the first of which has a number.
+func markedFrom(first int, marks bool, pages ...[]piece) string {
 	p := &page{Budget: content.NewBudget(context.Background(), content.MaxHTML)}
-	write(pages, p)
+	write(pages, first, marks, p)
 	return p.body.String()
+}
+
+func TestWherePagesBegin(t *testing.T) {
+	at := func(y float64, text string) piece { return set(10, 50, y, text) }
+	mark := func(number string) string { return `<span role="doc-pagebreak" aria-label="` + number + `"></span>` }
+	row := func(y float64) []piece {
+		return []piece{set(10, 50, y, "a"), set(10, 200, y, "b"), set(10, 400, y, "c")}
+	}
+	for _, c := range []struct {
+		name  string
+		first int
+		pages [][]piece
+		want  string
+	}{
+		{"between paragraphs", 1, [][]piece{{at(700, "One.")}, {at(700, "Two.")}}, "<p>One.</p>\n" + mark("2") + "<p>Two.</p>\n"},
+		{"in a paragraph", 1, [][]piece{{at(700, "It goes")}, {at(700, "on here."), at(600, "Two.")}}, "<p>It goes on here.</p>\n" + mark("2") + "<p>Two.</p>\n"},
+		{"in a paragraph over three", 1, [][]piece{{at(700, "It goes")}, {at(700, "on and")}, {at(700, "on."), at(600, "Two.")}}, "<p>It goes on and on.</p>\n" + mark("3") + "<p>Two.</p>\n"},
+		{"in a list", 1, [][]piece{{at(700, "1. one"), at(680, "2. two")}, {at(700, "3. three")}}, `<ol start="1"><li>one</li>` + "\n<li>two " + mark("2") + "</li>\n<li>three</li>\n</ol>\n"},
+		{"in a table", 1, [][]piece{append(row(700), row(680)...), append(row(700), row(680)...)}, "<table><tr><th>a</th><th>b</th><th>c</th></tr>\n<tr><td>a</td><td>b</td><td>c</td></tr>\n</table>\n" +
+			mark("2") + "<table><tr><th>a</th><th>b</th><th>c</th></tr>\n<tr><td>a</td><td>b</td><td>c</td></tr>\n</table>\n"},
+		{"without a text", 1, [][]piece{{at(700, "One.")}, nil, {at(700, "Three.")}, nil}, "<p>One.</p>\n" + mark("3") + "<p>Three.</p>\n"},
+		{"in the middle of a document", 7, [][]piece{{at(700, "One.")}, {at(700, "Two.")}}, mark("7") + "<p>One.</p>\n" + mark("8") + "<p>Two.</p>\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) { same(t, markedFrom(c.first, true, c.pages...), c.want) })
+	}
 }
 
 func TestColumnsOfText(t *testing.T) {

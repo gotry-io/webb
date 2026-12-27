@@ -1769,10 +1769,10 @@
             "description": "Keep in the Markdown the images whose data the page itself holds"
           },
           "pdf_pages": {
-            "type": "integer",
-            "minimum": 0,
-            "default": 0,
-            "description": "Read only so many pages of a PDF, from the first. 0 is for all of them"
+            "type": "string",
+            "default": "",
+            "description": "Read only these [pages](https://github.com/gotry-io/webb/blob/main/docs/design/documents.md#its-pages) of a PDF, counted from 1: `\"12\"`, `\"3-12\"`, or `\"300-\"` for all from one on. Without it all are read",
+            "examples": ["3-12"]
           },
           "body": {
             "type": "string",
@@ -1998,7 +1998,7 @@
           "canonical_url": {"type": "string", "description": "The address the page says is its own"},
           "published": {"type": "string", "description": "When the page says it was published, in its own writing"},
           "modified": {"type": "string", "description": "When the page says it was modified, in its own writing"},
-          "pdf_pages": {"type": "integer", "description": "How many pages of a PDF were read"},
+          "pdf_pages": {"type": "integer", "description": "How many pages a PDF has"},
           "markdown": {"type": "string", "description": "The content as GitHub-flavored Markdown, with absolute links"},
           "html": {"type": "string", "description": "The content as HTML, without scripts and styles, with absolute links"},
           "raw": {"type": "string", "description": "The page as it was sent, or as Chromium rendered it"},

@@ -128,7 +128,7 @@ func (r *reading) outline() {
 		return
 	}
 	if in := contents(r.parts); in != "" {
-		in = "\nThe headings in each part, … where there are more:\n" + between("contents", r.mark, in) + "\n"
+		in = "\nWhat is in each part, … where there are more headings:\n" + between("contents", r.mark, in) + "\n"
 		r.parts[0] = in + r.parts[0]
 		r.size.Add(int64(len(in)))
 	}

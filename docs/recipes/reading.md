@@ -55,7 +55,7 @@ Prices include VAT. A parcel is delivered within three working days.
 …
 ```
 
-Word, Excel, PowerPoint, OpenDocument and RTF files, e-books and CSV are read the same way. A PDF of scanned pages holds no text, and fails as `empty`. [What becomes of each kind](../design/documents.md).
+Word, Excel, PowerPoint, OpenDocument and RTF files, e-books and CSV are read the same way. Where a page of a PDF begins stands in a comment, such as `<!-- page 12 -->`, and `--pdf-pages 3-12` reads only some of them. A PDF of scanned pages holds no text, and fails as `empty`. [What becomes of each kind](../design/documents.md).
 
 ## A list as a table
 

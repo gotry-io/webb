@@ -36,7 +36,7 @@ Three for pages, with the API's names for the operations and their options. Five
 
 | Tool | Does | Options |
 |---|---|---|
-| `scrape` | Reads a page or a document | `url`, `formats`, `content`, `include`, `exclude`, `wait_for`, `part` |
+| `scrape` | Reads a page or a document | `url`, `formats`, `content`, `include`, `exclude`, `wait_for`, `pdf_pages`, `part` |
 | `map` | Lists a site's addresses | `url`, `search`, `scope`, `limit`, `part` |
 | `crawl` | Reads part of a site, page after page | `url`, `limit`, `scope`, `include_paths`, `exclude_paths`, `max_depth`, `part` |
 
@@ -78,7 +78,7 @@ An answer holds up to 30,000 bytes of text, which is 7,500 to 10,000 tokens in m
 What is longer comes in parts, and nothing is cut without a word:
 
 - Each part says which it is, how many there are, and how to get the next: the same call with `part`, which names the reading and the number of the part in it. So the assistant can ask for any of them.
-- **The first part of a page or a document says which headings are in each,** in up to 3,000 bytes, so that an assistant finds a chapter of a book or a section of a manual without the parts before it. Where there is no room for all, the highest of each part stand there.
+- **The first part of a page or a document says which headings are in each,** and up to which page of a PDF it goes, in about 3,000 bytes, so that an assistant finds a chapter of a book or a section of a manual without the parts before it. Where there is no room for all, the highest of each part stand there.
 - **All parts are of one reading.** A call without `part` reads the page, and webb holds the text. Two assistants that ask for the same page have a reading each, and neither gets a part of the other's: what a later part is of is said by the call, as [the protocol wants it](https://modelcontextprotocol.io/specification/2026-07-28/basic/index.md#statelessness), and not concluded from who asks.
 - **It is held** for an hour after it was last asked for, among at most 100 readings and 32 MB of text. The one that was not asked for the longest makes room for a new one. When webb holds it no longer, or was started again, asking for a later part is an error that says to begin again. An answer that came whole is not held.
 - The other options are repeated as they were. A part with other options than its reading's is refused, or an option that was changed would do nothing without a word.

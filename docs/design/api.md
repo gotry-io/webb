@@ -142,7 +142,7 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
 | `full_page` | `false` | Take the [screenshot](screenshots.md#taking-one) of the whole page, up to 20,000 pixels high, and not of the window |
 | `consent_banners` | `false` | Read the page with its [consent banner](consent.md), which is left out of it otherwise |
 | `inline_images` | `false` | Keep in the Markdown the images whose data the page itself holds |
-| `pdf_pages` | `0`: all | Read only so many pages of a PDF, from the first |
+| `pdf_pages` | all | Read only these [pages](documents.md#its-pages) of a PDF, counted from 1: `"12"`, `"3-12"`, or `"300-"` for all from one on |
 | `body` | | What to send with the request, which it makes [a POST](reading.md#forms-and-search-apis): a form's fields, as in `q=lamp&sort=price`, or JSON. Only for what may be sent again and again, such as a search, and never an order or a message: a monitor sends it with every check |
 | `method` | | `"POST"` without a `body`. A request with one is a POST, and one that names neither a GET |
 | `headers` | | Headers to send with the page's request |
@@ -160,7 +160,7 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
 | `session` | The [session](sessions.md#whose-page-it-is) it was read with, whose user's page it is |
 | `title`, `description`, `language`, `author`, `site_name`, `image`, `canonical_url` | What the page says about itself, if it does |
 | `published`, `modified` | When the page says it was, in the page's own writing |
-| `pdf_pages` | How many pages of a PDF were read |
+| `pdf_pages` | How many pages a PDF has |
 | `markdown`, `html`, `raw`, `links`, `screenshot` | The formats asked for. A screenshot is a PNG as a `data:` address |
 | `product` | The page's [product](products.md): its `name`, `price`, `price_to`, `currency` and `availability`, as far as the page says them |
 | `fields` | The values asked for, by name. One that the page does not have is `null` |

@@ -367,7 +367,7 @@ func (c *call) page(more ...func(*scrape.Options) error) func() (scrape.Options,
 	f.BoolVar(&o.FullPage, "full-page", false, "take the screenshot of the whole page, not of the window")
 	f.BoolVar(&o.Banners, "consent-banners", false, "read the page with its consent banner, which is left out of it otherwise")
 	f.BoolVar(&o.InlineImages, "inline-images", false, "keep in the Markdown the images whose data the page itself holds")
-	f.IntVar(&o.PDFPages, "pdf-pages", 0, "read only this `number` of pages of a PDF")
+	f.StringVar(&o.PDFPages, "pdf-pages", "", "read only these `pages` of a PDF, as in 12, 3-12 or 300-")
 	f.Var((*whole)(&o.Body), "body", "ask with POST and send this `text`, a form's fields as in \"q=lamp&sort=price\" or JSON; @file sends a file. Only for what may be sent again and again, such as a search: a monitor sends it with every check")
 	f.StringVar(&o.Method, "method", "", "ask with this `method`: POST, without a body")
 	f.Var(&headers, "headers", "send a `\"Name: value\"`; may be repeated, and @file gives one a line")

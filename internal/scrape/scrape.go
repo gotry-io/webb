@@ -35,7 +35,7 @@ type Document struct {
 	ContentType string    `json:"content_type,omitempty"`
 	ReadAt      time.Time `json:"read_at"`
 	content.Metadata
-	PDFPages   int      `json:"pdf_pages,omitempty"` // that were read
+	PDFPages   int      `json:"pdf_pages,omitempty"` // that a PDF has
 	Markdown   string   `json:"markdown,omitempty"`
 	HTML       string   `json:"html,omitempty"`
 	Raw        string   `json:"raw,omitempty"`
@@ -480,7 +480,7 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 	kind := document.KindOf(body, contentType)
 	var unmade error // why the document is no page
 	if kind != "" {
-		p, err := r.documents.Read(ctx, body, kind, o.PDFPages)
+		p, err := r.documents.Read(ctx, body, kind, document.Options{Pages: o.pages, Marks: !o.Lines})
 		f := failure.Of(err)
 		switch {
 		case err == nil:
