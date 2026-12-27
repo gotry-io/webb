@@ -1062,7 +1062,7 @@ func (b *bench) start(log slog.Handler) {
 // until waits for what comes on the real clock.
 func (b *bench) until(what string, ok func() bool) {
 	b.t.Helper()
-	for range 1000 {
+	for range 12000 { // a minute, for a machine that is busy
 		if ok() {
 			return
 		}

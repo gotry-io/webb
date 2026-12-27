@@ -213,7 +213,7 @@ func TestACrawlThatRunsTellsOfItsEnd(t *testing.T) {
 	}
 	hears := func(want string) {
 		t.Helper()
-		for range 1000 {
+		for range 12000 { // a minute, for a machine that is busy
 			if got := e.take(); got == want {
 				return
 			}

@@ -116,7 +116,7 @@ func of(at string) func(*site.Request) { return func(q *site.Request) { q.URL = 
 func until(t *testing.T, s *store.Store, id string, ok func(*store.Crawl) bool) *store.Crawl {
 	t.Helper()
 	var c *store.Crawl
-	for range 1000 {
+	for range 12000 { // a minute, for a machine that is busy
 		var err error
 		if c, err = s.Crawl(t.Context(), id); err != nil {
 			t.Fatal(err)

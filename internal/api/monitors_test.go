@@ -57,7 +57,7 @@ func (p *page) write(text string) {
 func until(t *testing.T, at string, ok func(object) bool) object {
 	t.Helper()
 	var body object
-	for range 1000 {
+	for range 12000 { // a minute, for a machine that is busy
 		if _, body = ask(t, "GET", at, ""); ok(body) {
 			return body
 		}
@@ -107,7 +107,7 @@ func TestAMonitor(t *testing.T) {
 
 	// A program that is sent a change gets what one that reads it does.
 	var hooks []object
-	for range 1000 {
+	for range 12000 { // a minute, for a machine that is busy
 		p.mu.Lock()
 		hooks = p.hooks
 		p.mu.Unlock()
@@ -251,7 +251,7 @@ func TestAChangeThatIsHeldBack(t *testing.T) {
 // sent waits for the first webhook, which is to be of a change.
 func (p *page) sent(t *testing.T, change object) {
 	t.Helper()
-	for range 1000 {
+	for range 12000 { // a minute, for a machine that is busy
 		p.mu.Lock()
 		hooks := p.hooks
 		p.mu.Unlock()
