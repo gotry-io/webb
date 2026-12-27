@@ -147,7 +147,7 @@ gives `{"version": "2.1", "month": "December 2026", "text": "Version 2.1 Exports
 - **`section`, of the entries:** an entry is the element that matches and all that follows it, up to the next one that matches. A heading, or an element that holds one, also ends before a heading of a higher level, so that the last version of November does not go on into October. The last entry ends with the element that all of them are in, before the page's footer. Fields are looked for in the whole of it, and one without a selector is its text.
 - **`above`, of a field:** the value is not in the entry but over it: of the last element that matches among those that begin before the entry. It is the day over a list of changes, the department over its job offers, the row that names a group within a table, or an attribute of an element around the entry. It works for entries of any kind that are elements, so a day's items are entries as well: `{"selector": "main li", "fields": {"day": {"selector": "h3", "above": true}, "text": ""}}`. An entry above which there is none has `null`.
 
-Neither is for JSON, where a path leads to what an entry holds.
+`section` is not for JSON, and [`above` is](#json).
 
 ### Lists that need no rule
 
@@ -180,6 +180,7 @@ For a response that is JSON, whatever type the server names, `path` stands where
 - An empty `path` is the whole document. A dot, a star or a backslash that belongs to a name has a backslash before it: `models.v1\.5.price`, which JSON writes as `"models.v1\\.5.price"`.
 - A value is given as the JSON has it: a text, a number, a list or an object. `null` and an empty text are nothing.
 - The entries are the items of the list that `path` leads to. What it leads to that is no list is an entry itself, since many sources write a list of one that way. A path that leads nowhere fails as `empty` even with `allow_empty`: an empty list is still there.
+- **`above`, of a field:** the value is not in the entry but around it, in the nearest object that has something at `path`. A price list that names its models by their makers, `{"acme": {"name": "Acme", "models": {"m1": {"price": 2}}}}`, has the entries `*.models.*` with the field `{"path": "name", "above": true}`.
 
 ### JSON within a page
 

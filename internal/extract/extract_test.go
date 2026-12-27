@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gotry-io/webb/internal/failure"
 )
@@ -249,6 +250,34 @@ func TestJSON(t *testing.T) {
 	got, _, err := take(t, rules(t, `{"entries": {"path": "data.items", "key": "id", `+fields+`}}`), doc, jsonDoc)
 	if err != nil || strings.Join(got.Keys, " ") != "9007199254740993 2" {
 		t.Errorf("keys that are numbers: got %+v, %v", got, err)
+	}
+}
+
+func TestAFieldStandsAroundItsEntryInJSON(t *testing.T) {
+	const doc = `{"id": "list", "date": "2026-12", "north": {"id": "n", "name": "North", "models": {"a": {"id": "a1"}, "b": {"id": "b1", "name": "B"}}},
+		"south": {"id": "s", "name": null, "models": {"c": {"id": "c1"}}, "groups": [{"title": "G", "items": [{"id": "x"}, {"id": "y"}]}]}}`
+	gives(t, "of the nearest that has it", `{"entries": {"path": "*.models.*", "key": ["of", "id"], "fields": {"id": {"path": "id"}, "of": {"path": "id", "above": true}, "name": {"path": "name", "above": true}, "month": {"path": "date", "above": true, "match": "/\\d+$/"}}}}`, doc, jsonDoc,
+		`{"entries":[{"id":"a1","month":"12","name":"North","of":"n"},{"id":"b1","month":"12","name":"North","of":"n"},{"id":"c1","month":"12","name":null,"of":"s"}]}`)
+	gives(t, "of a list's items", `{"entries": {"path": "*.groups.*.items", "fields": {"id": {"path": "id"}, "group": {"path": "title", "above": true}, "of": {"path": "id", "above": true}}}}`, doc, jsonDoc,
+		`{"entries":[{"group":"G","id":"x","of":"s"},{"group":"G","id":"y","of":"s"}]}`)
+	gives(t, "within a page", `{"entries": {"selector": "script", "path": "*.items", "fields": {"id": {"path": "id"}, "group": {"path": "title", "above": true}}}}`,
+		`<script type="application/json">[{"title": "G", "items": [{"id": 1}]}]</script><script type="application/json">[{"items": [{"id": 2}]}]</script>`, htmlDoc,
+		`{"entries":[{"group":"G","id":1},{"group":null,"id":2}]}`)
+	refuses(t, "one that is required", `{"entries": {"path": "north.models.*", "fields": {"id": {"path": "id"}, "by": {"path": "by", "above": true, "required": true}}}}`, doc, jsonDoc, failure.Empty, "entry 1 of the list: by is required")
+
+	// What stands around many entries is looked at once.
+	var many strings.Builder
+	many.WriteString(`{"items": [{"id": 0}`)
+	for i := range 90_000 {
+		fmt.Fprintf(&many, `, {"id": %d}`, i+1)
+	}
+	many.WriteString(`], "name": "All"}`)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	response := Response{Body: []byte(many.String()), Type: jsonDoc}
+	got, err := rules(t, `{"entries": {"path": "items", "fields": {"id": {"path": "id"}, "of": {"path": "name", "above": true}, "by": {"path": "by", "above": true}}}}`).Of(ctx, response, response, address)
+	if err != nil || len(got.Entries) != 90_001 || string(got.Entries[90_000]["of"]) != `"All"` {
+		t.Errorf("many entries in one list: %v", err)
 	}
 }
 

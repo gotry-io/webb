@@ -72,7 +72,8 @@ func TestRulesOfHeadingsAreForElements(t *testing.T) {
 	for rule, says := range map[string]string{
 		`{"fields": {"a": {"selector": "h2", "above": true}}}`:                                          "fields.a: above",
 		`{"entries": {"selector": "li", "fields": {"a": {"above": true}}}}`:                             "entries.fields.a: above",
-		`{"entries": {"path": "a", "fields": {"a": {"path": "b", "above": true}}}}`:                     "entries.fields.a: above",
+		`{"entries": {"path": "a", "fields": {"a": {"path": "", "above": true}}}}`:                      "entries.fields.a: above",
+		`{"fields": {"a": {"path": "b", "above": true}}}`:                                               "fields.a: above",
 		`{"entries": {"path": "a", "section": true, "fields": {"a": {"path": "b"}}}}`:                   "entries.section",
 		`{"entries": {"selector": "#a", "path": "a", "section": true, "fields": {"a": {"path": "b"}}}}`: "entries.section",
 		`{"entries": {"section": true}}`:                                                                "entries.section",

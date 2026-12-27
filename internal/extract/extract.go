@@ -151,9 +151,17 @@ type missed struct{ pattern, text string }
 type place struct {
 	node *html.Node
 	json jsontext.Value
+	in   *enclosure // what is around the JSON of an entry
 	// A section is the element and these behind it, and the element itself may match too.
 	section   bool
 	following []*html.Node
+}
+
+// An enclosure is a value of JSON that a path led through.
+type enclosure struct {
+	json jsontext.Value
+	in   *enclosure
+	held map[string]jsontext.Value // of the fields that were looked for here, nil for none
 }
 
 // whole is the response as rules look at it.
@@ -314,17 +322,24 @@ func (r *reading) every(in place, f field) (jsontext.Value, error) {
 // values that a path leads to, and otherwise that of each element, nil for one that holds
 // nothing.
 func (r *reading) find(in place, f field, visit func(jsontext.Value) (more bool)) error {
-	leads := func(v jsontext.Value) (bool, error) {
+	leads := func(v jsontext.Value, _ *enclosure) (bool, error) {
 		v, err := clean(v)
 		return err == nil && visit(v), err
 	}
-	if in.node == nil {
-		_, err := r.walk(in.json, f.path, leads)
+	switch {
+	case in.node == nil && f.above:
+		v, err := r.outer(in.in, f)
+		if v != nil {
+			visit(v)
+		}
+		return err
+	case in.node == nil:
+		_, err := r.walk(in.json, f.path, nil, leads)
 		return err
 	}
 	look := func(n *html.Node) (bool, error) {
 		if f.path != nil {
-			return r.walk(held(n, f.attribute), f.path, leads)
+			return r.walk(held(n, f.attribute), f.path, nil, leads)
 		}
 		text := attribute(n, f.attribute)
 		switch {
@@ -348,6 +363,32 @@ func (r *reading) find(in place, f field, visit func(jsontext.Value) (more bool)
 		return err
 	}
 	return r.within(in, f.selector, look)
+}
+
+// outer is what a field's path leads to in the nearest value around an entry that has
+// something there, nil for none.
+func (r *reading) outer(in *enclosure, f field) (jsontext.Value, error) {
+	for ; in != nil; in = in.in {
+		v, known := in.held[f.name]
+		if !known {
+			_, err := r.walk(in.json, f.path, nil, func(found jsontext.Value, _ *enclosure) (bool, error) {
+				var err error
+				v, err = clean(found)
+				return err == nil && v == nil, err
+			})
+			if err != nil {
+				return nil, err
+			}
+			if in.held == nil {
+				in.held = map[string]jsontext.Value{}
+			}
+			in.held[f.name] = v
+		}
+		if v != nil {
+			return v, nil
+		}
+	}
+	return nil, nil
 }
 
 // within visits the elements of a place that a selector matches, as each does.
@@ -514,22 +555,23 @@ func strict(v jsontext.Value) (jsontext.Value, error) {
 	return bytes.TrimSpace(out.Bytes()), err
 }
 
-// walk visits the values a path leads to in JSON, in its order, until visit wants no
-// more of them. It reports whether more are wanted.
-func (r *reading) walk(v jsontext.Value, p path, visit func(jsontext.Value) (more bool, err error)) (bool, error) {
+// walk visits the values a path leads to in JSON, in its order and each with what it is in,
+// until visit wants no more of them. It reports whether more are wanted.
+func (r *reading) walk(v jsontext.Value, p path, in *enclosure, visit func(jsontext.Value, *enclosure) (more bool, err error)) (bool, error) {
 	if v == nil {
 		return true, nil
 	}
 	if len(p) == 0 {
-		return visit(v)
+		return visit(v, in)
 	}
+	in = &enclosure{json: v, in: in}
 	var last jsontext.Value
 	more := true
 	err := r.members(v, func(name string, at int, member jsontext.Value) (bool, error) {
 		switch {
 		case p[0].any:
 			var err error
-			more, err = r.walk(member, p[1:], visit)
+			more, err = r.walk(member, p[1:], in, visit)
 			return more, err
 		case at >= 0:
 			if at != p[0].at {
@@ -545,7 +587,7 @@ func (r *reading) walk(v jsontext.Value, p path, visit func(jsontext.Value) (mor
 	if err != nil || last == nil {
 		return more, err
 	}
-	return r.walk(last, p[1:], visit)
+	return r.walk(last, p[1:], in, visit)
 }
 
 // members visits what a list or an object holds, with its position or with its name and
@@ -613,22 +655,22 @@ func (r *reading) ruled(e *entries) error {
 		return r.each(in.node, e.selector, func(n *html.Node) (bool, error) { return true, add(place{node: n}) })
 	}
 	led := false // to something, a null or an empty list too
-	items := func(v jsontext.Value) (bool, error) {
+	items := func(v jsontext.Value, in *enclosure) (bool, error) {
 		led = true
 		switch v.Kind() {
 		case 'n':
 			return true, nil
 		case '[':
 			return true, r.members(v, func(_ string, _ int, item jsontext.Value) (bool, error) {
-				return true, add(place{json: item})
+				return true, add(place{json: item, in: in})
 			})
 		}
-		return true, add(place{json: v})
+		return true, add(place{json: v, in: in})
 	}
 	if e.selector == nil {
-		_, err = r.walk(in.json, e.path, items)
+		_, err = r.walk(in.json, e.path, nil, items)
 	} else {
-		err = r.each(in.node, e.selector, func(n *html.Node) (bool, error) { return r.walk(held(n, ""), e.path, items) })
+		err = r.each(in.node, e.selector, func(n *html.Node) (bool, error) { return r.walk(held(n, ""), e.path, nil, items) })
 	}
 	if err == nil && !led {
 		return failure.New(failure.Empty, "the path of the entries leads nowhere: the response has another form, or the rule is wrong")

@@ -153,7 +153,7 @@ type field struct {
 	attribute string
 	path      path             // nil for the text or the attribute as it is
 	match     *pattern.Pattern // nil for all of it
-	above     bool             // it is over the entry, and has a selector
+	above     bool             // it is over the entry, and has a selector, or a path in JSON
 	all       bool             // it is the list of all there are, and has a selector or a path
 	required  bool
 }
@@ -269,12 +269,12 @@ func compile(option string, rules map[string]Field, in holder) ([]field, error) 
 		switch {
 		case name == "":
 			return nil, invalid("%s: a field needs a name", option)
-		case rule.Above && in != inElement:
-			return nil, invalid("%s: above is for the fields of entries that are elements", at)
-		case rule.Above && rule.Selector == "":
-			return nil, invalid("%s: above needs a selector, which says what stands over the entry", at)
+		case rule.Above && in == inPage:
+			return nil, invalid("%s: above is for the fields of entries", at)
+		case rule.Above && rule.Selector == "" && (in == inElement || rule.Path == nil || *rule.Path == ""):
+			return nil, invalid("%s: above needs a selector, or a path in JSON, which says what stands over the entry", at)
 		case rule.All && rule.Above:
-			return nil, invalid("%s: above is the one element nearest over the entry, and all are many", at)
+			return nil, invalid("%s: above is the one value nearest over the entry, and all are many", at)
 		case rule.All && rule.Selector == "" && rule.Path == nil:
 			return nil, invalid("%s: all needs a selector or a path that can lead to more than one value", at)
 		case in == inJSON && (rule.Path == nil || rule.Selector != "" || rule.Attribute != ""):

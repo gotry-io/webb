@@ -1921,7 +1921,7 @@
               "above": {
                 "type": "boolean",
                 "default": false,
-                "description": "Of an entry's field: look [over the entry](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#lists-made-of-headings) and not in it, for the last element that matches among those that begin before it, such as the heading with the day"
+                "description": "Of an entry's field: look [over the entry](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#lists-made-of-headings) and not in it, for the last element that matches among those that begin before it, such as the heading with the day. Of an entry that is JSON: look in what is around it, for the nearest object that has something at `path`"
               },
               "all": {
                 "type": "boolean",
