@@ -51,7 +51,7 @@ In two ways. Neither is a list of sites.
 **By what it is.** Other sites build it themselves. webb takes an element for a banner of the site's own when all of this is so:
 
 1. it stays over the page while that is scrolled (`position: fixed` or `sticky`), or is an open `dialog`;
-2. its own name, or that of an element right around it or of the only one within it, speaks of it: its `id`, `class` or `aria-label` has `cookie`, `consent`, `privacy`, `gdpr`, `dsgvo` or `rgpd` in it;
+2. its own name, or that of an element right around it or of the only one within it, speaks of it: its `id`, `class` or `aria-label` has `cookie`, `consent`, `privacy`, `gdpr`, `dsgvo` or `rgpd` in it. Or the name of a button in it says that it answers such a question, as `AcceptCookies` does;
 3. its text mentions cookies, by the word that its language has for them;
 4. it has a button, or a link that leads nowhere and is about accepting or refusing, and a word or a link about either or about a policy;
 5. it holds nothing that is a part of the page itself: no `main`, no `article`, no navigation, no search, no password, no video.
@@ -63,7 +63,7 @@ What is hidden by its style counts too, so that a page whose banner comes on som
 Leaving out something else is worse than a banner that stays. So what stays is:
 
 - **a banner in the page's flow** that has no platform's name, such as the one at the top of a government's site: it covers nothing;
-- **a banner without a telling name:** one whose classes only say how it looks;
+- **a banner without a telling name:** one whose classes, and those of its buttons, only say how it looks;
 - **every other thing that lies over a page:** a login, the question for an age or a country, a newsletter, an offer to use the app, a notice that the terms have changed, a warning. Nothing in their form tells an advertisement from what matters. For one that is in the way there are `exclude` and an [action](actions.md) that closes it.
 
 A "pay or consent" wall is a banner like any other: webb shows what the site sent with it. Where the article is not there, the text says so by what it is lacking, and webb gets no further.

@@ -34,6 +34,7 @@ func TestWhatAConsentBannerIs(t *testing.T) {
 		"/shadowed": {`<div id="at"><i></i><div style="position:fixed;top:0"></div></div><script>
 			document.querySelector("#at div").attachShadow({mode: "open"}).innerHTML = '<div id="consent-layer">` + asks + `</div>'</script>`, "#consent-layer"},
 		"/nameless": {`<div class="page"><div style="position:fixed;top:0"><section aria-label="Cookies">` + asks + `</section></div><p>More of the page.</p></div>`, "div"},
+		"/button":   {`<div class="layer show" style="position:fixed;inset:0">We use cookies. <a href="/privacy">More</a><button id="AcceptCookies">All</button></div>`, "div.layer.show"},
 		"/modal":    {`<dialog class="cookies">` + asks + `</dialog><script>document.querySelector("dialog").showModal()</script>`, "dialog.cookies"},
 		"/unseen":   {`<div id="cookies" style="position:fixed;display:none">` + asks + `</div>`, ""},
 	}
@@ -48,6 +49,8 @@ func TestWhatAConsentBannerIs(t *testing.T) {
 		"/contents":   `<div class="cookies-guide" style="position:sticky;top:0"><div role="navigation">Setting cookies, Privacy</div><button>Fold</button></div>`,
 		"/toc":        `<div class="cookies-toc" style="position:sticky;top:0"><a href="#what">What cookies are</a> <a href="#policy">A policy for them</a></div>`,
 		"/unnamed":    `<div class="fixed bottom-0" style="position:fixed;bottom:0">` + asks + `</div>`,
+		"/settings":   `<footer class="legal" style="position:sticky;bottom:0">How we use cookies: <a href="/privacy">Privacy</a> <button id="cookie-settings">Settings</button></footer>`,
+		"/bargain":    `<div class="offer" style="position:fixed;bottom:0">Cookies for a tenth less! <a href="/policy">Delivery</a><button id="accept-offer">Take it</button></div>`,
 		"/unanswered": `<div class="cookie-count" style="position:fixed;bottom:0">Your basket has 3 cookies.</div>`,
 	}
 	all := map[string]string{}

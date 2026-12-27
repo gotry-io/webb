@@ -54,6 +54,7 @@
 	const controls = "button, [role=button], input[type=button], input[type=submit]";
 	const calling = "a:not([href]), a[href^='#'], a[href^='javascript:']"; // links that lead nowhere
 	const deciding = /accept|agree|allow|reject|declin|refus|deny/i;
+	const answering = (e) => /cookie|consent|gdpr|dsgvo|rgpd/i.test(names(e)) && deciding.test(names(e)); // as the name of a button
 	const control = (e) => e.matches(controls) || e.localName.endsWith("-button") ||
 		e.matches(calling) && deciding.test(`${names(e)} ${e.getAttribute("href") ?? ""} ${e.textContent}`);
 	const foreign = "main, [role=main], article, nav, [role=navigation], input[type=password], input[type=search], video";
@@ -61,8 +62,8 @@
 	// of these or another, and a banner meets them all.
 	const asks = (e) => {
 		const outer = above(e), around = [e, ...onlyIn(e), outer, outer && above(outer)].filter((n) => n && n !== body && n !== html);
-		if (!around.some((n) => calls.test(names(n)))) return false;
 		const some = parts(e);
+		if (!around.some((n) => calls.test(names(n))) && !some.some((n) => n.matches(controls) && answering(n))) return false;
 		if (some.some((n) => n.matches(foreign)) || !some.some(control)) return false;
 		const text = said(some);
 		return text.length < 30_000 && cookies.test(text) &&
