@@ -205,6 +205,29 @@ func unlink(doc *html.Node) {
 	}
 }
 
+// quote writes the marks around a quotation in a line, which a browser adds: double ones, and
+// single ones within them. Some pages turn that off and have marks of their own.
+func quote(doc *html.Node) {
+	var walk func(n *html.Node, depth int)
+	walk = func(n *html.Node, depth int) {
+		if n.DataAtom == atom.Q {
+			if first, _ := edges(textOf(n, 0)); first != 0 && !strings.ContainsRune("\"'“”„‘’‚«»‹›「『", first) {
+				marks := []string{"“", "”"}
+				if depth%2 == 1 {
+					marks = []string{"‘", "’"}
+				}
+				n.InsertBefore(&html.Node{Type: html.TextNode, Data: marks[0]}, n.FirstChild)
+				n.AppendChild(&html.Node{Type: html.TextNode, Data: marks[1]})
+			}
+			depth++
+		}
+		for c := range n.ChildNodes() {
+			walk(c, depth)
+		}
+	}
+	walk(doc, 0)
+}
+
 // spaceApart puts a space between two links, buttons or labels that touch, and between words
 // that are seen and those that are heard alone or stand for a drawing: a page has the
 // distance in its style.

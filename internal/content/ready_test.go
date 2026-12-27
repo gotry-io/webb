@@ -52,6 +52,7 @@ func TestWhatATextHasOtherwise(t *testing.T) {
 			`<p><a href="/a">scraper</a>s, <a href="/b"></a><a href="/a">un</a>done</p>`, "[scraper](" + at + "a)s, [un](" + at + "a)done"},
 		"links in a script without spaces": {
 			`<p><a href="/a">網路</a><a href="/b">爬蟲</a></p>`, "[網路](" + at + "a)[爬蟲](" + at + "b)"},
+		"quotations in a line": {`<p>He said <q>don't go <i>on</i>, <q>as they say</q></q>. <q>“So”</q> <q></q></p>`, "He said “don't go *on*, ‘as they say’”. “So”"},
 		"words that are only heard": {
 			`<p><a href="/a">Terms<span class="visually-hidden">Opens in a new window</span></a>of use</p>`, "[Terms Opens in a new window](" + at + "a) of use"},
 
