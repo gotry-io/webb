@@ -20,9 +20,8 @@ const often = 3
 var (
 	// wholeNumber is one as counters write it: "1903", "1,903", "1.903" and "45.1k".
 	wholeNumber = regexp.MustCompile(`^(?:(\d+)|(\d{1,3}(?:[.,]\d{3})+)|(\d+(?:[.,]\d+)?)([kKmM]))$`)
-	// amount is in a line about money, or about a share of something. When these grow, it
-	// matters.
-	amount = regexp.MustCompile(`[\p{Sc}%％]|\d\s*(?:[元円원]|zł|Kč|kr\b)|\b(?:USD|EUR|GBP|JPY|CNY|RMB|KRW|INR|BRL|CAD|AUD|NZD|CHF|SEK|NOK|DKK|PLN|CZK|HUF|HKD|TWD|SGD|MXN|TRY|ZAR|RUB|UAH|ILS|AED|THB|VND|IDR|MYR|PHP)\b`)
+	// money is in a line about it. When it grows, it matters.
+	money = regexp.MustCompile(`\p{Sc}|\d\s*(?:[元円원]|zł|Kč|kr\b)|\b(?:USD|EUR|GBP|JPY|CNY|RMB|KRW|INR|BRL|CAD|AUD|NZD|CHF|SEK|NOK|DKK|PLN|CZK|HUF|HKD|TWD|SGD|MXN|TRY|ZAR|RUB|UAH|ILS|AED|THB|VND|IDR|MYR|PHP)\b`)
 	// target is where a link leads to, or an address that is written out.
 	target = regexp.MustCompile(`\]\([^)]*\)|https?://[^\s<>"]+`)
 	// leadsTo is its address alone, without the title that may follow.
@@ -73,7 +72,7 @@ func (j *judge) grew(held, now line) bool {
 	if !slices.Equal(target.FindAllString(held.said, -1), target.FindAllString(now.said, -1)) {
 		return false
 	}
-	if amount.MatchString(target.ReplaceAllString(now.text, "]")) || !sameMoments(held, now, j.passed) {
+	if money.MatchString(target.ReplaceAllString(now.text, "]")) || !sameMoments(held, now, j.passed) {
 		return false
 	}
 	names := table{}
@@ -85,11 +84,22 @@ func (j *judge) grew(held, now line) bool {
 		}
 		before, ok := counted(was[h.a0])
 		after, also := counted(is[h.b0])
-		if !ok || !also || after <= before {
+		if !ok || !also || after <= before || isShare(is, h.b0) {
 			return false
 		}
 	}
 	return len(differ) > 0
+}
+
+// isShare says whether the number at a place among the words of a line is a percentage, as
+// in "20%", "20 %" and "%20".
+func isShare(said []string, at int) bool {
+	sign := func(word string) bool { return word == "%" || word == "％" }
+	after := said[at+1:]
+	if len(after) > 1 && strings.TrimSpace(after[0]) == "" {
+		after = after[1:]
+	}
+	return len(after) > 0 && sign(after[0]) || at > 0 && sign(said[at-1])
 }
 
 // uncounted is a text with the same number in the place of each whole one.
