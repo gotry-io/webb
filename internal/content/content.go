@@ -425,12 +425,14 @@ func setAttribute(n *html.Node, key, value string) {
 }
 
 // TextOf is an element's text on one line, without that of the elements in it a reader
-// sees nothing of.
-func TextOf(n *html.Node) string { return textOf(n, math.MaxInt) }
+// sees nothing of. What follows the element, where it is given, is read on with it.
+func TextOf(n *html.Node, following ...*html.Node) string {
+	return textOf(n, math.MaxInt, following...)
+}
 
 // textOf is the beginning of that text when it is longer than most bytes: all that takes
 // the text of an element after its parents' asks for no more than it needs.
-func textOf(n *html.Node, most int) string {
+func textOf(n *html.Node, most int, following ...*html.Node) string {
 	var out strings.Builder
 	gap := false // white space stands before what comes next
 	var walk func(*html.Node)
@@ -462,6 +464,11 @@ func textOf(n *html.Node, most int) string {
 		gap = gap || blocks[n.DataAtom]
 	}
 	walk(n)
+	for _, n := range following {
+		if !unseen[n.DataAtom] {
+			walk(n)
+		}
+	}
 	return out.String()
 }
 

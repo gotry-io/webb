@@ -1912,6 +1912,11 @@
                 "examples": ["/v([0-9.]+)/"],
                 "description": "Take the [part](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#a-part-of-a-value) of the value that this pattern between slashes matches, or its one group: the version in \"Release v2.4.1\", say. It has at most 1,000 characters. When it is not there, the field holds nothing"
               },
+              "above": {
+                "type": "boolean",
+                "default": false,
+                "description": "Of an entry's field: look [over the entry](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#lists-made-of-headings) and not in it, for the last element that matches among those that begin before it, such as the heading with the day"
+              },
               "required": {
                 "type": "boolean",
                 "default": false,
@@ -1942,6 +1947,11 @@
             "minProperties": 1,
             "maxProperties": 100,
             "description": "The values to take of each entry, looked for within it"
+          },
+          "section": {
+            "type": "boolean",
+            "default": false,
+            "description": "An entry is the element that matches and [what follows it](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#lists-made-of-headings), up to the next one or a higher heading, as in a log of changes"
           },
           "allow_empty": {
             "type": "boolean",

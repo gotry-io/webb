@@ -105,6 +105,24 @@ webb scrape https://go.dev/blog/ --fields 'feed=link[type="application/atom+xml"
 
 For RSS it is `application/rss+xml`.
 
+### A log of changes without a feed
+
+There a heading stands for each version or day, and what changed follows. `section` takes both for the entry:
+
+```bash
+webb monitor add editor https://example.com/changelog \
+  --entries '{"selector": "main h2", "section": true, "key": "version", "fields": {"version": "h2", "what": ""}}' \
+  --schedule "every 6h" --notify phone
+```
+
+Where each item under a day is news by itself, the items are the entries, and the day stands [above](../design/extraction.md#lists-made-of-headings) them:
+
+```bash
+webb monitor add platform https://example.com/release-notes \
+  --entries '{"selector": "main li", "fields": {"day": {"selector": "h3", "above": true}, "what": ""}}' \
+  --schedule "every 6h" --notify phone
+```
+
 ## A new job offer, or anything else in a list
 
 Without a feed, a rule says what an entry is, by which field one is known from another, and what to take of it. In a file, `monitors.yaml`, it is easier to read than on one line:

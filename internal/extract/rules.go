@@ -41,14 +41,18 @@ type Field struct {
 	// Path leads into JSON. The empty one is all of it, and nil is none.
 	Path *string `json:"path,omitzero"`
 	// Match is the pattern whose group the value is, empty for all that is there.
-	Match    string `json:"match,omitzero"`
-	Required bool   `json:"required,omitzero"`
+	Match string `json:"match,omitzero"`
+	// Above looks for a field of an entry over it, and not in it.
+	Above    bool `json:"above,omitzero"`
+	Required bool `json:"required,omitzero"`
 }
 
 // Entries say where a list is and what to take of each entry.
 type Entries struct {
-	Selector   string           `json:"selector,omitzero"`
-	Path       *string          `json:"path,omitzero"` // as a Field's
+	Selector string  `json:"selector,omitzero"`
+	Path     *string `json:"path,omitzero"` // as a Field's
+	// Section takes what follows the element for the entry's too.
+	Section    bool             `json:"section,omitzero"`
 	Key        Key              `json:"key,omitzero"`
 	Fields     map[string]Field `json:"fields,omitzero"`
 	AllowEmpty bool             `json:"allow_empty,omitzero"`
@@ -147,12 +151,14 @@ type field struct {
 	attribute string
 	path      path             // nil for the text or the attribute as it is
 	match     *pattern.Pattern // nil for all of it
+	above     bool             // it is over the entry, and has a selector
 	required  bool
 }
 
 type entries struct {
 	selector   *content.Selector // nil when the response is JSON, or a list itself
 	path       path              // nil when the entries are elements, or the list's own
+	section    bool              // each is an element and what follows it
 	key        []string          // nil for all of the fields, or the list's own
 	fields     []field
 	allowEmpty bool
@@ -205,8 +211,11 @@ func jsonFirst(a, b field) []any {
 }
 
 func (e *Entries) compile() (*entries, error) {
-	out := &entries{key: e.Key, allowEmpty: e.AllowEmpty}
+	out := &entries{key: e.Key, section: e.Section, allowEmpty: e.AllowEmpty}
 	var err error
+	if e.Section && (e.Selector == "" || e.Path != nil) {
+		return nil, invalid("entries.section: it is for entries that are elements, which a selector alone names")
+	}
 	if e.Selector != "" {
 		if out.selector, err = selector("entries.selector", e.Selector); err != nil {
 			return nil, err
@@ -253,10 +262,14 @@ func compile(option string, rules map[string]Field, in holder) ([]field, error) 
 	var out []field
 	for _, name := range slices.Sorted(maps.Keys(rules)) {
 		rule, at := rules[name], option+"."+name
-		f := field{name: name, attribute: strings.ToLower(rule.Attribute), required: rule.Required}
+		f := field{name: name, attribute: strings.ToLower(rule.Attribute), above: rule.Above, required: rule.Required}
 		switch {
 		case name == "":
 			return nil, invalid("%s: a field needs a name", option)
+		case rule.Above && in != inElement:
+			return nil, invalid("%s: above is for the fields of entries that are elements", at)
+		case rule.Above && rule.Selector == "":
+			return nil, invalid("%s: above needs a selector, which says what stands over the entry", at)
 		case in == inJSON && (rule.Path == nil || rule.Selector != "" || rule.Attribute != ""):
 			return nil, invalid(`%s: these entries are JSON, where a field is a path, as in {"path": "title"}`, at)
 		case in == inPage && rule.Selector == "" && (rule.Path == nil || rule.Attribute != ""):

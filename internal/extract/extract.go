@@ -137,6 +137,9 @@ type reading struct {
 	size int            // of the values so far
 	out  Result
 
+	spans map[*html.Node]span                // of the page's elements, once they were asked for
+	over  map[*content.Selector][]*html.Node // what is looked for above entries, in the page's order
+
 	missed *missed // the first pattern that was not where it was looked for, nil for none
 }
 
@@ -147,6 +150,9 @@ type missed struct{ pattern, text string }
 type place struct {
 	node *html.Node
 	json jsontext.Value
+	// A section is the element and these behind it, and the element itself may match too.
+	section   bool
+	following []*html.Node
 }
 
 // whole is the response as rules look at it.
@@ -277,19 +283,57 @@ func (r *reading) value(in place, f field) (jsontext.Value, error) {
 			return r.walk(held(n, f.attribute), f.path, first)
 		}
 		text := attribute(n, f.attribute)
-		if f.attribute == "" {
+		switch {
+		case f.attribute != "":
+		case f.selector == nil:
+			text = content.TextOf(n, in.following...)
+		default:
 			text = content.TextOf(n)
 		}
 		out = quoted(text)
 		return false, nil
 	}
 	var err error
-	if f.selector == nil {
+	switch {
+	case f.selector == nil:
 		_, err = look(in.node)
-	} else {
-		err = r.each(in.node, f.selector, look)
+	case f.above:
+		var n *html.Node
+		if n, err = r.above(in.node, f.selector); n != nil {
+			_, err = look(n)
+		}
+	default:
+		err = r.within(in, f.selector, look)
 	}
 	return out, err
+}
+
+// within visits the elements of a place that a selector matches, as each does.
+func (r *reading) within(in place, s *content.Selector, visit func(*html.Node) (more bool, err error)) error {
+	if !in.section {
+		return r.each(in.node, s, visit)
+	}
+	more := true
+	once := func(n *html.Node) (bool, error) {
+		var err error
+		more, err = visit(n)
+		return more, err
+	}
+	for i := -1; i < len(in.following) && more; i++ {
+		n := in.node
+		if i >= 0 {
+			n = in.following[i]
+		}
+		if s.Match(r.ctx, n) {
+			if _, err := once(n); err != nil || !more {
+				return err
+			}
+		}
+		if err := r.each(n, s, once); err != nil {
+			return err
+		}
+	}
+	return r.late()
 }
 
 // each visits the elements within one that a selector matches, in the page's order,
@@ -521,6 +565,9 @@ func (r *reading) ruled(e *entries) error {
 		return err
 	}
 	if e.path == nil {
+		if e.section {
+			return r.sections(in.node, e.selector, add)
+		}
 		return r.each(in.node, e.selector, func(n *html.Node) (bool, error) { return true, add(place{node: n}) })
 	}
 	led := false // to something, a null or an empty list too

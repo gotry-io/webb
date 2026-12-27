@@ -408,10 +408,12 @@ var with = map[string]object{
 	"actions[].optional":  {"click": "a"},
 	"fields{}.required":   {"selector": "a"},
 	"fields{}.match":      {"selector": "a"},
+	"fields{}.above":      {"selector": "a"},
 	"entries.selector":    {"fields": object{"a": "a"}},
 	"entries.path":        {"fields": object{"a": object{"path": "a"}}},
 	"entries.key":         {"selector": "a", "fields": object{"a": "a"}},
 	"entries.fields":      {"selector": "a"},
+	"entries.section":     {"selector": "a", "fields": object{"a": "a"}},
 	"entries.allow_empty": {"selector": "a", "fields": object{"a": "a"}},
 }
 

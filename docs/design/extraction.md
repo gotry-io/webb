@@ -113,6 +113,38 @@ gives `"entries"`, a list with these fields for each element that matches, in th
 - Entries that share a key are all given, and a [warning](reading.md#warnings) says how many there are: the key may be the wrong one.
 - A list without entries fails as `empty`, unless `allow_empty` says that it may be.
 
+### Lists made of headings
+
+A log of changes, release notes or a price list often has no element around an entry: a heading stands there, and what belongs to it follows. Two marks in a rule read such a page:
+
+```html
+<h2>December 2026</h2>
+<h3>Version 2.1</h3> <p>Exports are faster.</p> <ul><li>CSV</li><li>JSON</li></ul>
+<h3>Version 2.0</h3> <p>A new editor.</p>
+```
+
+```json
+{
+  "entries": {
+    "selector": "h3",
+    "section": true,
+    "key": "version",
+    "fields": {
+      "version": "h3 /[\\d.]+/",
+      "month": {"selector": "h2", "above": true},
+      "text": ""
+    }
+  }
+}
+```
+
+gives `{"version": "2.1", "month": "December 2026", "text": "Version 2.1 Exports are faster. CSV JSON"}` and the same of 2.0.
+
+- **`section`, of the entries:** an entry is the element that matches and all that follows it, up to the next one that matches. A heading, or an element that holds one, also ends before a heading of a higher level, so that the last version of November does not go on into October. The last entry ends with the element that all of them are in, before the page's footer. Fields are looked for in the whole of it, and one without a selector is its text.
+- **`above`, of a field:** the value is not in the entry but over it: of the last element that matches among those that begin before the entry. It is the day over a list of changes, the department over its job offers, the row that names a group within a table, or an attribute of an element around the entry. It works for entries of any kind that are elements, so a day's items are entries as well: `{"selector": "main li", "fields": {"day": {"selector": "h3", "above": true}, "text": ""}}`. An entry above which there is none has `null`.
+
+Neither is for JSON, where a path leads to what an entry holds.
+
 ### Lists that need no rule
 
 `"entries": {}` gives what a feed, a sitemap or an [`llms.txt`](https://llmstxt.org) lists, with those of these fields that it says:
@@ -169,7 +201,7 @@ A rule that cannot be meant, such as a selector that is none, a key that no fiel
 Firecrawl's `parse`, ScrapingBee's `extract_rules`, Crawl4AI 0.9 and changedetection.io, all as documented in December 2026, take values by rules too.
 
 - **`a@href`** is how Firecrawl and ScrapingBee write an attribute too. An `@` has no meaning in a selector outside quotation marks, so nothing is hidden by it.
-- **No XPath.** All of them but Firecrawl take it beside CSS. What it adds to CSS is finding an element by its text, by what is in it, and reaching an attribute, and `:contains`, `:has` and `@` do that. A second language would do the same things twice.
+- **No XPath.** All of them but Firecrawl take it beside CSS. What it adds to CSS is finding an element by its text, by what is in it or by what stands before it, and reaching an attribute, and `:contains`, `:has`, `above` and `@` do that. It has no way to say that an entry is a heading with what follows it, which takes a program there and is `section` here. A second language would do the same things twice.
 - **One way to write a pattern,** and the slashes tell it from a text. changedetection.io writes it so too, in the fields for lines, and as `contains_regex` in conditions; urlwatch has a filter for each, `grep` beside `grepi`, `re.sub` and `re.findall`; Distill has "contains" and "matches regular expression" side by side; and webb would need a second verb, or a second option, in each place. The `i` is said, as in JavaScript and Perl. changedetection.io ignores it for lines and always looks in any case, so `/IT/` finds "with".
 - **A part, and no filter behind the filter.** urlwatch chains its filters, `css`, then `html2text`, then `re.sub`, then `shellpipe`, into a program that its user has to run in his head. Nearly all that people take from such chains is one part of one value, which one pattern says. What replaces, joins or computes is a program, and the program that asks can do it better.
 - **Paths, not JSONPath or jq,** which changedetection.io takes. A rule points at a value. What computes one is a program, with its own errors, limits and risks, and the program that asks can do it better.
