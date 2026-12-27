@@ -86,6 +86,9 @@ func TestKinds(t *testing.T) {
 		{"JSON that names the version elsewhere", `{"see":"https://jsonfeed.org/version/1.1"}`, "application/json", ""},
 		{"CSV", "a,b\n", "text/csv; charset=utf-8", CSV},
 		{"text with commas", "a,b\n", "text/plain", ""},
+		{"OpenDocument", string(odfOf(t, "", "", nil)), "application/zip", ODF},
+		{"an e-book", string(bookOf(t, nil, nil)), "application/octet-stream", EPUB},
+		{"RTF as a Word document", `{\rtf1`, "application/msword", RTF},
 		{"another ZIP file", string(packedOf(t, map[string]string{"a.txt": "a"})), "application/zip", ""},
 	} {
 		if got := KindOf([]byte(c.body), c.contentType); got != c.want {

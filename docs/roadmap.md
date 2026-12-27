@@ -17,7 +17,7 @@ Pages and sites, from the command line and over the API.
 - [x] Map a site from its sitemaps and links; crawl it with limits, path rules and `robots.txt`
 - [x] Pages with scripts read both plainly and in Chromium, the fuller answer given; waiting, screenshots, mobile and viewport
 - [x] The [HTTP API](design/api.md) for pages, maps and crawls of a site or a list; crawls that outlive a restart
-- [x] PDF, Word, Excel and PowerPoint documents as Markdown
+- [x] [Documents](design/documents.md) as Markdown: PDF, Word, Excel, PowerPoint, OpenDocument, RTF, e-books
 - [x] Feeds (RSS, Atom, JSON Feed) as Markdown and links
 - [x] [A file](design/cli.md#a-file) from the disk or from standard input
 - [x] The content of a page's own [frames](design/reading.md#frames), and a link in the place of the others

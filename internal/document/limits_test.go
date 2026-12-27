@@ -35,6 +35,24 @@ func TestDocumentsThatAskForMuch(t *testing.T) {
 	noted["word/footnotes.xml"] = `<w:footnotes><w:footnote w:id="1"><w:p><w:r><w:t>` + r("a", 10_000) + `</w:t></w:r></w:p></w:footnote></w:footnotes>`
 	three := word(r("<w:p/>", maxNodes/2))
 	three["word/footnotes.xml"] = "<a>" + r("<b/>", maxNodes/2) + "</a>"
+	text := func(body string) []byte { return odfOf(t, "", "<office:text>"+body+"</office:text>", nil) }
+	formula := map[string]string{
+		"META-INF/manifest.xml": `<manifest:manifest` + odfNames + `><manifest:file-entry manifest:full-path="O" manifest:media-type="application/vnd.oasis.opendocument.formula"/></manifest:manifest>`,
+		"O/content.xml":         "<math>" + r("<style/>", 130_000) + "</math>",
+	}
+	pages := func(page string) []byte {
+		var items, spine strings.Builder
+		for i := range 1000 {
+			fmt.Fprintf(&items, `<item id="%d" href="a"/>`, i)
+			fmt.Fprintf(&spine, `<itemref idref="%d"/>`, i)
+		}
+		return packedOf(t, map[string]string{epubContainer: `<c><rootfiles><rootfile full-path="b"/></rootfiles></c>`, "a": "<html><body>" + page + "</body></html>",
+			"b": "<package><manifest>" + items.String() + "</manifest><spine>" + spine.String() + "</spine></package>"})
+	}
+	many := map[string]string{}
+	for i := range maxParts + 1 {
+		many[fmt.Sprint(i)] = ""
+	}
 	var small strings.Builder
 	for i := range 200 {
 		small.WriteString(say("R", 0.2, 10, float64(20+2*i), r("ab ", 1000)))
@@ -47,10 +65,23 @@ func TestDocumentsThatAskForMuch(t *testing.T) {
 	}{
 		{"an element of many attributes", packedOf(t, word("<w:p "+r("a ", maxNodes+1)+"/>")), "2000000 elements"},
 		{"parts that are large together", packedOf(t, three), "2000000 elements"},
+		{"a part that unpacks to much", packedOf(t, word(r(" ", maxUnpacked+1))), "unpacks to more than 128 MB"},
+		{"a file of many parts", packedOf(t, many), "more than 50000 parts"},
 		{"a note that is referred to again and again", packedOf(t, noted), "10 MB"},
 		{"signs that are written as names", packedOf(t, word("<w:p><w:r><w:t>"+r("'", 3_000_000))), "10 MB"},
 		{"an address that each link repeats", packedOf(t, linked), "10 MB"},
 		{"a slide that is shown again and again", packedOf(t, slides), "10 MB"},
+		{"a formula that is shown again and again", odfOf(t, "", "<office:text>"+r(`<text:p><draw:frame><draw:object xlink:href="O"/></draw:frame></text:p>`, 200)+"</office:text>", formula), "128 MB"},
+		{"a row that repeats", text(`<table:table><table:table-row table:number-rows-repeated="1000000000"><table:table-cell/></table:table-row></table:table>`), "10 MB"},
+		{"a cell that repeats", text(`<table:table><table:table-row><table:table-cell table:number-columns-repeated="1000000000"/></table:table-row></table:table>`), "10 MB"},
+		{"a sheet that repeats a value", odfOf(t, "", `<office:spreadsheet><table:table><table:table-row table:number-rows-repeated="1048576"><table:table-cell table:number-columns-repeated="16384" office:value="1"/></table:table-row></table:table></office:spreadsheet>`, nil), "a sheet of more than"},
+		{"values far apart", odfOf(t, "", `<office:spreadsheet><table:table>`+r(`<table:table-row><table:table-cell office:value="1"/><table:table-cell table:number-columns-repeated="16382"/><table:table-cell office:value="1"/></table:table-row>`, 100)+`</table:table></office:spreadsheet>`, nil), "a sheet of more than"},
+		{"texts in one another", text(r("<text:section>", maxDepth+1)), "nested too deep"},
+		{"a chapter under many names", pages(r("a", 20_000)), "10 MB"},
+		{"a chapter of nothing under many names", pages(r("<svg/>", 100_000)), "128 MB"},
+		{"groups in one another", []byte(`{\rtf1` + r("{", maxDepth+1)), "nested too deep"},
+		{"a table of empty cells", []byte(`{\rtf1` + r(`\cell`, 2_000_000) + "}"), "10 MB"},
+		{"an address that each paragraph repeats", []byte(`{\rtf1{\field{\*\fldinst HYPERLINK https://example.com/` + r("a", 20_000) + `}{\fldrslt ` + r(`x\par `, 5000) + "}}}"), "10 MB"},
 		{"a text that many cells share", book(t, r(row, 300), sharing("<t>"+r("a", 200_000)+"</t>")), "a sheet of more than 10 MB"},
 		{"a text in pieces that many cells share", book(t, r(row, 300), sharing(r("<r><t>"+r("a", 100)+"</t></r>", 2000))), "a sheet of more than 10 MB"},
 		{"a cell that is too long", book(t, row, sharing("<t>"+r("_x0041_", 40_000)+"</t>")), "a cell of more than 256 KB"},
@@ -93,6 +124,8 @@ func TestDocumentsEndWithTheirTime(t *testing.T) {
 		"PowerPoint": packedOf(t, map[string]string{"ppt/presentation.xml": "<a>" + r("<b/>", 1_000_000)}),
 		"Excel":      book(t, r("<row><c><v>1</v></c></row>", 200_000), nil),
 		"feed":       []byte("<rss><channel>" + r("<a/>", 1_000_000)),
+		"ODF":        odfOf(t, "", "<office:text>"+r("<text:p/>", 1_000_000), nil),
+		"RTF":        []byte(`{\rtf1` + r(`{\b }`, 5_000_000)),
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)

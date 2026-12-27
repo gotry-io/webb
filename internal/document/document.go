@@ -12,6 +12,7 @@ import (
 	"html"
 	"io"
 	"mime"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -29,17 +30,26 @@ const (
 	Word       Kind = "Word"
 	Excel      Kind = "Excel"
 	PowerPoint Kind = "PowerPoint"
+	ODF        Kind = "ODF" // an OpenDocument text, spreadsheet or presentation
+	RTF        Kind = "RTF"
+	EPUB       Kind = "EPUB"
 	CSV        Kind = "CSV"
 	Feed       Kind = "feed"
 	JSONFeed   Kind = "JSON feed"
 	Locked     Kind = "Office" // one that a password protects
+	Crowded    Kind = "ZIP"    // a file of too many parts to see what it is
 )
 
 // Text reports whether a document is text as it was sent.
 func (k Kind) Text() bool { return k == CSV || k == Feed || k == JSONFeed }
 
-// maxUnpacked is how large the parts of a ZIP file may be together.
-const maxUnpacked = 128 << 20
+const (
+	// maxUnpacked is how large the parts of a ZIP file may be together.
+	maxUnpacked = 128 << 20
+	// maxParts is how many there may be. What a ZIP file says of each is read before any
+	// of them, and takes about a KB.
+	maxParts = 50_000
+)
 
 const (
 	// maxCells is how many cells the largest page has room for, all of them empty.
@@ -57,6 +67,8 @@ func KindOf(body []byte, contentType string) Kind {
 	switch {
 	case bytes.HasPrefix(head, []byte("%PDF-")):
 		return PDF
+	case bytes.HasPrefix(head, []byte(`{\rtf`)):
+		return RTF
 	case bytes.HasPrefix(body, []byte("PK\x03\x04")):
 		return packed(body)
 	case bytes.HasPrefix(body, []byte("\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1")) && bytes.Contains(body, encrypted):
@@ -79,10 +91,14 @@ var encrypted = []byte("E\x00n\x00c\x00r\x00y\x00p\x00t\x00e\x00d\x00P\x00a\x00c
 
 // packed is the kind of document a ZIP file is.
 func packed(body []byte) Kind {
+	if bytes.Count(body, []byte("PK\x01\x02")) > maxParts {
+		return Crowded
+	}
 	z, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
 	if err != nil {
 		return ""
 	}
+	manifest, main := false, false
 	for _, f := range z.File {
 		switch f.Name {
 		case "word/document.xml":
@@ -91,7 +107,16 @@ func packed(body []byte) Kind {
 			return Excel
 		case "ppt/presentation.xml":
 			return PowerPoint
+		case epubContainer:
+			return EPUB
+		case odfManifest:
+			manifest = true
+		case odfMain, odfPackage:
+			main = true
 		}
+	}
+	if manifest && main {
+		return ODF
 	}
 	return ""
 }
@@ -132,6 +157,12 @@ func (r *Reader) Read(ctx context.Context, body []byte, kind Kind, pdfPages int)
 		err = excel(ctx, body, p)
 	case PowerPoint:
 		err = powerPoint(ctx, body, p)
+	case ODF:
+		err = openDocument(ctx, body, p)
+	case RTF:
+		err = rtf(body, p)
+	case EPUB:
+		err = epub(ctx, body, p)
 	case CSV:
 		err = separated(body, p)
 	case Feed, JSONFeed:
@@ -141,6 +172,8 @@ func (r *Reader) Read(ctx context.Context, body []byte, kind Kind, pdfPages int)
 		}
 	case Locked:
 		err = protected(kind)
+	case Crowded:
+		err = tooLarge("has more than %d parts", maxParts)
 	}
 	if err == nil {
 		out := p.close()
@@ -170,9 +203,11 @@ func protected(kind Kind) error {
 // one is taken apart.
 type page struct {
 	*content.Budget
-	body  bytes.Buffer
-	title string    // what the document calls itself
-	notes *[]string // what its notes say, which stand at its end
+	body     bytes.Buffer
+	title    string // what the document calls itself
+	language string
+	about    [][2]string // what else it says about itself, by the names pages have for that
+	notes    *[]string   // what its notes say, which stand at its end
 	// As Page has them.
 	pages    int
 	pictures []int
@@ -180,6 +215,13 @@ type page struct {
 
 // another is a page for a part of this one, which is then moved into it.
 func (p *page) another() *page { return &page{Budget: p.Budget, notes: p.notes} }
+
+// say notes what a document says about itself.
+func (p *page) say(name, text string) {
+	if text = oneLine(text); text != "" {
+		p.about = append(p.about, [2]string{name, text})
+	}
+}
 
 // note writes the number of a note, and has what it says stand at the end of the page.
 // Footnotes and endnotes are counted as one, since that is where both are.
@@ -191,6 +233,12 @@ func (p *page) note(says func(*page)) {
 	says(note)
 	*p.notes = append(*p.notes, strings.TrimSpace(note.body.String()))
 	p.tag("<sup>", strconv.Itoa(len(*p.notes)), "</sup>")
+}
+
+// outside reports whether an address leads to a place outside of the document it is in.
+func outside(address string) bool {
+	u, err := url.Parse(strings.TrimSpace(address))
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https" || u.Scheme == "mailto")
 }
 
 func (p *page) tag(parts ...string) {
@@ -271,9 +319,21 @@ func (p *page) table(rows [][]string) {
 
 func (p *page) close() []byte {
 	out := p.another()
-	out.tag(`<!doctype html><html><head><meta charset="utf-8"><title>`)
+	out.tag(`<!doctype html><html`)
+	if p.language != "" {
+		out.tag(` lang="`)
+		out.text(p.language)
+		out.tag(`"`)
+	}
+	out.tag(`><head><meta charset="utf-8"><title>`)
 	out.text(strings.TrimSpace(p.title))
-	out.tag("</title></head><body>\n")
+	out.tag("</title>")
+	for _, a := range p.about {
+		out.tag(`<meta name="`, a[0], `" content="`)
+		out.text(a[1])
+		out.tag(`">`)
+	}
+	out.tag("</head><body>\n")
 	out.body.Write(p.body.Bytes())
 	if len(*p.notes) > 0 {
 		out.tag("<hr>\n<ol>")

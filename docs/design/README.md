@@ -6,7 +6,7 @@
 | [consent.md](consent.md) | Banners that ask for consent: how they are known, what is left out, what is never answered |
 | [actions.md](actions.md) | What is done to a page before it is read: click, fill, scroll, wait |
 | [sessions.md](sessions.md) | Pages behind a login: where a session comes from, where it is sent, when it has run out |
-| [documents.md](documents.md) | PDF and Office documents, CSV files and feeds as pages |
+| [documents.md](documents.md) | Documents, e-books, CSV files and feeds as pages |
 | [extraction.md](extraction.md) | Values and lists of entries by rules |
 | [products.md](products.md) | A product's name, price, currency and availability, from what shops say for machines |
 | [crawling.md](crawling.md) | Sitemaps, links, `robots.txt`, limits |

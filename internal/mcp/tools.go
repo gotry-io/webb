@@ -88,7 +88,7 @@ var pageTools = []tool{
 	tool{
 		Name:        "scrape",
 		Title:       "Read a web page",
-		Description: "Read a web page as Markdown: its main content, whole and in its own words, not a summary. Pages that scripts build are read in a browser. Also reads PDF, Word, Excel and PowerPoint files, CSV and feeds.",
+		Description: "Read a web page as Markdown: its main content, whole and in its own words, not a summary. Pages that scripts build are read in a browser. Also reads PDF, Word, Excel, PowerPoint, OpenDocument and RTF files, e-books, CSV and feeds.",
 		Annotations: reads,
 		needs:       []string{"url"},
 		run:         scrapePage,

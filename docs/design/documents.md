@@ -1,27 +1,47 @@
 # Documents and feeds
 
-A document is turned into an HTML page and then read as any page is ([reading.md](reading.md)): the same formats, selectors, links and failures. `raw` is that page for a PDF or an Office document, and the text as it was sent for the others.
+A document is turned into an HTML page and then read as any page is ([reading.md](reading.md)): the same formats, selectors, links and failures. `raw` is the text as it was sent for CSV files and feeds, and that page for the others.
 
 | Kind | Recognized by | Becomes |
 |---|---|---|
 | PDF | `%PDF-` at its start | [headings, paragraphs, lists, tables, links](#pdf) |
-| Word (`.docx`) | a ZIP file with `word/document.xml` | [headings, paragraphs, lists, tables, links, emphasis, notes](#word) |
+| Word (`.docx`) | a ZIP file with `word/document.xml` | [headings, paragraphs, lists, tables, links, emphasis, notes](#texts) |
 | Excel (`.xlsx`) | a ZIP file with `xl/workbook.xml` | a heading and a table for each visible sheet, values as Excel shows them, dates without a format of their own as `2026-06-01`; where cells link to is left out |
 | PowerPoint (`.pptx`) | a ZIP file with `ppt/presentation.xml` | a heading for each slide's title, then its text and tables |
+| OpenDocument (`.odt`, `.ods`, `.odp`) | a ZIP file with `META-INF/manifest.xml` and `content.xml` | the same as Word, Excel and PowerPoint, with the links of cells |
+| RTF | `{\rtf` at its start | the same as Word |
+| E-book (`.epub`) | a ZIP file with `META-INF/container.xml` | [its chapters, each a section](#books) |
 | CSV | the type `text/csv` or `text/tab-separated-values` | a table |
 | Feed | an RSS, Atom or RDF root element, or JSON Feed's version | the feed's title, then each entry's title with its link, date, author and content |
 
-What a file holds decides, whatever type the server names. The older binary Office formats (`.doc`, `.xls`, `.ppt`) are `unsupported_type`. A document that is protected by a password is `refused`, one that is damaged is `unsupported_type`, and one whose page would be larger than 10 MB is `too_large`: no document is cut short without a word.
+What a file holds decides, whatever type the server names. The older binary Office formats (`.doc`, `.xls`, `.ppt`) are `unsupported_type`. A document that is protected by a password or against being copied is `refused`, one that is damaged is `unsupported_type`, and one whose page would be larger than 10 MB is `too_large`: no document is cut short without a word.
 
-## Word
+## Texts
 
-A Word file says what each paragraph is, and webb reads that rather than how it looks:
+Word, OpenDocument and RTF files say what each paragraph is, and webb reads that rather than how it looks:
 
 - **Headings** are those the document's outline has, by the level of their style in whatever language the program was. They keep the numbers that the program gives them, as in `4.2 Payment`, since the text refers to them.
 - **Lists** go on with their numbers after a paragraph between two items.
 - **Footnotes and endnotes** stand at the end of the page in one list, and the text refers to them as `¹`. A program may begin to count anew on each page of paper. A page here has one end, so they are counted through.
 - **A table of contents** is navigation, as a list of a page's headings is. It leads to pages of paper by their numbers, and those change without a change of the text. So it is left out of the main content, and is there with [`content: all`](reading.md#main-content).
-- **What a reader does not see** is left out: comments, deleted and hidden text. So are the lines at the top and the bottom of each page of paper, the pictures and the formulas.
+- **What a reader does not see** is left out: comments, deleted and hidden text. So are the lines at the top and the bottom of each page of paper, the notes of a speaker, and the pictures. Formulas are written as [TeX](reading.md#markdown) from OpenDocument files and books, and are missing from the others.
+
+## Books
+
+An e-book is a list of small pages, and the order in which to read them.
+
+- **Its chapters come in that order**, each a `section` of one page, and all of it is the page's main content. A chapter that is named twice is read where it comes first.
+- **Its table of contents** is a `nav`, and as with other documents left out of the main content.
+- **Links within the book** keep their text and lose their address. Nothing outside of the book has it. A picture leaves the text that stands for it, for the same reason.
+- **What it says about itself** becomes the page's title, author, language and description, when it was `published`, and `modified`.
+- **It is read whole or not at all.** A chapter that is missing or damaged fails the book as `unsupported_type`, and one that is encrypted is `refused`. Fonts are often made unreadable to other programs, which keeps nobody from reading the text.
+
+A book is long. *Moby Dick* is 1.3 MB of Markdown, and a manual of a thousand printed pages 0.9 MB:
+
+- **A scrape** gives it whole. `include` gives a part of it, such as `section:nth-of-type(12)`.
+- **An assistant** gets it in [parts](mcp.md#long-answers) of 30,000 bytes, and can ask for any of them.
+- **A monitor** compares it line by line as it does any page. A new edition of a manual shows what was changed in it.
+- **One of more than 10 MB** as a page is `too_large`, as any page is. Of twelve books of different kinds two were: a textbook of mathematics, and a programming language's whole documentation, 54 MB unpacked. Both are on the web as pages too.
 
 ## PDF
 
@@ -44,8 +64,9 @@ Documents are parsed within limits, and one that goes over fails as `too_large`,
 | | At most |
 |---|---|
 | The page a document becomes, counted while it is written | 10 MB |
-| The parts of a ZIP file, unpacked | 128 MB together |
+| The parts of a ZIP file | 50,000, unpacked 128 MB together |
 | Elements, texts and attributes of the parts that are read at a time | 2 million, 200 in one another |
+| Groups of an RTF file | 200 in one another |
 | Entries of a feed, authors of one | 100,000 |
 | Fields of a CSV file | 5 million |
 | Letters of one page of a PDF | 500,000 |
@@ -55,6 +76,8 @@ Documents are parsed within limits, and one that goes over fails as `too_large`,
 | Sheets of a workbook, number formats | 10,000 each |
 
 Large documents are read [one at a time](reading.md#limits), as large pages are.
+
+What a document refers to is looked for in the document alone. A name that leads out of its ZIP file finds nothing there, no part is written to a disk, and no address in it is asked for. Entities that a document defines itself are not put in their places, so none can grow in them.
 
 The library for Excel files takes most parts of a workbook apart whole, and knows neither the time nor how much it builds. So webb goes through a workbook once before the library does, and sees that what it does in one piece is small. A text that many cells share is kept once and put into the page where it is shown, since the library would copy it for each of them.
 
@@ -85,4 +108,23 @@ A PDF of 17 KB can have PDFium ask for gigabytes. What people read needs far les
 | MuPDF (`go-fitz`) | very good | AGPL | no |
 | `pdftotext` | very good | GPL, a program to install | separate |
 
-It adds about 11 MB to the executable. Word and PowerPoint files are XML that webb reads itself. Excel files go through `excelize`, because showing a number as its format says is most of the work.
+It adds about 11 MB to the executable. The other documents are XML that webb reads itself, and RTF is text. Excel files go through `excelize`, because showing a number as its format says is most of the work.
+
+## Which kinds
+
+What webb reads is what the web has. Common Crawl counts files by what they hold ([its statistics](https://commoncrawl.github.io/cc-crawl-statistics/plots/mimetypes), December 2026):
+
+| | Of 100,000 pages |
+|---|---|
+| PDF | 857 |
+| `.docx`, `.csv` | 2.7, 2.6 |
+| `.xlsx`, `.epub`, `.doc` | 1.6, 1.5, 1.5 |
+| `.odt`, `.xls` | 0.9, 0.7 |
+| `.rtf`, `.ods` | 0.5, 0.4 |
+| `.pptx`, `.ppt` | 0.2, 0.1 |
+
+- **OpenDocument** is what public offices of the European Union and the United Kingdom publish forms and figures in. Presentations are rare, and come with it for a page of code.
+- **E-books** are as frequent as Word files of the older kind: public domain libraries, and the manuals that documentation services build for each version.
+- **RTF** is what parliaments and courts offer laws and rulings in. It is text by its bytes, so without a reader its commands would be the content of the page.
+- **The older binary formats** (`.doc`, `.xls`, `.ppt`) are not read. They are three binary formats with nothing in common with the newer ones, and a library for them would be the largest webb has.
+- **Drawings** (`.odg`), books of other forms (`.mobi`, `.fb2`) and mail are not among the hundred kinds that Common Crawl lists.

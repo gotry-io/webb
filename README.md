@@ -13,7 +13,7 @@ webb mcp                                                # all of it for an AI as
 ```
 
 - **Reads the whole page.** A page with scripts is read twice, with a plain request and in your Chrome or Chromium, and you get the fuller answer. Many pages look finished without their scripts and are not.
-- **Reads documents as well.** PDF, Word, Excel and PowerPoint files, CSV and feeds become Markdown like any page.
+- **Reads documents as well.** PDF, Word, Excel, PowerPoint, OpenDocument and RTF files, e-books, CSV and feeds become Markdown like any page.
 - **Says when it could not read.** A refusal, a challenge page or an error is a failure with a name, never passed off as content.
 - **Tells of changes, not of noise.** A page that differs is read a second time, and only what both readings say is told: to a webhook, by email, or to Slack, Telegram, Discord, ntfy, Gotify and, by way of Apprise, any other service.
 - **Polite by default.** webb names itself, follows `robots.txt` when it crawls, spaces its requests and keeps `Retry-After`.

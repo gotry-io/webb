@@ -89,7 +89,7 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/fetch` | Every HTTP request, and every other connection: spacing, redirects, limits, and telling a refusal from a page |
 | `internal/browser` | Chromium: finding or connecting to it, loading a page, acting on it, screenshots |
 | `internal/content` | Turning a response into Markdown, HTML, links and metadata |
-| `internal/document` | Turning PDF and Office documents, CSV files and feeds into HTML pages; the lists in feeds and sitemaps |
+| `internal/document` | Turning PDF and Office documents, e-books, CSV files and feeds into HTML pages; the lists in feeds and sitemaps |
 | `internal/extract` | Values and lists of entries by rules, and what a page says of its product |
 | `internal/session` | Logins as they are kept: their form, their files, which host gets what, and what a site changed in one |
 | `internal/model` | The user's language model: asking it, checking its answers, and what it may use; the questions about pages and changes |

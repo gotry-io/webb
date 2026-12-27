@@ -1,8 +1,10 @@
 package document
 
 import (
+	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // items are the lists of a page whose document has none, only paragraphs that say how deep
@@ -59,6 +61,26 @@ func (w *items) item(level, number int, text string) {
 	}
 	w.tag("<li>")
 	w.move(text)
+}
+
+// numbered is the number of the next item of a level by the mark before it, such as "2.1"
+// or "b)".
+func (w *items) numbered(mark string, level int) int {
+	digits := strings.FieldsFunc(mark, func(r rune) bool { return !unicode.IsDigit(r) })
+	switch {
+	case len(digits) > 0:
+		if number, err := strconv.Atoi(digits[len(digits)-1]); err == nil {
+			return number
+		}
+	case mark == "o" || !strings.ContainsFunc(mark, unicode.IsLetter):
+		return unnumbered // the letter alone is a circle, as Word has it on the second level
+	}
+	for _, l := range slices.Backward(w.open) {
+		if l.level == level && l.last != unnumbered {
+			return l.last + 1
+		}
+	}
+	return 1
 }
 
 // closeLists closes lists until so many are open.

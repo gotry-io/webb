@@ -11,6 +11,7 @@ import (
 	"io"
 	"iter"
 	"path"
+	"slices"
 	"strings"
 
 	"golang.org/x/net/html/charset"
@@ -237,7 +238,12 @@ func spaced(n *node) string {
 	return b.String()
 }
 
-// An archive is the ZIP file of an Office document.
+// blank reports whether an element holds no text but white space.
+func (n *node) blank() bool {
+	return strings.TrimSpace(n.text) == "" && !slices.ContainsFunc(n.kids, func(k *node) bool { return !k.blank() })
+}
+
+// An archive is the ZIP file of an Office document or a book.
 type archive struct {
 	ctx   context.Context // ends the reading
 	files map[string]*zip.File
