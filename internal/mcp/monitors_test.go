@@ -82,7 +82,7 @@ func TestAnAssistantWatchesAPage(t *testing.T) {
 	}
 	is("none", "0 monitors on http://server. Destinations that notify can name: team (ntfy).\n", nil, false, "list_monitors", nil)
 	laptop := object{"name": "laptop", "urls": []string{p.URL + "/"}, "schedule": "every 720h", "page": object{"fields": object{"price": "p"}}, "notify_when": []string{"price falls by 5%"}, "timezone": nil}
-	is("watching", `laptop: created on http://server. The check found 1 page: 1 new.
+	is("watching", `laptop: created on http://server, and tells nobody, since notify is not given. The check found 1 page: 1 new.
 What the site says is between the lines marked <mark>.
 
 <then>, laptop: initial http://site/
@@ -104,7 +104,7 @@ Met: price falls by 5%; price is read as 1199
 		t.Errorf("a name that is taken: %s", text)
 	}
 	another["replace"] = true
-	is("replacing", `laptop: changed on http://server. The check found 2 pages: 1 same, 1 could not be read.
+	is("replacing", `laptop: changed on http://server, and tells nobody, since notify is not given. The check found 2 pages: 1 same, 1 could not be read.
 What the site says is between the lines marked <mark>.
 
 Note: http://site/missing was never there, and is told as new when it appears.
@@ -114,7 +114,7 @@ Not read:
 `, []string{p.URL + "/missing: not_found: the page does not exist: status 404"}, false, "write_monitor", another)
 
 	another["schedule"] = "every 700h"
-	is("another schedule", "laptop: changed on http://server. It reads what it read before. laptop: active, 2 pages, 1 could not be read, checked at <then>, next at <then>.", nil, false, "write_monitor", another)
+	is("another schedule", "laptop: changed on http://server, and tells nobody, since notify is not given. It reads what it read before. laptop: active, 2 pages, 1 could not be read, checked at <then>, next at <then>.", nil, false, "write_monitor", another)
 
 	text, _ := c.call("list_monitors", object{"name": "laptop"})
 	for _, says := range []string{"laptop: active, 2 pages, 1 could not be read, checked at <then>", `It was told: {"schedule":"every 700h","urls":["` + p.URL + `/","` + p.URL + `/missing"]}`, "<then>, 2 pages: 1 same, 1 could not be read", "Its pages, each with"} {
@@ -135,14 +135,14 @@ Not read:
 	is("pausing", "laptop: paused, 2 pages, 1 could not be read, checked at <then>.", nil, false, "control_monitor", object{"name": "laptop", "action": "pause"})
 	is("checking one that is paused", "Not done.\npaused: the monitor is paused; resume it to have it checked\ncontrol_monitor with resume has it checked again.", nil, true, "control_monitor", object{"name": "laptop", "action": "check"})
 	is("resuming", "laptop: active, 2 pages, 1 could not be read, checked at <then>, next at <then>.", nil, false, "control_monitor", object{"name": "laptop", "action": "resume"})
-	is("a list on a page", `posts: created on http://server. The check found 1 page: 1 new.
+	is("a list on a page", `posts: created on http://server, and tells nobody, since notify is not given. The check found 1 page: 1 new.
 What the site says is between the lines marked <mark>.
 
 <then>, posts: initial http://site/
 <change>
 `, []string{"title: Plans\n1 entry:\n  title: Plans"}, false, "write_monitor",
 		object{"name": "posts", "urls": []string{p.URL + "/"}, "schedule": "daily at 9:00", "page": object{"entries": object{"selector": "main", "fields": object{"title": "h1"}}}})
-	is("what a reader should know of a page", `twice: created on http://server. The check found 1 page: 1 new.
+	is("what a reader should know of a page", `twice: created on http://server, and tells nobody, since notify is not given. The check found 1 page: 1 new.
 What the site says is between the lines marked <mark>.
 
 Note: http://site/: 1 of the 2 entries has the key of another.
@@ -152,7 +152,7 @@ Note: http://site/: 1 of the 2 entries has the key of another.
 `, []string{"title: Plans\n2 entries, the first:\n  a: Plans $1,199.00"}, false, "write_monitor",
 		object{"name": "twice", "urls": []string{p.URL + "/"}, "schedule": "every 720h", "page": object{"entries": object{"selector": "body, main", "fields": object{"a": object{}}}}})
 	p.Write("Release v2.4.1 (stable)<p>7 people are looking")
-	is("lines and a part of a value", `release: created on http://server. The check found 1 page: 1 new.
+	is("lines and a part of a value", `release: created on http://server, and tells nobody, since notify is not given. The check found 1 page: 1 new.
 What the site says is between the lines marked <mark>.
 
 <then>, release: initial http://site/
@@ -162,7 +162,7 @@ Met: version has '2.4'
 `, []string{"title: Plans\nversion: 2.4.1\nversion has '2.4': 2.4.1"}, false, "write_monitor",
 		object{"name": "release", "urls": []string{p.URL + "/"}, "schedule": "daily at 9:00", "notify_when": []string{"page adds 'stable'", "version has '2.4'"},
 			"page": object{"formats": []string{"markdown"}, "include_lines": []string{"release", "people"}, "exclude_lines": []string{`/^\d+ people/`}, "fields": object{"version": "p /v([0-9.]+)/"}}})
-	is("a selector that finds nothing", `news: created on http://server. The check found 1 page: 1 could not be read.
+	is("a selector that finds nothing", `news: created on http://server, and tells nobody, since notify is not given. The check found 1 page: 1 could not be read.
 What the site says is between the lines marked <mark>.
 
 Not read:
@@ -170,7 +170,7 @@ Not read:
 `, []string{p.URL + "/: empty: the list has no entries: the page has another form, or the rule is wrong; allow_empty says that it may be"}, false, "write_monitor",
 		object{"name": "news", "urls": []string{p.URL + "/"}, "schedule": "daily at 9:00", "page": object{"entries": object{"selector": ".post", "fields": object{"title": "h2"}}}})
 	p.Write(`<script type="application/ld+json">{"@type": "Product", "name": "Arc", "offers": {"price": "49.50", "priceCurrency": "EUR", "availability": "InStock"}}</script>`)
-	is("a shop's product", `lamp: created on http://server. The check found 1 page: 1 new.
+	is("a shop's product", `lamp: created on http://server, and tells nobody, since notify is not given. The check found 1 page: 1 new.
 What the site says is between the lines marked <mark>.
 
 <then>, lamp: initial http://site/
@@ -179,6 +179,9 @@ Met: availability has 'in stock'
 <change>
 `, []string{"title: Plans\navailability: in stock\ncurrency: EUR\nname: Arc\nprice: 49.5\nprice_to: nothing\nprice falls: 49.50 EUR\navailability has 'in stock': in stock"}, false, "write_monitor",
 		object{"name": "lamp", "urls": []string{p.URL + "/"}, "schedule": "daily at 9:00", "page": object{"product": true}, "notify_when": []string{"price falls", "availability has 'in stock'"}})
+	if text, wrong := c.call("write_monitor", object{"name": "told", "urls": []string{p.URL + "/"}, "schedule": "daily at 9:00", "notify": []string{"team"}}); wrong || !strings.HasPrefix(text, "told: created on "+at+". The check found") {
+		t.Errorf("one that tells somebody: %s", text)
+	}
 	is("deleting", "laptop is deleted, with all it had recorded.", nil, false, "delete_monitor", object{"name": "laptop"})
 	is("deleting it again", "Not done.\nunknown_monitor: there is no such monitor\nlist_monitors gives those there are.", nil, true, "delete_monitor", object{"name": "laptop"})
 }

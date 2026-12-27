@@ -482,7 +482,11 @@ func writeMonitor(ctx context.Context, c *call) ([]block, error) {
 	if err != nil {
 		return nil, err
 	}
-	did := m.Name + ": " + m.Outcome + c.there() + "."
+	did := m.Name + ": " + m.Outcome + c.there()
+	if len(q.Notify) == 0 {
+		did += ", and tells nobody, since notify is not given"
+	}
+	did += "."
 	if !c.Monitors.Due(m, before) {
 		return text(did + " It reads what it read before. " + standing(m)), nil
 	}

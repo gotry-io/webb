@@ -424,7 +424,7 @@ func TestMap(t *testing.T) {
 	if !strings.HasPrefix(text, "2 addresses of "+w.URL) || !strings.Contains(text, "2 more were found than the limit of 2") {
 		t.Errorf("what was left out is not said: %s", text)
 	}
-	if text, wrong := c.call("map", object{"url": w.URL, "search": "nowhere"}); wrong || !strings.HasPrefix(text, "0 addresses of ") {
+	if text, wrong := c.call("map", object{"url": w.URL, "search": "nowhere"}); wrong || !strings.HasPrefix(text, "0 addresses of ") || !strings.Contains(text, "Without search all are listed") {
 		t.Errorf("nothing found: %s", text)
 	}
 }
@@ -437,14 +437,14 @@ func TestCrawl(t *testing.T) {
 	}
 	for _, says := range []string{
 		w.URL + "/a\n<page ", "Not read: " + w.URL + "/missing: not_found: ",
-		"The crawl has ended: 2 pages were read, 1 could not be, robots.txt asks not to read 1, and 0 more were found.",
+		"The crawl has ended: 2 pages were read, 1 could not be, 1 left out by robots.txt.",
 	} {
 		if !strings.Contains(text, says) {
 			t.Errorf("%s\ndoes not say %q", text, says)
 		}
 	}
 	text, _ = c.call("crawl", object{"url": w.URL, "limit": 1})
-	if !strings.Contains(text, "1 page was read") || !strings.Contains(text, "2 more were found. A higher limit reads them.") {
+	if !strings.Contains(text, "The crawl has ended: 1 page was read, 1 left out by robots.txt, and 2 more found, which a higher limit reads.") {
 		t.Errorf("up to a limit: %s", text)
 	}
 }

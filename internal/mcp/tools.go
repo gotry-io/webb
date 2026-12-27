@@ -339,6 +339,8 @@ func mapSite(ctx context.Context, c *call) ([]block, error) {
 		}
 		if len(found.Links) > 0 {
 			r.add("", "addresses", addresses(found.Links))
+		} else {
+			r.head += " Other words may find some, or scope: host. Without search all are listed."
 		}
 		r.end("")
 		return r, nil
@@ -500,11 +502,20 @@ func (p *pages) over() error {
 		own, _ := why(p.err)
 		last = fmt.Sprintf("The crawl has ended early: %s. ", own)
 	}
-	last += count(p.read, "page was", "pages were") + fmt.Sprintf(" read, %d could not be, robots.txt asks not to read %d, and %d more were found.", p.failed, p.disallowed, p.left)
-	if p.left > 0 && p.err == nil {
-		last += " A higher limit reads them."
+	last += count(p.read, "page was", "pages were") + " read"
+	if p.failed > 0 {
+		last += fmt.Sprintf(", %d could not be", p.failed)
 	}
-	p.end(last)
+	if p.disallowed > 0 {
+		last += fmt.Sprintf(", %d left out by robots.txt", p.disallowed)
+	}
+	if p.left > 0 {
+		last += fmt.Sprintf(", and %d more found", p.left)
+		if p.err == nil {
+			last += ", which a higher limit reads"
+		}
+	}
+	p.end(last + ".")
 	return nil
 }
 
@@ -513,7 +524,7 @@ var advice = map[failure.Code]string{
 	failure.InvalidRequest:    "Correct the options and call again.",
 	failure.AddressNotAllowed: "Only the user can allow a host, as webb is started.",
 	failure.Network:           "Check the address. If it is right, trying once more may help.",
-	failure.Timeout:           "Trying once more may help.",
+	failure.Timeout:           "Trying once more may help, and without wait_for if it was given.",
 	failure.RateLimited:       "Leave the site alone for some minutes.",
 	failure.Refused:           "The site does not give this page to webb, and asking again seldom helps. Look for another source, or ask the user.",
 	failure.Challenge:         "The site wants proof of a human visitor, which webb does not give. Look for another source, or ask the user.",
