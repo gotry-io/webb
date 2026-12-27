@@ -39,7 +39,7 @@ An e-book is a list of small pages, and the order in which to read them.
 A book is long. *Moby Dick* is 1.3 MB of Markdown, and a manual of a thousand printed pages 0.9 MB:
 
 - **A scrape** gives it whole. `include` gives a part of it, such as `section:nth-of-type(12)`.
-- **An assistant** gets it in [parts](mcp.md#long-answers) of 30,000 bytes, and can ask for any of them.
+- **An assistant** gets it in [parts](mcp.md#long-answers) of 30,000 bytes, and with the first of them which chapters are in each.
 - **A monitor** compares it line by line as it does any page. A new edition of a manual shows what was changed in it.
 - **One of more than 10 MB** as a page is `too_large`, as any page is. Of twelve books of different kinds two were: a textbook of mathematics, and a programming language's whole documentation, 54 MB unpacked. Both are on the web as pages too.
 

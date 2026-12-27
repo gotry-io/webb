@@ -122,6 +122,18 @@ func (r *reading) end(last string) {
 	r.ended, r.last = true, last
 }
 
+// outline has the first of several parts of a page say what headings are in each.
+func (r *reading) outline() {
+	if len(r.parts) < 2 {
+		return
+	}
+	if in := contents(r.parts); in != "" {
+		in = "\nThe headings in each part, … where there are more:\n" + between("contents", r.mark, in) + "\n"
+		r.parts[0] = in + r.parts[0]
+		r.size.Add(int64(len(in)))
+	}
+}
+
 // name is what a call asks for a part by.
 func (r *reading) name(n int) string { return fmt.Sprintf("%s-%d", r.mark, n) }
 

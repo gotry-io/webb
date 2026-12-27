@@ -116,7 +116,7 @@ Ask as you would anyway:
 - "Find what the documentation at docs.example.com says about backups."
 - "Go through the guide at docs.example.com/guide and list what changed for version 3."
 
-The assistant has three tools for this: `scrape` reads a page or a document, `map` finds pages on a site, and `crawl` reads many pages. Their options are those of the [command line and the API](design/api.md). Long pages reach the assistant in parts, so it takes no more than it needs.
+The assistant has three tools for this: `scrape` reads a page or a document, `map` finds pages on a site, and `crawl` reads many pages. Their options are those of the [command line and the API](design/api.md). Long pages and books reach the assistant in parts, and the first says which headings are in each, so it takes no more than it needs.
 
 ## Let it watch pages
 

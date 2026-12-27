@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -289,7 +290,9 @@ func scrapePage(ctx context.Context, c *call) ([]block, error) {
 				picture = []block{{Type: "image", Data: base64.StdEncoding.EncodeToString(page.Screenshot), MIMEType: "image/png"}}
 			}
 		}
-		r.end("")
+		if r.end(""); slices.Equal(o.Formats, []string{scrape.Markdown}) {
+			r.outline()
+		}
 		return r, nil
 	})
 	if err != nil {
