@@ -12,12 +12,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gotry-io/webb/internal/clock"
 	"github.com/gotry-io/webb/internal/failure"
 )
 
 var now = time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
 
-type still struct{}
+type still struct{ clock.System }
 
 func (still) Now() time.Time                             { return now }
 func (still) Sleep(context.Context, time.Duration) error { return nil }

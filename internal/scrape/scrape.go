@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gotry-io/webb/internal/address"
@@ -145,11 +146,12 @@ type Reader struct {
 	browser   Browser
 	documents document.Reader
 	large     *content.Large
+	silence   time.Duration // silence, and less in tests
 }
 
 // NewReader returns a Reader. browser is nil when there is no Chromium.
 func NewReader(c *fetch.Client, b Browser) *Reader {
-	return &Reader{client: c, browser: b, large: content.NewLarge()}
+	return &Reader{client: c, browser: b, large: content.NewLarge(), silence: silence}
 }
 
 // Browses reports whether there is a Chromium.
@@ -158,8 +160,13 @@ func (r *Reader) Browses() bool { return r.browser != nil }
 // Close lets go of what reading documents holds.
 func (r *Reader) Close() { r.documents.Close() }
 
-// patience is how long Chromium may take for a page of which there is a plain reading.
-const patience = 30 * time.Second
+// patience is how long Chromium may take for a page of which there is a plain reading, and
+// silence how long a host may take to begin an answer before Chromium asks it too, or a third
+// of the page's time when that is less.
+const (
+	patience = 30 * time.Second
+	silence  = 10 * time.Second
+)
 
 // Why a page is read without Chromium.
 const (
@@ -259,16 +266,30 @@ func (r *Reader) read(all context.Context, u *url.URL, o Options) (page *Page, e
 		}
 		return r.show(all, u, o)
 	}
-	resp, err := client.Get(ctx, o.request(u))
+	may := o.Browser == Auto && without == ""
+	tried := false
+	var beside func(context.Context) (*Page, error)
+	if may {
+		beside = func(ctx context.Context) (page *Page, err error) {
+			defer broken(&page, &err)
+			tried = true
+			o := o
+			o.Timeout -= r.client.Clock().Now().Sub(began)
+			return r.show(ctx, u, o)
+		}
+	}
+	resp, shown, err := r.ask(all, ctx, client, u, o, beside)
+	if shown != nil {
+		return shown, nil
+	}
 	if o.visit != nil {
 		err = welcome(o.visit, u, resp, err)
 	}
 	if err == nil {
 		err = gate(u, resp)
 	}
-	may := o.Browser == Auto && without == ""
 	if err != nil {
-		if may && failure.Is(err, failure.Refused, failure.Challenge, failure.HTTPError, failure.Network, failure.Session) {
+		if may && !tried && failure.Is(err, failure.Refused, failure.Challenge, failure.HTTPError, failure.Network, failure.Session) {
 			if o.visit != nil && unwelcome(err) {
 				anew, wrong := r.visits(all, u, o)
 				if wrong != nil {
@@ -304,6 +325,46 @@ func (r *Reader) read(all context.Context, u *url.URL, o Options) (page *Page, e
 	}
 	o.Timeout -= r.client.Clock().Now().Sub(began)
 	return r.fuller(all, u, page, plain, o)
+}
+
+// ask sends the plain request. Some hosts hold a request that is not a browser's for as long
+// as it waits, so when no answer begins, the page is read in Chromium beside it, by a function
+// that is nil when it may not be. shown is that page when it was the first to be there. The
+// request goes on until then, since a host can be slow with whoever asks.
+func (r *Reader) ask(all, ctx context.Context, client *fetch.Client, u *url.URL, o Options, beside func(context.Context) (*Page, error)) (resp *fetch.Response, shown *Page, err error) {
+	q := o.request(u)
+	if beside == nil {
+		resp, err = client.Get(ctx, q)
+		return resp, nil, err
+	}
+	ctx, answered := context.WithCancel(ctx)
+	defer answered()
+	showing, end := context.WithCancel(all)
+	defer end()
+	var once sync.Once
+	var done chan struct{} // nil when Chromium was not needed
+	q.Silence, q.Silent = min(r.silence, o.Timeout/3), func() {
+		once.Do(func() {
+			done = make(chan struct{})
+			go func() {
+				defer close(done)
+				if page, err := beside(showing); err == nil {
+					shown = page
+					answered()
+				}
+			}()
+		})
+	}
+	resp, err = client.Get(ctx, q)
+	once.Do(func() {})
+	if done == nil {
+		return resp, nil, err
+	}
+	if err == nil {
+		end()
+	}
+	<-done
+	return resp, shown, err
 }
 
 // fuller reads in Chromium a page that was read plainly and holds scripts, and returns

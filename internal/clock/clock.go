@@ -13,6 +13,8 @@ type Clock interface {
 	Now() time.Time
 	// Sleep waits for d, or until ctx ends, and then returns ctx's error.
 	Sleep(ctx context.Context, d time.Duration) error
+	// Later calls f by itself once d has gone by, unless it is stopped before.
+	Later(d time.Duration, f func()) (stop func())
 }
 
 // System is the wall clock.
@@ -36,10 +38,23 @@ func (System) Sleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
+// Later waits on a timer.
+func (System) Later(d time.Duration, f func()) (stop func()) {
+	t := time.AfterFunc(d, f)
+	return func() { t.Stop() }
+}
+
 // Fake is a clock that moves only when told to.
 type Fake struct {
-	mu  sync.Mutex
-	now time.Time
+	mu    sync.Mutex
+	now   time.Time
+	later map[*alarm]bool
+}
+
+// An alarm is what is called at a time.
+type alarm struct {
+	at time.Time
+	f  func()
 }
 
 // NewFake returns a fake clock set to t.
@@ -63,9 +78,31 @@ func (f *Fake) Sleep(ctx context.Context, d time.Duration) error {
 	return nil
 }
 
+// Later calls do once the fake's time has moved forward by d.
+func (f *Fake) Later(d time.Duration, do func()) (stop func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	a := &alarm{f.now.Add(d), do}
+	if f.later == nil {
+		f.later = map[*alarm]bool{}
+	}
+	f.later[a] = true
+	return func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		delete(f.later, a)
+	}
+}
+
 // Advance moves the fake's time forward by d.
 func (f *Fake) Advance(d time.Duration) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.now = f.now.Add(d)
+	for a := range f.later {
+		if !a.at.After(f.now) {
+			delete(f.later, a)
+			go a.f()
+		}
+	}
 }

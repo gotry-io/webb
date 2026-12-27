@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/gotry-io/webb/internal/address"
+	"github.com/gotry-io/webb/internal/clock"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/scrape"
 	"github.com/gotry-io/webb/internal/wire"
@@ -21,7 +22,10 @@ import (
 
 // A hasty clock goes ten times as fast as the system's, for tests in which webb waits for
 // what never comes.
-type hasty struct{ began time.Time }
+type hasty struct {
+	clock.System
+	began time.Time
+}
 
 func (h hasty) Now() time.Time { return h.began.Add(10 * time.Since(h.began)) }
 
@@ -199,7 +203,7 @@ func TestActionsThatEndBeforeThePageDoes(t *testing.T) {
 func TestActionsThatCannotBeDone(t *testing.T) {
 	t.Parallel()
 	b, s := local(t, &address.Guard{Hosts: []string{"127.0.0.1"}}), workshop(t)
-	b.o.Clock = hasty{time.Now()}
+	b.o.Clock = hasty{began: time.Now()}
 	for name, test := range map[string]struct {
 		path, actions string
 		code          failure.Code
@@ -231,7 +235,7 @@ func TestActionsThatCannotBeDone(t *testing.T) {
 func TestWhatIsTypedStaysOnTheSite(t *testing.T) {
 	t.Parallel()
 	b := local(t, &address.Guard{Private: true})
-	b.o.Clock = hasty{time.Now()}
+	b.o.Clock = hasty{began: time.Now()}
 	var mu sync.Mutex
 	heard := ""
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

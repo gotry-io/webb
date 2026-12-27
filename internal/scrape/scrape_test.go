@@ -734,6 +734,61 @@ func TestWaitingForATurnIsNotThePagesTime(t *testing.T) {
 	}
 }
 
+// A host that holds what is no browser does not take the page's whole time, and one that is
+// slow with whoever asks still gets to answer.
+func TestAHostThatIsSlowToAnswer(t *testing.T) {
+	t.Parallel()
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		switch r.URL.Path {
+		case "/held":
+			<-r.Context().Done()
+			return
+		case "/refused":
+			time.Sleep(200 * time.Millisecond)
+			w.WriteHeader(http.StatusForbidden)
+		default:
+			time.Sleep(200 * time.Millisecond)
+		}
+		fmt.Fprint(w, "<p>What the server sent</p>")
+	}))
+	t.Cleanup(s.Close)
+	none := failure.New(failure.UnsupportedType, "the browser shows web pages")
+	for name, c := range map[string]struct {
+		at      string
+		browser *stub
+		when    Mode
+		want    string // the page's text, or what is said of its failure
+	}{
+		"Chromium is let in":              {"/held", &stub{page: "<p>What Chromium shows</p>"}, Auto, "What Chromium shows"},
+		"nobody is":                       {"/held", &stub{err: none}, Auto, "took longer than allowed"},
+		"it is refused while that waits":  {"/refused", &stub{page: "<p>What Chromium shows</p>", slow: 400 * time.Millisecond}, Auto, "What Chromium shows"},
+		"both are":                        {"/refused", &stub{err: none}, Auto, "status 403"},
+		"the answer is not for a browser": {"/slow", &stub{err: none}, Auto, "What the server sent"},
+		"it comes first":                  {"/slow", &stub{page: "<p>What Chromium shows</p>", slow: time.Minute}, Auto, "What the server sent"},
+		"a page nobody thought of":        {"/slow", &stub{page: "panic"}, Auto, "What the server sent"},
+		"no browser is to be used":        {"/held", &stub{page: "<p>What Chromium shows</p>"}, Never, "took longer than allowed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := reader(c.browser)
+			defer r.Close()
+			r.silence = 50 * time.Millisecond
+			page, err := readWith(t, r, s.URL+c.at, func(o *Options) { o.Timeout, o.Browser = 2*time.Second, c.when })
+			got := fmt.Sprint(err)
+			if err == nil {
+				got = page.Markdown
+			}
+			if !strings.Contains(got, c.want) {
+				t.Errorf("%s; want %s", got, c.want)
+			}
+			if shown := c.browser.shown; c.when == Auto && shown != 1 || c.when == Never && shown != 0 || c.browser.open != 0 {
+				t.Errorf("Chromium was asked %d times, and %d pages are open", shown, c.browser.open)
+			}
+		})
+	}
+}
+
 func TestSelectorsThatMatchNothing(t *testing.T) {
 	s := origin(t)
 	if _, err := read(t, nil, s.URL+"/page", func(o *Options) { o.Include = []string{".price"} }); !failure.Is(err, failure.Empty) || !strings.Contains(err.Error(), "matches include") {

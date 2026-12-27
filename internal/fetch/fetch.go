@@ -45,6 +45,11 @@ type Request struct {
 	Languages []string    // for Accept-Language, the preferred first
 	Insecure  bool        // take the certificate as it is
 	Session   Session     // nil for none
+
+	// Silent is called when a host was asked and has not begun to answer after Silence, for
+	// each that a redirect leads to. nil when nobody wants to know.
+	Silent  func()
+	Silence time.Duration
 }
 
 // A Session is a login that is sent to some hosts, and that these renew.
@@ -321,7 +326,12 @@ func (c *Client) send(ctx context.Context, u *url.URL, r Request, jar *cookiejar
 	if r.Insecure {
 		transport = c.insecure
 	}
+	begins := func() {}
+	if r.Silent != nil {
+		begins = c.clock.Later(r.Silence, r.Silent)
+	}
 	resp, err := transport.RoundTrip(req)
+	begins()
 	if err != nil {
 		return nil, Broken(ctx, u.Hostname(), err)
 	}

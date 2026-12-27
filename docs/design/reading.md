@@ -17,6 +17,7 @@ One page is read for an address and options, and gives formats, [values and entr
 | a page that holds scripts, or a [frame of its own](#frames) | it is read in Chromium too, and the [fuller one](#the-fuller-answer) is given ([ADR 0009](../adr/0009-read-both-ways.md)) |
 | a page with neither, or anything that is not a page | that is the answer |
 | `refused`, `challenge`, `http_error` or `network` | Chromium tries once. If it fails too, the first failure is reported |
+| nothing for 10 seconds, or a third of `timeout` when that is less | Chromium reads the page [beside the request](#a-host-that-is-slow-to-answer), and the first of the two that has it gives the answer |
 | any other failure | that is the answer |
 
 An option that needs Chromium ([`actions`](actions.md), `wait_for`, `wait`, `mobile`, `viewport`, a screenshot) skips the plain request, and so do `always` and a [session](sessions.md#what-a-session-is) that is kept in the browser's local storage. `never` does without Chromium, and so does `auto` where none is found, and for [what is asked for with POST](#forms-and-search-apis); a page that is empty until its scripts ran then carries a warning.
@@ -34,6 +35,10 @@ Chromium's is given, unless the plain one holds more of what was asked for. The 
 So a value that both hold is given as Chromium shows it: until the scripts ran, a price can be a placeholder.
 
 When Chromium fails, and the plain answer holds what was asked for, that is given with a warning. When the plain one does not, because the page is empty, no field matched, a required one is missing or a list has no entries, the answer is Chromium's, or its failure. Chromium has 30 seconds for a page of which there is a plain answer.
+
+### A host that is slow to answer
+
+Some sites hold a request that is not a browser's, without a word, and refuse it after a minute or never. The page's time would be over by then, though the site shows the page to Chromium, which names itself as webb too. So Chromium does not wait for the end of a request that nothing comes of. The request is not given up either: a report that takes a server 20 seconds to make comes to whoever asks, and Chromium does not read what is no page.
 
 ## Requests
 

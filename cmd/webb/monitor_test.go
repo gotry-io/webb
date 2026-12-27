@@ -17,6 +17,7 @@ import (
 
 	"github.com/gotry-io/webb/internal/apitest"
 	"github.com/gotry-io/webb/internal/client"
+	"github.com/gotry-io/webb/internal/clock"
 )
 
 // watching runs a server, a page for it, and commands about its monitors.
@@ -402,7 +403,10 @@ func TestChangesGoOnAfterACursor(t *testing.T) {
 }
 
 // hurried is a clock that never pauses.
-type hurried struct{ pauses []time.Duration }
+type hurried struct {
+	clock.System
+	pauses []time.Duration
+}
 
 func (h *hurried) Now() time.Time { return time.Unix(0, 0) }
 func (h *hurried) Sleep(ctx context.Context, d time.Duration) error {
