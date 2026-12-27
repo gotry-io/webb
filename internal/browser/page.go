@@ -65,6 +65,7 @@ type page struct {
 	asked  bool     // the browser was told the address
 	short  []string // what actions that ended at their number left, for who reads the page
 	gate   *fetch.Gate
+	idle   func(within time.Duration) bool // waits for the page's scripts, and reports whether they rest
 
 	mu       sync.Mutex
 	unnamed  []string // hosts that were asked for data without the session, which does not name them
@@ -95,7 +96,7 @@ func (b *Browser) page(tab context.Context, end context.CancelFunc, v scrape.Vie
 	p := &page{View: v, ctx: tab, end: end, heard: &b.heard, large: b.large, clock: b.o.Clock, client: b.o.Client,
 		underWay: map[network.RequestID]time.Time{}, asking: map[network.RequestID]cdp.FrameID{},
 		known: map[cdp.LoaderID]*document{}, frames: map[cdp.FrameID]bool{}}
-	p.shown = &document{origin: p.origin()}
+	p.shown, p.idle = &document{origin: p.origin()}, p.rests
 	return p
 }
 
@@ -448,11 +449,11 @@ func (p *page) passed(e *devfetch.EventRequestPaused, mine bool) {
 	chromedp.Call(p.ctx, devfetch.ContinueRequest, on)
 }
 
-// settle waits until the page's document is complete, and no request that can add to it
-// was under way for a time, which is counted from the last action. One that brings nothing,
-// as those do that a page keeps open to be told news, does not hold it up.
+// settle waits until the page's document is complete, no request that can add to it was
+// under way for a time, which is counted from the last action, and its scripts rest. A request
+// that brings nothing, as those do that a page keeps open to be told news, does not hold it up.
 func (p *page) settle(still time.Duration) error {
-	for {
+	for rest := false; ; {
 		if err := p.failed(); err != nil {
 			return err
 		}
@@ -466,15 +467,37 @@ func (p *page) settle(still time.Duration) error {
 		if !p.acted.IsZero() {
 			since = min(since, now.Sub(p.acted))
 		}
-		settled := !waits && now.Sub(p.quietAt) >= still && since >= still
+		settled := complete && !waits && now.Sub(p.quietAt) >= still && since >= still
 		p.mu.Unlock()
-		if complete && (settled || since >= settling) {
+		if settled && rest || complete && since >= settling {
 			return nil
 		}
-		if err := p.clock.Sleep(p.ctx, poll); err != nil {
-			return err
+		if !settled {
+			rest = false
+			if err := p.clock.Sleep(p.ctx, poll); err != nil {
+				return err
+			}
+			continue
+		}
+		// They may ask for something as they end, which is seen above.
+		rest = p.idle(settling - since)
+		if then := p.clock.Now(); !rest || then.Sub(now) >= poll {
+			rest = false
+			p.mu.Lock()
+			p.quietAt = then // they were at work until now
+			p.mu.Unlock()
 		}
 	}
+}
+
+// rests waits until the page's scripts leave its browser something else to do, for a time at
+// most. Those that came last can be at work for seconds without a request: a framework builds
+// the whole page then, in pieces between which the page would answer anything it is asked.
+func (p *page) rests(within time.Duration) bool {
+	ctx, end := context.WithTimeout(p.ctx, within)
+	defer end()
+	rest, err := run[bool](ctx, "new Promise((done) => requestIdleCallback(() => done(true)))")
+	return rest && err == nil
 }
 
 // wait waits for the element and then for the time the options name.

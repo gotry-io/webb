@@ -44,6 +44,7 @@ func TestWhatHoldsAPageUp(t *testing.T) {
 				View: scrape.View{Image: image}, ctx: t.Context(), heard: &atomic.Uint64{}, clock: at,
 				known: map[cdp.LoaderID]*document{}, shown: &document{}, underWay: map[network.RequestID]time.Time{},
 				frames: map[cdp.FrameID]bool{}, asking: map[network.RequestID]cdp.FrameID{},
+				idle: func(time.Duration) bool { return true },
 			}
 			p.listen(&network.EventRequestWillBeSent{RequestID: "1", LoaderID: "1", FrameID: "main", Type: network.ResourceTypeDocument, Request: &network.Request{URL: "https://example.com/"}})
 			p.listen(&devpage.EventFrameNavigated{Frame: &cdp.Frame{ID: "main", LoaderID: "1"}})
@@ -68,6 +69,46 @@ func TestWhatHoldsAPageUp(t *testing.T) {
 			if took := at.Now().Sub(began); took != want {
 				t.Errorf("%s, picture %v: ready after %v, not %v", c.name, image, took, want)
 			}
+		}
+	}
+}
+
+// Scripts that are at work without a request hold a page up too.
+func TestScriptsHoldAPageUp(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name  string
+		work  []time.Duration // of the scripts, each time that they are asked about
+		asks  bool            // whether they ask for something then, that never comes
+		ready time.Duration
+	}{
+		{name: "none", ready: quiet},
+		{name: "some that end at once", work: []time.Duration{poll / 2}, ready: quiet + poll/2},
+		{name: "some that build the page", work: []time.Duration{2 * time.Second}, ready: quiet + 2*time.Second + quiet},
+		{name: "some that build it in two steps", work: []time.Duration{time.Second, time.Second}, ready: 2*(quiet+time.Second) + quiet},
+		{name: "some that ask for something", work: []time.Duration{time.Millisecond}, asks: true, ready: quiet + stuck},
+		{name: "some that never end", work: []time.Duration{time.Hour}, ready: settling},
+	} {
+		at := clock.NewFake(time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC))
+		p := &page{ctx: t.Context(), heard: &atomic.Uint64{}, clock: at, shown: &document{complete: at.Now()}, quietAt: at.Now(), underWay: map[network.RequestID]time.Time{}}
+		p.idle = func(within time.Duration) bool {
+			if len(c.work) == 0 {
+				return true
+			}
+			if c.asks {
+				p.underWay["1"] = at.Now()
+			}
+			work := c.work[0]
+			c.work = c.work[1:]
+			at.Advance(min(work, within))
+			return work <= within
+		}
+		began := at.Now()
+		if err := p.settle(quiet); err != nil {
+			t.Fatal(err)
+		}
+		if took := at.Now().Sub(began); took < c.ready || took > c.ready+2*poll {
+			t.Errorf("%s: ready after %v, not %v", c.name, took, c.ready)
 		}
 	}
 }

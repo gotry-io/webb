@@ -106,6 +106,16 @@ func newSite(t *testing.T) *site {
 			fmt.Fprint(w, `<p>Text</p><script async src="/never.js"></script>`)
 		case "/never.js":
 			<-r.Context().Done()
+		case "/busy":
+			// As frameworks do it: in short pieces, one after another, for longer than a page is
+			// quiet before it is ready.
+			fmt.Fprint(w, `<p id="root"></p><script>
+				const began = Date.now(), next = new MessageChannel();
+				next.port1.onmessage = () => {
+					for (const now = performance.now(); performance.now() < now + 5;);
+					if (Date.now() < began + 1500) next.port2.postMessage(""); else root.textContent = "It is built";
+				};
+				next.port2.postMessage("");</script>`)
 		case "/bare":
 			fmt.Fprint(w, `<p>Text</p><script>setTimeout(() => document.documentElement.remove())</script>`)
 		case "/bare/again":
@@ -153,6 +163,13 @@ func TestShow(t *testing.T) {
 		}
 		if s.header("/image.png") != nil {
 			t.Error("an image was loaded that no picture needs")
+		}
+	})
+
+	t.Run("a page its scripts take long to build", func(t *testing.T) {
+		got, err := b.Show(t.Context(), view(t, s.URL+"/busy", scrape.Defaults()))
+		if err != nil || !strings.Contains(string(got.Body), ">It is built</p>") {
+			t.Errorf("%v, %s", err, got.Body)
 		}
 	})
 
