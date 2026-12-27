@@ -179,17 +179,32 @@ const assistantsPath = "/mcp"
 func (s *Server) Handler() http.Handler {
 	s.slots, s.receiving = make(chan struct{}, maxAtOnce), make(chan struct{}, maxLarge)
 	s.here, s.leave = context.WithCancel(context.Background())
-	foreign := http.NewCrossOriginProtection()
-	foreign.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		refuse(w, http.StatusForbidden, forbidden, "requests from other sites' pages are not answered")
-	}))
-	known := s.known(foreign.Handler(s.receive(s.Operations())))
+	known := s.known(ours(s.receive(s.Operations())))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/health" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
 			send(w, http.StatusOK, map[string]string{"status": "ok"})
 			return
 		}
 		known.ServeHTTP(w, r)
+	})
+}
+
+// ours refuses what a browser asks for another site's page: anything that could change
+// something, and a GET too, from whose failing the page could tell what the server has. A link
+// that somebody follows here is their own request.
+func ours(next http.Handler) http.Handler {
+	no := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		refuse(w, http.StatusForbidden, forbidden, "requests from other sites' pages are not answered")
+	})
+	changes := http.NewCrossOriginProtection()
+	changes.SetDenyHandler(no)
+	next = changes.Handler(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if by := r.Header.Get("Sec-Fetch-Site"); (by == "cross-site" || by == "same-site") && r.Header.Get("Sec-Fetch-Dest") != "document" {
+			no.ServeHTTP(w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 

@@ -155,6 +155,14 @@ func TestWhoIsAnswered(t *testing.T) {
 			t.Errorf("%s: %d %v", name, status, body)
 		}
 	}
+	for site, want := range map[string]int{"cross-site": 403, "same-site": 403, "same-origin": 404, "none": 404} {
+		if status, _ := ask(t, "GET", open.URL+"/v1/monitors/prices", "", "Sec-Fetch-Site", site, "Sec-Fetch-Dest", "script"); status != want {
+			t.Errorf("a GET from %s: %d, want %d", site, status, want)
+		}
+	}
+	if status, _ := ask(t, "GET", open.URL+"/v1/openapi.json", "", "Sec-Fetch-Site", "cross-site", "Sec-Fetch-Dest", "document"); status != 200 {
+		t.Errorf("a link that is followed: %d", status)
+	}
 	if status, body := ask(t, "GET", closed.URL+"/health", ""); status != 200 || body["status"] != "ok" || len(body) != 1 {
 		t.Errorf("health: %d %v", status, body)
 	}
