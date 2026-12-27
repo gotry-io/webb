@@ -14,13 +14,23 @@ import (
 // What a person is shown fits a telephone: few places, one below the other, and each cut to
 // what is around it.
 const (
-	mostPlaces  = 3
-	mostRows    = 800 // of a place, before or after
-	leastAcross = 480
-	mostAcross  = 1920
-	margin      = 40  // of the page around an area
-	apartRows   = 120 // between areas that are shown as one place
-	heavy       = 1_000_000
+	mostPlaces = 3
+	mostRows   = 800 // of a place, before or after
+	mostAcross = 1920
+	apartRows  = 120 // between areas that are shown as one place
+	heavy      = 1_000_000
+)
+
+// A cut says how much of a page is shown around a place: more where nothing but that says
+// which part of the page it is.
+type cut struct {
+	leastAcross int
+	margin      int // around an area
+}
+
+var (
+	ofTwo = cut{480, 40}
+	ofOne = cut{640, 120}
 )
 
 // labels holds the words "Before" and "After" in white on black, 40 rows each.
@@ -43,12 +53,17 @@ type Shown struct {
 
 // Show draws what a page looked like before above what it looks like after, where it
 // differs. Words say which is which and lines run around what differs, so that no color
-// has to be told from another.
+// has to be told from another. Without before, which is nil then, the areas are places in
+// after, and those where something went have no height.
 func Show(before, after *Picture, areas []Area) Shown {
+	pictures, c := []*Picture{before, after}, ofTwo
+	if before == nil {
+		pictures, c = []*Picture{nil, after}, ofOne
+	}
 	var places [][]Area
 	shown := 0
 	for _, a := range areas {
-		if n := len(places); n > 0 && fits(places[n-1], a) {
+		if n := len(places); n > 0 && c.fits(places[n-1], a) {
 			places[n-1] = append(places[n-1], a)
 		} else if n == mostPlaces {
 			break
@@ -57,17 +72,25 @@ func Show(before, after *Picture, areas []Area) Shown {
 		}
 		shown++
 	}
-	across := leastAcross
+	across, widest := c.leastAcross, c.leastAcross
 	for _, areas := range places {
 		all := allOf(areas)
-		across = max(across, both(all.Before, all.After).Dx()+2*margin)
+		across = max(across, both(all.Before, all.After).Dx()+2*c.margin)
 	}
-	across = min(across, max(before.Width, after.Width, leastAcross), mostAcross)
+	for _, p := range pictures {
+		if p != nil {
+			widest = max(widest, p.Width)
+		}
+	}
+	across = min(across, widest, mostAcross)
 	var panels []panel
 	down := 0
 	for _, areas := range places {
-		for i, p := range []*Picture{before, after} {
-			at := view(p, areas, i, across)
+		for i, p := range pictures {
+			if p == nil {
+				continue
+			}
+			at := c.view(p, areas, i, across)
 			panels = append(panels, panel{p, i, at, areas})
 			down += at.Dy()
 		}
@@ -113,14 +136,14 @@ func allOf(areas []Area) Area {
 	return all
 }
 
-func fits(place []Area, a Area) bool {
+func (c cut) fits(place []Area, a Area) bool {
 	so := allOf(place)
 	all := so.with(a)
-	return a.After.Min.Y-so.After.Max.Y <= apartRows && max(all.Before.Dy(), all.After.Dy()) <= mostRows-2*margin
+	return a.After.Min.Y-so.After.Max.Y <= apartRows && max(all.Before.Dy(), all.After.Dy()) <= mostRows-2*c.margin
 }
 
 // view is the part of one of the pictures that shows a place, with the place in the middle.
-func view(p *Picture, areas []Area, which, across int) image.Rectangle {
+func (c cut) view(p *Picture, areas []Area, which, across int) image.Rectangle {
 	all := allOf(areas)
 	of := all.Before
 	if which == 1 {
@@ -128,8 +151,8 @@ func view(p *Picture, areas []Area, which, across int) image.Rectangle {
 	}
 	at := both(all.Before, all.After)
 	from := max(0, min((at.Min.X+at.Max.X-across)/2, p.Width-across))
-	top := max(0, of.Min.Y-margin)
-	return image.Rect(from, top, from+across, min(p.Height, of.Max.Y+margin, top+mostRows))
+	top := max(0, of.Min.Y-c.margin)
+	return image.Rect(from, top, from+across, min(p.Height, of.Max.Y+c.margin, top+mostRows))
 }
 
 // A panel is a part of one of the two pictures.

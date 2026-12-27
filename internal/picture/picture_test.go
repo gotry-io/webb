@@ -539,7 +539,7 @@ func TestShow(t *testing.T) {
 	dearer := usual
 	dearer.price = "$17.99"
 	out, p := show(usual, dearer)
-	if half := p.Height / 2; out.Areas != 1 || p.Width != leastAcross || p.Height < 240 || p.Height > 2*(40+10+2*margin) || has(p, inks[0], 0, half) == 0 || has(p, inks[1], half, p.Height) == 0 {
+	if half := p.Height / 2; out.Areas != 1 || p.Width != ofTwo.leastAcross || p.Height < 240 || p.Height > 2*(40+10+2*ofTwo.margin) || has(p, inks[0], 0, half) == 0 || has(p, inks[1], half, p.Height) == 0 {
 		t.Errorf("a price: %d of the areas, %d by %d", out.Areas, p.Width, p.Height)
 	}
 	dearer.above = 60
@@ -559,7 +559,7 @@ func TestShow(t *testing.T) {
 	// The words above an element that is narrower have their room.
 	a, b = blank(20, 20), blank(20, 20)
 	b.fill(b.Rect, color.RGBA{0, 200, 0, 255})
-	if out := Show(a.read(t), b.read(t), []Area{{a.Rect, b.Rect}}); !bytes.Equal(out.Data[16:20], []byte{0, 0, leastAcross >> 8, leastAcross & 255}) {
+	if out := Show(a.read(t), b.read(t), []Area{{a.Rect, b.Rect}}); !bytes.Equal(out.Data[16:20], []byte{0, 0, byte(ofTwo.leastAcross >> 8), byte(ofTwo.leastAcross)}) {
 		t.Errorf("a light is %x wide", out.Data[16:20])
 	}
 	// A photo that fills the page is no PNG for a message.
@@ -568,6 +568,45 @@ func TestShow(t *testing.T) {
 	b.photo(b.Rect, "dog")
 	if out := Show(a.read(t), b.read(t), []Area{{a.Rect, b.Rect}}); out.Type != "image/jpeg" || !bytes.HasPrefix(out.Data, []byte("\xff\xd8")) {
 		t.Errorf("a photo is %d bytes of %s", len(out.Data), out.Type)
+	}
+}
+
+// Of a page of which there is one picture, a person sees the places that are named, with more
+// of the page around them, and a line where something went.
+func TestShowOne(t *testing.T) {
+	p := blank(1280, 4000)
+	p.text(700, 1000, "new")
+	page := p.read(t)
+	show := func(places ...image.Rectangle) *Picture {
+		var areas []Area
+		for _, at := range places {
+			areas = append(areas, Area{at, at})
+		}
+		out, err := Read(Show(nil, page, areas).Data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	came, went := image.Rect(700, 1000, 740, 1020), image.Rect(100, 3000, 400, 3000)
+	one := show(came)
+	if one.Width != ofOne.leastAcross || one.Height != 40+20+2*ofOne.margin {
+		t.Errorf("a place is shown in %d by %d", one.Width, one.Height)
+	}
+	marks := func(p *Picture) (rows int) {
+		for y := range p.Height {
+			if bytes.Contains(p.row(y), bytes.Repeat([]byte{inks[1].R, inks[1].G, inks[1].B, 255}, 12)) {
+				rows++
+			}
+			if bytes.Contains(p.row(y), []byte{inks[0].R, inks[0].G, inks[0].B, 255}) {
+				t.Fatalf("row %d has the mark of a picture before", y)
+			}
+		}
+		return rows
+	}
+	bar := marks(one)
+	if two := show(came, went); two.Height != 2*(40+2*ofOne.margin)+20 || marks(two) <= bar {
+		t.Errorf("with one that is gone: %d by %d, the marks in %d rows and before in %d", two.Width, two.Height, marks(two), bar)
 	}
 }
 
