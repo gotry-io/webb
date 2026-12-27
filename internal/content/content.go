@@ -543,17 +543,23 @@ func absolute(b *Budget, doc *html.Node, base *url.URL) {
 	for n := range doc.Descendants() {
 		place(n)
 		for i, a := range n.Attr {
-			if text := strings.TrimSpace(a.Val); text != "" && a.Namespace == "" && slices.Contains(addresses, a.Key) {
+			if text := asBrowsersRead(a.Val); text != "" && a.Namespace == "" && slices.Contains(addresses, a.Key) {
 				if to, err := base.Parse(text); err == nil {
-					n.Attr[i].Val = to.String()
+					text = to.String()
 				}
-				if !b.Take(len(n.Attr[i].Val)) {
+				if n.Attr[i].Val = text; !b.Take(len(text)) {
 					return
 				}
 			}
 		}
 	}
 }
+
+var broken = strings.NewReplacer("\t", "", "\n", "", "\r", "")
+
+// asBrowsersRead is the address that browsers take a text for: they pass over the space
+// around it, and over the tabs and line breaks anywhere in it.
+func asBrowsersRead(address string) string { return broken.Replace(strings.TrimSpace(address)) }
 
 // anchors are the links within the elements, each address once, in order, as far as the
 // budget goes: links can be in one another, and each says what is in it.
@@ -642,6 +648,7 @@ func tidy(b *Budget, root *html.Node, page string) {
 		}
 	}
 	pass(root)
+	strip(root)
 	for n := range root.Descendants() {
 		if n.Type != html.ElementNode {
 			continue
@@ -667,18 +674,33 @@ func tidy(b *Budget, root *html.Node, page string) {
 		if !blocks[n.DataAtom] && styled(n, "display") == "none" && shows(n) {
 			setApart(n)
 		}
-		n.Attr = slices.DeleteFunc(n.Attr, func(a html.Attribute) bool {
-			return strings.HasPrefix(a.Key, "on") || a.Key == "style" || a.Key == "srcset" || a.Key == "sizes" ||
-				strings.HasPrefix(a.Key, "data-") && !slices.Contains(languages, a.Key)
-		})
+		strip(n)
 	}
 	remove(out)
 }
 
+// strip takes the attributes from an element that only a browser acts on, the scripts among
+// them. An element whose text HTML writes as it is, with each "<" in it, becomes one whose
+// text is marked.
+func strip(n *html.Node) {
+	if n.DataAtom == atom.Xmp || n.DataAtom == atom.Plaintext {
+		n.DataAtom, n.Data = atom.Pre, "pre"
+	}
+	n.Attr = slices.DeleteFunc(n.Attr, func(a html.Attribute) bool {
+		return strings.HasPrefix(a.Key, "on") || a.Key == "style" || a.Key == "srcset" || a.Key == "sizes" ||
+			strings.HasPrefix(a.Key, "data-") && !slices.Contains(languages, a.Key) ||
+			slices.Contains(addresses, a.Key) && runsScript(a.Val)
+	})
+}
+
 // nowhere reports whether an address leads to no other place: to the page as it is, or to
 // a script.
-func nowhere(address, page string) bool {
-	return address == page || strings.HasPrefix(address, "javascript:")
+func nowhere(address, page string) bool { return address == page || runsScript(address) }
+
+// runsScript reports whether an address is a script that runs where one goes there.
+func runsScript(address string) bool {
+	scheme, _, ok := strings.Cut(asBrowsersRead(address), ":")
+	return ok && strings.EqualFold(scheme, "javascript")
 }
 
 // stands reports whether an element is a place on the page or stands within it.

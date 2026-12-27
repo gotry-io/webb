@@ -34,10 +34,14 @@ func parseHTML(ctx context.Context, text []byte, others int) (*html.Node, int, e
 		return nil, 0, err
 	}
 	for n := range doc.Descendants() {
-		n.Data = chars.Clean(n.Data)
+		if n.Type == html.ElementNode {
+			n.Data = chars.CleanName(n.Data)
+		} else {
+			n.Data = chars.Clean(n.Data)
+		}
 		for i := range n.Attr {
 			a := &n.Attr[i]
-			a.Key = chars.Clean(a.Key)
+			a.Key = chars.CleanName(a.Key)
 			if slices.Contains(addresses, a.Key) || slices.Contains(lateSources, a.Key) {
 				a.Val = chars.CleanAddress(a.Val)
 			} else {

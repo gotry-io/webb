@@ -43,6 +43,13 @@ func Clean(s string) string {
 	})
 }
 
+// CleanName is the name of an element or an attribute without them. U+FFFD stands in place of
+// each, so that a name with one becomes no other: neither "script" nor two with a space
+// between them.
+func CleanName(s string) string {
+	return rewrite(s, func(b *strings.Builder, _ rune, _ string) { b.WriteRune(utf8.RuneError) })
+}
+
 // CleanAddress is an address without them: they are written as an address writes a byte that
 // means nothing in it, and what it leads to stays the same.
 func CleanAddress(s string) string {

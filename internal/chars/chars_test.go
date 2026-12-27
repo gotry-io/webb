@@ -40,6 +40,17 @@ func TestCleanAddress(t *testing.T) {
 	}
 }
 
+func TestCleanName(t *testing.T) {
+	for given, want := range map[string]string{
+		"my-element": "my-element", "ключ": "ключ",
+		"scr\x01ipt": "scr\uFFFDipt", "a\vonclick": "a\uFFFDonclick", "a\u0085b\u202e\xff": "a\uFFFDb\uFFFD\uFFFD",
+	} {
+		if got := CleanName(given); got != want {
+			t.Errorf("%q: got %q, want %q", given, got, want)
+		}
+	}
+}
+
 func FuzzClean(f *testing.F) {
 	f.Add("a\x1b[2J\r\n\u202E\x9b")
 	f.Fuzz(func(t *testing.T, given string) {

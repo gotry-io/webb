@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/net/html"
+
 	"github.com/gotry-io/webb/internal/failure"
 )
 
@@ -151,6 +153,81 @@ func TestHTML(t *testing.T) {
 	if want := `<main><video src="https://example.com/docs/v.mp4" poster="https://example.com/still.png">A film</video><blockquote cite="https://example.com/b">Words</blockquote></main>`; c.HTML != want {
 		t.Errorf("addresses other than those of links and images: %s, want %s", c.HTML, want)
 	}
+}
+
+// scriptIn is what a browser would run of a page's content, "" for nothing. That is seen in
+// the HTML as it is read again: what is no element in one tree can be one in the other.
+func scriptIn(t testing.TB, written string) string {
+	t.Helper()
+	doc, err := html.Parse(strings.NewReader(written))
+	if err != nil {
+		return ""
+	}
+	for n := range doc.Descendants() {
+		if n.Type == html.ElementNode && strings.EqualFold(n.Data, "script") {
+			return "<" + n.Data + ">"
+		}
+		for _, a := range n.Attr {
+			leads := strings.TrimLeftFunc(strings.NewReplacer("\t", "", "\n", "", "\r", "").Replace(a.Val), func(r rune) bool { return r <= ' ' })
+			leads = strings.ToLower(leads)
+			if strings.HasPrefix(a.Key, "on") || strings.HasPrefix(leads, "javascript:") && slices.Contains([]string{"href", "src", "action", "formaction"}, a.Key) {
+				return a.Key + "=" + a.Val
+			}
+		}
+	}
+	return ""
+}
+
+// withScripts are pages with one, by where it stands.
+var withScripts = map[string]string{
+	"on what holds the content":         `<main onclick="x()" onmouseover="x()"><p>Text</p></main>`,
+	"behind a tab":                      `<p>Text <a href="java&#9;script:x()">link</a> <a href="java&#10;scr&#13;ipt:x()">link</a></p>`,
+	"with space around it":              `<p>Text <a href=" &#10;JavaScript:x()//&#9;">link</a></p>`,
+	"in an address that is none":        `<p>Text <a href="JavaScript://[/%0ax()">link</a></p>`,
+	"where a form is sent":              `<p>Text</p><form action="javascript:x()"><button formaction="JavaScript:x()">Go</button></form>`,
+	"on a part of an image":             `<p>Text</p><map><area href="java&#9;script:x()" alt="North"></map>`,
+	"in a formula":                      `<p>Text <math href="javascript:x()"><mi xlink:href="java&#9;script:x()">x</mi></math></p>`,
+	"in a frame":                        `<p>Text</p><iframe srcdoc="<main onclick='x()'><p>More<a href='java&amp;#9;script:x()'>link</a></main>"></iframe>`,
+	"in the name of an element":         "<p>Text <scr\x01ipt>x()</scr\x01ipt><script\u202e>x()</script\u202e></p>",
+	"behind the name of an element":     "<p>Text <b\vonclick=x()>more</b></p>",
+	"behind the name of an attribute":   "<p title\vonclick=x()>Text <img src=/a.png alt=A\x01 a\u0085onerror=x()></p>",
+	"in an attribute of an odd name":    "<p o\x01nclick=x()>Text <a \x01href=javascript:x()>link</a></p>",
+	"in what is written as it is":       "<p>Text</p><xmp></x\x01mp><img src=x onerror=x()></xmp>",
+	"in what is as it is until the end": "<p>Text</p><plaintext><img src=x onerror=x()>",
+}
+
+func TestNoScripts(t *testing.T) {
+	for name, page := range withScripts {
+		for of, s := range map[string]Selection{"the main content": selection(t, true, nil, nil), "the page": selection(t, false, nil, nil),
+			"an element": selection(t, true, []string{"p, main, form, map, a, xmp, plaintext, math"}, nil)} {
+			c, err := Of(t.Context(), []byte(page), "text/html", address, s, false)
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			if found := scriptIn(t, c.HTML); found != "" {
+				t.Errorf("%s, of %s: %q runs in %s", name, of, found, c.HTML)
+			}
+			if !strings.Contains(c.HTML, "Text") || strings.Contains(strings.ToLower(c.Markdown), "script:") {
+				t.Errorf("%s, of %s: %q, and as Markdown %q", name, of, c.HTML, c.Markdown)
+			}
+		}
+	}
+}
+
+func FuzzNoScripts(f *testing.F) {
+	for _, page := range withScripts {
+		f.Add(page)
+	}
+	for _, page := range append(written, pages...) {
+		f.Add(page)
+	}
+	f.Fuzz(func(t *testing.T, page string) {
+		if c, err := Of(t.Context(), []byte(page), "text/html; charset=utf-8", address, Selection{}, false); err == nil {
+			if found := scriptIn(t, c.HTML); found != "" {
+				t.Errorf("%q: %q runs in %q", page, found, c.HTML)
+			}
+		}
+	})
 }
 
 func TestMetadata(t *testing.T) {
