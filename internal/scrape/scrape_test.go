@@ -185,7 +185,9 @@ func TestDocuments(t *testing.T) {
 	if page.Text() != "# News\n\n## [One]("+s.URL+"/1)\n\nText" || page.Raw != answers["/feed"].body || page.Title != "News" || len(page.Links) != 1 {
 		t.Errorf("feed: got %+v", page)
 	}
-	page, err = readWith(t, r, s.URL+"/images.pdf", func(o *Options) { o.Formats = []string{Raw} })
+	page, err = readWith(t, r, s.URL+"/images.pdf", func(o *Options) {
+		o.Formats, o.Timeout = []string{Raw}, maxTimeout // the first PDF waits until PDFium is compiled
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
