@@ -65,6 +65,7 @@ type Watched struct {
 	Made     string           // a digest of what makes what is held of the response
 	Known    int64            // the change whose response is what is held, 0 for none; Watch sets it
 	Whole    bool             // what is held is all of the page but its frame
+	AsSent   bool             // Chromium last showed what the server sent already
 	Held     json.RawMessage  // what it said, as comparing keeps it; nil until it was read
 	Doubt    json.RawMessage  // what it said when it was found to differ, until it is read again
 	Aside    json.RawMessage  // what differed the last time and was not told
@@ -348,7 +349,7 @@ func (s *Store) WatchedPage(ctx context.Context, monitor, key string) (*Watched,
 	return p, err
 }
 
-const watchedColumns = "key, url, first, state, title, asked, made, known, whole, aside, warnings, judged, failures, error, coalesce(read, 0), coalesce(changed, 0), due, coalesce(picture, ''), coalesce(doubted, '')"
+const watchedColumns = "key, url, first, state, title, asked, made, known, whole, as_sent, aside, warnings, judged, failures, error, coalesce(read, 0), coalesce(changed, 0), due, coalesce(picture, ''), coalesce(doubted, '')"
 
 func (s *Store) scanWatched(row interface{ Scan(...any) error }, id *int64) (*Watched, error) {
 	var (
@@ -358,7 +359,7 @@ func (s *Store) scanWatched(row interface{ Scan(...any) error }, id *int64) (*Wa
 		read, changed, due  int64
 		held, doubt, judged []byte
 	)
-	if err := row.Scan(id, &p.Key, &p.URL, &p.First, &p.State, &p.Title, &p.Asked, &p.Made, &p.Known, &p.Whole, &aside, &warnings, &judged, &p.Failures, &why, &read, &changed, &due, &p.Picture, &p.Doubted, &held, &doubt); err != nil {
+	if err := row.Scan(id, &p.Key, &p.URL, &p.First, &p.State, &p.Title, &p.Asked, &p.Made, &p.Known, &p.Whole, &p.AsSent, &aside, &warnings, &judged, &p.Failures, &why, &read, &changed, &due, &p.Picture, &p.Doubted, &held, &doubt); err != nil {
 		return nil, err
 	}
 	p.Read, p.Changed, p.Due = timeOf(read), timeOf(changed), timeOf(due)
@@ -405,11 +406,11 @@ func (s *Store) Watch(ctx context.Context, monitor string, p *Watched, changes .
 				p.Known = c.ID
 			}
 		}
-		_, err := tx.Exec(`INSERT INTO pages (monitor, key, url, first, state, title, asked, made, known, whole, held, doubt, aside, warnings, judged, failures, error, read, changed, due, picture, doubted)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), nullif(?, 0), ?, nullif(?, ''), nullif(?, ''))
-			ON CONFLICT (monitor, key) DO UPDATE SET url = excluded.url, first = excluded.first, state = excluded.state, title = excluded.title, asked = excluded.asked, made = excluded.made, known = excluded.known, whole = excluded.whole,
+		_, err := tx.Exec(`INSERT INTO pages (monitor, key, url, first, state, title, asked, made, known, whole, as_sent, held, doubt, aside, warnings, judged, failures, error, read, changed, due, picture, doubted)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), nullif(?, 0), ?, nullif(?, ''), nullif(?, ''))
+			ON CONFLICT (monitor, key) DO UPDATE SET url = excluded.url, first = excluded.first, state = excluded.state, title = excluded.title, asked = excluded.asked, made = excluded.made, known = excluded.known, whole = excluded.whole, as_sent = excluded.as_sent,
 				held = excluded.held, doubt = excluded.doubt, aside = excluded.aside, warnings = excluded.warnings, judged = excluded.judged, failures = excluded.failures, error = excluded.error, read = excluded.read, changed = excluded.changed, due = excluded.due, picture = excluded.picture, doubted = excluded.doubted`,
-			monitor, p.Key, p.URL, p.First, p.State, p.Title, p.Asked, p.Made, p.Known, p.Whole, s.pack(p.Held), s.pack(p.Doubt), text(p.Aside), string(warnings), s.pack(p.Judged), p.Failures, why, millis(p.Read), millis(p.Changed), millis(p.Due), p.Picture, p.Doubted)
+			monitor, p.Key, p.URL, p.First, p.State, p.Title, p.Asked, p.Made, p.Known, p.Whole, p.AsSent, s.pack(p.Held), s.pack(p.Doubt), text(p.Aside), string(warnings), s.pack(p.Judged), p.Failures, why, millis(p.Read), millis(p.Changed), millis(p.Due), p.Picture, p.Doubted)
 		return err
 	})
 }

@@ -315,6 +315,33 @@ func TestPagesAreReadTheSameWayEachTime(t *testing.T) {
 	b.want("the scripts add nothing", b.stands("m"), all("same"))
 }
 
+// The page of a site that turns Chromium away is known without it once both showed the same.
+func TestWithoutTheBrowser(t *testing.T) {
+	costs := func(price string) map[string]string {
+		return map[string]string{"/a": "<p>" + strings.Repeat("What a plan costs. ", 60) + "</p><p>" + price + "</p><script src=/s.js></script>"}
+	}
+	b := newBench(t, costs("10"))
+	s := &screen{client: b.crawler.Client, broken: true}
+	b.crawler.Reader = scrape.NewReader(s.client, s)
+	b.put("m", `{"urls": ["@/a"], "schedule": "every 1h"}`)
+	b.comes("m")
+	b.want("whether the scripts add something is not known", b.stands("m"), "/a failed")
+	if pages, _, err := b.store.Watched(t.Context(), "m", 0, 10); err != nil || !strings.Contains(pages[0].Failure.Message, "never") {
+		t.Errorf("%+v, %v; want what helps", pages, err)
+	}
+	s.broken = false
+	b.comes("m")
+	s.broken = true
+	b.show(costs("9"))
+	b.want("the server sends all there is", b.comes("m"), "changed /a")
+	s.broken, s.adds = false, "Or 8"
+	b.want("the scripts add something now", b.comes("m"), "changed /a")
+	s.broken = true
+	b.show(costs("7"))
+	b.want("what they add is not known", b.comes("m"), "")
+	b.want("so the page is not", b.stands("m"), "/a failed")
+}
+
 func TestABrowserThatIsNew(t *testing.T) {
 	b := newBench(t, map[string]string{"/a": "<p>What a plan costs</p><script src=/s.js></script>"})
 	b.put("m", `{"urls": ["@/a"], "schedule": "every 1h"}`)

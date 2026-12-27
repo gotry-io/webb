@@ -104,6 +104,9 @@ type Page struct {
 	// Missing is why Chromium could not add what the page's scripts do, nil when it could
 	// or when there is none.
 	Missing *failure.Error
+	// AsSent is whether Chromium showed what the server had sent already, as far as it was
+	// asked for.
+	AsSent bool
 }
 
 // A View is a page asked of Chromium.
@@ -396,8 +399,9 @@ func (r *Reader) fuller(ctx context.Context, shows *showing, page *Page, plain h
 		}
 		return nil, err
 	}
-	o.Sites.compared(shows.u.Hostname(), plain.Traits, page != nil && alike(plain.Letters, seen.Letters) &&
-		reflect.DeepEqual(page.Product, shown.Product) && reflect.DeepEqual(page.Fields, shown.Fields) && reflect.DeepEqual(page.Entries, shown.Entries))
+	values := page != nil && reflect.DeepEqual(page.Product, shown.Product) && reflect.DeepEqual(page.Fields, shown.Fields) && reflect.DeepEqual(page.Entries, shown.Entries)
+	o.Sites.compared(shows.u.Hostname(), plain.Traits, values && alike(plain.Letters, seen.Letters))
+	shown.AsSent = values && page.Text() == shown.Text()
 	if useful && plain.over(seen) {
 		return page, nil
 	}

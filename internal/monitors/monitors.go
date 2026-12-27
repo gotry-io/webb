@@ -258,7 +258,7 @@ func (r *Runner) Read(ctx context.Context, text []byte) (*Reading, error) {
 	defer cancel()
 	page, err := r.crawler.Read(ctx, out.URL, d.Page)
 	if err == nil && page.Missing != nil {
-		err = page.Missing
+		err = onlyPlain(page)
 	}
 	var now compare.Content
 	if err == nil {

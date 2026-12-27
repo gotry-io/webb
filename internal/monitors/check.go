@@ -267,6 +267,9 @@ func (c *check) took(r site.Result) error {
 			return err
 		}
 	}
+	if r.Page.Missing == nil {
+		p.AsSent = r.Page.AsSent
+	}
 	now, result, err := c.compared(p, before, r.Page)
 	if failure.Of(err) != nil {
 		return c.failed(p, err)
@@ -274,8 +277,8 @@ func (c *check) took(r site.Result) error {
 	if err != nil {
 		return err
 	}
-	if r.Page.Missing != nil && (result.Verdict != compare.Same || result.Aside != nil) {
-		return c.failed(p, r.Page.Missing)
+	if r.Page.Missing != nil && !(p.AsSent && p.Asked == c.asked) && (result.Verdict != compare.Same || result.Aside != nil) {
+		return c.failed(p, onlyPlain(r.Page))
 	}
 	if result.Verdict != compare.Unsure {
 		return c.holds(p, r, result)
@@ -289,6 +292,14 @@ func (c *check) took(r site.Result) error {
 	c.second[p.Key] = true
 	c.again = append(c.again, r.Target)
 	return c.store.Watch(c.ctx, c.monitor.Name, p)
+}
+
+// onlyPlain is the failure of a page of which only the plain answer is there, and what helps
+// when that is all there is.
+func onlyPlain(page *scrape.Page) *failure.Error {
+	why := *page.Missing
+	why.Add("; that was in the browser. A plain request was answered, and with the option browser at never, webb goes by that alone")
+	return &why
 }
 
 // remake makes what is held of a page again from the response it came from, to compare it
