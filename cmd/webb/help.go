@@ -183,3 +183,41 @@ func (c *call) meant(name string) string {
 	}
 	return meant.Of(name, names)
 }
+
+// variables are those of the environment that webb reads. What ends in an underscore begins
+// the names of several.
+var variables = []string{
+	"WEBB_TOKEN", "WEBB_FEED_TOKEN", "WEBB_SERVER", "WEBB_PROXY", "WEBB_BROWSER_PATH", "WEBB_BROWSER_URL",
+	"WEBB_MODEL_URL", "WEBB_MODEL", "WEBB_MODEL_KEY", "WEBB_MODEL_INPUT", "WEBB_PROXY_", "WEBB_NOTIFY_",
+}
+
+func isVariable(name string) bool {
+	return slices.ContainsFunc(variables, func(v string) bool {
+		return name == v || strings.HasSuffix(v, "_") && strings.HasPrefix(name, v)
+	})
+}
+
+// misnamed says which variables of the environment are probably mistyped, a line for each.
+// Of any other it says nothing: Kubernetes sets some for a service that is named webb.
+func misnamed(environ []string) (said []string) {
+	for _, entry := range environ {
+		name, _, _ := strings.Cut(entry, "=")
+		if !strings.HasPrefix(name, "WEBB_") || isVariable(name) {
+			continue
+		}
+		is := meant.Of(name, variables)
+		if parts := strings.SplitN(name, "_", 3); is == "" && len(parts) == 3 {
+			if is = meant.Of("WEBB_"+parts[1]+"_", variables); strings.HasSuffix(is, "_") {
+				is += parts[2]
+			} else {
+				is = ""
+			}
+		} else if strings.HasSuffix(is, "_") {
+			is += "<NAME>"
+		}
+		if is != "" {
+			said = append(said, fmt.Sprintf("the environment has %s; did you mean %s?", name, is))
+		}
+	}
+	return said
+}

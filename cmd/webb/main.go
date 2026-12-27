@@ -151,6 +151,9 @@ func run(ctx context.Context, args []string, out, errs io.Writer, environ []stri
 			c.args = []string{"--help"}
 		}
 		c.flags.SetOutput(io.Discard)
+		for _, one := range misnamed(environ) {
+			fmt.Fprintln(errs, "webb: "+one)
+		}
 		err := cmd.run(ctx, c)
 		switch wrong, _ := errors.AsType[usageError](err); {
 		case err == nil:

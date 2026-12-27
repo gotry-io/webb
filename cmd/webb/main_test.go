@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -656,5 +657,42 @@ func TestHelp(t *testing.T) {
 	}
 	if strings.Contains(out, ofModel) {
 		t.Error("it has a section without options")
+	}
+}
+
+// A variable that is set and not read says nothing by itself, and a token that is mistyped
+// is missed only by who asks later.
+func TestAMistypedVariable(t *testing.T) {
+	for given, want := range map[string]string{
+		"WEBB_TOKN=x":              "WEBB_TOKN; did you mean WEBB_TOKEN?",
+		"WEBB_MODEL_URI=x":         "WEBB_MODEL_URI; did you mean WEBB_MODEL_URL?",
+		"WEBB_NOTFY_PHONE=x":       "WEBB_NOTFY_PHONE; did you mean WEBB_NOTIFY_PHONE?",
+		"WEBB_NOTIFY=x":            "WEBB_NOTIFY; did you mean WEBB_NOTIFY_<NAME>?",
+		"WEBB_NOTIFY_TOKN=x":       "",
+		"WEBB_PROXY_BERLIN=x":      "",
+		"WEBB_TOKEN=x":             "",
+		"WEB_TOKEN=x":              "",
+		"WEBB_PORT=tcp://10.0.0.1": "", // which Kubernetes sets for a service named webb
+		"WEBB_SERVICE_HOST=x":      "",
+	} {
+		var out, errs bytes.Buffer
+		if status := run(t.Context(), []string{"version"}, &out, &errs, []string{"HOME=/", given}); status != done {
+			t.Errorf("%s: %d", given, status)
+		}
+		if want != "" {
+			want = "webb: the environment has " + want + "\n"
+		}
+		if errs.String() != want {
+			t.Errorf("%s: %q, not %q", given, &errs, want)
+		}
+	}
+	text, err := os.ReadFile("../../docs/design/cli.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range regexp.MustCompile(`WEBB_[A-Z_]*[A-Z]_?`).FindAllString(string(text), -1) {
+		if name != "WEBB_TOKN" && !isVariable(name) {
+			t.Errorf("the documents name %s, which webb does not know", name)
+		}
 	}
 }

@@ -333,7 +333,7 @@ webb scrape https://example.com/pricing --include .plans --ask "The plans, with 
 webb scrape https://example.com/pricing --ask "{\"schema\": $(cat plans.schema.json)}"
 ```
 
-`WEBB_TOKEN`, `WEBB_FEED_TOKEN`, `WEBB_SERVER`, `WEBB_PROXY`, `WEBB_BROWSER_PATH`, `WEBB_BROWSER_URL`, `WEBB_MODEL_URL`, `WEBB_MODEL`, `WEBB_MODEL_KEY` and `WEBB_MODEL_INPUT` can be set in the environment, `WEBB_PROXY_<NAME>` for each [proxy](reading.md#proxies) with a name, and a server's [`WEBB_NOTIFY_<NAME>`](notifications.md#destinations). `NO_COLOR` keeps differences without color in a terminal.
+`WEBB_TOKEN`, `WEBB_FEED_TOKEN`, `WEBB_SERVER`, `WEBB_PROXY`, `WEBB_BROWSER_PATH`, `WEBB_BROWSER_URL`, `WEBB_MODEL_URL`, `WEBB_MODEL`, `WEBB_MODEL_KEY` and `WEBB_MODEL_INPUT` can be set in the environment, `WEBB_PROXY_<NAME>` for each [proxy](reading.md#proxies) with a name, and a server's [`WEBB_NOTIFY_<NAME>`](notifications.md#destinations). `NO_COLOR` keeps differences without color in a terminal. A variable that is probably one of these, mistyped, is said on standard error, and the command goes on: `webb: the environment has WEBB_TOKN; did you mean WEBB_TOKEN?`.
 
 ### Secrets
 
