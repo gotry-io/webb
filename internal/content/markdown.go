@@ -3,7 +3,6 @@ package content
 import (
 	"bytes"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/JohannesKaufmann/html-to-markdown/v2/converter"
@@ -59,35 +58,6 @@ func plugins() []converter.Plugin {
 		table.NewTablePlugin(table.WithNewlineBehavior(table.NewlineBehaviorPreserve), table.WithCellPaddingBehavior(table.CellPaddingBehaviorMinimal)),
 		own{},
 	}
-}
-
-// own is what webb writes otherwise than the library.
-type own struct{}
-
-// Name makes it a plugin of the library.
-func (own) Name() string { return "own" }
-
-// Init registers what is to write formulas, page breaks and angle brackets.
-func (own) Init(conv *converter.Converter) error {
-	conv.Register.RendererFor("span", converter.TagTypeInline, pageBreak, converter.PriorityEarly)
-	conv.Register.RendererFor("math", converter.TagTypeInline, formula, converter.PriorityStandard)
-	conv.Register.TextTransformer(markAngles, converter.PriorityEarly)
-	conv.Register.PostRenderer(writeAngles, converter.PriorityLate)
-	return nil
-}
-
-// pageBreak writes where a page of a document begins, as a comment that no reader of the
-// written page sees.
-func pageBreak(_ converter.Context, w converter.Writer, n *html.Node) converter.RenderStatus {
-	number, err := strconv.Atoi(attribute(n, "aria-label"))
-	if err != nil || number < 1 || attribute(n, "role") != "doc-pagebreak" || n.FirstChild != nil {
-		return converter.RenderTryNext
-	}
-	if n.Parent != nil && n.Parent.DataAtom == atom.Li {
-		w.WriteString(" ")
-	}
-	w.WriteString("<!-- page " + strconv.Itoa(number) + " -->")
-	return converter.RenderSuccess
 }
 
 // The library writes each < and > as an entity. Here they are marked in a text and written

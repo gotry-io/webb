@@ -301,6 +301,8 @@ Formulas are written with dollar signs because GitHub, notebooks and most progra
 
 ### Addresses in the Markdown
 
+An address is written as the page has it, in full, and is the one that [`links`](#links) gives. Its query is left alone, since an address that is signed, or hands over another one, may lead somewhere only as it is. What would end it in Markdown is encoded as in any address: spaces, `<`, `>`, `[`, `]`, `\`, the `|` between the cells of a table, and `(` and `)`, since many programs take the first `)` for its end.
+
 Of what a page's Markdown costs a language model, more than a third is addresses in the middle: where links lead, and where images are. `addresses` says which of them the Markdown has. **Every word stays.** What a link says and what an image shows, by its `alt`, stand in the text without the address:
 
 | `addresses` | A link | An image |
