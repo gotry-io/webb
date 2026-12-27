@@ -64,7 +64,7 @@ func TestCheck(t *testing.T) {
 			}
 		}
 	}
-	privates := []string{"http://localhost:9000", "http://intranet", "http://nas.local", "http://hooks.internal", "http://127.0.0.1",
+	privates := []string{"http://localhost:9000", "http://intranet", "http://nas.local", "http://hooks.internal", "http://127.0.0.1", "http://0.0.0.0", "http://0.250.250.254",
 		"http://10.1.2.3", "http://192.168.1.5", "http://172.20.0.1", "http://100.64.0.1", "http://[::1]", "http://[fd00::1]",
 		"http://[::ffff:10.0.0.1]", "http://[64:ff9b::a00:1]", "http://[64:ff9b:1::a00:1]", "http://[2002:a00:1::1]"}
 	for _, raw := range privates {
@@ -84,7 +84,7 @@ func TestCheck(t *testing.T) {
 	if err := check(public, "http://127.1"); err == nil {
 		t.Error("127.1, which a resolver takes for loopback, is allowed")
 	}
-	for _, raw := range []string{"http://169.254.169.254/latest/meta-data", "http://[fe80::1]", "http://0.0.0.0", "http://[fd00:ec2::254]", "http://100.100.100.200", "http://[::ffff:169.254.169.254]",
+	for _, raw := range []string{"http://169.254.169.254/latest/meta-data", "http://[fe80::1]", "http://[::]", "http://[fd00:ec2::254]", "http://100.100.100.200", "http://[::ffff:169.254.169.254]",
 		"http://[64:ff9b::a9fe:a9fe]", "http://[64:ff9b:1::a9fe:a9fe]", "http://[2002:a9fe:a9fe::]", "http://[::a9fe:a9fe]", "http://[64:ff9b::6464:64c8]"} {
 		for _, g := range []*Guard{public, open} {
 			if err := check(g, raw); !failure.Is(err, failure.AddressNotAllowed) || !strings.Contains(err.Error(), "no webb reaches it") {
@@ -118,6 +118,10 @@ func TestResolves(t *testing.T) {
 		if err := g.Resolves(t.Context(), name); !failure.Is(err, failure.AddressNotAllowed) || failure.Of(err).Message != want {
 			t.Errorf("a public name of a private address: %v, want %s", err, want)
 		}
+	}
+	g.Private = true
+	if err, want := g.Resolves(t.Context(), "clouds.example"), "clouds.example leads to 169.254.169.254, and no webb reaches it"; err == nil || failure.Of(err).Message != want {
+		t.Errorf("where private networks may be known: %v, want %s", err, want)
 	}
 }
 

@@ -23,17 +23,18 @@ import (
 	"github.com/gotry-io/webb/internal/failure"
 )
 
-// never are the blocks no request goes to, wherever webb runs: this network, link-local
-// ones, where clouds serve a machine's credentials, multicast and reserved ones.
-var never = prefixes("0.0.0.0/8", "169.254.0.0/16", "192.0.0.0/24", "224.0.0.0/4", "240.0.0.0/4",
+// never are the blocks no request goes to, wherever webb runs: link-local ones, where
+// clouds serve a machine's credentials, multicast and reserved ones.
+var never = prefixes("169.254.0.0/16", "192.0.0.0/24", "224.0.0.0/4", "240.0.0.0/4",
 	"::/128", "fe80::/10", "ff00::/8")
 
 // metadata are the addresses of cloud metadata services outside the link-local blocks:
 // AWS over IPv6 and Alibaba Cloud.
 var metadata = []netip.Addr{netip.MustParseAddr("fd00:ec2::254"), netip.MustParseAddr("100.100.100.200")}
 
-// private are the blocks of private networks and of the machine itself.
-var private = prefixes("10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "198.18.0.0/15",
+// private are the blocks of private networks and of the machine itself. 0.0.0.0 leads to it
+// as well, and in others of that block OrbStack has a container find it.
+var private = prefixes("0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "198.18.0.0/15",
 	"::1/128", "64:ff9b:1::/48", "fc00::/7", "fec0::/10")
 
 // madeUp is the block from which a tunnel on this machine, as VPN clients run one, gives
@@ -307,6 +308,9 @@ func (g *Guard) leads(host string, a netip.Addr) error {
 		return failure.New(failure.AddressNotAllowed, "%s led into a private network when webb began, and now leads elsewhere", host)
 	case madeUp.Contains(a.Unmap()):
 		return failure.New(failure.AddressNotAllowed, "names lead to made-up addresses on this machine, as with a tunnel such as Surge or Clash, so webb cannot tell whether %s is public; --allow-private has it read them all, if it may also reach this machine and its network", host)
+	}
+	if g.Private || g.command {
+		return g.refuse(host, "leads to "+a.Unmap().String(), a) // whoever asks may know that network
 	}
 	return g.refuse(host, "leads to an address that is not public", a)
 }
