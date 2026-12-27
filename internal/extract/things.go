@@ -10,6 +10,7 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
+	"github.com/gotry-io/webb/internal/chars"
 	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/failure"
 )
@@ -97,7 +98,8 @@ func (t *things) say(of *thing, s said) error {
 		if s.name == "name" && !s.shown {
 			s.text = html.UnescapeString(s.text) // shops write it as in their HTML
 		}
-		if s.text = strings.Join(strings.Fields(s.text), " "); s.text == "" || len(s.text) > maxText {
+		// JSON and a name written twice have ways to write any character.
+		if s.text = strings.Join(strings.Fields(chars.Clean(s.text)), " "); s.text == "" || len(s.text) > maxText {
 			return nil
 		}
 		if err := t.r.count(s.name, jsontext.Value(s.text)); err != nil {

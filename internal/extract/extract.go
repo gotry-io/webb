@@ -509,7 +509,7 @@ func (r *reading) ruled(e *entries) error {
 	add := func(in place) error {
 		values, err := r.values(in, e.fields)
 		if f := failure.Of(err); f != nil && f.Code == failure.Empty {
-			return failure.New(failure.Empty, "entry %d of the list: %s", len(r.out.Entries)+1, f.Message)
+			return failure.New(failure.Empty, "entry %d of the list: %s", len(r.out.Entries)+1, failure.Said(f.Message))
 		}
 		if err != nil {
 			return err

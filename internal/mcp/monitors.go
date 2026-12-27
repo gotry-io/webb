@@ -564,7 +564,7 @@ func (c *call) checked(ctx context.Context, name, did string, check func(ctx con
 
 // aside adds why pages could not be read, and what a reader should know of the others.
 func (c *call) aside(ctx context.Context, r *reading, name string, k *client.Check) error {
-	var lines, notes []string
+	var lines, notes, warnings []string
 	if k.Error != nil {
 		lines = append(lines, said(k.Error))
 	}
@@ -579,12 +579,15 @@ func (c *call) aside(ctx context.Context, r *reading, name string, k *client.Che
 		if p.Expected() && len(notes) < maxFound {
 			notes = append(notes, "Note: "+written(p.URL)+" was never there, and is told as new when it appears.")
 		}
-		if p.Warnings != nil && len(notes) < maxFound {
-			notes = append(notes, "Note: "+written(p.URL)+": "+p.Warnings.String()+".")
+		if p.Warnings != nil && len(warnings) < maxFound {
+			warnings = append(warnings, written(p.URL)+": "+oneLine(p.Warnings.String()))
 		}
 	}
 	if notes != nil {
 		r.say(strings.Join(notes, "\n"))
+	}
+	if warnings != nil {
+		r.add("To know of what was read:", "note", strings.Join(warnings, "\n"))
 	}
 	if lines != nil {
 		r.add("Not read:", "message", strings.Join(lines, "\n"))

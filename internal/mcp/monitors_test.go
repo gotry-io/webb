@@ -145,11 +145,12 @@ What the site says is between the lines marked <mark>.
 	is("what a reader should know of a page", `twice: created on http://server, and tells nobody, since notify is not given. The check found 1 page: 1 new.
 What the site says is between the lines marked <mark>.
 
-Note: http://site/: 1 of the 2 entries has the key of another.
+To know of what was read:
+<note>
 
 <then>, twice: initial http://site/
 <change>
-`, []string{"title: Plans\n2 entries, the first:\n  a: Plans $1,199.00"}, false, "write_monitor",
+`, []string{p.URL + "/: 1 of the 2 entries has the key of another", "title: Plans\n2 entries, the first:\n  a: Plans $1,199.00"}, false, "write_monitor",
 		object{"name": "twice", "urls": []string{p.URL + "/"}, "schedule": "every 720h", "page": object{"entries": object{"selector": "body, main", "fields": object{"a": object{}}}}})
 	p.Write("Release v2.4.1 (stable)<p>7 people are looking")
 	is("lines and a part of a value", `release: created on http://server, and tells nobody, since notify is not given. The check found 1 page: 1 new.

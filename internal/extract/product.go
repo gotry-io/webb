@@ -690,13 +690,12 @@ func (r *reading) openGraph() *outcome {
 // give writes what is known of the product into the result.
 func (r *reading) give(o *outcome) error {
 	if o.low == nil && o.availability == unsaid {
-		about := ""
+		about, why := failure.Said(""), failure.Said("")
 		if o.name != "" {
-			about = ", " + cited(o.name) + ","
+			about = failure.Said(", " + cited(o.name) + ",")
 		}
-		why := ""
 		if r.warn(failure.WarnProduct, o.priceNote, o.stockNote); r.out.Warnings != nil {
-			why = ": " + r.out.Warnings.String()
+			why = failure.Said(": " + r.out.Warnings.String())
 		}
 		return failure.New(failure.Empty, "the page names a product%s and says neither its price nor whether it can be had%s", about, why)
 	}

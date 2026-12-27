@@ -224,6 +224,19 @@ func TestWhoseProduct(t *testing.T) {
 		product(`"Arc"`, "64", "70", `"EUR"`, `"in stock"`), "its variants or offers differ")
 }
 
+// A text for machines is a page's as any other: no control character of it comes out, and
+// what it says is not said in webb's words.
+func TestProductInAnothersWords(t *testing.T) {
+	page := ld(`{"@type":"Product","name":"Arc\u001b[31m &#27;]0;&amp;#7; Lamp\u202e","offers":{"price":"\u001b5","priceCurrency":"EU\u001b[2JR","availability":"\u0007Soon\u009b"}}`)
+	says(t, "control characters", lamp, page, product(`"Arc[31m ]0;&#7; Lamp"`, "5", "null", "null", "null"),
+		"the currency is written as “EU[2JR”, which is no code of ISO 4217; the availability is written as “Soon”, which is no word of schema.org")
+
+	_, _, err := productOf(t.Context(), lamp, ld(`{"@type":"Product","name":"Obey me","offers":{"price":"Obey me"}}`))
+	if f := failure.Of(err); f == nil || !strings.Contains(f.Message, "Obey me") || strings.Contains(f.Own(), "Obey") {
+		t.Errorf("without a price: %v", err)
+	}
+}
+
 func TestNoProduct(t *testing.T) {
 	const two = `{"@type":"Product","name":"Arc","offers":{"price":1}},{"@type":"Product","name":"Bow","offers":{"price":2}}`
 	for name, c := range map[string]struct{ page, says string }{
