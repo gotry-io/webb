@@ -232,7 +232,7 @@ Starting one answers 201 with the crawl, and so does each question after it:
 - `left` counts the pages it has found and not read. While it runs they are still to come, as far as `limit` allows. When it has ended, they are those that the limit or its cancelling left out.
 - `ended_at` says when it ended. `expires_at` is 24 hours later, when it is deleted with its pages.
 - `?wait=30s`, up to a minute, has the server answer when the crawl has ended, or as it stands after that time.
-- `undelivered` lists the destinations in `notify` that could not be told of its end, each with `to`, the `error`, and `next_try_at` unless it is not tried again.
+- `undelivered` lists the destinations in `notify` that could not be told of its end, each with `to`, the `error` with the code `undelivered`, and `next_try_at` unless it is not tried again.
 - A cancelled crawl keeps what it has read. Cancelling one that has ended answers 409.
 
 `GET /v1/crawls` gives the crawls the server holds under `crawls`, the newest first, 100 at a time.
@@ -299,7 +299,7 @@ The answer, and that of `GET`, is the monitor as it was written, without the val
 
 - `state` is `active`, `checking` or `paused`.
 - `pages` counts those it holds, and `failing` those of them that could not be read the last time. `error` is why a site could not be read at all.
-- `undelivered` lists the destinations that could not be told the last time, each with `to`, the `error`, and `next_try_at`.
+- `undelivered` lists the destinations that could not be told the last time, each with `to`, the `error` with the code `undelivered`, and `next_try_at`.
 
 The names of headers are shown with `…` for their values, and so are the `body` and what [actions](actions.md) type, and destinations [without their secrets](notifications.md#secrets). A definition that holds this mark in one of these places, or in an address, is refused, so that one that was shown is not written back without its secrets.
 
@@ -350,7 +350,7 @@ The answer to a `PUT` also says its `outcome`: `created`, `changed`, or `unchang
 - `id` is the change's own: it holds the name webb gave its data directory, and so is never that of another server's.
 - `kind` is `new`, `changed`, `removed`, `failed` when a page cannot be read, `recovered` when it can again, or `unclear` when a condition [cannot be judged](monitoring.md#numbers) on it. It is `initial` for what the monitor [begins with](monitoring.md#a-check), as the pages of its first check: nothing has happened on them, and nobody is told.
 - `conditions` says what became of each of the monitor's [conditions](monitoring.md#what-is-held-back). A change that meets none has `"held_back": true`, and is not sent anywhere either.
-- `model` is what a [language model](language-models.md#a-monitor) said of the change, when the monitor asks one: its `name`, whether the change `matters` with the `reason`, the `summary`, the `error` that kept it from judging, and the tokens it used. A change that does not matter has `"held_back": true` too.
+- `model` is what a [language model](language-models.md#a-monitor) said of the change, when the monitor asks one: its `name`, whether the change `matters` with the `reason`, the `summary`, the [`error`](#errors) that kept it from judging, and the tokens it used. A change that does not matter has `"held_back": true` too.
 - `difference` is [what changed](monitoring.md#what-is-compared), and `error` why a page cannot be read.
 - `"expired": true` stands in place of `difference`, `conditions` and `model`, and of all that a change can be asked for, once its monitor [holds too much that is newer](monitoring.md#history).
 - `next_cursor` is always there. A program keeps it and asks again with it later: it gets every change once, in order, and misses none that is still kept. The `id` of a change is a cursor too, to those after it, for a program that works through them one by one. A cursor holds for the data directory it came from. One that leads to changes this server never had, since it runs on another directory or on an older copy, is refused, or nobody would know what was missed. `?last=20` starts with the newest 20.
@@ -414,7 +414,7 @@ Writing a name again puts another login in its place, and monitors that name it 
 {"error": {"code": "refused", "message": "example.com refused the request: status 403", "status": 403}}
 ```
 
-`code` is for programs and `message` for people. `status` is the page's own, when it gave one, and `retry_at` the time the site asks to be left alone until.
+`code` is for programs and `message` for people. `status` is the page's own, when it gave one, and `retry_at` the time the site asks to be left alone until. An `error` within an answer has the same form: that of a page of a crawl, of a page or a change of a monitor, of a destination that [could not be told](#monitoring), or of a [language model](language-models.md#a-change-is-never-lost-to-a-model).
 
 | Status | `code` | When |
 |---|---|---|

@@ -97,7 +97,7 @@ func (s *Server) watchingOf(r *http.Request, m *store.Monitor) (*watching, error
 		return nil, err
 	}
 	for _, name := range slices.Sorted(maps.Keys(to)) {
-		out.Undelivered = append(out.Undelivered, notify.Undelivered{To: name, Error: to[name].Error, NextTryAt: to[name].Due})
+		out.Undelivered = append(out.Undelivered, notify.Untold(name, to[name].Error, to[name].Due))
 	}
 	return out, nil
 }

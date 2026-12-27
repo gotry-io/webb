@@ -49,7 +49,6 @@ const (
 	unknownChange      failure.Code = "unknown_change"
 	unknownSession     failure.Code = "unknown_session"
 	unknownDestination failure.Code = "unknown_destination"
-	notDelivered       failure.Code = "undelivered"
 	ended              failure.Code = "ended"
 	paused             failure.Code = "paused"
 	busy               failure.Code = "busy"

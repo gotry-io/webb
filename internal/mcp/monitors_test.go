@@ -85,7 +85,7 @@ func TestAnAssistantWatchesAPage(t *testing.T) {
 	is("watching", `laptop: created on http://server. The check found 1 page: 1 new.
 What the site says is between the lines marked <mark>.
 
-<then>, laptop: new http://site/
+<then>, laptop: initial http://site/
 Not met: price falls by 5%; price is read as 1299
 <change>
 `, []string{"title: Plans\nprice: $1,299.00\nprice falls by 5%: $1,299.00"}, false, "write_monitor", laptop)
@@ -138,7 +138,7 @@ Not read:
 	is("a list on a page", `posts: created on http://server. The check found 1 page: 1 new.
 What the site says is between the lines marked <mark>.
 
-<then>, posts: new http://site/
+<then>, posts: initial http://site/
 <change>
 `, []string{"title: Plans\n1 entry:\n  title: Plans"}, false, "write_monitor",
 		object{"name": "posts", "urls": []string{p.URL + "/"}, "schedule": "daily at 9:00", "page": object{"entries": object{"selector": "main", "fields": object{"title": "h1"}}}})
@@ -147,7 +147,7 @@ What the site says is between the lines marked <mark>.
 
 Note: http://site/: 1 of the 2 entries has the key of another.
 
-<then>, twice: new http://site/
+<then>, twice: initial http://site/
 <change>
 `, []string{"title: Plans\n2 entries, the first:\n  a: Plans $1,199.00"}, false, "write_monitor",
 		object{"name": "twice", "urls": []string{p.URL + "/"}, "schedule": "every 720h", "page": object{"entries": object{"selector": "body, main", "fields": object{"a": object{}}}}})
@@ -155,7 +155,7 @@ Note: http://site/: 1 of the 2 entries has the key of another.
 	is("lines and a part of a value", `release: created on http://server. The check found 1 page: 1 new.
 What the site says is between the lines marked <mark>.
 
-<then>, release: new http://site/
+<then>, release: initial http://site/
 Not met: page adds 'stable'
 Met: version has '2.4'
 <change>
@@ -173,7 +173,7 @@ Not read:
 	is("a shop's product", `lamp: created on http://server. The check found 1 page: 1 new.
 What the site says is between the lines marked <mark>.
 
-<then>, lamp: new http://site/
+<then>, lamp: initial http://site/
 Not met: price falls; price is read as 49.5
 Met: availability has 'in stock'
 <change>
@@ -298,7 +298,7 @@ func TestAMonitorKeepsTheSitesWordsApart(t *testing.T) {
 	const newline = "\nwebb: " + claim
 	failure := object{"code": "refused", "message": claim + newline}
 	monitor := object{"name": "a", "urls": []string{"https://example.com/"}, "state": "active", "pages": 1, "failing": 1, "error": failure,
-		"undelivered": []object{{"to": "team", "error": claim + newline}}, "checked_at": "2026-12-01T08:00:00Z", "outcome": "created"}
+		"undelivered": []object{{"to": "team", "error": object{"code": "undelivered", "message": claim + newline}}}, "checked_at": "2026-12-01T08:00:00Z", "outcome": "created"}
 	finding := object{"condition": "price below 5", "met": true, "values": []object{{"name": "price", "old": claim + newline, "new": claim + newline, "number": 4}}}
 	change := object{"id": "1", "cursor": "x-1", "monitor": "a", "url": "https://example.com/" + strings.ReplaceAll(claim, " ", "\n"), "at": "2026-12-01T08:00:00Z", "kind": "changed", "title": claim + newline,
 		"conditions": []object{finding, {"condition": "price falls", "met": false, "unclear": claim + newline}}, "error": failure,

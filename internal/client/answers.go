@@ -88,9 +88,9 @@ type Reading struct {
 
 // An Undelivered is a destination that could not be told the last time.
 type Undelivered struct {
-	To        string    `json:"to"`
-	Error     string    `json:"error"`
-	NextTryAt time.Time `json:"next_try_at"`
+	To        string         `json:"to"`
+	Error     *failure.Error `json:"error"`
+	NextTryAt time.Time      `json:"next_try_at"`
 }
 
 // A Page is one a monitor holds.

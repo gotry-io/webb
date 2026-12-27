@@ -95,11 +95,20 @@ func (s *Sender) Allowed(to Destination) error {
 	return err
 }
 
+// NotDelivered is the code of what a destination did not take.
+const NotDelivered failure.Code = "undelivered"
+
 // An Undelivered is a destination that could not be told, as the API says it.
 type Undelivered struct {
-	To        string    `json:"to"` // without what is secret in it
-	Error     string    `json:"error"`
-	NextTryAt time.Time `json:"next_try_at,omitzero"`
+	To        string         `json:"to"` // without what is secret in it
+	Error     *failure.Error `json:"error"`
+	NextTryAt time.Time      `json:"next_try_at,omitzero"`
+}
+
+// Untold is a destination that could not be told, why, and when it is tried again, zero
+// when it is not.
+func Untold(to, why string, next time.Time) Undelivered {
+	return Undelivered{to, failure.New(NotDelivered, "%s", failure.Said(why)), next}
 }
 
 // An Error is an attempt that did not deliver. It holds none of the destination's secrets.

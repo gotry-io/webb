@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/model"
 )
 
@@ -166,7 +167,7 @@ func TestWhatIsInDoubtIsTold(t *testing.T) {
 	}{
 		"it does not answer": {func(_ *bench, m *model.Fake) {
 			m.Verdict = func(model.Change, string, bool) *model.Verdict {
-				return &model.Verdict{Name: "a-model", Error: "the language model gave no answer: it is out of reach"}
+				return &model.Verdict{Name: "a-model", Error: failure.New(failure.Model, "the language model gave no answer: it is out of reach")}
 			}
 		}, "two", "Not read by a language model: the language model gave no answer: it is out of reach"},
 		"there is none any more": {func(b *bench, _ *model.Fake) { b.crawler.Model = nil }, "two",
@@ -193,7 +194,7 @@ func TestAModelIsToldWhatItDoesNotSee(t *testing.T) {
 	cut := false
 	m.Verdict = func(c model.Change, _ string, _ bool) *model.Verdict {
 		cut = c.Cut
-		return &model.Verdict{Name: "a-model", Error: "it is too long"}
+		return &model.Verdict{Name: "a-model", Error: failure.New(failure.TooLarge, "it is too long")}
 	}
 	b.put("m", `{"urls": ["@/a"], "schedule": "every 1h", "notify_about": "prices"}`)
 	b.comes("m")

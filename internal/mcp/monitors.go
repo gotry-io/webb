@@ -187,7 +187,7 @@ func (r *reading) wrong(m *client.Monitor) {
 		lines = append(lines, said(m.Error))
 	}
 	for _, u := range m.Undelivered {
-		lines = append(lines, oneLine(u.To)+" could not be told: "+oneLine(u.Error))
+		lines = append(lines, oneLine(u.To)+" could not be told: "+oneLine(u.Error.Message))
 	}
 	if lines != nil {
 		r.add("", "message", strings.Join(lines, "\n"))

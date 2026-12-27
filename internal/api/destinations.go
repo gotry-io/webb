@@ -46,7 +46,7 @@ func untaken(err error) error {
 		return missing{unknownDestination, err.Error()}
 	}
 	if why, ok := errors.AsType[*notify.Error](err); ok {
-		f := failure.New(notDelivered, "%s", failure.Said(why.Reason))
+		f := failure.New(notify.NotDelivered, "%s", failure.Said(why.Reason))
 		f.RetryAt = why.After
 		return f
 	}

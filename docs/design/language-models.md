@@ -151,10 +151,10 @@ Whatever is in doubt is told:
 |---|---|---|
 | The model finds that it matters | yes | `matters: true` and the `reason` |
 | It finds that it does not | no, and recorded whole with `held_back` | `matters: false` and the `reason` |
-| It does not answer in time, refuses, or answers something else | yes | the `error` |
-| [Today's limit](#bounds) is reached, or the server has no model any more | yes | the `error` |
-| The change is longer than what a model is given, so it could not see all of it | yes | the `error` |
-| The page only [looks different](screenshots.md), which a model is not shown | yes | the `error` |
+| It does not answer in time, refuses, or answers something else | yes | an `error` with the code `model` |
+| [Today's limit](#bounds) is reached, or the server has no model any more | yes | the same |
+| The change is longer than what a model is given, so it could not see all of it | yes | an `error` with the code `too_large` |
+| The page only [looks different](screenshots.md), which a model is not shown | yes | an `error` with the code `model` |
 | It meets one of the [conditions](monitoring.md#conditions) in `notify_when` | yes, without asking for a judgment | the condition |
 | A page is gone, cannot be read, can be read again, or a condition cannot be judged | yes, always | |
 

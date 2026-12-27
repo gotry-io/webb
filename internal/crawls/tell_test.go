@@ -152,13 +152,13 @@ func TestTheEndOfACrawlIsTold(t *testing.T) {
 	if wait := tells(""); wait != 5*time.Second {
 		t.Errorf("it is tried again in %v", wait)
 	}
-	if all := undelivered(id); len(all) != 1 || all[0].To != "ntfy://chat.example/…" || all[0].Error != "it is down" || !all[0].NextTryAt.Equal(now.Now().Add(5*time.Second)) {
+	if all := undelivered(id); len(all) != 1 || all[0].To != "ntfy://chat.example/…" || all[0].Error.Code != "undelivered" || all[0].Error.Message != "it is down" || !all[0].NextTryAt.Equal(now.Now().Add(5*time.Second)) {
 		t.Errorf("%+v", all)
 	}
 	now.Advance(5 * time.Second)
 	e.down = errors.New("something else")
 	tells("")
-	if all := undelivered(id); len(all) != 1 || strings.Contains(all[0].Error, "something else") {
+	if all := undelivered(id); len(all) != 1 || strings.Contains(all[0].Error.Message, "something else") {
 		t.Errorf("a mistake of webb's: %+v", all)
 	}
 	attempts := 2
@@ -184,7 +184,7 @@ func TestTheEndOfACrawlIsTold(t *testing.T) {
 	ends(t, r, id, store.Completed, nil)
 	r = newTeller(t, s, now, e)
 	tells("")
-	if all := undelivered(id); len(all) != 1 || all[0].To != "team" || all[0].Error != "the server's environment holds no WEBB_NOTIFY_TEAM" {
+	if all := undelivered(id); len(all) != 1 || all[0].To != "team" || all[0].Error.Message != "the server's environment holds no WEBB_NOTIFY_TEAM" {
 		t.Errorf("%+v", all)
 	}
 	now.Advance(5 * time.Second)

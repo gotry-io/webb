@@ -30,12 +30,12 @@ type Change struct {
 // A Verdict is what a model said of a change, or why it said nothing. Its JSON is the
 // API's.
 type Verdict struct {
-	Name    string `json:"name,omitzero"` // the model's
-	Summary string `json:"summary,omitzero"`
-	Matters *bool  `json:"matters,omitzero"` // nil when it was not judged
-	Reason  string `json:"reason,omitzero"`
-	Error   string `json:"error,omitzero"` // why it was not judged, or not summarized
-	Cut     bool   `json:"cut,omitzero"`   // the summary is of the beginning of the change only
+	Name    string         `json:"name,omitzero"` // the model's
+	Summary string         `json:"summary,omitzero"`
+	Matters *bool          `json:"matters,omitzero"` // nil when it was not judged
+	Reason  string         `json:"reason,omitzero"`
+	Cut     bool           `json:"cut,omitzero"`   // the summary is of the beginning of the change only
+	Error   *failure.Error `json:"error,omitzero"` // why it was not judged, or not summarized
 	Use
 }
 
@@ -44,7 +44,7 @@ type Verdict struct {
 func (v *Verdict) Unimportant() bool { return v != nil && v.Matters != nil && !*v.Matters }
 
 // Unread is the verdict of a model that was not asked.
-func Unread(why string) *Verdict { return &Verdict{Error: why} }
+func Unread(why string) *Verdict { return &Verdict{Error: failure.New(failure.Model, "%s", why)} }
 
 // Lines are the verdict for a person to read, each line with the model's name.
 func (v *Verdict) Lines() (out []string) {
@@ -64,10 +64,10 @@ func (v *Verdict) Lines() (out []string) {
 		out = append(out, "It does not matter, says "+v.Name+reason)
 	case v.Matters != nil:
 		out = append(out, "It matters, says "+v.Name+reason)
-	case v.Error != "" && v.Summary != "":
-		out = append(out, "Not judged: "+v.Error)
-	case v.Error != "":
-		out = append(out, "Not read by a language model: "+v.Error)
+	case v.Error != nil && v.Summary != "":
+		out = append(out, "Not judged: "+v.Error.Message)
+	case v.Error != nil:
+		out = append(out, "Not read by a language model: "+v.Error.Message)
 	}
 	return out
 }
@@ -101,7 +101,7 @@ func (m *Model) Change(ctx context.Context, c Change, about string, summarize bo
 	text, cut := m.beginning(titled(c.Title, c.Text))
 	if v.Cut = cut || c.Cut; v.Cut && about != "" {
 		// What it does not see may be what matters.
-		v.Error = "the change is longer than what a language model is given of one"
+		v.Error = failure.New(failure.TooLarge, "the change is longer than what a language model is given of one")
 		about = ""
 	}
 	if about == "" && !summarize {
@@ -137,12 +137,11 @@ func (m *Model) Change(ctx context.Context, c Change, about string, summarize bo
 		if f == nil && errors.Is(ctx.Err(), context.Canceled) {
 			return nil, ctx.Err()
 		}
-		if v.Cut = false; f != nil {
-			v.Error = f.Message
-		} else {
+		if f == nil {
 			m.Log.Error("counting what the language model used failed", "error", err)
-			v.Error = "webb failed; its log says why"
+			f = failure.New(failure.Internal, "webb failed; its log says why")
 		}
+		v.Cut, v.Error = false, f
 		return v, nil
 	}
 	var is struct {
@@ -151,7 +150,7 @@ func (m *Model) Change(ctx context.Context, c Change, about string, summarize bo
 		Matters *bool  `json:"matters"`
 	}
 	if err := json.Unmarshal(answer, &is); err != nil {
-		v.Error = "the answer is not what was asked for"
+		v.Error = failure.New(failure.Model, "the answer is not what was asked for")
 		return v, nil
 	}
 	// Without a schema that a server holds it to, a model may say what it was not asked.

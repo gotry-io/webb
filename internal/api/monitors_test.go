@@ -387,7 +387,7 @@ func TestADestinationThatCannotBeTold(t *testing.T) {
 	p.write("two")
 	ask(t, "POST", at+"/check", "")
 	body := until(t, at, func(m object) bool { return m["undelivered"] != nil })
-	if u := list(body, "undelivered")[0].(object); !strings.Contains(u["error"].(string), "403") && !strings.Contains(u["error"].(string), "404") || strings.Contains(u["to"].(string), "MfKQ") || u["next_try_at"] == nil {
+	if u := list(body, "undelivered")[0].(object); !strings.Contains(why(u)["message"].(string), "403") && !strings.Contains(why(u)["message"].(string), "404") || strings.Contains(u["to"].(string), "MfKQ") || u["next_try_at"] == nil {
 		t.Errorf("%v", u)
 	}
 }

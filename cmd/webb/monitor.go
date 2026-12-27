@@ -429,7 +429,7 @@ func troubles(m *client.Monitor) (out []string) {
 		out = append(out, count(m.Failing, "page")+" could not be read")
 	}
 	for _, u := range m.Undelivered {
-		line := oneLine(u.To) + " could not be told: " + oneLine(u.Error)
+		line := oneLine(u.To) + " could not be told: " + oneLine(u.Error.Message)
 		if !u.NextTryAt.IsZero() {
 			line += ", next try " + at(u.NextTryAt)
 		}

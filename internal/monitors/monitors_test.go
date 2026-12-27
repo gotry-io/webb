@@ -521,7 +521,7 @@ func TestAPageThatAppears(t *testing.T) {
 	b.put("s", `{"site": "@/site/", "schedule": "every 1h"}`)
 	b.want("no site yet", b.comes("s")+b.comes("s")+b.comes("s"), "failed /site/ not_found")
 	b.show(map[string]string{"/site/": `<p>Start</p><a href="/site/a">a</a> <a href="/site/b">b</a>`, "/site/a": "one"})
-	b.want("a site appears", b.comes("s"), "new /site/, initial /site/a")
+	b.want("a site appears", b.comes("s"), "initial /site/a, new /site/")
 	b.show(map[string]string{"/site/b": "one"})
 	b.want("what a link led to", b.comes("s"), "new /site/b")
 }

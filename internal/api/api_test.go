@@ -419,7 +419,7 @@ func TestTheEndOfACrawl(t *testing.T) {
 	hook = strings.Replace(hook, p.URL, at, 1) // where nothing takes messages
 	crawl = start(`{"url": "` + p.URL + `", "notify": ["` + hook + `"]}`)
 	c = until(t, crawl, func(c object) bool { return c["undelivered"] != nil })
-	if to := list(c, "undelivered")[0].(object); to["to"] != at+"/…" || to["error"] != "127.0.0.1 answered with status 404" || to["next_try_at"] == nil {
+	if to := list(c, "undelivered")[0].(object); to["to"] != at+"/…" || why(to)["code"] != "undelivered" || why(to)["message"] != "127.0.0.1 answered with status 404" || to["next_try_at"] == nil {
 		t.Errorf("%v", to)
 	}
 	if status, body := ask(t, "POST", s.URL+"/v1/crawls", `{"url": "`+p.URL+`", "notify": ["phone"]}`); status != 400 || !strings.Contains(why(body)["message"].(string), "notify") {

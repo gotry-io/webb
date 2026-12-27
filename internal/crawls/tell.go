@@ -57,7 +57,7 @@ func (r *Runner) Standing(ctx context.Context, c *store.Crawl) (*Standing, error
 	listeners, err := r.store.Listeners(ctx, c.ID)
 	for _, l := range listeners {
 		if l.Error != "" {
-			out.Undelivered = append(out.Undelivered, notify.Undelivered{To: r.named.Shown(l.To), Error: l.Error, NextTryAt: l.Due})
+			out.Undelivered = append(out.Undelivered, notify.Untold(r.named.Shown(l.To), l.Error, l.Due))
 		}
 	}
 	return out, err

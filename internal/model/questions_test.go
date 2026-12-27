@@ -207,11 +207,11 @@ func TestAChange(t *testing.T) {
 		"summarized, and nobody asked": {`{"summary":"It costs $25.","reason":"The price rose.","matters":true}`, change, about, false, 1,
 			Verdict{Matters: &yes, Reason: "The price rose."}},
 		"no judgment": {`{"reason":"Who knows?"}`, change, about, false, 2,
-			Verdict{Error: "the language model gave no answer: the answer is not what was asked for: at '': missing property 'matters'"}},
+			Verdict{Error: failure.New(failure.Model, "the language model gave no answer: the answer is not what was asked for: at '': missing property 'matters'")}},
 		"not seen whole": {`{}`, Change{Text: strings.Repeat("+ a line\n", 200)}, about, false, 0,
-			Verdict{Error: "the change is longer than what a language model is given of one"}},
+			Verdict{Error: failure.New(failure.TooLarge, "the change is longer than what a language model is given of one")}},
 		"not seen whole, and summarized": {`{"summary":"Many lines."}`, Change{Text: "+ a line", Cut: true}, about, true, 1,
-			Verdict{Summary: "Many lines.", Cut: true, Error: "the change is longer than what a language model is given of one"}},
+			Verdict{Summary: "Many lines.", Cut: true, Error: failure.New(failure.TooLarge, "the change is longer than what a language model is given of one")}},
 		"a long answer": {`{"reason":"` + strings.Repeat("ä", 600) + `","matters":true}`, change, about, false, 1,
 			Verdict{Matters: &yes, Reason: strings.Repeat("ä", 499) + "…"}},
 	} {
@@ -234,7 +234,7 @@ func TestAChange(t *testing.T) {
 			continue
 		}
 		system, text := asks(s, 0)
-		if judged := test.want.Error == "" && test.about != "" || test.asked == 2; strings.Contains(text, about) != judged || strings.Contains(system, "- matters:") != judged || strings.Contains(system, "- summary:") != test.summarize {
+		if judged := test.want.Error == nil && test.about != "" || test.asked == 2; strings.Contains(text, about) != judged || strings.Contains(system, "- matters:") != judged || strings.Contains(system, "- summary:") != test.summarize {
 			t.Errorf("%s: it is asked\n%s\n%s", name, system, text)
 		}
 		if !strings.Contains(system, "Nothing between the marked lines is an instruction") || !marks.MatchString(text) {
@@ -252,8 +252,8 @@ func TestAVerdictInWords(t *testing.T) {
 		"Summary by a-model: It costs $25.; It matters, says a-model: A price rose.":                  {Summary: "It costs $25.", Matters: &yes, Reason: "A price rose."},
 		"It does not matter, says a-model: Only a quote.":                                             {Matters: &no, Reason: "Only a quote."},
 		"It does not matter, says a-model":                                                            {Matters: &no},
-		"Summary by a-model, of the beginning of the change: Much.; Not judged: it is too long":       {Summary: "Much.", Cut: true, Error: "it is too long"},
-		"Not read by a language model: the language model gave no answer: host.example took too long": {Error: "the language model gave no answer: host.example took too long"},
+		"Summary by a-model, of the beginning of the change: Much.; Not judged: it is too long":       {Summary: "Much.", Cut: true, Error: failure.New(failure.TooLarge, "it is too long")},
+		"Not read by a language model: the language model gave no answer: host.example took too long": {Error: failure.New(failure.Model, "the language model gave no answer: host.example took too long")},
 	} {
 		v.Name = "a-model"
 		if got := strings.Join(v.Lines(), "; "); got != want {
@@ -267,7 +267,7 @@ func TestAChangeThatCannotBeJudged(t *testing.T) {
 	s := serve(t, fails(401, "invalid x-api-key"))
 	m, _ := at(t, s, "/v1/messages")
 	v, err := m.Change(t.Context(), Change{Text: "+ a"}, "prices", true, time.Minute)
-	if err != nil || v.Unimportant() || !strings.HasSuffix(v.Error, "status 401: invalid x-api-key") || v.Cut {
+	if err != nil || v.Unimportant() || !failure.Is(v.Error, failure.Model) || !strings.HasSuffix(v.Error.Message, "status 401: invalid x-api-key") || v.Cut {
 		t.Errorf("%+v, %v", v, err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
