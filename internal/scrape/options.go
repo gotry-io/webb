@@ -114,6 +114,7 @@ type Options struct {
 	Sites *Sites `json:"-"` // what a crawl has learned
 	Found bool   `json:"-"` // a crawl came upon the page, and its user did not name it
 	Whole bool   `json:"-"` // its main content is all but its frame, whatever it calls main
+	Batch bool   `json:"-"` // it is one of the pages of a crawl or of a monitor's check, and nobody waits for it alone
 	Lines bool   `json:"-"` // for a comparison: JSON is written in lines, and a PDF without where its pages begin
 	Files bool   `json:"-"` // a file that webb cannot read is described, for a comparison
 	Texts bool   `json:"-"` // each text of a screenshot is wanted with its place, to look for some

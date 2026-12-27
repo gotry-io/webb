@@ -517,6 +517,27 @@ func TestAPageCutShortIsAFailure(t *testing.T) {
 	}
 }
 
+// Who wants to know hears each part of an answer as it comes.
+func TestAnAnswerIsHeardWhileItArrives(t *testing.T) {
+	heard := make(chan string, 10)
+	s := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, "<h1>One</h1>")
+		w.(http.Flusher).Flush()
+		if got := <-heard; got != "200 text/html <h1>One</h1>" {
+			t.Errorf("heard %q", got)
+		}
+		fmt.Fprint(w, "<h1>Two</h1>")
+	})
+	c, _ := client()
+	got, err := c.Get(t.Context(), Request{URL: at(t, s.URL), Arrives: func(r *Response, part []byte) {
+		heard <- fmt.Sprintf("%d %s %s", r.Status, r.Type, part)
+	}})
+	if err != nil || string(got.Body) != "<h1>One</h1><h1>Two</h1>" || <-heard != "200 text/html <h1>Two</h1>" {
+		t.Errorf("%+v, %v", got, err)
+	}
+}
+
 func TestLimits(t *testing.T) {
 	s := serve(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/slow" {

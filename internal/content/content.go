@@ -473,8 +473,12 @@ func scripted(doc *html.Node) bool {
 
 // runs reports whether a script runs, and is not data that other scripts use.
 func runs(n *html.Node) bool {
-	t := attribute(n, "type")
-	return (attribute(n, "src") != "" || n.FirstChild != nil) && (t == "" || t == "module" || strings.Contains(t, "javascript"))
+	return (attribute(n, "src") != "" || n.FirstChild != nil) && isScript(attribute(n, "type"))
+}
+
+// isScript reports whether the type of a script element is one that runs.
+func isScript(t string) bool {
+	return t == "" || t == "module" || strings.Contains(t, "javascript")
 }
 
 // letters counts an element's text without its spaces.

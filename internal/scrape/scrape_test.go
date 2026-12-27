@@ -31,6 +31,9 @@ type stub struct {
 	slow  time.Duration // how long it takes for one
 	short []string      // what it says was left undone
 	adds  string        // what its scripts write behind the address
+	asks  chan struct{} // receives from a page that waits for a place
+	ahead bool          // whether a tab was opened before the page was asked for
+	turns int
 	shown int
 	open  int
 }
@@ -38,14 +41,30 @@ type stub struct {
 func (s *stub) Turn(ctx context.Context) (func(), error) {
 	select {
 	case <-time.After(s.busy):
-		s.open++
-		return func() { s.open-- }, nil
+		return s.took(), nil
 	case <-ctx.Done():
 		return nil, failure.New(failure.Timeout, "busy")
 	}
 }
 
+func (s *stub) Spare() (func(), <-chan struct{}) {
+	if s.busy > 0 {
+		return nil, nil
+	}
+	return s.took(), s.asks
+}
+
+func (s *stub) took() (done func()) {
+	s.turns++
+	s.open++
+	return func() { s.open-- }
+}
+
 func (s *stub) Show(ctx context.Context, v View) (*Rendering, error) {
+	s.ahead = v.Go != nil
+	if err := v.Wait(ctx); err != nil {
+		return nil, err
+	}
 	s.shown++
 	select {
 	case <-time.After(s.slow):
@@ -103,7 +122,7 @@ func origin(t *testing.T) *httptest.Server {
 func read(t *testing.T, b Browser, url string, set func(*Options)) (*Page, error) {
 	t.Helper()
 	r := reader(b)
-	defer r.Close()
+	defer r.Close() // what is shown to nobody has ended then
 	return readWith(t, r, url, set)
 }
 
@@ -356,7 +375,7 @@ func TestWhatACrawlLearns(t *testing.T) {
 	pages := func(n int) int {
 		before := b.shown
 		for range n {
-			if _, err := readWith(t, r, s.URL+"/part", func(o *Options) { o.Sites = learned }); err != nil {
+			if _, err := readWith(t, r, s.URL+"/part", func(o *Options) { o.Sites, o.Batch = learned, true }); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -384,7 +403,7 @@ func TestWhatACrawlLearnsOfFrames(t *testing.T) {
 	defer r.Close()
 	learned := NewSites()
 	for range 8 {
-		if _, err := readWith(t, r, at, func(o *Options) { o.Sites = learned }); err != nil {
+		if _, err := readWith(t, r, at, func(o *Options) { o.Sites, o.Batch = learned, true }); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -422,7 +441,7 @@ func TestWhatACrawlLearnsOfValues(t *testing.T) {
 		for range 8 {
 			if _, err := readWith(t, r, at, func(o *Options) {
 				rules(t, options)(o)
-				o.Sites = learned
+				o.Sites, o.Batch = learned, true
 			}); err != nil {
 				t.Fatal(err)
 			}
@@ -614,7 +633,7 @@ func TestWhichReadingGivesTheValues(t *testing.T) {
 	for name, c := range map[string]struct {
 		options, plain string
 		browser        *stub
-		shown          int
+		shown          int // -1 when it makes no difference
 		want, warning  string
 		code           failure.Code
 	}{
@@ -628,7 +647,7 @@ func TestWhichReadingGivesTheValues(t *testing.T) {
 		"values on a page Chromium cannot show":              {fields, "<b>1</b>" + script, &stub{err: no}, 1, `"1"`, "may be missing", ""},
 		"none on a page Chromium cannot show":                {fields, long + script, &stub{err: no}, 1, "", "", failure.Browser},
 		"a page without scripts":                             {fields, "<p>1</p>", &stub{page: "<b>1</b>"}, 0, "", "", failure.Empty},
-		"a page that is not of the kind":                     {`{"fields": {"a": {"path": "a"}}}`, long + script, &stub{page: long}, 0, "", "", failure.UnsupportedType},
+		"a page that is not of the kind":                     {`{"fields": {"a": {"path": "a"}}}`, long + script, &stub{page: long}, -1, "", "", failure.UnsupportedType},
 		"a product that a script describes":                  {`{"product": true}`, long + script, &stub{page: lamp("20")}, 1, "20", "", ""},
 		"a product that only the plain page describes":       {`{"product": true}`, lamp("20") + script, &stub{page: long}, 1, "20", "may be missing", ""},
 		"a product of which a script says more":              {`{"product": true}`, long + lamp("null, \"availability\": \"SoldOut\"") + script, &stub{page: lamp("20")}, 1, "20", "", ""},
@@ -638,7 +657,7 @@ func TestWhichReadingGivesTheValues(t *testing.T) {
 		"no list without the scripts":                        {entries, long + script, &stub{page: list(2)}, 1, "2", "", ""},
 	} {
 		got, err := read(t, c.browser, served(t, "text/html", c.plain), rules(t, c.options))
-		if c.browser.shown != c.shown {
+		if c.shown >= 0 && c.browser.shown != c.shown {
 			t.Errorf("%s: the browser was used %d times, want %d", name, c.browser.shown, c.shown)
 		}
 		if c.code != "" {
@@ -791,6 +810,11 @@ func TestAHostThatIsSlowToAnswer(t *testing.T) {
 		case "/held":
 			<-r.Context().Done()
 			return
+		case "/begun":
+			fmt.Fprint(w, shell)
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+			return
 		case "/refused":
 			time.Sleep(200 * time.Millisecond)
 			w.WriteHeader(http.StatusForbidden)
@@ -808,6 +832,7 @@ func TestAHostThatIsSlowToAnswer(t *testing.T) {
 		want    string // the page's text, or what is said of its failure
 	}{
 		"Chromium is let in":              {"/held", &stub{page: "<p>What Chromium shows</p>"}, Auto, "What Chromium shows"},
+		"Chromium has it whole":           {"/begun", &stub{page: "<p>What Chromium shows</p>"}, Auto, "What Chromium shows"},
 		"nobody is":                       {"/held", &stub{err: none}, Auto, "took longer than allowed"},
 		"it is refused while that waits":  {"/refused", &stub{page: "<p>What Chromium shows</p>", slow: 400 * time.Millisecond}, Auto, "What Chromium shows"},
 		"both are":                        {"/refused", &stub{err: none}, Auto, "status 403"},
@@ -819,9 +844,9 @@ func TestAHostThatIsSlowToAnswer(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			r := reader(c.browser)
-			defer r.Close()
 			r.silence = 50 * time.Millisecond
 			page, err := readWith(t, r, s.URL+c.at, func(o *Options) { o.Timeout, o.Browser = 2*time.Second, c.when })
+			r.Close()
 			got := fmt.Sprint(err)
 			if err == nil {
 				got = page.Text()

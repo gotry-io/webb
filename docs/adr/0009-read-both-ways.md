@@ -11,7 +11,7 @@ A program or a model that is given a part of a page takes it for the whole. That
 
 ## Decision
 
-In the automatic mode, a page that holds scripts is read twice: with a plain request, then in Chromium. The answer is Chromium's, unless Chromium failed or shows much less than the server sent.
+In the automatic mode, a page that holds scripts is read twice: with a plain request, and in Chromium, which asks for it as soon as the first script has come. The answer is Chromium's, unless Chromium failed or shows much less than the server sent.
 
 A crawl learns while it runs. When a site's pages have been the same both ways several times in a row, its next ones are read plainly, and one in ten still both ways. A monitor does not: it compares two readings of a page, and small as the difference between the ways may be, it would be told as a change.
 

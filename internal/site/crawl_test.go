@@ -269,17 +269,41 @@ type noted struct {
 	Reader
 	links []string
 	heads map[string]map[string]string
+	alone int // pages that are read as if somebody waited for each
 }
 
 func (n *noted) Browses() bool { return false }
 
 func (n *noted) Read(_ context.Context, at string, o scrape.Options) (*scrape.Page, error) {
 	n.heads[at] = o.Headers
+	if !o.Batch {
+		n.alone++
+	}
 	page := &scrape.Page{Document: scrape.Document{URL: at, FinalURL: at}}
 	for _, to := range n.links {
 		page.Anchors = append(page.Anchors, content.Link{URL: to})
 	}
 	return page, nil
+}
+
+func TestNobodyWaitsForOnePageOfMany(t *testing.T) {
+	c, _ := crawler()
+	reader := &noted{links: []string{"https://example.com/a"}, heads: map[string]map[string]string{}}
+	c.Reader = reader
+	o := Defaults()
+	o.Concurrency, o.IgnoreRobots, o.Sitemap = 1, true, Skip
+	if err := o.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Crawl(t.Context(), parse(t, "https://example.com/"), o, nil, &memory{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.List(t.Context(), []Target{{URL: "https://example.com/b"}}, o.Reading, &comparing{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(reader.heads) != 3 || reader.alone != 0 {
+		t.Errorf("%d pages were read, %d of them alone", len(reader.heads), reader.alone)
+	}
 }
 
 func TestHeadersStayWithTheSiteTheUserNamed(t *testing.T) {

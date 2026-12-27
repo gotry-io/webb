@@ -22,9 +22,14 @@ type Fake struct {
 
 func (*Fake) Turn(context.Context) (func(), error) { return func() {}, nil }
 
+func (*Fake) Spare() (func(), <-chan struct{}) { return nil, nil }
+
 var tag = regexp.MustCompile(`<[^>]*>`)
 
 func (f *Fake) Show(ctx context.Context, v View) (*Rendering, error) {
+	if err := v.Wait(ctx); err != nil {
+		return nil, err
+	}
 	sent, err := f.Client.Get(ctx, fetch.Request{URL: v.URL})
 	if err != nil {
 		return nil, err

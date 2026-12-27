@@ -325,6 +325,31 @@ func TestAHostThatIsAskedTooOftenIsLeftAlone(t *testing.T) {
 	}
 }
 
+// A tab can be open before it is known whether its page is to be shown.
+func TestATabWaitsUntilItMayAsk(t *testing.T) {
+	t.Parallel()
+	s, b := newSite(t), local(t, &address.Guard{Private: true})
+	no := errors.New("the page needs no browser")
+	for name, says := range map[string]error{"it may not": no, "it may": nil} {
+		v := view(t, s.URL+"/text", scrape.Defaults())
+		v.Go = func(context.Context) error {
+			if s.header("/text") != nil {
+				t.Errorf("%s: the site was asked before", name)
+			}
+			return says
+		}
+		if says == nil {
+			v.URL = v.URL.JoinPath("/tall")
+		}
+		if _, err := b.Show(t.Context(), v); !errors.Is(err, says) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if s.header("/text") != nil {
+		t.Error("the site was asked for a page that was not to be shown")
+	}
+}
+
 func TestHeadersStayWithTheHostTheUserNamed(t *testing.T) {
 	t.Parallel()
 	b, s, other := local(t, &address.Guard{Private: true}), newSite(t), newSite(t)
@@ -399,6 +424,38 @@ func TestAnotherHostsPageDoesNotUseTheHeaders(t *testing.T) {
 			}
 		}
 	}
+}
+
+// A tab that is opened before its page is known to need one takes no other page's place.
+func TestAPlaceToSpare(t *testing.T) {
+	t.Parallel()
+	b := New(Options{Pages: 2})
+	one, _ := b.Spare()
+	two, asked := b.Spare()
+	if one == nil || two == nil {
+		t.Fatal("no place in a browser that shows nothing")
+	}
+	if none, _ := b.Spare(); none != nil {
+		t.Error("a third place of two")
+	}
+	one()
+	last, err := b.Turn(t.Context()) // without asking for the other
+	if err != nil {
+		t.Fatal(err)
+	}
+	given := make(chan struct{})
+	go func() {
+		<-asked
+		two()
+		close(given)
+	}()
+	next, err := b.Turn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-given
+	last()
+	next()
 }
 
 // The end of what a worker is loaded from is told to nobody.

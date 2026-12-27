@@ -51,6 +51,10 @@ type Request struct {
 	// each that a redirect leads to. nil when nobody wants to know.
 	Silent  func()
 	Silence time.Duration
+
+	// Arrives is told each part of the answer's body as it comes. nil when nobody wants to
+	// know.
+	Arrives func(r *Response, part []byte)
 }
 
 // A Session is a login that is sent to some hosts, and that these renew.
@@ -346,7 +350,11 @@ func (c *Client) send(ctx context.Context, u *url.URL, r Request, jar *cookiejar
 		jar.SetCookies(u, resp.Cookies())
 	}
 	out := &Response{URL: u.String(), Status: resp.StatusCode, Type: resp.Header.Get("Content-Type"), Header: resp.Header, At: c.clock.Now()}
-	out.Body, err = io.ReadAll(io.LimitReader(resp.Body, MaxBody+1))
+	body := io.LimitReader(resp.Body, MaxBody+1)
+	if r.Arrives != nil {
+		body = io.TeeReader(body, arrival{r, out})
+	}
+	out.Body, err = io.ReadAll(body)
 	if err != nil {
 		return nil, cutShort(ctx, u.Hostname(), out.Status, err)
 	}
@@ -354,6 +362,17 @@ func (c *Client) send(ctx context.Context, u *url.URL, r Request, jar *cookiejar
 		return nil, failure.New(failure.TooLarge, "%s sent more than %d MB", u.Hostname(), MaxBody>>20).WithStatus(out.Status)
 	}
 	return out, nil
+}
+
+// An arrival passes on the body of an answer while it is read.
+type arrival struct {
+	of     Request
+	answer *Response
+}
+
+func (a arrival) Write(part []byte) (int, error) {
+	a.of.Arrives(a.answer, part)
+	return len(part), nil
 }
 
 // Wait waits for a turn to ask a host. A wait that would outlast the request is a failure

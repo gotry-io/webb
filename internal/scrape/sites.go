@@ -23,6 +23,18 @@ type habit struct {
 // NewSites returns a Sites that knows none.
 func NewSites() *Sites { return &Sites{hosts: map[string]*habit{}} }
 
+// proven reports whether pages of a host have been whole without their scripts, so that its
+// next one may be read plainly.
+func (s *Sites) proven(host string) bool {
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	h := s.hosts[host]
+	return h != nil && h.same >= proven
+}
+
 // whole reports whether the next page of a host may be read plainly.
 func (s *Sites) whole(host string) bool {
 	if s == nil {

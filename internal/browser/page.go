@@ -67,6 +67,7 @@ type page struct {
 	asked  bool     // the browser was told the address
 	short  []string // what actions that ended at their number left, for who reads the page
 	gate   *fetch.Gate
+	may    func() error                                 // waits until the site may be asked
 	idle   func(within time.Duration) (rest, bare bool) // waits for the page's scripts: whether they rest, and leave it next to nothing
 
 	mu       sync.Mutex
@@ -103,7 +104,7 @@ type document struct {
 
 // page is a page that is to be shown in a tab, whose context end ends.
 func (b *Browser) page(tab context.Context, end context.CancelFunc, v scrape.View) *page {
-	p := &page{View: v, ctx: tab, end: end, heard: &b.heard, large: b.large, clock: b.o.Clock, client: b.o.Client,
+	p := &page{View: v, ctx: tab, end: end, heard: &b.heard, large: b.large, clock: b.o.Clock, client: b.o.Client, may: func() error { return nil },
 		underWay: map[network.RequestID]request{}, asking: map[network.RequestID]cdp.FrameID{},
 		sites: map[string]bool{}, known: map[cdp.LoaderID]*document{}, frames: map[cdp.FrameID]bool{}}
 	p.shown, p.idle = &document{origin: p.origin()}, p.rests
@@ -112,6 +113,9 @@ func (b *Browser) page(tab context.Context, end context.CancelFunc, v scrape.Vie
 
 func (p *page) show(agent string) (*scrape.Rendering, error) {
 	if err := p.prepare(agent); err != nil {
+		return nil, err
+	}
+	if err := p.may(); err != nil {
 		return nil, err
 	}
 	p.asked = true

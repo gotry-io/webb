@@ -206,6 +206,7 @@ func (o *Reading) Compile() error {
 	if o.Delay > 0 {
 		o.Concurrency = 1
 	}
+	o.Page.Batch = true
 	return o.Page.Compile()
 }
 

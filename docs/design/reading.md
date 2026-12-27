@@ -14,7 +14,7 @@ One page is read for an address and options, and gives formats, [values and entr
 
 | The answer | Then |
 |---|---|
-| a page that holds scripts, or a [frame of its own](#frames) | it is read in Chromium too, and the [fuller one](#the-fuller-answer) is given ([ADR 0009](../adr/0009-read-both-ways.md)) |
+| a page that holds scripts, or a [frame of its own](#frames) | it is read in Chromium too, [beside the request](#side-by-side), and the [fuller one](#the-fuller-answer) is given ([ADR 0009](../adr/0009-read-both-ways.md)) |
 | a page with neither, or anything that is not a page | that is the answer |
 | `refused`, `challenge`, `http_error` or `network` | Chromium tries once. If it fails too, the first failure is reported |
 | nothing for 10 seconds, or a third of `timeout` when that is less | Chromium reads the page [beside the request](#a-host-that-is-slow-to-answer), and the first of the two that has it gives the answer |
@@ -35,6 +35,16 @@ Chromium's is given, unless the plain one holds more of what was asked for. The 
 So a value that both hold is given as Chromium shows it: until the scripts ran, a price can be a placeholder.
 
 When Chromium fails, and the plain answer holds what was asked for, that is given with a warning. When the plain one does not, because the page is empty, no field matched, a required one is missing or a list has no entries, the answer is Chromium's, or its failure. Chromium has 30 seconds for a page of which there is a plain answer.
+
+### Side by side
+
+The site is asked for a page by Chromium only when the page needs it, but Chromium does not wait for that to be sure. A tab is opened when the request is sent, which takes about as long as an answer does. The page is asked for in it once the answer's first script has come, while the rest still arrives, or after the whole answer when that has a frame and no script. When it has neither, the tab is closed, and the site was asked once.
+
+- **No tab is opened ahead** in a crawl or for a [monitor](monitoring.md), where nobody waits for the single page, for an address that ends as a file does (`/prices.json`), for a host whose last page needed no Chromium, and with a [session](sessions.md), which the plain answer may renew. This decides when the tab is opened and nothing else: the answer is the same.
+- **A command that reads one page** begins to start the browser in the same way. For a page with scripts it is done 0.6 seconds sooner. For one without, the answer comes at the same moment, and the command ends 0.2 seconds after it, when the browser is closed again.
+- **It costs no other page its place.** A tab is opened ahead only when a place is free at once, and while it waits, it gives its place to the first page that needs one. Its own page has a tab opened later then.
+- **The two requests are 250 ms apart,** as [any two](#requests) to one host are.
+- **A request that breaks off, or never ends,** after its first script had come, leaves Chromium's page as the answer.
 
 ### A host that is slow to answer
 

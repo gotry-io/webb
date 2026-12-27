@@ -113,6 +113,18 @@ type View struct {
 	Languages []string
 	Image     bool           // a screenshot is wanted
 	Session   *session.Visit // nil for none
+
+	// Go waits until the page is known to be wanted, nil when it is.
+	Go func(context.Context) error
+}
+
+// Wait is called once a tab is open for the page, before the site is asked. Its error ends the
+// showing.
+func (v View) Wait(ctx context.Context) error {
+	if v.Go == nil {
+		return nil
+	}
+	return v.Go(ctx)
 }
 
 // A Rendering is a page as Chromium shows it.
@@ -152,6 +164,11 @@ type Line struct {
 type Browser interface {
 	// Turn waits until one more page may be open. done is called when it is closed.
 	Turn(ctx context.Context) (done func(), err error)
+	// Spare is a turn for a page that may not need one: only when a place is free at once, and
+	// done is nil when none is. asked receives when another page waits for a place, which this
+	// one is to give back then.
+	Spare() (done func(), asked <-chan struct{})
+	// Show waits for the view's Wait before it asks the site.
 	Show(ctx context.Context, v View) (*Rendering, error)
 }
 
@@ -164,6 +181,8 @@ type Reader struct {
 	documents document.Reader
 	large     *content.Large
 	silence   time.Duration // silence, and less in tests
+	plains    plains
+	showings  sync.WaitGroup // those that end after their page was given
 }
 
 // NewReader returns a Reader. browser is nil when there is no Chromium.
@@ -174,8 +193,12 @@ func NewReader(c *fetch.Client, b Browser) *Reader {
 // Browses reports whether there is a Chromium.
 func (r *Reader) Browses() bool { return r.browser != nil }
 
-// Close lets go of what reading documents holds.
-func (r *Reader) Close() { r.documents.Close() }
+// Close waits for the pages that are still shown to nobody, and lets go of what reading
+// documents holds.
+func (r *Reader) Close() {
+	r.showings.Wait()
+	r.documents.Close()
+}
 
 // patience is how long Chromium may take for a page of which there is a plain reading, and
 // silence how long a host may take to begin an answer before Chromium asks it too, or a third
@@ -283,21 +306,27 @@ func (r *Reader) read(all context.Context, u *url.URL, o Options) (page *Page, e
 		}
 		return r.show(all, u, o)
 	}
-	may := o.Browser == Auto && without == ""
-	tried := false
-	var beside func(context.Context) (*Page, error)
+	may, host := o.Browser == Auto && without == "", u.Hostname()
+	asking, answered := context.WithCancel(ctx)
+	defer answered()
+	q := o.request(u)
+	var shows *showing
 	if may {
-		beside = func(ctx context.Context) (page *Page, err error) {
-			defer broken(&page, &err)
-			tried = true
-			o := o
-			o.Timeout -= r.client.Clock().Now().Sub(began)
-			return r.show(ctx, u, o)
+		// The answer to a session may renew it, and Chromium begins with it.
+		early := !o.Batch && !filed(u) && !r.plains.has(host) && o.visit == nil
+		shows = r.beside(all, u, o, began, early, answered)
+		defer shows.end()
+		q.Silence, q.Silent = min(r.silence, o.Timeout/3), func() { shows.ask(true) }
+		if !o.Sites.proven(host) { // else the page is asked for once it is seen to be of another kind
+			q.Arrives = shows.arrives(&content.Scout{})
 		}
 	}
-	resp, shown, err := r.ask(all, ctx, client, u, o, beside)
-	if shown != nil {
-		return shown, nil
+	resp, err := client.Get(asking, q)
+	if err != nil && shows != nil && shows.isAsked() {
+		if shown, _, again := shows.wait(all, false); again == nil {
+			return shown, nil
+		}
+		return nil, err
 	}
 	if o.visit != nil {
 		err = welcome(o.visit, u, resp, err)
@@ -306,16 +335,16 @@ func (r *Reader) read(all context.Context, u *url.URL, o Options) (page *Page, e
 		err = gate(u, resp)
 	}
 	if err != nil {
-		if may && !tried && failure.Is(err, failure.Refused, failure.Challenge, failure.HTTPError, failure.Network, failure.Session) {
-			if o.visit != nil && unwelcome(err) {
+		if may && failure.Is(err, failure.Refused, failure.Challenge, failure.HTTPError, failure.Network, failure.Session) {
+			if o.visit != nil && unwelcome(err) && !shows.isAsked() {
 				anew, wrong := r.visits(all, u, o)
 				if wrong != nil {
 					return nil, wrong
 				}
-				o.visit = anew
+				o.visit, shows.o.visit = anew, anew
 			}
-			o.Timeout -= r.client.Clock().Now().Sub(began)
-			if shown, again := r.show(all, u, o); again == nil {
+			shows.ask(false)
+			if shown, _, again := shows.wait(all, false); again == nil {
 				return shown, nil
 			}
 		}
@@ -325,8 +354,12 @@ func (r *Reader) read(all context.Context, u *url.URL, o Options) (page *Page, e
 	if page != nil && stores {
 		page.warn(failure.WarnSession, "the session has local storage for this page too, which only a browser can use, and "+without)
 	}
+	needs := plain.Scripts || plain.Frames
+	if may && !filed(u) {
+		r.plains.set(host, !needs)
+	}
 	switch {
-	case !plain.Scripts && !plain.Frames || o.Browser == Never:
+	case !needs || o.Browser == Never:
 		return page, err
 	case !may:
 		if page != nil && plain.Shell {
@@ -337,63 +370,19 @@ func (r *Reader) read(all context.Context, u *url.URL, o Options) (page *Page, e
 		}
 		return page, err
 	}
-	if page != nil && !plain.Shell && !plain.Frames && o.Sites.whole(u.Hostname()) {
+	if page != nil && !plain.Shell && !plain.Frames && !shows.isAsked() && o.Sites.whole(host) {
 		return page, nil
 	}
-	o.Timeout -= r.client.Clock().Now().Sub(began)
-	return r.fuller(all, u, page, plain, o)
+	shows.ask(false)
+	return r.fuller(all, shows, page, plain, o)
 }
 
-// ask sends the plain request. Some hosts hold a request that is not a browser's for as long
-// as it waits, so when no answer begins, the page is read in Chromium beside it, by a function
-// that is nil when it may not be. shown is that page when it was the first to be there. The
-// request goes on until then, since a host can be slow with whoever asks.
-func (r *Reader) ask(all, ctx context.Context, client *fetch.Client, u *url.URL, o Options, beside func(context.Context) (*Page, error)) (resp *fetch.Response, shown *Page, err error) {
-	q := o.request(u)
-	if beside == nil {
-		resp, err = client.Get(ctx, q)
-		return resp, nil, err
-	}
-	ctx, answered := context.WithCancel(ctx)
-	defer answered()
-	showing, end := context.WithCancel(all)
-	defer end()
-	var once sync.Once
-	var done chan struct{} // nil when Chromium was not needed
-	q.Silence, q.Silent = min(r.silence, o.Timeout/3), func() {
-		once.Do(func() {
-			done = make(chan struct{})
-			go func() {
-				defer close(done)
-				if page, err := beside(showing); err == nil {
-					shown = page
-					answered()
-				}
-			}()
-		})
-	}
-	resp, err = client.Get(ctx, q)
-	once.Do(func() {})
-	if done == nil {
-		return resp, nil, err
-	}
-	if err == nil {
-		end()
-	}
-	<-done
-	return resp, shown, err
-}
-
-// fuller reads in Chromium a page that was read plainly and holds scripts, and returns
-// the reading that holds more. page is nil when the plain one does not hold what was
+// fuller waits for Chromium to show a page that was read plainly and holds scripts, and
+// returns the reading that holds more. page is nil when the plain one does not hold what was
 // asked for.
-func (r *Reader) fuller(ctx context.Context, u *url.URL, page *Page, plain held, o Options) (*Page, error) {
+func (r *Reader) fuller(ctx context.Context, shows *showing, page *Page, plain held, o Options) (*Page, error) {
 	useful := page != nil && (!plain.Shell || o.Formats == nil)
-	within := o.Timeout
-	if useful {
-		within = min(within, patience)
-	}
-	shown, seen, err := r.look(ctx, u, o, within)
+	shown, seen, err := shows.wait(ctx, useful)
 	if err != nil {
 		// A page whose scripts lead to a login is not what the plain one makes it seem.
 		if f := failure.Of(err); useful && f != nil && f.Code != failure.Session {
@@ -407,7 +396,7 @@ func (r *Reader) fuller(ctx context.Context, u *url.URL, page *Page, plain held,
 		}
 		return nil, err
 	}
-	o.Sites.compared(u.Hostname(), page != nil && alike(plain.Letters, seen.Letters) &&
+	o.Sites.compared(shows.u.Hostname(), page != nil && alike(plain.Letters, seen.Letters) &&
 		reflect.DeepEqual(page.Product, shown.Product) && reflect.DeepEqual(page.Fields, shown.Fields) && reflect.DeepEqual(page.Entries, shown.Entries))
 	if useful && plain.over(seen) {
 		return page, nil
@@ -416,23 +405,26 @@ func (r *Reader) fuller(ctx context.Context, u *url.URL, page *Page, plain held,
 }
 
 func (r *Reader) show(ctx context.Context, u *url.URL, o Options) (*Page, error) {
-	page, _, err := r.look(ctx, u, o, o.Timeout)
+	page, _, err := r.look(ctx, u, o, func() time.Duration { return o.Timeout })
 	return page, err
 }
 
-// look reads a page in Chromium, which has a time to show it once it is its turn. What
-// is made of it then has the rest of the page's time.
-func (r *Reader) look(ctx context.Context, u *url.URL, o Options, within time.Duration) (*Page, held, error) {
+// look reads a page in Chromium when it is its turn. left is the time it has from then on.
+func (r *Reader) look(ctx context.Context, u *url.URL, o Options, left func() time.Duration) (*Page, held, error) {
 	done, err := r.browser.Turn(ctx)
 	if err != nil {
 		return nil, held{}, err
 	}
 	defer done()
-	ctx, cancel := context.WithTimeout(ctx, o.Timeout)
+	return r.open(ctx, u, o, left(), nil)
+}
+
+// open reads a page in Chromium, where it has its turn, within a time. wanted, when it is not
+// nil, is waited for before the site is asked.
+func (r *Reader) open(ctx context.Context, u *url.URL, o Options, within time.Duration, wanted func(context.Context) error) (*Page, held, error) {
+	ctx, cancel := context.WithTimeout(ctx, within)
 	defer cancel()
-	brief, end := context.WithTimeout(ctx, within)
-	defer end()
-	shown, err := r.browser.Show(brief, View{URL: u, Options: &o, Languages: o.Languages, Image: o.wants(Screenshot), Session: o.visit})
+	shown, err := r.browser.Show(ctx, View{URL: u, Options: &o, Languages: o.Languages, Image: o.wants(Screenshot), Session: o.visit, Go: wanted})
 	if o.visit != nil {
 		var resp *fetch.Response
 		if shown != nil {

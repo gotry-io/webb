@@ -259,7 +259,12 @@ type screen struct {
 
 func (s *screen) Turn(context.Context) (func(), error) { return func() {}, nil }
 
+func (s *screen) Spare() (func(), <-chan struct{}) { return nil, nil }
+
 func (s *screen) Show(ctx context.Context, v scrape.View) (*scrape.Rendering, error) {
+	if err := v.Wait(ctx); err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.shown++; s.broken {

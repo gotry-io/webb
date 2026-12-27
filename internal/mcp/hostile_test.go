@@ -132,6 +132,8 @@ type failing struct{ why error }
 
 func (f failing) Turn(context.Context) (func(), error) { return func() {}, nil }
 
+func (f failing) Spare() (func(), <-chan struct{}) { return nil, nil }
+
 func (f failing) Show(context.Context, scrape.View) (*scrape.Rendering, error) {
 	return nil, failure.New(failure.Browser, "the browser could not show the page: %w", f.why)
 }
