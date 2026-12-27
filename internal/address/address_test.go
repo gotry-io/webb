@@ -84,7 +84,8 @@ func TestCheck(t *testing.T) {
 	if err := check(public, "http://127.1"); err == nil {
 		t.Error("127.1, which a resolver takes for loopback, is allowed")
 	}
-	for _, raw := range []string{"http://169.254.169.254/latest/meta-data", "http://[fe80::1]", "http://[::]", "http://[fd00:ec2::254]", "http://100.100.100.200", "http://[::ffff:169.254.169.254]",
+	for _, raw := range []string{"http://169.254.169.254/latest/meta-data", "http://[fe80::1]", "http://[::]", "http://[fd00:ec2::254]", "http://[fd00:ec2::23]", "http://[fd20:ce::254]",
+		"http://[fd00:c1::a9fe:a9fe]", "http://100.100.100.200", "http://168.63.129.16:32526/vmSettings", "http://[64:ff9b::a83f:8110]", "http://[::ffff:169.254.169.254]",
 		"http://[64:ff9b::a9fe:a9fe]", "http://[64:ff9b:1::a9fe:a9fe]", "http://[2002:a9fe:a9fe::]", "http://[::a9fe:a9fe]", "http://[64:ff9b::6464:64c8]"} {
 		for _, g := range []*Guard{public, open} {
 			if err := check(g, raw); !failure.Is(err, failure.AddressNotAllowed) || !strings.Contains(err.Error(), "no webb reaches it") {

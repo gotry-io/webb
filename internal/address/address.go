@@ -28,9 +28,20 @@ import (
 var never = prefixes("169.254.0.0/16", "192.0.0.0/24", "224.0.0.0/4", "240.0.0.0/4",
 	"::/128", "fe80::/10", "ff00::/8")
 
-// metadata are the addresses of cloud metadata services outside the link-local blocks:
-// AWS over IPv6 and Alibaba Cloud.
-var metadata = []netip.Addr{netip.MustParseAddr("fd00:ec2::254"), netip.MustParseAddr("100.100.100.200")}
+// metadata are the addresses outside the link-local blocks at which clouds serve a machine
+// its credentials or its setup. That of Azure is a public one, where only its machines find
+// anything.
+var metadata = addresses(
+	"168.63.129.16",   // Azure's WireServer
+	"100.100.100.200", // Alibaba Cloud
+	"fd00:100::100:200",
+	"fd00:ec2::254",      // AWS
+	"fd00:ec2::23",       // EKS Pod Identity
+	"fd20:ce::254",       // Google Cloud
+	"fd00:c1::a9fe:a9fe", // Oracle Cloud
+	"fd00:a9fe:a9fe::1",  // Akamai
+	"fd00:42::42",        // Scaleway
+)
 
 // private are the blocks of private networks and of the machine itself. 0.0.0.0 leads to it
 // as well, and in others of that block OrbStack has a container find it.
@@ -62,6 +73,14 @@ func prefixes(texts ...string) []netip.Prefix {
 	out := make([]netip.Prefix, len(texts))
 	for i, t := range texts {
 		out[i] = netip.MustParsePrefix(t)
+	}
+	return out
+}
+
+func addresses(texts ...string) []netip.Addr {
+	out := make([]netip.Addr, len(texts))
+	for i, t := range texts {
+		out[i] = netip.MustParseAddr(t)
 	}
 	return out
 }
