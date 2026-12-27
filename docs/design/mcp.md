@@ -171,8 +171,8 @@ Link-local addresses, those of cloud metadata among them, stay refused.
 |---|---|---|
 | License | Apache-2.0 and MIT | |
 | Dependencies | 7 modules, for OAuth, JSON Schema and another JSON among others; 2.3 MB of the executable | none: `encoding/json/v2` and `net/http` of the standard library |
-| Code to keep over standard input and output | the tools, and a filter in front of it, since a line that is no message ends its server | the tools, and about 300 lines for the protocol |
-| Code to keep over HTTP | the checks of `Origin` and of the token, which it leaves to others; what is held between calls, since its sessions are those of revisions before 2026-07-28; the limits | the same, and about 150 lines for the headers and statuses |
+| Code to keep over standard input and output | the tools, and a filter in front of it, since a line that is no message ends its server | the tools, and about 400 lines for the protocol |
+| Code to keep over HTTP | the checks of `Origin` and of the token, which it leaves to others; what is held between calls, since its sessions are those of revisions before 2026-07-28; the limits | the same, and about 200 lines for the headers and statuses |
 | When the protocol changes | an update; 8 releases since March, most of them about HTTP and OAuth, some with other defaults for what is checked | a change of our own |
 
 Five revisions in two years sound like much, but a server is in no hurry: clients agree with it on a revision both know, and what is given up stays for at least twelve months. What makes HTTP large in the SDK is sessions, streams that go on after they broke, requests to the client and OAuth. The newest revision has given up the first two, and webb needs none of them: it answers four methods, each with one message. The question is open again when webb should ask its user something in the middle of a call, or be a client of the protocol.
@@ -243,8 +243,8 @@ An assistant that asks too much, or one that a page led astray, is not to fill t
 | Crawls of assistants that have not ended | [10](#crawls) | the one that was not asked for the longest ends |
 | What is held for later parts | [100 readings, 32 MB, an hour](#long-answers) | the one that was not asked for the longest is let go |
 | A message | 4 MB | it is refused |
-| Messages and requests of more than 64 KB that are being received | 8 at a time | they wait, a minute at most |
-| An answer that nobody takes | a minute | the connection is closed |
+| Messages and requests of more than 64 KB that are being received | 8 at a time | they wait |
+| A message that does not come whole, and an answer that nobody takes | a minute | the connection is closed |
 
 What is held is held in memory, and gone when the server stops. A crawl that is to outlive that is one of the [API's](api.md#reading-many-pages).
 

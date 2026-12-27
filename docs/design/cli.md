@@ -242,6 +242,7 @@ The requests go through `internal/fetch`, as all do, to this server and to no ot
 `webb serve` runs until it is told to stop (`SIGINT`, `SIGTERM`), finishes the requests under way within 10 seconds, and leaves its crawls to go on at the next start.
 
 - `--listen` is `127.0.0.1:9322` unless said otherwise. An address that other machines can reach needs `WEBB_TOKEN`, which has at least 16 characters. `WEBB_FEED_TOKEN`, with as many, lets feed readers in, to [the feed](notifications.md#its-login) alone.
+- At `/mcp` it answers AI assistants, under the same rules as the API ([mcp.md](mcp.md#by-address)).
 - `--data` is the directory it keeps its [data](../architecture.md#storage) in: `~/.local/share/webb`, or `~/Library/Application Support/webb` on macOS, unless said otherwise.
 - Its pages come from the public internet only. `--allow-host` names a host of a private network it may read, and `--allow-private` allows all of them ([ADR 0006](../adr/0006-addresses-it-may-reach.md)).
 - `WEBB_NOTIFY_<NAME>` in its environment holds the address of a [destination](notifications.md#secrets) that monitors then name.
@@ -258,7 +259,7 @@ The requests go through `internal/fetch`, as all do, to this server and to no ot
 
 ## For an assistant
 
-`webb mcp` is started by an AI assistant's program and answers it on standard input and output, until the input ends or it is told to stop ([mcp.md](mcp.md)). It reads the public internet only, unless `--allow-host` or `--allow-private` allow more, as the server does. With `--server` or `WEBB_SERVER` it also has the monitors of a server.
+`webb mcp` is started by an AI assistant's program and answers it on standard input and output, until the input ends or it is told to stop ([mcp.md](mcp.md)). It reads the public internet only, unless `--allow-host` or `--allow-private` allow more, as the server does. With `--server` or `WEBB_SERVER` it also has the monitors of a server. An assistant that takes an address asks [the server](#the-server) itself.
 
 ## Exit status
 

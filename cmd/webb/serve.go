@@ -14,8 +14,10 @@ import (
 
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/api"
+	"github.com/gotry-io/webb/internal/client"
 	"github.com/gotry-io/webb/internal/clock"
 	"github.com/gotry-io/webb/internal/crawls"
+	"github.com/gotry-io/webb/internal/mcp"
 	"github.com/gotry-io/webb/internal/model"
 	"github.com/gotry-io/webb/internal/monitors"
 	"github.com/gotry-io/webb/internal/notify"
@@ -26,7 +28,7 @@ import (
 const (
 	// goodbye is how long the requests under way have when the server stops.
 	goodbye = 10 * time.Second
-	// maxPages are read at a time by all crawls and monitors together, and by an assistant.
+	// maxPages are read at a time by all crawls and monitors together, and by webb mcp.
 	maxPages = 50
 	// dailyTokens are what a language model may use in a day unless its user says otherwise.
 	dailyTokens = 1_000_000
@@ -103,6 +105,9 @@ func serve(ctx context.Context, c *call) error {
 	watcher := monitors.Start(s, many, named, sender, log)
 	defer watcher.Close()
 	answers := &api.Server{Crawler: crawler, Crawls: runner, Monitors: watcher, Store: s, Token: token, Readers: readers, Log: log}
+	assistants := &mcp.Server{Crawler: crawler, Crawls: many, Monitors: client.Within(answers.Operations(), clock.System{}), Place: answers.Place, Version: release(), Log: log}
+	answers.Assistants = assistants.Handler()
+	defer assistants.Close()
 	server := &http.Server{
 		Handler:           answers.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,

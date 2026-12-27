@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gotry-io/webb/internal/apitest"
+	"github.com/gotry-io/webb/internal/clock"
 	"github.com/gotry-io/webb/internal/failure"
 )
 
@@ -25,8 +26,14 @@ func connect(t *testing.T, server, token string) *Client {
 	return c
 }
 
+// A server is asked in the same words from outside and from within.
 func TestAMonitor(t *testing.T) {
-	c, p, ctx := connect(t, apitest.Server(t, apitest.Token), apitest.Token), apitest.NewSite(t, "one"), t.Context()
+	t.Run("from outside", func(t *testing.T) { aMonitor(t, connect(t, apitest.Server(t, apitest.Token), apitest.Token)) })
+	t.Run("from within", func(t *testing.T) { aMonitor(t, Within(apitest.Operations(t), clock.System{})) })
+}
+
+func aMonitor(t *testing.T, c *Client) {
+	p, ctx := apitest.NewSite(t, "one"), t.Context()
 	definition := []byte(fmt.Sprintf(`{"urls": ["%s/", "%[1]s/missing"], "schedule": "every 720h", "notify": ["team"], "notify_when": ["page has 'three'"]}`, p.URL))
 	if m, err := c.Try(ctx, "plans", definition, false); err != nil || m.Outcome != Created || m.Name != "plans" {
 		t.Fatalf("%+v, %v", m, err)

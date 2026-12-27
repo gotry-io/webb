@@ -28,7 +28,7 @@ func (s *Server) listDestinations(w http.ResponseWriter, r *http.Request) error 
 }
 
 func (s *Server) testDestination(w http.ResponseWriter, r *http.Request) error {
-	done, err := s.atOnce()
+	done, err := s.Place()
 	if err != nil {
 		return err
 	}

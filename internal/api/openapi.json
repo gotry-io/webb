@@ -1623,7 +1623,7 @@
         }
       },
       "Busy": {
-        "description": "The server has as much to do as it takes: 100 pages and maps being read, 1,000 unfinished crawls",
+        "description": "The server has as much to do as it takes: 100 pages, maps and calls of assistants at a time, or 1,000 unfinished crawls",
         "headers": {
           "Retry-After": {
             "description": "How many seconds to wait before asking again",

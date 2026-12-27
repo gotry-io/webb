@@ -5,6 +5,7 @@
 ## Where it is
 
 - A server gives it at `GET /v1/openapi.json`: that of the version that answers, whichever it is. The message to an unknown route names it among the others. It takes the token, as every route but `/health` does.
+- It leaves out `/mcp`, where the server answers [AI assistants](mcp.md#by-address): what is sent there is described by the protocol, and the tools by the answer to `tools/list`.
 - The repository holds it, so that a client can be generated without a server, for a release from the release's tag.
 
 It is a file next to the code that answers, and built into the program.

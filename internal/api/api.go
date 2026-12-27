@@ -35,7 +35,7 @@ const (
 	maxBody   = 4 << 20
 	maxAnswer = 10 << 20    // of a crawl's pages in one answer
 	maxCrawls = 100         // in one answer
-	maxAtOnce = 100         // pages and maps being read for requests
+	maxAtOnce = 100         // pages and maps being read for requests, and calls of assistants
 	maxWait   = time.Minute // for something new
 )
 
@@ -64,6 +64,8 @@ type Server struct {
 	Token    string // empty when the server is reached from this machine only
 	Readers  string // the token that opens the feed to its readers, empty for none
 	Log      *slog.Logger
+	// Assistants answers AI assistants at /mcp (docs/design/mcp.md), nil for nobody.
+	Assistants http.Handler
 
 	slots     chan struct{}
 	receiving chan struct{}   // taken by the large requests that are being sent
@@ -125,8 +127,9 @@ func (r route) takes(query url.Values) error {
 	return nil
 }
 
-// operations answers the API's requests. It asks nobody who they are.
-func (s *Server) operations() http.Handler {
+// Operations answers the API's requests for what runs in the server itself, once Handler
+// was called. It asks nobody who they are.
+func (s *Server) Operations() http.Handler {
 	mux := http.NewServeMux()
 	var has []string
 	for _, r := range s.routes() {
@@ -141,11 +144,18 @@ func (s *Server) operations() http.Handler {
 			}
 		})
 	}
+	if s.Assistants != nil {
+		has = append(has, "POST "+assistantsPath)
+		mux.Handle(assistantsPath, s.Assistants)
+	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusNotFound, unknownRoute, fmt.Sprintf("webb has no %s %s; it has %s", r.Method, r.URL.Path, strings.Join(has, ", ")))
 	})
 	return mux
 }
+
+// assistantsPath is where assistants ask. It is no operation of the API.
+const assistantsPath = "/mcp"
 
 // Handler returns what answers the server's requests.
 func (s *Server) Handler() http.Handler {
@@ -155,7 +165,7 @@ func (s *Server) Handler() http.Handler {
 	foreign.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		refuse(w, http.StatusForbidden, forbidden, "requests from other sites' pages are not answered")
 	}))
-	known := s.known(foreign.Handler(s.receive(s.operations())))
+	known := s.known(foreign.Handler(s.receive(s.Operations())))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/health" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
 			send(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -283,8 +293,9 @@ func body(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 
 var errBusy = errors.New("the server is reading as many pages as it can")
 
-// atOnce takes one of the places for pages being read, and returns what gives it back.
-func (s *Server) atOnce() (func(), error) {
+// Place takes one of the places for pages being read, and for an assistant's call. It
+// returns what gives the place back.
+func (s *Server) Place() (func(), error) {
 	select {
 	case s.slots <- struct{}{}:
 		return func() { <-s.slots }, nil
@@ -319,7 +330,7 @@ func (s *Server) scrape(w http.ResponseWriter, r *http.Request) error {
 	if _, err := parse(q.URL); err != nil {
 		return err
 	}
-	done, err := s.atOnce()
+	done, err := s.Place()
 	if err != nil {
 		return err
 	}
@@ -358,7 +369,7 @@ func (s *Server) mapSite(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	done, err := s.atOnce()
+	done, err := s.Place()
 	if err != nil {
 		return err
 	}

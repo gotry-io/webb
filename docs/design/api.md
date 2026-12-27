@@ -10,6 +10,7 @@ One API for everything webb does, designed for it ([ADR 0004](../adr/0004-one-ap
 - The [feed](#a-feed) also takes HTTP Basic with a token of its own, `WEBB_FEED_TOKEN`, since [readers know no other login](notifications.md#its-login).
 - Without `WEBB_TOKEN`, the server listens on loopback only and answers only requests whose `Host` is a loopback name, so that no web page can reach it through a name of its own.
 - A request a browser sends for another site's page is refused, with a token or without.
+- AI assistants ask at `/mcp`, under the same rules. That is a [protocol of its own](mcp.md#by-address) and no operation of this API.
 
 ## Operations
 
@@ -415,7 +416,7 @@ Writing a name again puts another login in its place, and monitors that name it 
 | 404 | `unknown_route`, `unknown_crawl`, `unknown_monitor`, `unknown_change`, `unknown_session`, `unknown_destination` | There is none; for a route, the message names those there are |
 | 409 | `ended`, `paused` | The crawl to cancel has ended; the monitor to check is paused |
 | 422 | [the failure's](reading.md#failures), `undelivered` | The page could not be read; the destination did not take the test message |
-| 429 | `busy` | The server has as much to do as it takes: 100 pages and maps being read, 1,000 unfinished crawls. `Retry-After` says when to ask again |
+| 429 | `busy` | The server has as much to do as it takes: 100 pages, maps and calls of assistants at a time, or 1,000 unfinished crawls. `Retry-After` says when to ask again |
 | 500 | `internal` | webb itself failed, and its log says why |
 
 A page that could not be read answers 422 whatever the reason, and not with the page's status or one of the 5xx: those speak of the server, and clients and proxies ask again by themselves when they see one.

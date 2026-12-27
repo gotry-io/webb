@@ -32,6 +32,21 @@ const Token = "a-token-of-a-test"
 // if there is one. environ adds other destinations.
 func Server(t testing.TB, token string, environ ...string) string {
 	t.Helper()
+	s := httptest.NewServer(start(t, token, environ).Handler())
+	t.Cleanup(s.Close)
+	return s.URL
+}
+
+// Operations are those of such a server's API, for what runs in the server itself.
+func Operations(t testing.TB) http.Handler {
+	t.Helper()
+	s := start(t, "", nil)
+	s.Handler()
+	return s.Operations()
+}
+
+func start(t testing.TB, token string, environ []string) *api.Server {
+	t.Helper()
 	named, err := notify.FromEnvironment(append(environ, "WEBB_NOTIFY_TEAM=ntfy://ntfy.example/topic"))
 	if err != nil {
 		t.Fatal(err)
@@ -46,14 +61,12 @@ func Server(t testing.TB, token string, environ ...string) string {
 	sender := notify.New(client, named)
 	runner := crawls.Start(kept, crawler, named, sender, log)
 	watcher := monitors.Start(kept, crawler, named, sender, log)
-	s := httptest.NewServer((&api.Server{Crawler: crawler, Crawls: runner, Monitors: watcher, Store: kept, Token: token, Log: log}).Handler())
 	t.Cleanup(func() {
-		s.Close()
 		runner.Close()
 		watcher.Close()
 		kept.Close()
 	})
-	return s.URL
+	return &api.Server{Crawler: crawler, Crawls: runner, Monitors: watcher, Store: kept, Token: token, Log: log}
 }
 
 // A Site has one page, at every path but /missing.

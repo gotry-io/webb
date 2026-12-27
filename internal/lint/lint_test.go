@@ -50,6 +50,7 @@ var httpUsers = map[string]string{
 	"internal/client":  "names the headers and statuses of a request",
 	"internal/model":   "names the headers and statuses of a request",
 	"internal/api":     "answers requests",
+	"internal/mcp":     "answers the requests of assistants",
 	"internal/apitest": "answers requests in tests",
 	"cmd/webb":         "runs the server",
 }

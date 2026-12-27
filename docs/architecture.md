@@ -4,7 +4,7 @@ webb is one executable. It reads a page or a site when asked, and, as a server, 
 
 ```
   webb scrape | crawl | map          webb serve                     webb mcp
-            |                  HTTP API, schedules                 tools over stdio
+            |                HTTP API, MCP, schedules              tools over stdio
             |                          |                                 |
             +--------------+-----------+---------------+-----------------+
                            |                           |
@@ -25,6 +25,7 @@ webb is one executable. It reads a page or a site when asked, and, as a server, 
 - **A language model** of the user's own is asked about a page or a change where a request or a monitor says so, and by nothing else. [design/language-models.md](design/language-models.md)
 - **The command line** runs reading in its own process, and talks to a server for monitors. [design/cli.md](design/cli.md)
 - **The server** offers all of it over HTTP and keeps crawls and monitors on disk. [design/api.md](design/api.md)
+- **AI assistants** have it as tools, from a program on their machine or from the server by its address. [design/mcp.md](design/mcp.md)
 
 ## Rules that hold everywhere
 
@@ -49,7 +50,7 @@ A server keeps everything in one SQLite database, `webb.db` in its data director
 ## Security
 
 - **Input is untrusted:** addresses, options, pages, sitemaps and documents. Each is parsed within limits, and [what is made of it](design/reading.md#limits) has one too. Characters that would do something to a terminal are [dropped](design/reading.md#characters) where a text is made. A page's content is data and is never executed outside Chromium, and Chromium starts with a fresh profile, sandboxed. No page [starts another program](design/reading.md#chromium).
-- **The API** listens on loopback, or elsewhere with a token. Tokens are compared in constant time.
+- **The server** listens on loopback, or elsewhere with a token, for the API and for assistants alike. Tokens are compared in constant time.
 - **A session** is sent to the hosts its user named and to no other, whatever its cookies allow ([ADR 0010](adr/0010-a-session-is-for-named-hosts.md)).
 - **Webhooks** are signed with their destination's secret. They and every other notification go only where a request may go, or where the server's environment says.
 - **What webb sends out:** requests to the sites it is asked to read, notifications to the destinations its user names, and what a page says or what changed on it to the language model its user named, for the requests and monitors that ask for one. There is no telemetry and no update check. The browser it starts sends what its pages ask for and nothing of its own; for [one that runs elsewhere](install.md#a-browser-elsewhere), that is up to who starts it.
@@ -107,9 +108,9 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/api` | The HTTP API |
 | `internal/file` | Monitors in files: reading YAML as strictly as the API reads JSON, with the line of each mistake, and writing it |
 | `internal/changedetection` | A backup of changedetection.io, turned into monitors for a file |
-| `internal/client` | The API from outside: the server a command or an assistant talks to |
+| `internal/client` | The API as one who asks it: the server a command or an assistant talks to, or the one it runs in |
 | `internal/apitest` | A server and a page to watch, for the tests of what talks to one |
-| `internal/mcp` | The MCP server: the protocol, the tools, and long answers in parts |
+| `internal/mcp` | The MCP server, over standard input and output and by address: the protocol, the tools, and long answers in parts |
 | `packaging` | What a release is made of beside the program ([design/release.md](design/release.md)) |
 | `website` | The program that writes the website, a module of its own ([design/website.md](design/website.md)) |
 

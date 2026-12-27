@@ -153,7 +153,7 @@ func (s *Server) tryMonitor(w http.ResponseWriter, r *http.Request) error {
 	switch reads := r.URL.Query().Get("read"); reads {
 	case "", "false":
 	case "true":
-		done, err := s.atOnce()
+		done, err := s.Place()
 		if err != nil {
 			return err
 		}

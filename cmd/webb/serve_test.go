@@ -126,3 +126,58 @@ func TestServeValues(t *testing.T) {
 	}
 	stop()
 }
+
+// An assistant that knows the server's address and its token has all the tools, and the
+// monitors are the server's own.
+func TestServeAssistants(t *testing.T) {
+	const token = "a secret of 16 c"
+	at, log, stop := serving(t, token, "--allow-host", "127.0.0.1")
+	ask := func(token, message string) (int, string) {
+		t.Helper()
+		r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, at+"/mcp", strings.NewReader(message))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set("Authorization", "Bearer "+token)
+		resp, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(body)
+	}
+	call := func(tool, arguments string) string {
+		t.Helper()
+		status, text := ask(token, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"`+tool+`","arguments":`+arguments+`}}`)
+		if status != http.StatusOK {
+			t.Errorf("%s: %d %s", tool, status, text)
+		}
+		return text
+	}
+	if status, body := ask("guess", `{"jsonrpc":"2.0","id":1,"method":"ping"}`); status != http.StatusUnauthorized {
+		t.Errorf("a wrong token: %d %s", status, body)
+	}
+	if _, body := ask(token, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`); strings.Count(body, `"inputSchema"`) != 8 {
+		t.Errorf("the tools: %s", body)
+	}
+	site := origin(t)
+	if text := call("scrape", `{"url":"`+site+`/docs/a"}`); !strings.Contains(text, "# /docs/a") {
+		t.Errorf("a page: %s", text)
+	}
+	if text := call("crawl", `{"url":"`+site+`","limit":2}`); !strings.Contains(text, "The crawl has ended") {
+		t.Errorf("a crawl: %s", text)
+	}
+	if text := call("scrape", `{"url":"http://10.0.0.1/"}`); !strings.Contains(text, "address_not_allowed") {
+		t.Errorf("an address the server may not read: %s", text)
+	}
+	if text := call("write_monitor", `{"name":"a","urls":["`+site+`/docs/a"],"schedule":"every 720h","notify":["team"]}`); !strings.Contains(text, "a: created. The check found 1 page: 1 new.") {
+		t.Errorf("a monitor: %s", text)
+	}
+	if text := call("list_monitors", `{}`); !strings.Contains(text, "1 monitor. Destinations that notify can name: team (ntfy).") {
+		t.Errorf("the monitors: %s", text)
+	}
+	if status := stop(); status != done || strings.Contains(log.String(), "secret") || strings.Contains(log.String(), "level=ERROR") {
+		t.Errorf("%d, %s", status, log)
+	}
+}

@@ -47,6 +47,9 @@ type Client struct {
 	base  *url.URL
 	token string
 	fetch *fetch.Client
+
+	within bool // the server is the one this runs in
+	post   func(context.Context, fetch.Post) (*fetch.Response, error)
 }
 
 // New returns a Client. It asks nothing yet.
@@ -59,11 +62,17 @@ func New(o Options) (*Client, error) {
 		return nil, failure.New(failure.InvalidRequest, `%s is asked over http, where others can read the token in WEBB_TOKEN; give its https address, or that of a tunnel to it, such as %s after "ssh -L 9322:127.0.0.1:9322 %s"`, base.Hostname(), Default, base.Hostname())
 	}
 	guard := &address.Guard{Hosts: []string{base.Hostname()}}
-	return &Client{base, o.Token, fetch.New(fetch.Options{Version: o.Version, Guard: guard, Spacing: spacing, Clock: o.Clock})}, nil
+	f := fetch.New(fetch.Options{Version: o.Version, Guard: guard, Spacing: spacing, Clock: o.Clock})
+	return &Client{base: base, token: o.Token, fetch: f, post: f.Post}, nil
 }
 
-// Server is the address of the server it asks.
-func (c *Client) Server() string { return c.base.String() }
+// Server is the address of the server it asks, empty for the one it runs in.
+func (c *Client) Server() string {
+	if c.within {
+		return ""
+	}
+	return c.base.String()
+}
 
 // Close ends the connections no request uses.
 func (c *Client) Close() { c.fetch.Close() }
@@ -106,7 +115,7 @@ func (c *Client) send(ctx context.Context, method, path string, query url.Values
 	if c.token != "" {
 		header.Set("Authorization", "Bearer "+c.token)
 	}
-	resp, err := c.fetch.Post(ctx, fetch.Post{Method: method, URL: u, Header: header, Body: body, Timeout: patience + wait, Most: maxAnswer})
+	resp, err := c.post(ctx, fetch.Post{Method: method, URL: u, Header: header, Body: body, Timeout: patience + wait, Most: maxAnswer})
 	switch {
 	case ctx.Err() != nil:
 		return nil, ctx.Err()

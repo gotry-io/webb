@@ -211,7 +211,7 @@ The server checks for as long as it runs. To have it start with your machine, [r
 claude mcp add --scope user webb -- webb mcp
 ```
 
-adds webb to Claude Code, and [other assistants](mcp.md) take as little. The assistant can then read any page you name, look for pages on a site, and read whole sites. With `--server http://127.0.0.1:9322` after `webb mcp`, it can also [watch pages](mcp.md#let-it-watch-pages) for you.
+adds webb to Claude Code, and [other assistants](mcp.md) take as little. The assistant can then read any page you name, look for pages on a site, and read whole sites. With `--server http://127.0.0.1:9322` after `webb mcp`, it can also [watch pages](mcp.md#let-it-watch-pages) for you. An assistant that starts no programs takes [the address of your server](mcp.md#by-the-address-of-a-server).
 
 ## Where to go from here
 

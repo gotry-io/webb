@@ -149,6 +149,8 @@ claude mcp add webb -- webb mcp
 
 adds webb to Claude Code; [other assistants](docs/mcp.md) take one line or a few. The assistant can then read pages, find them on a site and read whole sites. It is told when a page could not be read, and it reaches the public internet only, unless you allow more. With `--server`, it can also [watch pages](docs/mcp.md#let-it-watch-pages) for you.
 
+A [server](#run-a-server) answers assistants too, at `/mcp`: those [in a browser, on a phone or in a container](docs/mcp.md#by-the-address-of-a-server) need its address and its token.
+
 ### Ask a language model
 
 webb needs none. With a key of your own, at Anthropic, at a provider with an API like OpenAI's, or with a model on your machine, it can answer a question about a page and say which changes matter to you:
