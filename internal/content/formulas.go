@@ -57,12 +57,57 @@ func formula(_ converter.Context, w converter.Writer, n *html.Node) converter.Re
 	if n.FirstChild == nil {
 		return converter.RenderSuccess
 	}
-	if tex := n.FirstChild.Data; displayed(n) {
+	switch tex := inDollars(n.FirstChild.Data); {
+	case tex == "":
+	case displayed(n):
 		w.WriteString("\n\n$$\n" + tex + "\n$$\n\n")
-	} else {
+	default:
 		w.WriteString("$" + strings.ReplaceAll(tex, "|", string(mark)+"|") + "$") // which is escaped in a table
 	}
 	return converter.RenderSuccess
+}
+
+// inDollars is TeX as it stands between dollar signs. A page can give any text for one, and
+// what TeX passes over or has another way for must not end the formula, nor be a link or a
+// tag to a program that knows no formulas.
+func inDollars(tex string) string {
+	var out strings.Builder
+	dollars, inner := dollarsIn(tex), false // whether a formula within a text is open
+	for i := 0; i < len(tex); i++ {
+		c, next := tex[i], byte(' ')
+		if i+1 < len(tex) {
+			next = tex[i+1]
+		}
+		switch {
+		case c == '\\' && i+1 == len(tex): // it would take the sign behind it
+		case c == '\\':
+			out.WriteString(tex[i : i+2])
+			i++
+		case c == '$' && dollars == 1 && !inner:
+			out.WriteString(`\$`)
+		case c == '$':
+			out.WriteString(map[bool]string{false: `\(`, true: `\)`}[inner])
+			dollars, inner = dollars-1, !inner
+		case c == '<' && (next >= 'a' && next <= 'z' || next >= 'A' && next <= 'Z' || strings.IndexByte("/!?", next) >= 0), c == ']' && next == '(':
+			out.WriteString(tex[i:i+1] + " ")
+		default:
+			out.WriteByte(c)
+		}
+	}
+	return strings.TrimSpace(out.String())
+}
+
+// dollarsIn is how many dollar signs in TeX begin or end a formula.
+func dollarsIn(tex string) (n int) {
+	for i := 0; i < len(tex); i++ {
+		switch tex[i] {
+		case '\\':
+			i++
+		case '$':
+			n++
+		}
+	}
+	return n
 }
 
 var (

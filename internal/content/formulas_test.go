@@ -21,6 +21,11 @@ func TestFormulas(t *testing.T) {
 			`<table><tr><td></td><td><math display="block" alttext="|x|"></math></td><td>(1)</td></tr></table>`, "$$\n|x|\n$$\n\n(1)"},
 		"hidden words that are not its picture stay": {
 			`<p><math alttext="x"></math> and <span aria-hidden="true">so on</span></p>`, "$x$ and so on"},
+		"a formula in a text of it": {
+			`<p><math alttext="x \text{ if $x<y$, for \$5}"></math> it is</p>`, `$x \text{ if \(x< y\), for \$5}$ it is`},
+		"what is none": {
+			`<p><math alttext="x$ [me](javascript:run()) <img src=x onerror=run()> \"></math> and <math display="block" alttext="$$ <script>run()</script>"></math></p>`,
+			`$x\$ [me] (javascript:run()) < img src=x onerror=run()>$ and` + "\n\n$$\n\\(\\) < script>run()< /script>\n$$"},
 		"that holds nothing": {`<p>Text <math></math></p>`, "Text"},
 	} {
 		if got := of(t, test.page, selection(t, true, nil, nil)).Markdown; got != test.want {
