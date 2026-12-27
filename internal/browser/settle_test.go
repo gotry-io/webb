@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"net/url"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -13,6 +14,9 @@ import (
 	"github.com/gotry-io/webb/internal/clock"
 	"github.com/gotry-io/webb/internal/scrape"
 )
+
+// aPage is the page that these tests are about.
+var aPage = &url.URL{Scheme: "https", Host: "example.com", Path: "/"}
 
 // What a page still asks for when its document is complete holds it up when it can add to
 // what is read of it.
@@ -42,9 +46,9 @@ func TestWhatHoldsAPageUp(t *testing.T) {
 		for _, image := range []bool{false, true} {
 			at := clock.NewFake(time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC))
 			p := &page{
-				View: scrape.View{Image: image}, ctx: t.Context(), heard: &atomic.Uint64{}, clock: at,
+				View: scrape.View{URL: aPage, Image: image}, ctx: t.Context(), heard: &atomic.Uint64{}, clock: at,
 				known: map[cdp.LoaderID]*document{}, shown: &document{}, underWay: map[network.RequestID]request{},
-				frames: map[cdp.FrameID]bool{}, asking: map[network.RequestID]cdp.FrameID{}, sites: map[string]bool{},
+				frames: map[cdp.FrameID]bool{}, others: map[cdp.FrameID]bool{}, asking: map[network.RequestID]cdp.FrameID{}, sites: map[string]bool{},
 				idle: func(time.Duration) (rest, bare bool) { return true, false },
 			}
 			p.listen(&network.EventRequestWillBeSent{RequestID: "1", LoaderID: "1", FrameID: "main", Type: network.ResourceTypeDocument, Request: &network.Request{URL: "https://example.com/"}})
@@ -110,9 +114,9 @@ func TestWhoseRequestsHoldAPageUp(t *testing.T) {
 		for _, bare := range []bool{false, true} {
 			at := clock.NewFake(time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC))
 			p := &page{
-				ctx: t.Context(), heard: &atomic.Uint64{}, clock: at,
+				View: scrape.View{URL: aPage}, ctx: t.Context(), heard: &atomic.Uint64{}, clock: at,
 				known: map[cdp.LoaderID]*document{}, shown: &document{}, underWay: map[network.RequestID]request{},
-				frames: map[cdp.FrameID]bool{}, asking: map[network.RequestID]cdp.FrameID{}, sites: map[string]bool{},
+				frames: map[cdp.FrameID]bool{}, others: map[cdp.FrameID]bool{}, asking: map[network.RequestID]cdp.FrameID{}, sites: map[string]bool{},
 				idle: func(time.Duration) (bool, bool) { return true, bare },
 			}
 			ask := func(id network.RequestID, kind network.ResourceType, at string, i network.Initiator, priority network.ResourcePriority) {

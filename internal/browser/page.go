@@ -75,6 +75,7 @@ type page struct {
 	frame    cdp.FrameID
 	known    map[cdp.LoaderID]*document        // that the page showed, or meant to
 	frames   map[cdp.FrameID]bool              // those within it that show a page of its own host, or are to
+	others   map[cdp.FrameID]bool              // those within it that hold a page of another host than the user named, or once did
 	shown    *document                         // what the browser shows
 	coming   *document                         // what is to take its place, nil when nothing is
 	acted    time.Time                         // when the last action was done, zero when none was
@@ -106,7 +107,7 @@ type document struct {
 func (b *Browser) page(tab context.Context, end context.CancelFunc, v scrape.View) *page {
 	p := &page{View: v, ctx: tab, end: end, heard: &b.heard, large: b.large, clock: b.o.Clock, client: b.o.Client, may: func() error { return nil },
 		underWay: map[network.RequestID]request{}, asking: map[network.RequestID]cdp.FrameID{},
-		sites: map[string]bool{}, known: map[cdp.LoaderID]*document{}, frames: map[cdp.FrameID]bool{}}
+		sites: map[string]bool{}, known: map[cdp.LoaderID]*document{}, frames: map[cdp.FrameID]bool{}, others: map[cdp.FrameID]bool{}}
 	p.shown, p.idle = &document{origin: p.origin()}, p.rests
 	return p
 }
@@ -335,6 +336,9 @@ func (p *page) listen(ev any) {
 		} else if e.Type == network.ResourceTypeDocument {
 			to, err := url.Parse(e.Request.URL)
 			p.frames[e.FrameID] = err == nil && to.Scheme+"://"+to.Host == p.shown.origin
+			if err != nil || to.Scheme+"://"+to.Host != p.origin() {
+				p.others[e.FrameID] = true
+			}
 		}
 		if p.awaits(e) {
 			if e.Initiator != nil && e.Initiator.Type == network.InitiatorTypeParser && e.Type != network.ResourceTypeDocument {
@@ -344,6 +348,10 @@ func (p *page) listen(ev any) {
 			if p.frames[e.FrameID] {
 				p.asking[e.RequestID] = e.FrameID
 			}
+		}
+	case *devpage.EventFrameAttached:
+		if p.others[e.ParentFrameID] {
+			p.others[e.FrameID] = true
 		}
 	case *devpage.EventFrameDetached:
 		// It is gone, or it is shown by a process of its own, as one is that may do nothing in
@@ -470,8 +478,8 @@ func (p *page) done(id network.RequestID) {
 }
 
 // mine reports whether a request gets the user's headers: one to the host that they named,
-// when the page goes there or a page of that host asks. A page of another one that it led
-// to could else do there in the user's name what it likes.
+// when the page goes there or a page of that host asks. A page of another one, that it led to
+// or has in a frame, could else do there in the user's name what it likes.
 func (p *page) mine(e *devfetch.EventRequestPaused) bool {
 	to, err := url.Parse(e.Request.URL)
 	if err != nil || to.Scheme+"://"+to.Host != p.origin() {
@@ -482,13 +490,14 @@ func (p *page) mine(e *devfetch.EventRequestPaused) bool {
 	if e.ResourceType == network.ResourceTypeDocument && e.Request.Method == "GET" && (p.frame == "" || p.frame == e.FrameID) {
 		return true
 	}
-	// Who asks is said in most requests. A page can have it left out of the others.
+	// Who asks is said in most requests. A page can have it left out of the others, and then
+	// it is the page's own host that asks when no other had a say in the frame.
 	for _, name := range []string{"Origin", "Referer"} {
 		if by, said := e.Request.Headers[name].(string); said {
 			return by == p.origin() || strings.HasPrefix(by, p.origin()+"/")
 		}
 	}
-	return p.shown.origin == p.origin() && (p.coming == nil || p.coming.origin == p.origin())
+	return p.shown.origin == p.origin() && (p.coming == nil || p.coming.origin == p.origin()) && !p.others[e.FrameID]
 }
 
 // passed lets a request go on, with the user's headers when it gets them, or skips it.

@@ -388,13 +388,13 @@ func TestHeadersStayWithTheHostTheUserNamed(t *testing.T) {
 	}
 }
 
-// A page of another host, to which the one named led, asks that one for things as anybody
-// would and not in the user's name.
+// A page of another host, to which the one named led or that stands in a frame of it, asks
+// that one for things as anybody would and not in the user's name.
 func TestAnotherHostsPageDoesNotUseTheHeaders(t *testing.T) {
 	t.Parallel()
 	b, s, other := local(t, &address.Guard{Private: true}), newSite(t), newSite(t)
 	const asks = `<p>Text</p><script src="%[1]s/%[2]s-script"></script><script src="%[1]s/%[2]s-silent" referrerpolicy="no-referrer"></script>
-		<iframe src="%[1]s/%[2]s-frame"></iframe><script>fetch("%[1]s/%[2]s-post", {method: "POST", mode: "no-cors", body: "x"})</script>`
+		<iframe src="%[1]s/%[2]s-frame"></iframe><iframe src="%[1]s/%[2]s-hidden" referrerpolicy="no-referrer"></iframe><script>fetch("%[1]s/%[2]s-post", {method: "POST", mode: "no-cors", body: "x"})</script>`
 	page := func(whose string) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			s.mu.Lock()
@@ -403,22 +403,28 @@ func TestAnotherHostsPageDoesNotUseTheHeaders(t *testing.T) {
 			switch r.URL.Path {
 			case "/moved":
 				http.Redirect(w, r, other.URL+"/page", http.StatusFound)
+			case "/around":
+				w.Header().Set("Content-Type", "text/html")
+				fmt.Fprintf(w, `<p>Text</p><iframe src="%s/framed"></iframe>`, other.URL)
 			case "/page":
 				w.Header().Set("Content-Type", "text/html")
 				fmt.Fprintf(w, asks, s.URL, whose)
+			case "/framed":
+				w.Header().Set("Content-Type", "text/html")
+				fmt.Fprintf(w, asks, s.URL, "framed")
 			}
 		}
 	}
 	s.Config.Handler, other.Config.Handler = page("own"), page("other")
 	o := scrape.Defaults()
 	o.Headers = map[string]string{"Authorization": "Bearer mine"}
-	for _, path := range []string{"/page", "/moved"} {
+	for _, path := range []string{"/page", "/moved", "/around"} {
 		if _, err := b.Show(t.Context(), view(t, s.URL+path, o)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for whose, want := range map[string]string{"own": "Bearer mine", "other": ""} {
-		for _, what := range []string{"script", "silent", "frame", "post"} {
+	for whose, want := range map[string]string{"own": "Bearer mine", "other": "", "framed": ""} {
+		for _, what := range []string{"script", "silent", "frame", "hidden", "post"} {
 			if h := s.header("/" + whose + "-" + what); h == nil || h.Get("Authorization") != want {
 				t.Errorf("the %s page's %s was sent with %q, want %q: %v", whose, what, h.Get("Authorization"), want, h)
 			}
