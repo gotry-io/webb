@@ -310,7 +310,7 @@ func readChanges(ctx context.Context, c *call) ([]block, error) {
 		more := len(changes) - most
 		if more > 0 {
 			changes = changes[:most]
-			next = changes[most-1].Cursor
+			next = changes[most-1].ID
 		}
 		r.head = count(len(changes), "change", "changes") + ". What comes after them: cursor: " + written(next) + "."
 		if more > 0 {

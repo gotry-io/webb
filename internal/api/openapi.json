@@ -921,8 +921,7 @@
                     "value": {
                       "changes": [
                         {
-                          "id": "1024",
-                          "cursor": "5f0c93ae-1024",
+                          "id": "5f0c93ae-1024",
                           "monitor": "pricing",
                           "url": "https://example.com/pricing",
                           "at": "2026-12-01T08:30:00Z",
@@ -944,8 +943,7 @@
                           }
                         },
                         {
-                          "id": "1025",
-                          "cursor": "5f0c93ae-1025",
+                          "id": "5f0c93ae-1025",
                           "monitor": "terms",
                           "url": "https://example.com/terms",
                           "at": "2026-12-01T09:00:00Z",
@@ -1030,8 +1028,7 @@
                   "fields": {
                     "summary": "A change of a value that a rule takes",
                     "value": {
-                      "id": "1024",
-                      "cursor": "5f0c93ae-1024",
+                      "id": "5f0c93ae-1024",
                       "monitor": "pricing",
                       "url": "https://example.com/pricing",
                       "at": "2026-12-01T08:30:00Z",
@@ -1045,8 +1042,7 @@
                   "held back": {
                     "summary": "A change that meets none of the monitor's conditions",
                     "value": {
-                      "id": "1030",
-                      "cursor": "5f0c93ae-1030",
+                      "id": "5f0c93ae-1030",
                       "monitor": "laptop",
                       "url": "https://example.com/laptop",
                       "at": "2026-12-01T10:00:00Z",
@@ -1068,8 +1064,7 @@
                   "judged": {
                     "summary": "A change that a language model judged not to matter",
                     "value": {
-                      "id": "1031",
-                      "cursor": "5f0c93ae-1031",
+                      "id": "5f0c93ae-1031",
                       "monitor": "pricing",
                       "url": "https://example.com/pricing",
                       "at": "2026-12-01T11:00:00Z",
@@ -1432,11 +1427,11 @@
         "name": "id", "in": "path", "required": true,
         "description": "The change's `id`",
         "schema": {"type": "string"},
-        "example": "1024"
+        "example": "5f0c93ae-1024"
       },
       "Cursor": {
         "name": "cursor", "in": "query",
-        "description": "Go on from here: the `next_cursor` of the answer before. Without it, the list starts at its beginning",
+        "description": "Go on from here: the `next_cursor` of the answer before, or among changes the `id` of one. Without it, the list starts at its beginning",
         "schema": {"type": "string"}
       }
     },
@@ -2532,8 +2527,7 @@
         "type": "object",
         "description": "What happened to a page of a monitor. A [webhook](https://github.com/gotry-io/webb/blob/main/docs/design/notifications.md#webhooks) gets the same, as the `data` of what it is sent",
         "properties": {
-          "id": {"type": "string", "description": "A number that only grows"},
-          "cursor": {"type": "string", "description": "Leads to the changes after this one. A program that keeps it goes on there, whatever came in the same answer"},
+          "id": {"type": "string", "description": "It is never that of another server's change. As `?cursor=` it leads to the changes after this one: a program that keeps it goes on there, whatever came in the same answer"},
           "monitor": {"type": "string", "description": "The monitor's name"},
           "url": {"type": "string"},
           "at": {"type": "string", "format": "date-time", "description": "When it was found"},
@@ -2557,7 +2551,7 @@
           "before": {"$ref": "#/components/schemas/Content", "description": "What the page said before. It is only in the answer for one change"},
           "after": {"$ref": "#/components/schemas/Content", "description": "What the page says now. It is only in the answer for one change"}
         },
-        "required": ["id", "cursor", "monitor", "url", "at", "kind"]
+        "required": ["id", "monitor", "url", "at", "kind"]
       },
       "Judgment": {
         "type": "object",

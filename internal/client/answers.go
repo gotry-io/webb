@@ -148,8 +148,7 @@ func (k *Check) String() string {
 
 // A Change is what happened to a page.
 type Change struct {
-	ID         string              `json:"id"`
-	Cursor     string              `json:"cursor"` // where the changes after it begin
+	ID         string              `json:"id"` // also a cursor: the changes after it begin there
 	Monitor    string              `json:"monitor"`
 	URL        string              `json:"url"`
 	At         time.Time           `json:"at"`

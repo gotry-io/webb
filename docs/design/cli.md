@@ -147,22 +147,22 @@ $ webb changes pricing-page --screenshots pictures
   https://example.com/pricing
   The page looks different in one place:
   ~ 96 × 28, 374 pixels down, 420 across
-  pictures/pricing-page-1024.png
+  pictures/pricing-page-5f0c93ae-1024.png
 ```
 
 - `--last 50` shows more of them.
 - `--follow` goes on with what comes, until it is stopped.
 - `--cursor` begins after a change, and gives all that came since.
 
-A program that reads along keeps the `cursor` of the last change it has worked through, and begins after it the next time. It gets every change once, in order, whatever came between:
+A program that reads along keeps the `id` of the last change it has worked through, and begins after it the next time. It gets every change once, in order, whatever came between:
 
 ```bash
 webb changes --follow --json --cursor "$(cat last)" | while read -r change; do
-  … && jq -r .cursor <<< "$change" > last
+  … && jq -r .id <<< "$change" > last
 done
 ```
 
-A cursor is a text that only the server reads. One of another data directory is refused, since nobody could say what was missed.
+An id of another data directory is refused, since nobody could say what was missed.
 
 While it follows, a server that does not answer is asked again until it does, and a line on standard error says so. One that did not answer at first is an error: the address may be wrong.
 
@@ -255,7 +255,7 @@ The requests go through `internal/fetch`, as all do, to this server and to no ot
 
 - The copy is made by SQLite's `VACUUM INTO`: all of it as it was at one moment. Copying `webb.db` by other means while a server writes can give a broken one.
 - The file appears once it is whole, in place of one of that name, and is readable by its user only. `-` is standard output, to have it leave a container.
-- To use it, put it into an empty directory as `webb.db`. There it is a directory of its own: a [cursor](api.md) that a program kept from before is refused, since the numbers of changes go on from the copy's last one, and it would miss some without a word.
+- To use it, put it into an empty directory as `webb.db`. There it is a directory of its own, whose changes have ids of their own: a [cursor](api.md) that a program kept from before is refused, since the numbers of changes go on from the copy's last one, and it would miss some without a word.
 
 ## For an assistant
 

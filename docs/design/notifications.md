@@ -181,13 +181,13 @@ webhook-id: change-5f0c93ae-1024
 webhook-timestamp: 1796115600
 webhook-signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
 
-{"type": "page.changed", "timestamp": "2026-12-01T09:00:00Z", "data": {"id": "1024", "cursor": "5f0c93ae-1024", "monitor": "pricing", …}}
+{"type": "page.changed", "timestamp": "2026-12-01T09:00:00Z", "data": {"id": "5f0c93ae-1024", "monitor": "pricing", …}}
 ```
 
 - `data` is the change as [`GET /v1/changes`](api.md#changes) gives it, and `type` its `kind` after `page.`. A difference over 100 KB is left out, since many servers refuse such a body; one of its `warnings` then says where to ask for it.
 - The end of a crawl has the `type` `crawl.ended`, and its `data` is the crawl as [`GET /v1/crawls/{id}`](api.md#a-crawl) gives it: `{"type": "crawl.ended", "timestamp": "…", "data": {"id": "01990a2e-…", "state": "completed", "read": 337, …}}`.
 - Later versions may send other types. A receiver answers one that it does not know with 2xx, or webb takes it for not received and tries again.
-- `webhook-id` is the same at each attempt, so a receiver that gets a change twice can tell. That of a change holds the name webb gave its data directory and the change's number, and so is never that of another server's; that of a crawl's end holds the crawl's `id`. `webhook-timestamp` is the attempt's, in seconds.
+- `webhook-id` is the same at each attempt, so a receiver that gets a change twice can tell. It holds the `id` of the change or of the crawl, which is never that of another server's. `webhook-timestamp` is the attempt's, in seconds.
 - The signature is the HMAC-SHA256 of `<id>.<timestamp>.<body>`, in base64. Its key is the secret after `whsec_`: 24 to 64 random bytes in base64, as `openssl rand -base64 32` makes them.
 - **The secret belongs to the destination,** as the standard has it, and stands in its address after `#`, a part of an address that is never sent. The receiver of many monitors needs one secret, and not one of each. A webhook without a secret is refused, since its receiver could not tell webb from anyone else.
 

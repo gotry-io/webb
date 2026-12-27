@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/gotry-io/webb/internal/failure"
@@ -293,7 +292,6 @@ func (s *Server) monitorChecks(w http.ResponseWriter, r *http.Request) error {
 // A change is what happened to a page.
 type change struct {
 	ID         string         `json:"id"`
-	Cursor     string         `json:"cursor"`
 	Monitor    string         `json:"monitor"`
 	URL        string         `json:"url"`
 	At         time.Time      `json:"at"`
@@ -313,7 +311,7 @@ type change struct {
 }
 
 func (s *Server) changeOf(c *store.Change) change {
-	return change{strconv.FormatInt(c.ID, 10), s.Store.Cursor(c.ID), c.Monitor, c.URL, c.At, c.Kind, c.First, c.HeldBack, c.Expired, c.Title, jsontext.Value(c.Conditions), jsontext.Value(c.Model), jsontext.Value(c.Difference), c.Failure, jsontext.Value(c.Before), jsontext.Value(c.After)}
+	return change{s.Store.Name(c.ID), c.Monitor, c.URL, c.At, c.Kind, c.First, c.HeldBack, c.Expired, c.Title, jsontext.Value(c.Conditions), jsontext.Value(c.Model), jsontext.Value(c.Difference), c.Failure, jsontext.Value(c.Before), jsontext.Value(c.After)}
 }
 
 type changeList struct {
@@ -321,16 +319,12 @@ type changeList struct {
 	Next    string   `json:"next_cursor"`
 }
 
-// place is where a cursor leads to among the changes. One of another data directory, or of
-// a later state of this one, would leave out changes without a word.
+// place is where a cursor leads to among the changes: after the one it names. One of another
+// data directory, or of a later state of this one, would leave out changes without a word.
 func (s *Server) place(ctx context.Context, cursor string) (int64, error) {
-	store, number, _ := strings.Cut(cursor, "-")
-	at, err := strconv.ParseInt(number, 10, 64)
-	if err != nil || at < 0 {
-		return 0, noCursor(cursor)
-	}
+	at, ours := s.Store.Number(cursor)
 	newest, err := s.Store.Newest(ctx)
-	if err == nil && (store != s.Store.ID() || at > newest) {
+	if err == nil && (!ours || at > newest) {
 		err = failure.New(failure.InvalidRequest, "cursor: %q leads to changes this server never had, as one of another data directory does; begin again without it", cursor)
 	}
 	return at, err
@@ -386,18 +380,18 @@ func (s *Server) changes(w http.ResponseWriter, r *http.Request) error {
 		out.Changes = append(out.Changes, s.changeOf(c))
 		after = c.ID
 	}
-	out.Next = s.Store.Cursor(after)
+	out.Next = s.Store.Name(after)
 	return answer(w, http.StatusOK, out)
 }
 
 // oneChange is the change a request names.
 func (s *Server) oneChange(r *http.Request) (*store.Change, error) {
 	const what = "there is no such change; one is kept for as long as its monitor's keep_days says"
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
+	number, ours := s.Store.Number(r.PathValue("id"))
+	if !ours {
 		return nil, missing{unknownChange, what}
 	}
-	c, err := s.Store.Change(r.Context(), id)
+	c, err := s.Store.Change(r.Context(), number)
 	return c, none(err, unknownChange, what)
 }
 

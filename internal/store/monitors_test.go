@@ -95,6 +95,14 @@ func TestChanges(t *testing.T) {
 	if first >= other || other >= last {
 		t.Errorf("numbers %d, %d, %d do not grow", first, other, last)
 	}
+	if number, ours := s.Number(s.Name(last)); !ours || number != last {
+		t.Errorf("%s is %d, %t", s.Name(last), number, ours)
+	}
+	for _, name := range []string{"", "3", "00000000-3", s.ID() + "-", s.ID() + "-03", s.ID() + "--3", s.ID() + "-3-3"} {
+		if number, ours := s.Number(name); ours {
+			t.Errorf("%q is %d", name, number)
+		}
+	}
 	all, err := s.Changes(t.Context(), "", 0, 1<<20)
 	if err != nil || len(all) != 3 || !all[0].First || all[0].After != nil || all[1].Failure.Code != failure.Refused || string(all[2].Difference) != `{"lines":1}` || !all[2].HeldBack || string(all[2].Conditions) != "[]" || string(all[2].Model) != `{"matters":false}` || all[1].HeldBack || all[1].Conditions != nil || all[1].Model != nil {
 		t.Errorf("%+v, %v", all, err)

@@ -193,15 +193,22 @@ func TestChangesOfWhatAPageLooksLike(t *testing.T) {
 	webb("monitor", "check", "plans")
 	p.Write("two <p>three")
 	webb("monitor", "check", "plans")
+	var last client.Change
+	raw, _, _ := webb("changes", "plans", "--last", "1", "--json")
+	if err := json.Unmarshal([]byte(raw), &last); err != nil {
+		t.Fatal(err)
+	}
+	third := "plans-" + last.ID + ".png"
+	second := strings.TrimSuffix(third, "3.png") + "2.png"
 	directory := filepath.Join(t.TempDir(), "pictures")
 	out, errs, status := webb("changes", "plans", "--screenshots", directory)
 	want := "<then>  plans  1 page of its first check\n" +
-		"<then>  plans  changed  Plans\n  " + p.URL + "\n  The page looks different in one place:\n  ~ 100 × 20, 20 pixels down, 20 across\n  " + directory + "/plans-2.png\n\n" +
+		"<then>  plans  changed  Plans\n  " + p.URL + "\n  The page looks different in one place:\n  ~ 100 × 20, 20 pixels down, 20 across\n  " + directory + "/" + second + "\n\n" +
 		"<then>  plans  changed  Plans\n  " + p.URL + "\n  The page looks different in one place:\n  + "
-	if out = moments(out); !strings.HasPrefix(out, want) || !strings.HasSuffix(out, "\n  "+directory+"/plans-3.png\n\n") || errs != "" || status != done {
+	if out = moments(out); !strings.HasPrefix(out, want) || !strings.HasSuffix(out, "\n  "+directory+"/"+third+"\n\n") || errs != "" || status != done {
 		t.Errorf("%d %s\n%s\nwant\n%s", status, errs, out, want)
 	}
-	for _, name := range []string{"plans-2.png", "plans-3.png"} {
+	for _, name := range []string{second, third} {
 		if data, err := os.ReadFile(filepath.Join(directory, name)); err != nil || !bytes.HasPrefix(data, []byte("\x89PNG")) {
 			t.Errorf("%s: %.20q, %v", name, data, err)
 		}
@@ -380,12 +387,12 @@ func TestChangesGoOnAfterACursor(t *testing.T) {
 		t.Fatalf("%s", all)
 	}
 	var second struct {
-		Cursor string `json:"cursor"`
+		ID string `json:"id"`
 	}
 	if err := json.Unmarshal([]byte(lines[1]), &second); err != nil {
 		t.Fatal(err)
 	}
-	if out, errs, status := webb("changes", "--json", "--cursor", second.Cursor); out != lines[2]+"\n" || status != done {
+	if out, errs, status := webb("changes", "--json", "--cursor", second.ID); out != lines[2]+"\n" || status != done {
 		t.Errorf("%s %s", out, errs)
 	}
 	if out, _, _ := webb("changes", "--json", "--last", "2"); out != lines[1]+"\n"+lines[2]+"\n" {
@@ -393,7 +400,7 @@ func TestChangesGoOnAfterACursor(t *testing.T) {
 	}
 	for want, args := range map[string][]string{
 		"one of another data directory": {"--cursor", "00000000-5"},
-		"--last and --cursor":           {"--cursor", second.Cursor, "--last", "2"},
+		"--last and --cursor":           {"--cursor", second.ID, "--last", "2"},
 		"--last takes a number":         {"--last", "0"},
 	} {
 		if out, errs, status := webb(append([]string{"changes"}, args...)...); out != "" || !strings.Contains(errs, want) || status != mistaken {

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 
 	"github.com/klauspost/compress/zstd"
 	_ "modernc.org/sqlite" // the driver
@@ -307,8 +308,16 @@ func (s *Store) migrate() error {
 // ID tells the data directory from every other. The numbers of changes are its own.
 func (s *Store) ID() string { return s.id }
 
-// Cursor is where the changes after a number begin. It is of this data directory only.
-func (s *Store) Cursor(after int64) string { return s.id + "-" + strconv.FormatInt(after, 10) }
+// Name is what a change is called outside, by its number: no other data directory calls one
+// of its own so. It is also where the changes after it begin.
+func (s *Store) Name(change int64) string { return s.id + "-" + strconv.FormatInt(change, 10) }
+
+// Number is the number in a name that Name gave, and whether this data directory gave it.
+func (s *Store) Number(name string) (int64, bool) {
+	_, digits, _ := strings.Cut(name, "-")
+	number, err := strconv.ParseInt(digits, 10, 64)
+	return number, err == nil && number >= 0 && s.Name(number) == name
+}
 
 // Close closes the data directory.
 func (s *Store) Close() error {

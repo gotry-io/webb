@@ -53,7 +53,7 @@ func (p *Picture) file() string { return "screenshot." + strings.TrimPrefix(p.Ty
 // A Change is what happened to a page. A program gets it as GET /v1/changes gives it.
 type Change struct {
 	ID         int64  // its number
-	Cursor     string // where the changes after it begin, which is no other server's
+	Name       string // its id for a program, which no other server's change has
 	URL        string
 	Title      string         // the page's, "" when it has none
 	Kind       string         // new, changed, removed, failed, recovered or unclear
@@ -124,7 +124,7 @@ func (m Message) id() string {
 	if m.Crawl != nil {
 		return "crawl-" + m.Crawl.ID
 	}
-	id := "change-" + m.Changes[0].Cursor
+	id := "change-" + m.Changes[0].Name
 	if last := m.Changes[len(m.Changes)-1]; len(m.Changes) > 1 {
 		id += "-" + strconv.FormatInt(last.ID, 10)
 	}

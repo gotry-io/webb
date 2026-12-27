@@ -478,13 +478,9 @@ func cursor(r *http.Request) (int64, error) {
 	}
 	at, err := strconv.ParseInt(text, 10, 64)
 	if err != nil || at < 0 {
-		return 0, noCursor(text)
+		return 0, failure.New(failure.InvalidRequest, "cursor: %q is not one that webb gave", text)
 	}
 	return at, nil
-}
-
-func noCursor(text string) error {
-	return failure.New(failure.InvalidRequest, "cursor: %q is not one that webb gave", text)
 }
 
 type crawlList struct {

@@ -334,8 +334,7 @@ The answer to a `PUT` also says its `outcome`: `created`, `changed`, or `unchang
 {
   "changes": [
     {
-      "id": "1024",
-      "cursor": "5f0c93ae-1024",
+      "id": "5f0c93ae-1024",
       "monitor": "pricing",
       "url": "https://example.com/pricing",
       "at": "2026-12-01T08:30:00Z",
@@ -348,12 +347,13 @@ The answer to a `PUT` also says its `outcome`: `created`, `changed`, or `unchang
 }
 ```
 
+- `id` is the change's own: it holds the name webb gave its data directory, and so is never that of another server's.
 - `kind` is `new`, `changed`, `removed`, `failed` when a page cannot be read, `recovered` when it can again, or `unclear` when a condition [cannot be judged](monitoring.md#numbers) on it. The pages of a monitor's first check are `new` with `"first": true`, and are not sent anywhere. One that [was not there](monitoring.md#a-check) then is `new` without it when it appears.
 - `conditions` says what became of each of the monitor's [conditions](monitoring.md#what-is-held-back). A change that meets none has `"held_back": true`, and is not sent anywhere either.
 - `model` is what a [language model](language-models.md#a-monitor) said of the change, when the monitor asks one: its `name`, whether the change `matters` with the `reason`, the `summary`, the `error` that kept it from judging, and the tokens it used. A change that does not matter has `"held_back": true` too.
 - `difference` is [what changed](monitoring.md#what-is-compared), and `error` why a page cannot be read.
 - `"expired": true` stands in place of `difference`, `conditions` and `model`, and of all that a change can be asked for, once its monitor [holds too much that is newer](monitoring.md#history).
-- `next_cursor` is always there. A program keeps it and asks again with it later: it gets every change once, in order, and misses none that is still kept. The `cursor` of a change is where those after it begin, for a program that works through them one by one. A cursor holds for the data directory it came from. One that leads to changes this server never had, since it runs on another directory or on an older copy, is refused, or nobody would know what was missed. `?last=20` starts with the newest 20.
+- `next_cursor` is always there. A program keeps it and asks again with it later: it gets every change once, in order, and misses none that is still kept. The `id` of a change is a cursor too, to those after it, for a program that works through them one by one. A cursor holds for the data directory it came from. One that leads to changes this server never had, since it runs on another directory or on an older copy, is refused, or nobody would know what was missed. `?last=20` starts with the newest 20.
 - `?wait=30s`, up to a minute, has the server answer when there is something new, or with an empty list when nothing came in that time.
 - `GET /v1/changes/{id}` adds the page's content `before` and `after`. `GET /v1/changes/{id}/original` is the response it was found in, as the site served it and with its type; it comes as a file to be saved, so that a browser does not run it as a page of the server's.
 - `GET /v1/changes/{id}/screenshots/before` and `…/after` are what the page looked like, as PNG, where its monitor [compares that](screenshots.md#comparing). `…/screenshots/difference` is a small picture for people, PNG or JPEG: [both, one above the other](screenshots.md#what-a-person-is-shown), where they differ.

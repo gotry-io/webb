@@ -109,7 +109,7 @@ The receiver prints a line for the test, and one for each change:
 
 ```text
 This is a test. What the monitors of this server find is sent here.
-3 lamp changed https://shop.example.com/lamp
+5f0c93ae-3 lamp changed https://shop.example.com/lamp
 ```
 
 - `data` of a change is what [`GET /v1/changes`](../design/api.md#changes) gives, with the values before and now in `difference`.

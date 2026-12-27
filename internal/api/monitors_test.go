@@ -101,7 +101,7 @@ func TestAMonitor(t *testing.T) {
 	}
 	news := until(t, fmt.Sprintf("%s/v1/changes?monitor=plans&cursor=%s", s.URL, all["next_cursor"]), func(b object) bool { return len(list(b, "changes")) > 0 })
 	change := list(news, "changes")[0].(object)
-	if change["kind"] != "changed" || change["title"] != "Plans" || change["difference"] == nil || change["cursor"] != news["next_cursor"] || change["before"] != nil {
+	if change["kind"] != "changed" || change["title"] != "Plans" || change["difference"] == nil || change["id"] != news["next_cursor"] || change["before"] != nil {
 		t.Errorf("%v", news)
 	}
 
@@ -123,6 +123,12 @@ func TestAMonitor(t *testing.T) {
 	one := s.URL + "/v1/changes/" + change["id"].(string)
 	if status, body := ask(t, "GET", one, ""); status != http.StatusOK || !strings.Contains(fmt.Sprint(body["before"]), "one") || !strings.Contains(fmt.Sprint(body["after"]), "two") {
 		t.Errorf("%d %v", status, body)
+	}
+	_, number, _ := strings.Cut(change["id"].(string), "-")
+	for _, other := range []string{number, "00000000-" + number, change["id"].(string) + "0"} {
+		if status, body := ask(t, "GET", s.URL+"/v1/changes/"+other, ""); status != http.StatusNotFound || why(body)["code"] != "unknown_change" {
+			t.Errorf("a change of another server's, %s: %d %v", other, status, body)
+		}
 	}
 	resp, err := http.Get(one + "/original")
 	if err != nil {
