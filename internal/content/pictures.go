@@ -218,6 +218,7 @@ func nameDrawings(root *html.Node, page string) {
 			drawings = append(drawings, n)
 			return
 		}
+		unrepeat(n)
 		for c := range n.ChildNodes() {
 			walk(c)
 		}

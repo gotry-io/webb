@@ -190,3 +190,20 @@ func wordsOf(text string) iter.Seq[string] {
 		}
 	}
 }
+
+// unrepeat leaves one of the copies in an element that holds nothing but its own name, over
+// and over: a style moves one away as the other comes.
+func unrepeat(n *html.Node) {
+	const copies = 4
+	name := oneLine(attribute(n, "aria-label"))
+	if name == "" {
+		return
+	}
+	word := strings.ReplaceAll(name, " ", "")
+	text := strings.ReplaceAll(textOf(n, copies*len(name)), " ", "")
+	if len(text) <= len(word) || strings.ReplaceAll(text, word, "") != "" || hasImage(n) {
+		return
+	}
+	n.FirstChild, n.LastChild = nil, nil
+	n.AppendChild(&html.Node{Type: html.TextNode, Data: name})
+}

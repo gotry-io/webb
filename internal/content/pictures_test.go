@@ -90,6 +90,12 @@ func TestADrawingWithAName(t *testing.T) {
 		"that nobody hears, or that shows something itself": {`<p>a <span aria-hidden="true"><i role="img" aria-label="b"></i></span><span role="img" aria-label="fire">🔥</span></p>`, "a 🔥"},
 		"on a button, and behind a heading":                 {`<h2>a <a href="#a"><i role="img" aria-label="Link"></i></a></h2><p id="a">b <button><i role="img" aria-label="Close"></i></button></p>`, "## a\n\nb"},
 	}.try(t)
+	inMarkdown{
+		"a number that rolls in":          {`<p>WER <x-text role="img" aria-label="0.195"><span>0.195</span><span>0.195</span></x-text></p>`, "WER 0.195"},
+		"a link whose words change place": {`<p>a <a href="/a" aria-label="Our news"><span>Our news</span><span><b>Our</b> news</span></a></p>`, "a [Our news](" + at + "a)"},
+		"with a picture":                  {`<p><a href="/a" aria-label="Ha"><img src="/b.png" alt="c">Ha<b>Ha</b></a></p>`, "[![c](" + at + "b.png)Ha**Ha**](" + at + "a)"},
+		"a name that is said once":        {`<p><b aria-label="Pro">Pro</b> <i aria-label="Pro">Pro plan</i> <b aria-label="">x</b></p>`, "**Pro** *Pro plan* **x**"},
+	}.try(t)
 	c := of(t, `<p>a <a href="https://social.example/a"><i role="img" aria-label="Our news"></i></a></p>`, selection(t, true, nil, nil))
 	if len(c.Links) != 1 || c.Links[0].Text != "Our news" {
 		t.Errorf("the links are %+v", c.Links)
