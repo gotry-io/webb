@@ -370,7 +370,16 @@
         "tags": ["Crawls"],
         "summary": "Take a crawl's pages",
         "description": "The pages in the order they were read, up to 10 MB in one answer: each as `POST /v1/scrape` answers it, or with the `error` that kept it from being read. `next_cursor` is there as long as the crawl runs or more pages are left, so a program that asks until there is none has read all of them. An answer without pages means that no others have been read yet.",
-        "parameters": [{"$ref": "#/components/parameters/CrawlID"}, {"$ref": "#/components/parameters/Cursor"}],
+        "parameters": [
+          {"$ref": "#/components/parameters/CrawlID"},
+          {"$ref": "#/components/parameters/Cursor"},
+          {
+            "name": "wait", "in": "query",
+            "description": "Answer when there is another page or the crawl has ended, or without pages after this time, up to `\"1m\"`",
+            "schema": {"type": "string", "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$", "default": "0s"},
+            "example": "30s"
+          }
+        ],
         "responses": {
           "200": {
             "description": "The pages that were read after the cursor",

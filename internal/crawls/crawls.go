@@ -44,6 +44,7 @@ type Runner struct {
 	log     *slog.Logger
 	clock   clock.Clock
 	over    clock.Bell // rings when a crawl has ended
+	news    clock.Bell // rings then, and with each page that was read
 
 	ctx  context.Context // ends when the server stops
 	stop context.CancelFunc
@@ -69,8 +70,25 @@ func newRunner(s *store.Store, c site.Crawler, named notify.Named, to Sender, lo
 	return r
 }
 
-// News rings when a crawl has ended.
-func (r *Runner) News() *clock.Bell { return &r.over }
+// News rings with each page of a crawl that was read, and when one has ended.
+func (r *Runner) News() *clock.Bell { return &r.news }
+
+// ring says that a crawl has ended.
+func (r *Runner) ring() {
+	r.over.Ring()
+	r.news.Ring()
+}
+
+// A teller is a crawl's log that rings once a page is kept.
+type teller struct {
+	site.Log
+	news *clock.Bell
+}
+
+func (t teller) Read(p site.Result) error {
+	defer t.news.Ring()
+	return t.Log.Read(p)
+}
 
 // Close stops the crawls, which go on when a Runner is started on the same store.
 func (r *Runner) Close() {
@@ -176,7 +194,7 @@ func (r *Runner) run(ctx context.Context, c *store.Crawl) {
 		}
 	}
 	r.ended(log, c)
-	r.over.Ring()
+	r.ring()
 	r.mu.Lock()
 	r.running[c.ID]()
 	delete(r.running, c.ID)
@@ -204,6 +222,7 @@ func (r *Runner) read(ctx context.Context, c *store.Crawl) (err error) {
 			err = failure.New(failure.Internal, "webb failed on this site: %s", failure.Said(fmt.Sprint(p)))
 		}
 	}()
+	log := teller{r.store.Log(c.ID), &r.news}
 	from, err := r.store.Progress(ctx, c)
 	if err != nil {
 		return err
@@ -216,7 +235,7 @@ func (r *Runner) read(ctx context.Context, c *store.Crawl) (err error) {
 		if err := o.Reading.Compile(); err != nil {
 			return err
 		}
-		return r.crawler.List(ctx, from.Waiting, o.Reading, r.store.Log(c.ID))
+		return r.crawler.List(ctx, from.Waiting, o.Reading, log)
 	}
 	if err := o.Compile(); err != nil {
 		return err
@@ -225,7 +244,7 @@ func (r *Runner) read(ctx context.Context, c *store.Crawl) (err error) {
 	if err != nil {
 		return err
 	}
-	return r.crawler.Crawl(ctx, start, o, from, r.store.Log(c.ID))
+	return r.crawler.Crawl(ctx, start, o, from, log)
 }
 
 // Cancel ends a crawl that has not ended.
@@ -240,7 +259,7 @@ func (r *Runner) Cancel(ctx context.Context, id string) error {
 	if !ended {
 		return ErrEnded
 	}
-	r.over.Ring()
+	r.ring()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if cancel := r.running[id]; cancel != nil {

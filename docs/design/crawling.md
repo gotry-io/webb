@@ -73,7 +73,7 @@ A crawl's options, the addresses it knows and the pages it has read are stored a
 A crawl takes a second or a day, so whoever started it need not keep asking:
 
 - **`notify`** names [destinations](notifications.md#destinations), as that of a monitor does. Each is told once that the crawl has ended: a program by the [event](notifications.md#webhooks) `crawl.ended`, which holds the crawl as [`GET /v1/crawls/{id}`](api.md#a-crawl) gives it, and a person in words. The pages stay on the server, where there may be 100,000 of them, and whoever is told fetches them.
-- **`?wait=1m`** on `GET /v1/crawls/{id}` is for a script, which has no address to be told at. The answer comes when the crawl has ended, or as it stands after a minute.
+- **`?wait=1m`** on `GET /v1/crawls/{id}` is for a script, which has no address to be told at. The answer comes when the crawl has ended, or as it stands after a minute. On `/pages` it comes with [the next page](api.md#its-pages).
 
 What was decided:
 

@@ -252,6 +252,7 @@ Starting one answers 201 with the crawl, and so does each question after it:
 
 - The list holds every page in the order they were read: as `POST /v1/scrape` answers it, or with the `error` that kept it from being read.
 - One answer holds up to 10 MB. `next_cursor` is there as long as the crawl runs or more pages are left, so a program that asks until there is none has read all of them. An answer without pages means that no others have been read yet.
+- `?wait=30s`, up to a minute, has the server answer when there is another page or the crawl has ended, or without pages after that time. So a program takes each page soon after it was read, and asks no more often than there are any.
 
 ## Monitoring
 

@@ -390,6 +390,32 @@ func TestLoopback(t *testing.T) {
 	}
 }
 
+// A program that takes a crawl's pages while it runs waits for the next one, and asks no
+// more often than there are any.
+func TestWaitingForTheNextPageOfACrawl(t *testing.T) {
+	s, at, p := server(t, ""), origin(t), newPage(t, "one")
+	_, c := ask(t, "POST", s.URL+"/v1/crawls", `{"urls": ["`+p.URL+`", "`+at+`/slow"]}`)
+	crawl := s.URL + "/v1/crawls/" + c["id"].(string)
+	_, first := ask(t, "GET", crawl+"/pages?wait=1m", "")
+	if pages := list(first, "pages"); len(pages) != 1 || pages[0].(object)["url"] != p.URL || first["next_cursor"] == nil {
+		t.Fatalf("the first page: %v", first)
+	}
+	next := fmt.Sprintf("%s/pages?cursor=%s&wait=", crawl, first["next_cursor"])
+	if _, none := ask(t, "GET", next+"5ms", ""); len(list(none, "pages")) != 0 || none["next_cursor"] != first["next_cursor"] {
+		t.Errorf("when the wait is over: %v", none)
+	}
+	go func() {
+		time.Sleep(10 * time.Millisecond)
+		http.Post(crawl+"/cancel", "", nil)
+	}()
+	if _, end := ask(t, "GET", next+"1m", ""); len(list(end, "pages")) != 0 || end["next_cursor"] != nil {
+		t.Errorf("when the crawl has ended: %v", end)
+	}
+	if status, body := ask(t, "GET", next+"2m", ""); status != 400 || why(body)["code"] != "invalid_request" {
+		t.Errorf("a wait that is too long: %d %v", status, body)
+	}
+}
+
 func TestTheEndOfACrawl(t *testing.T) {
 	s, at, p := server(t, ""), origin(t), newPage(t, "one")
 	start := func(request string) string {

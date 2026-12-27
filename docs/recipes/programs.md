@@ -214,21 +214,20 @@ The receiver prints:
 01990a2e-7c1b-7d3a-9a53-0c4e8a7f1b20 completed 337
 ```
 
-A script needs no receiver. With `?wait=1m` the server answers when the crawl has ended, or as it stands after a minute, and the pages come in parts:
+A script needs no receiver. The pages come in parts, and with `wait=1m` the server answers once there is another one, until the crawl has ended:
 
 ```bash
 SERVER=http://127.0.0.1:9322
 id=$(curl -s $SERVER/v1/crawls -d '{"url": "https://docs.example.com/guide", "limit": 500}' | jq -r .id)
-while [ "$(curl -s "$SERVER/v1/crawls/$id?wait=1m" | jq -r .state)" = running ]; do :; done
 cursor=
 while [ "$cursor" != null ]; do
-  curl -s "$SERVER/v1/crawls/$id/pages?cursor=$cursor" > part.json
+  curl -s "$SERVER/v1/crawls/$id/pages?wait=1m&cursor=$cursor" > part.json
   jq -r '.pages[] | [.url, .title // .error.message] | @tsv' part.json
   cursor=$(jq -r .next_cursor part.json)
 done
 ```
 
-- `state` is `completed`, `failed` or `cancelled`: a crawl that failed is told of as well. [Why](../design/crawling.md#its-end) there is one message, and none for each page.
+- `GET /v1/crawls/{id}?wait=1m` waits for the end alone. `state` is then `completed`, `failed` or `cancelled`: a crawl that failed is told of as well. [Why](../design/crawling.md#its-end) there is one message, and none for each page.
 - The pages are kept for 24 hours after the end.
 
 ## Follow changes without a webhook

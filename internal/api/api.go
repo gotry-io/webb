@@ -90,7 +90,7 @@ func (s *Server) routes() []route {
 		{"POST /v1/crawls", s.start, nil},
 		{"GET /v1/crawls", s.list, []string{"cursor"}},
 		{"GET /v1/crawls/{id}", s.crawl, []string{"wait"}},
-		{"GET /v1/crawls/{id}/pages", s.pages, []string{"cursor"}},
+		{"GET /v1/crawls/{id}/pages", s.pages, []string{"cursor", "wait"}},
 		{"POST /v1/crawls/{id}/cancel", s.cancel, nil},
 		{"GET /v1/monitors", s.listMonitors, []string{"cursor"}},
 		{"PUT /v1/monitors/{name}", s.putMonitor, nil},
@@ -540,12 +540,24 @@ func (s *Server) pages(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	// The crawl is read before its pages: one that has ended has them all.
-	c, err := s.Store.Crawl(r.Context(), r.PathValue("id"))
+	wait, err := waits(r)
 	if err != nil {
-		return noCrawl(err)
+		return err
 	}
-	read, next, more, err := s.Store.Pages(r.Context(), c.ID, after, maxAnswer)
+	var (
+		c    *store.Crawl
+		read []store.Page
+		next int64
+		more bool
+	)
+	err = s.await(r.Context(), wait, s.Crawls.News(), func() (there bool, err error) {
+		// The crawl is read before its pages: one that has ended has them all.
+		if c, err = s.Store.Crawl(r.Context(), r.PathValue("id")); err != nil {
+			return false, noCrawl(err)
+		}
+		read, next, more, err = s.Store.Pages(r.Context(), c.ID, after, maxAnswer)
+		return len(read) > 0 || c.State != store.Running, err
+	})
 	if err != nil {
 		return err
 	}
