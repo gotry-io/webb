@@ -22,7 +22,7 @@ One page is read for an address and options, and gives formats, [values and entr
 
 An option that needs Chromium ([`actions`](actions.md), `wait_for`, `wait`, `mobile`, `viewport`, a screenshot) skips the plain request, and so do `always` and a [session](sessions.md#what-a-session-is) that is kept in the browser's local storage. `never` does without Chromium, and so does `auto` where none is found, and for [what is asked for with POST](#forms-and-search-apis); a page that is empty until its scripts ran then carries a warning.
 
-In a crawl, a site whose last five pages held the same both ways, the text within 2 % and each value and entry, is read plainly from then on, but for one page in ten. When that one differs, its pages are read both ways again. A [monitor](monitoring.md#what-is-compared) reads each page both ways every time.
+A [crawl](#what-a-crawl-learns) reads some of a site's pages plainly once it knows their kind. A [monitor](monitoring.md#what-is-compared) reads each page both ways every time.
 
 ### The fuller answer
 
@@ -49,6 +49,23 @@ The site is asked for a page by Chromium only when the page needs it, but Chromi
 ### A host that is slow to answer
 
 Some sites hold a request that is not a browser's, without a word, and refuse it after a minute or never. The page's time would be over by then, though the site shows the page to Chromium, which names itself as webb too. So Chromium does not wait for the end of a request that nothing comes of. The request is not given up either: a report that takes a server 20 seconds to make comes to whoever asks, and Chromium does not read what is no page.
+
+### What a crawl learns
+
+Reading every page of a site in Chromium takes a crawl most of its time, and many sites hold the same both ways. The pages of one site are of several kinds, though: the articles of a manual can be whole as they are sent, while the reference beside them is written by a script. Both can load the same scripts.
+
+So a crawl notes what the pages are built of that were the same both ways, the text within 2 % and each value and entry: the scripts they load, the classes of their elements, and which elements stand empty. Numbers in a class are set aside, as in `postid-1234`. After five such pages, one that is built of nothing new is read plainly, but for one in ten. A page with anything else is read both ways. When it is the same, what it is built of is known from then on. When it is not, the next ones like it are read both ways too. When a page differs that has nothing new, nothing is known of the site any more, and it begins again.
+
+Of 454 pages of eight sites, seven with documentation and one with news, each read both ways in December 2026, 34 differed, on five of the sites. What a crawl would have read plainly, by what it learns from, as the mean of 200 orders in which the pages could have come:
+
+| Learns by | Read plainly | Of these, incomplete |
+|---|---|---|
+| the site as a whole | 342 | 21 |
+| scripts, and what stands empty | 297 | 1 |
+| scripts and classes | 224 | 0 |
+| scripts, classes, and what stands empty | 215 | 0 |
+
+A class that is new tells a page with a part of its own. A place that stands empty where others are filled tells one whose content is still to come, and which has no class that the full ones lack. The longer a crawl is, the less is new.
 
 ### A page that is sent in pieces
 

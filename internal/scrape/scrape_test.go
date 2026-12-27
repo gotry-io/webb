@@ -396,6 +396,50 @@ func TestWhatACrawlLearns(t *testing.T) {
 	}
 }
 
+// What holds for one kind of a site's pages does not hold for another, though both load the
+// same scripts.
+func TestWhatACrawlLearnsOfEachKindOfPage(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		if strings.HasPrefix(r.URL.Path, "/reference") {
+			fmt.Fprint(w, strings.Replace(part, "</main>", `<dl class="fields"></dl></main>`, 1))
+			return
+		}
+		fmt.Fprintf(w, `<body class="article post-%d">%s`, len(r.URL.Path), part)
+	}))
+	defer s.Close()
+	b, learned := &stub{}, NewSites()
+	r := reader(b)
+	defer r.Close()
+	pages := func(kind string, n int, shows string) (shown int) {
+		b.page, b.shown = shows, 0
+		for i := range n {
+			if _, err := readWith(t, r, s.URL+"/"+kind+strings.Repeat("/x", i), func(o *Options) { o.Sites, o.Batch = learned, true }); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return b.shown
+	}
+	written := strings.Replace(part, "</main>", "<dl>"+strings.Repeat("<dt>listen<dd>The address to listen on.", 9)+"</dl></main>", 1)
+	for _, c := range []struct {
+		kind, shows string
+		of, want    int
+		why         string
+	}{
+		{"article", part, 5, 5, "nothing is known yet"},
+		{"reference", written, 5, 5, "they are of another kind"},
+		{"article", part, 9, 0, "their kind is whole"},
+		{"reference", part, 1, 1, "their kind may be whole now"},
+		{"reference", part, 5, 1, "it is, and it is time to look again"},
+		{"article", written, 6, 1, "it is time again"},
+		{"article", part, 3, 3, "one differed that was of a known kind"},
+	} {
+		if got := pages(c.kind, c.of, c.shows); got != c.want {
+			t.Errorf("of %d pages (%s) %d were shown, want %d: %s", c.of, c.kind, got, c.want, c.why)
+		}
+	}
+}
+
 // A frame of the page's own is filled each time, whatever its site has proven.
 func TestWhatACrawlLearnsOfFrames(t *testing.T) {
 	b, at := &stub{page: part}, served(t, "text/html", part+`<iframe src="/prices"></iframe>`)

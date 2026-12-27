@@ -370,7 +370,7 @@ func (r *Reader) read(all context.Context, u *url.URL, o Options) (page *Page, e
 		}
 		return page, err
 	}
-	if page != nil && !plain.Shell && !plain.Frames && !shows.isAsked() && o.Sites.whole(host) {
+	if page != nil && !plain.Shell && !plain.Frames && !shows.isAsked() && o.Sites.whole(host, plain.Traits) {
 		return page, nil
 	}
 	shows.ask(false)
@@ -396,7 +396,7 @@ func (r *Reader) fuller(ctx context.Context, shows *showing, page *Page, plain h
 		}
 		return nil, err
 	}
-	o.Sites.compared(shows.u.Hostname(), page != nil && alike(plain.Letters, seen.Letters) &&
+	o.Sites.compared(shows.u.Hostname(), plain.Traits, page != nil && alike(plain.Letters, seen.Letters) &&
 		reflect.DeepEqual(page.Product, shown.Product) && reflect.DeepEqual(page.Fields, shown.Fields) && reflect.DeepEqual(page.Entries, shown.Entries))
 	if useful && plain.over(seen) {
 		return page, nil
@@ -455,6 +455,8 @@ type held struct {
 	Letters int  // of the content's text
 	Fields  int  // that hold something, and a product's values
 	Entries int
+
+	Traits []string // what the page is built of, for a crawl
 }
 
 // over reports whether a plain reading holds more than what Chromium showed. The values
@@ -504,7 +506,7 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 	c, err := &content.Content{}, unmade
 	if unmade == nil {
 		o.selection.Whole, o.selection.Lines, o.selection.Files = o.Whole, o.Lines || o.choice != nil, o.Files && o.wants(Markdown)
-		o.selection.Banners = o.Banners
+		o.selection.Banners, o.selection.Traits = o.Banners, o.Sites != nil
 		if o.Banner != "" {
 			o.selection.Banner, _ = content.ParseSelector(o.Banner) // nil for one that only a browser knows
 		}
@@ -517,7 +519,7 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 	default:
 		return nil, held{}, err
 	}
-	h := held{Scripts: c.Scripts && kind == "", Shell: c.Shell, Frames: c.Unfinished && kind == "", Letters: c.Letters}
+	h := held{Scripts: c.Scripts && kind == "", Shell: c.Shell, Frames: c.Unfinished && kind == "", Letters: c.Letters, Traits: c.Traits}
 	page := &Page{Anchors: c.Anchors, Original: resp.Body, Whole: c.Whole, Document: Document{
 		FinalURL: resp.URL, Status: resp.Status, ContentType: resp.Type, Metadata: c.Metadata, PageCount: pages, ConsentBanner: shown.Banner, Warnings: warnings,
 	}}

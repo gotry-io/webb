@@ -31,6 +31,7 @@ type Selection struct {
 	Exclude []*Selector
 	Lines   bool // JSON is given in lines, for a comparison
 	Files   bool // a file that is none of a page's types is described
+	Traits  bool // the page's traits are wanted
 
 	Unlinked   bool // the Markdown says what links say, and not where they lead
 	Unpictured bool // and what images show, and not where they are
@@ -64,13 +65,14 @@ type Content struct {
 	HTML     string // empty for a response that is no HTML
 	Links    []Link // of the content, each address once
 	Metadata Metadata
-	Anchors  []Link // of the whole page, its frame included
-	Whole    bool   // the main content is all but the frame: no part of the page is it
-	Empty    bool   // the selection holds nothing a reader would see
-	Letters  int    // of the content's text, spaces not counted
-	Scripts  bool   // the page holds scripts, which may change it
-	Shell    bool   // it holds scripts and next to no text: they are to build it
-	File     bool   // it is a file that is only described
+	Anchors  []Link   // of the whole page, its frame included
+	Whole    bool     // the main content is all but the frame: no part of the page is it
+	Empty    bool     // the selection holds nothing a reader would see
+	Letters  int      // of the content's text, spaces not counted
+	Traits   []string // what the page is built of; nil when that was not asked for
+	Scripts  bool     // the page holds scripts, which may change it
+	Shell    bool     // it holds scripts and next to no text: they are to build it
+	File     bool     // it is a file that is only described
 
 	Unfinished bool   // it has frames of its own that only a browser fills
 	Elsewhere  string // the address of its first frame that is a link here
@@ -212,6 +214,9 @@ func ofHTML(ctx context.Context, body []byte, contentType, address string, s Sel
 	}
 	about, isArticle := metadataOf(doc, base)
 	c := &Content{Metadata: about, Scripts: scripted(doc)}
+	if s.Traits {
+		c.Traits = traitsOf(doc, base)
+	}
 	s.withoutConsent(ctx, doc)
 	c.Shell = c.Scripts && letters(bodyOf(doc)) < fewLetters
 	page := pageOf(address)
