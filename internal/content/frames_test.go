@@ -36,6 +36,15 @@ func TestFrames(t *testing.T) {
 		"that hold a page with its own main content and title": {
 			`<title>Plans</title><h1>Plans</h1><div>` + text + `<iframe srcdoc="<header>By Ann</header><main><h1>Table</h1></main>"></iframe></div>`,
 			"# Plans\n\n" + said + "\n\nBy Ann\n\n# Table"},
+		"that show another page of the site": {
+			`<nav><a href="/">Home</a><a href="/html">HTML</a><a href="/css">CSS</a></nav><main>` + text +
+				`<iframe src="/css" title="Our CSS course" srcdoc="<nav><a href='/'>Home</a><a href='/html'>HTML</a><a href='/js'>JS</a></nav><main><p>CSS</p></main>"></iframe></main>`,
+			said + "\n\n[Our CSS course](https://example.com/css)"},
+		"that have another navigation, or one link of the same": {
+			`<nav><a href="/">Home</a><a href="/html">HTML</a><a href="/css">CSS</a></nav><main>` + text +
+				`<iframe src="/a" srcdoc="<nav><a href='/a?page=1'>1</a><a href='/a?page=2'>2</a><a href='/'>Home</a></nav><p>Jobs</p>"></iframe>` +
+				`<iframe src="/b" srcdoc="<nav><a href='/'>Home</a><a href='javascript:0'>Up</a></nav><p>Prices</p>"></iframe></main>`,
+			said + "\n\nJobs\n\nPrices"},
 		"that nobody sees": {
 			`<main>` + text + strings.Join([]string{
 				`<iframe src="` + video + `" hidden title="A"></iframe>`,
@@ -86,6 +95,16 @@ func TestFramesAsElements(t *testing.T) {
 		if got := of(t, page, selection(t, true, test.include, test.exclude)).Markdown; got != test.want {
 			t.Errorf("%s: %q, want %q", name, got, test.want)
 		}
+	}
+	const site = `<nav><a href="/">Home</a><a href="/a">A</a></nav><iframe src="/a" srcdoc="<nav><a href='/'>Home</a><a href='/a'>A</a></nav><p>All of A</p>"></iframe>`
+	if got := of(t, site, selection(t, false, nil, nil)).Markdown; !strings.HasSuffix(got, "All of A") {
+		t.Errorf("another page of the site, with content all: %q", got)
+	}
+	if got := of(t, site, selection(t, true, []string{"iframe p"}, nil)).Markdown; got != "All of A" {
+		t.Errorf("what is named within another page of the site: %q", got)
+	}
+	if c := of(t, site, selection(t, true, nil, nil)); !c.Empty || c.Elsewhere != "https://example.com/a" || c.Unfinished {
+		t.Errorf("a page that shows nothing but another of the site: %+v", c)
 	}
 	c := of(t, page, selection(t, true, nil, nil))
 	if want := `<main><p>Text</p><div><p class="price">$5</p></div><div><a href="https://video.example/1">Film</a></div></main>`; c.HTML != want {

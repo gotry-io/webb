@@ -2,6 +2,7 @@ package content
 
 import (
 	"cmp"
+	"context"
 	"net/url"
 	"slices"
 	"strconv"
@@ -123,6 +124,46 @@ func isElsewhere(n *html.Node) bool {
 	return isFrame(n) && slices.ContainsFunc(n.Attr, func(a html.Attribute) bool { return a.Namespace == elsewhere })
 }
 
+// emptyPages empties the frames that show another page of the site as a whole, for which a
+// link says enough. A reader knows them by their navigation, which is that of the page
+// around them.
+func emptyPages(ctx context.Context, doc *html.Node) {
+	leads := map[*html.Node]map[string]bool{} // where the navigation of each page leads, the frame's or, under nil, the page's own
+	for _, n := range outermost(ctx, doc, navigation) {
+		var in *html.Node
+		for p := n.Parent; p != nil; p = p.Parent {
+			if isFrame(p) {
+				in = p
+			}
+		}
+		if leads[in] == nil {
+			leads[in] = map[string]bool{}
+		}
+		for a := range n.Descendants() {
+			if to := attribute(a, "href"); a.DataAtom == atom.A && strings.HasPrefix(to, "http") {
+				leads[in][to] = true
+			}
+		}
+	}
+	for frame, there := range leads {
+		if frame == nil || attribute(frame, "src") == "" {
+			continue
+		}
+		same := 0
+		for to := range there {
+			if leads[nil][to] {
+				same++
+			}
+		}
+		if same > 1 && same*2 >= len(there) {
+			for c := frame.FirstChild; c != nil; c = frame.FirstChild {
+				frame.RemoveChild(c)
+			}
+			frame.Attr = append(frame.Attr, html.Attribute{Namespace: elsewhere, Key: "elsewhere"})
+		}
+	}
+}
+
 // linkFrames puts a link into each frame that is not filled and that a reader would miss.
 // first is where the first of them leads, and unfinished whether there is one that a browser
 // fills. page is the page's address.
@@ -156,8 +197,8 @@ func linkFrames(doc *html.Node, page string) (first string, unfinished bool) {
 			continue
 		}
 		own := to.Scheme == at.Scheme && to.Host == at.Host
-		if own && (!has(n, "sandbox") || slices.Contains(strings.Fields(strings.ToLower(attribute(n, "sandbox"))), "allow-same-origin")) {
-			unfinished = true
+		if own && !isElsewhere(n) && (!has(n, "sandbox") || slices.Contains(strings.Fields(strings.ToLower(attribute(n, "sandbox"))), "allow-same-origin")) {
+			unfinished = true // one that shows a page of the site was filled
 		}
 		if !own && (slices.Contains(Advertisements, [2]int{pixels(n, "width"), pixels(n, "height")}) || field(n)) {
 			continue

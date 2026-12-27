@@ -218,6 +218,9 @@ func ofHTML(ctx context.Context, body []byte, contentType, address string, s Sel
 	c := &Content{Metadata: metadataOf(doc, base), Scripts: scripted(doc)}
 	c.Shell = c.Scripts && letters(bodyOf(doc)) < fewLetters
 	page := pageOf(address)
+	if s.Main && len(s.Include) == 0 {
+		emptyPages(ctx, doc)
+	}
 	c.Elsewhere, c.Unfinished = linkFrames(doc, page)
 	c.Anchors = anchors(b, doc)
 	roots, whole := s.of(ctx, doc, page, c.Metadata)

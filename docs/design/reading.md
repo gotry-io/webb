@@ -158,10 +158,11 @@ A page can show other pages within it, in an `iframe` or, on old sites, in a `fr
 | A frame | In its place |
 |---|---|
 | that is the page's own: from the same scheme, host and port, or written out in the page (`srcdoc`) | What it holds, as if it stood in the page |
-| of another site | A link to it, on a line of its own. Its text is what the frame calls itself (`title`, `aria-label`), or else its host |
+| of another site, or that shows another page of the site as a whole | A link to it, on a line of its own. Its text is what the frame calls itself (`title`, `aria-label`), or else its host |
 | that nobody sees, or that is none of the content | Nothing |
 
 - **The last are** frames that hide themselves or are under 10 pixels wide or high; those that stand over the page and do not scroll with it, such as consent dialogs; those that declare themselves decoration (`role="presentation"`, `aria-hidden`) or stand in a form, such as captchas and fields for a card; those of another site in exactly one of the [sizes for advertisements](https://www.iab.com/newadportfolio/); and those without an address, which scripts fill: they mostly hold advertisements. A form around most of a page is no form for this.
+- **Another page of the site as a whole** is known by its navigation: at least half of the links in it stand in the page's own navigation too. A course that shows how frames work by the site's start page would else hold that one with all its menus. A table or a form that is made for the frame has no such navigation, and one to turn its own pages leads elsewhere. With `"content": "all"`, or when `include` names something, such a page is as any other of the page's own.
 - **A frame in a hidden part of the page,** such as a tab that is not open, stays when it has a name, as the text beside it does. One beside the page does not, where captchas keep theirs until they are wanted.
 - **What a frame of another site shows is not read.** The link says that there is something, and is the address to read it by: `webb scrape`, or a monitor of its own. A page that holds nothing beside such a frame is `empty`, and the failure names the address.
 - **The page's own frames are filled by Chromium.** A plain request brings the page without them, so in `auto` a page that has one is read in Chromium too, even without scripts. With `never`, they are links.
@@ -173,6 +174,7 @@ A page can show other pages within it, in an `iframe` or, on old sites, in a `fr
 What was decided, after reading 58 public pages with and without it in December 2026:
 
 - **Without an option.** Ten of the pages had a frame worth something: a video, examples of code, a table of markets, the login of a site, a player, a manual that is all frames. On the other 48 nothing changed, though many of them hold frames. The most links in place of frames were 21, for the examples in an article.
+- **A page of the site by its navigation.** Nine more pages held 37 frames of their own. The one that showed another page of the site shared 158 of the 160 links of its navigation, and none of the others shared any: examples of buttons and whole layouts in the manuals of design systems, and the parts of a manual that is all frames.
 - **Not the text of other sites' frames.** It is not the page's, it often is a player's buttons, and Chromium runs each in a process of its own, whose end the page is not told: waiting for them made some pages take seconds longer.
 - **No list of addresses** to know an advertisement by. It would never be complete, and somebody would have to keep it.
 - **A link has the whole address,** since some hold in their query which video or map it is. A part of it that is another one each time is no change to a [monitor](monitoring.md#what-does-not-count): its two readings disagree about it.
