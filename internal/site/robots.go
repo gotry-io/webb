@@ -3,6 +3,7 @@ package site
 import (
 	"bufio"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -36,8 +37,13 @@ func ParseRobots(text, agent string) *Robots {
 	var own, every Robots
 	r := &Robots{}
 	named := false
-	var groups []*Robots // those the lines being read belong to
-	agents := false      // the last line named an agent
+	var groups []*Robots // those the lines being read belong to, each once however often it is named
+	among := func(g *Robots) {
+		if !slices.Contains(groups, g) {
+			groups = append(groups, g)
+		}
+	}
+	agents := false // the last line named an agent
 	lines := bufio.NewScanner(strings.NewReader(text))
 	lines.Buffer(nil, maxRobots+1)
 	for lines.Scan() {
@@ -55,10 +61,10 @@ func ParseRobots(text, agent string) *Robots {
 			agents = true
 			switch {
 			case value == "*":
-				groups = append(groups, &every)
+				among(&every)
 			case strings.EqualFold(product(value), agent):
 				named = true
-				groups = append(groups, &own)
+				among(&own)
 			}
 			continue
 		case "sitemap":

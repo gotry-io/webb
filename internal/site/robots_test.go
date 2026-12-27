@@ -2,6 +2,7 @@ package site
 
 import (
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 )
@@ -42,6 +43,9 @@ Sitemap: https://example.com/sitemap.xml
 	}
 	if !ParseRobots("User-agent: *\nDisallow:\n", "webb").Allows(root) {
 		t.Error("an empty rule forbids something")
+	}
+	if n := len(ParseRobots(strings.Repeat("User-agent: *\n", 1000)+strings.Repeat("Disallow: /a\n", 1000), "webb").rules); n != 1000 {
+		t.Errorf("1,000 rules for an agent that is named 1,000 times are kept as %d", n)
 	}
 	if d := ParseRobots("User-agent: *\nCrawl-delay: 9999999999999", "webb").delay; d != maxCrawlDelay {
 		t.Errorf("a delay of years is kept as %v", d)
