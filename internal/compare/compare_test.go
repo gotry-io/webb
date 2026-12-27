@@ -133,6 +133,18 @@ func TestAChange(t *testing.T) {
 	}
 }
 
+// A site has its pictures at several hosts, and takes them from one or the other.
+func TestPicturesFromAnotherHost(t *testing.T) {
+	const shop = "# Lamp\n\n[![A lamp \\[red\\]](https://one.example.net/lamp/3.jpg?t=17)](https://example.com/lamp)\n\n![](//one.example.net/lamp/4.jpg)\n\n[Manual](https://one.example.net/lamp.pdf)"
+	w := watching(t, page(shop))
+	r := w.check(time.Hour, page(strings.NewReplacer("https://one.example.net/lamp/", "https://two.example.net:8443/lamp/", "//one", "//two").Replace(shop[:strings.Index(shop, "[Manual]")])+"[Manual](https://one.example.net/lamp.pdf)"))
+	if w.tells(r, ""); len(r.Aside) > 0 {
+		t.Errorf("set aside: %+v", r.Aside)
+	}
+	w.tells(w.check(time.Hour, page(strings.Replace(shop, "3.jpg", "5.jpg", 1))), "Lamp\n- [![A lamp \\[red\\]](https://one.example.net/lamp/3.jpg?t=17)](https://example.com/lamp)\n+ [![A lamp \\[red\\]](https://one.example.net/lamp/5.jpg?t=17)](https://example.com/lamp)\n  ![](//one.example.net/lamp/4.jpg)\n  [Manual](https://one.example.net/lamp.pdf)")
+	w.tells(w.check(time.Hour, page(strings.NewReplacer("3.jpg", "5.jpg", "one.example.net/lamp.pdf", "two.example.net/lamp.pdf").Replace(shop))), "Lamp\n  [![A lamp \\[red\\]](https://one.example.net/lamp/5.jpg?t=17)](https://example.com/lamp)\n  ![](//one.example.net/lamp/4.jpg)\n- [Manual](https://one.example.net/lamp.pdf)\n+ [Manual](https://two.example.net/lamp.pdf)")
+}
+
 // Whether two texts have a space between them is said by the page's style, which not every
 // reading knows. That between two figures parts two numbers.
 func TestWordsThatRunTogether(t *testing.T) {

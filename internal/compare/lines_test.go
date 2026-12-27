@@ -17,6 +17,8 @@ func TestPlain(t *testing.T) {
 		"[Buy](https://example.com/buy?utm_source=home&plan=pro&gclid=1#now)": "[Buy](https://example.com/buy?plan=pro#now)",
 		"[Buy](https://example.com/buy?fbclid=x)":                             "[Buy](https://example.com/buy)",
 		"Is 1 = 1? Yes, a=b": "Is 1 = 1? Yes, a=b",
+		"![A \\[b\\]](https://i0.example.com/a.png?w=1) ![](//i1.example.com/b.png)": "![A \\[b\\]](/a.png?w=1) ![](/b.png)",
+		"[![](https://i0.example.com/a.png)](https://example.com/a.png)":             "[![](/a.png)](https://example.com/a.png)",
 	} {
 		if got := plain(text); got != want {
 			t.Errorf("plain(%q) = %q, want %q", text, got, want)

@@ -95,10 +95,12 @@ func keys(lines []line) []int32 {
 var (
 	numbered = regexp.MustCompile(`^\d{1,9}[.)] `)
 	query    = regexp.MustCompile(`\?[^\s()<>"\]]+`)
+	pictured = regexp.MustCompile(`(!\[(?:[^\[\]\\]|\\.)*\]\()(?:https?:)?//[^/?#\s()]+`)
 )
 
 // plain is what a line says without what does not count: white space, signs that show
-// nothing, the number of a list's item, and what tracks visitors in its links.
+// nothing, the number of a list's item, what tracks visitors in its links, and which of
+// its hosts a site has a picture from.
 func plain(text string) string {
 	simple := true
 	for i := 0; i < len(text); i++ {
@@ -115,6 +117,9 @@ func plain(text string) string {
 	}
 	if strings.Contains(text, "?") && strings.Contains(text, "=") {
 		text = query.ReplaceAllStringFunc(text, untracked)
+	}
+	if strings.Contains(text, "![") {
+		text = pictured.ReplaceAllString(text, "$1")
 	}
 	return text
 }
