@@ -410,7 +410,7 @@ A page can set two texts apart by its style alone: the items of a row, a number 
 - **Not in code,** drawings and formulas, where a space is a part of what is written.
 - **Bounds:** the first 20,000 such places are looked at.
 
-A plain request knows no layout, and brings such texts as they are sent. Of 27 public pages with scripts in December 2026, 24 had words that ran together so: a model's name and the number behind it, a heading and its label, the items of a menu.
+A plain request knows no layout, and brings such texts as they are sent, but for a space between a word and one that is hidden by its own style: encyclopedias have a second date for programs beside the one for readers. Of 27 public pages with scripts in December 2026, 24 had words that ran together so: a model's name and the number behind it, a heading and its label, the items of a menu.
 
 ### Lines
 

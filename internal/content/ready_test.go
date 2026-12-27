@@ -53,6 +53,8 @@ func TestWhatATextHasOtherwise(t *testing.T) {
 		"links in a script without spaces": {
 			`<p><a href="/a">網路</a><a href="/b">爬蟲</a></p>`, "[網路](" + at + "a)[爬蟲](" + at + "b)"},
 		"quotations in a line": {`<p>He said <q>don't go <i>on</i>, <q>as they say</q></q>. <q>“So”</q> <q></q></p>`, "He said “don't go *on*, ‘as they say’”. “So”"},
+		"words that a style hides": {`<p>7 June 1954<span style="display: none">(1954-06-07)</span>, <span style="display:none">(<b>1912-06-23</b>)</span>23 June<span style="display:none"></span>s</p>`,
+			"7 June 1954 (1954-06-07), (**1912-06-23**) 23 Junes"},
 		"words that are only heard": {
 			`<p><a href="/a">Terms<span class="visually-hidden">Opens in a new window</span></a>of use</p>`, "[Terms Opens in a new window](" + at + "a) of use"},
 

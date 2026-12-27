@@ -591,6 +591,23 @@ func linkText(n *html.Node) string {
 
 var symbols = regexp.MustCompile(`^[^\p{L}\p{N}]*$`)
 
+// setApart puts a space between what an element says that is not on its line, since its own style
+// hides it, and a word that touches it.
+func setApart(n *html.Node) {
+	space := func() *html.Node { return &html.Node{Type: html.TextNode, Data: " "} }
+	if beside := n.PrevSibling; beside != nil && beside.Type == html.TextNode {
+		first, _ := edges(TextOf(n))
+		if _, last := edges(beside.Data); says(last) && (says(first) || first == '(') {
+			n.Parent.InsertBefore(space(), n)
+		}
+	}
+	if beside := n.NextSibling; beside != nil && beside.Type == html.TextNode {
+		if first, _ := edges(beside.Data); says(first) {
+			n.Parent.InsertBefore(space(), beside)
+		}
+	}
+}
+
 // tidy takes out what stands in a page for its reader's convenience and says nothing:
 // links that hold nothing or lead nowhere else, and the attributes that only a browser
 // acts on. page is the page's address.
@@ -626,6 +643,9 @@ func tidy(b *Budget, root *html.Node, page string) {
 			case nowhere(to, page), passed[place] && stands(n, place):
 				n.Attr = slices.DeleteFunc(n.Attr, func(a html.Attribute) bool { return a.Key == "href" })
 			}
+		}
+		if !blocks[n.DataAtom] && styled(n, "display") == "none" && shows(n) {
+			setApart(n)
 		}
 		n.Attr = slices.DeleteFunc(n.Attr, func(a html.Attribute) bool {
 			return strings.HasPrefix(a.Key, "on") || a.Key == "style" || a.Key == "srcset" || a.Key == "sizes" ||
