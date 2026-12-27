@@ -26,6 +26,11 @@ func (own) Init(conv *converter.Converter) error {
 	conv.Register.RendererFor("math", converter.TagTypeInline, formula, converter.PriorityStandard)
 	conv.Register.RendererFor("a", converter.TagTypeInline, writeLink, ahead)
 	conv.Register.RendererFor("img", converter.TagTypeInline, writeImage, ahead)
+	for block := range blocks { // of which the library knows most
+		if block != atom.Br {
+			conv.Register.TagType(block.String(), converter.TagTypeBlock, converter.PriorityStandard)
+		}
+	}
 	conv.Register.TextTransformer(markAngles, converter.PriorityEarly)
 	conv.Register.PostRenderer(writeAngles, converter.PriorityLate)
 	return nil

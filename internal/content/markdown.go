@@ -26,6 +26,7 @@ func markdown(b *Budget, doc *html.Node, roots []*html.Node, s Selection, keepIm
 	linkLines(doc)
 	raiseNumbers(doc)
 	spaceApart(doc)
+	unlink(doc)
 	if len(roots) != 1 || roots[0].Type != html.DocumentNode {
 		roots = standing(roots)
 	}

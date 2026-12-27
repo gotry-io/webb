@@ -41,6 +41,13 @@ func TestWhatATextHasOtherwise(t *testing.T) {
 
 		"links and buttons that touch": {
 			`<p><a href="/a">One</a><a href="/b">Two</a><button>Save</button><button>Share</button></p>`, "[One](" + at + "a) [Two](" + at + "b) Save Share"},
+		"labels that touch": {
+			`<fieldset><legend>Size</legend><input type="radio" id="s"><label for="s">s</label><input type="radio" id="m"><label for="m">m</label></fieldset>`, "Size\n\ns m"},
+		"an anchor around a heading": {
+			`<a name="a"><h2>News</h2></a><a><p>One</p><ul><li>Two</li></ul></a>`, "## News\n\nOne\n\n- Two"},
+		"an anchor beside a word": {`<p>One<a id="a"></a>two <a>three</a><button>four</button></p>`, "Onetwo three four"},
+		"lines of their own": {
+			`Before<details><summary>More</summary>Text</details><center>In the middle</center>after`, "Before\n\nMore\n\nText\n\nIn the middle\n\nafter"},
 		"a link in a word": {
 			`<p><a href="/a">scraper</a>s, <a href="/b"></a><a href="/a">un</a>done</p>`, "[scraper](" + at + "a)s, [un](" + at + "a)done"},
 		"links in a script without spaces": {

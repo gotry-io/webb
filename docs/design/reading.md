@@ -281,7 +281,7 @@ A link that leads nowhere else is none, in each format: one to the place where i
 
 ### Markdown
 
-The Markdown says what a reader of the page sees, as a person would write it down. Most elements have a form of their own in it. For the others:
+The Markdown says what a reader of the page sees, as a person would write it down. What stands on a line of its own in the page does so in it, such as the title of a `details` or of a group of fields. Most elements have a form of their own. For the others:
 
 | On the page | In the Markdown |
 |---|---|
@@ -289,7 +289,8 @@ The Markdown says what a reader of the page sees, as a person would write it dow
 | A text area (`textarea`) that holds something | A block of code, in the `html` too: pages show files in one, and examples to try. The copy of it in color beside it is left out. So is one that can be written in and that [nobody sees](#text-areas) |
 | A formula in MathML | TeX, as `$…$`, or `$$…$$` on lines of its own: what the page gives with it (`annotation`, `alttext`), else made from the MathML. The picture of it for the eye (`aria-hidden`) is left out |
 | A link around several blocks, such as a card with a picture, a title and a price | The link on its heading, else on the first of its lines that has words; the others stand below it |
-| Links and buttons that touch, and words that are only heard (`sr-only`, `visually-hidden`) | A space between them: the page has the distance in its style. Not between words in a script without spaces, such as Chinese. Chromium shows [which others stand apart](#texts-that-stand-apart) |
+| An `a` without an address | What is in it, as if it were not there: a heading stays one |
+| Links, buttons and labels that touch, and words that are only heard (`sr-only`, `visually-hidden`) | A space between them: the page has the distance in its style. Not between words in a script without spaces, such as Chinese. Chromium shows [which others stand apart](#texts-that-stand-apart) |
 | An image that says it adds nothing (`alt=""`) and is smaller than 64 pixels, or gives no size and stands in a line with words; one without a word about it that is hidden from assistive technology; one a pixel wide or high | Nothing. It is in the `html`. A larger one, and one that stands alone or in a `figure`, stays, since many pages leave out what they should say of it |
 | Something said twice, once to be seen (`aria-hidden`) and once to be heard beside it: `1h` and "1 hour ago", or a price in pieces and as a whole; a `title` that repeats the text of its link or image | It once, in the words that are heard: a clock is known by "1 hour ago", and not by `1h`. What is seen stays when it says a word or a number that the other does not, and when it holds a link |
 | Numbers that are raised or lowered | The characters for them, as in x², 10⁻³ and H₂O. As plain digits, 10⁶ would be 106 |

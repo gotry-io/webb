@@ -197,8 +197,16 @@ var heard = []string{"sr-only", "visually-hidden", "visuallyhidden", "screen-rea
 // unspaced are the scripts that have no space between two words.
 var unspaced = []*unicode.RangeTable{unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar}
 
-// spaceApart puts a space between two links or buttons that touch, and between words that
-// are seen and those that are heard alone: a page has the distance in its style.
+// unlink makes an element that could be a link, and leads nowhere, one that means nothing. It
+// may be around a heading, which would be none within a link.
+func unlink(doc *html.Node) {
+	for _, n := range matching(doc, func(n *html.Node) bool { return n.DataAtom == atom.A && strings.TrimSpace(attribute(n, "href")) == "" }) {
+		becomes(n, atom.Font)
+	}
+}
+
+// spaceApart puts a space between two links, buttons or labels that touch, and between words
+// that are seen and those that are heard alone: a page has the distance in its style.
 func spaceApart(doc *html.Node) {
 	last := ' '                                // the last character on the line
 	ended, begun, apart := false, false, false // what was passed since: the end of a link, the beginning of one, a bound of what is only heard
@@ -222,7 +230,7 @@ func spaceApart(doc *html.Node) {
 			last = ' '
 			defer func() { last = ' ' }()
 		}
-		link := n.DataAtom == atom.A || isControl(n)
+		link := n.DataAtom == atom.A || n.DataAtom == atom.Label || isControl(n)
 		alone := slices.ContainsFunc(classes(n), func(c string) bool { return slices.Contains(heard, c) })
 		begun, apart = begun || link, apart || alone
 		had := texts
