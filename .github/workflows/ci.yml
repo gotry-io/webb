@@ -35,6 +35,10 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # The first browser that starts on a new machine is read from its slow disk, which can take
+      # longer than webb waits for one. The tests then find it in memory.
+      - if: runner.os == 'Linux'
+        run: timeout 180 google-chrome --headless --user-data-dir="$RUNNER_TEMP/first-start" --dump-dom about:blank
       - run: make check
       - run: make build
       # go.mod and go.sum name what the code uses, and nothing else
