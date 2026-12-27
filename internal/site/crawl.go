@@ -192,6 +192,7 @@ type crawl struct {
 	hosts  []string // the hosts of the start page, without www
 	log    Log
 	robots map[string]*Robots // by host and port, nil while it is asked for them
+	ruled  int                // how many rules those have
 	seen   map[string]bool
 	known  int             // how many bytes those take
 	aside  map[string]bool // pages of the host that the scope leaves out, up to maxAside
@@ -437,7 +438,7 @@ func (r *crawl) run(ctx context.Context) error {
 				return ctx.Err()
 			}
 			if result.robots != nil {
-				r.robots[result.host] = result.robots
+				r.learn(result.host, result.robots)
 				r.begun[host(result.URL)] = r.Client.Clock().Now() // it was asked for them first
 			}
 			if err := r.took(ctx, result.Result); err != nil {
@@ -471,6 +472,24 @@ func (r *crawl) ask(ctx context.Context, u *url.URL) *Robots {
 		return &Robots{unknown: unknown(u, err)}
 	}
 	return robots
+}
+
+// maxRules is how many rules a crawl remembers beside those of its site, about 25 MB.
+const maxRules = 500_000
+
+// learn remembers what a host's robots.txt says. Each host can have half a megabyte of rules,
+// and a crawl can come to very many: when they are too many, those of the other hosts are
+// forgotten. A host that it comes to again is asked for them again.
+func (r *crawl) learn(host string, robots *Robots) {
+	if r.ruled += len(robots.rules); r.ruled > maxRules {
+		for name, known := range r.robots {
+			if known != nil && name != r.start.Host {
+				delete(r.robots, name)
+			}
+		}
+		r.ruled = len(robots.rules)
+	}
+	r.robots[host] = robots
 }
 
 // next takes the first page that waits and whose host may be asked. Without one, it says

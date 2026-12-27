@@ -37,6 +37,29 @@ func TestACrawlAsksNoMoreHostsThanItReadsPages(t *testing.T) {
 	}
 }
 
+// Each host can have as many rules as fit into what is read of its robots.txt, and a crawl can
+// come to thousands of hosts.
+func TestACrawlRemembersOnlySoManyRules(t *testing.T) {
+	r := &crawl{start: parse(t, "https://example.com/"), robots: map[string]*Robots{}}
+	r.learn("example.com", &Robots{rules: make([]rule, 10)})
+	r.robots["asked.example"] = nil
+	most := 0
+	for i := range 100 {
+		r.learn(fmt.Sprintf("%d.example", i), &Robots{rules: make([]rule, maxRules/20)})
+		n := 0
+		for _, robots := range r.robots {
+			if robots != nil {
+				n += len(robots.rules)
+			}
+		}
+		most = max(most, n)
+	}
+	_, asked := r.robots["asked.example"]
+	if most > maxRules+10 || most < maxRules/2 || r.robots["example.com"] == nil || r.robots["99.example"] == nil || !asked {
+		t.Errorf("%d rules were kept at most, and of the hosts %d", most, len(r.robots))
+	}
+}
+
 // A long robots.txt takes a while to be held against many addresses, and a crawl that is
 // ended does not finish that first.
 func TestACrawlEndsAmongTheRulesOfASite(t *testing.T) {
