@@ -85,7 +85,7 @@ Addresses are the exception: [`include_paths` and `exclude_paths`](crawling.md#w
 
 ### Selectors
 
-`fields`, `entries`, `include` and `exclude` take the selectors of CSS, and beside them `:contains("text")`, which matches an element by its text, in any case. `:has(selector)` matches an element by what is in it, and as in CSS holds no other `:has()`.
+`fields`, `entries`, `include` and `exclude` take the selectors of CSS, and beside them `:contains("text")`, which matches an element by its text, in any case. `:has(selector)` matches an element by what is in it, or directly in it or behind it, as in `li:has(> time)` and `h2:has(+ table)`, and as in CSS holds no other `:has()`.
 
 An address in a selector may be written as the page's HTML has it or in full: `a[href^="/blog/"]` finds the same link as `a[href^="https://example.com/blog/"]`. The first is what one sees in the page's source, and the second holds when a site begins to write its links another way.
 

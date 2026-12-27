@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"regexp"
 	"strings"
 
@@ -30,14 +31,15 @@ type Selector struct {
 type chain []link
 
 type link struct {
-	how  byte // it stands to the one before: ' ', '>', '+' or '~', and 0 for the first
-	base cascadia.Matcher
+	how  byte             // it stands to the one before: ' ', '>', '+' or '~', and 0 for the first
+	base cascadia.Matcher // nil for the element whose :has() it is in
 	with []condition
 }
 
-// A condition is a pseudo-class that holds selectors: not, has or haschild.
+// A condition is a pseudo-class that holds selectors: :not(), or :has(), whose chains begin
+// with the element it is asked of.
 type condition struct {
-	name   string
+	has    bool
 	chains []chain
 }
 
@@ -49,19 +51,15 @@ func ParseSelector(text string) (*Selector, error) {
 	if len(text) > maxSelector {
 		return nil, fmt.Errorf("it has more than %d characters", maxSelector)
 	}
-	// cascadia tells what is wrong with it, and what follows takes a right one apart.
-	if _, err := cascadia.ParseGroup(text); err != nil {
+	p := selectorParser{text: text}
+	chains, err := p.group(false)
+	if err == nil && p.at < len(p.text) {
+		err = p.wrong()
+	}
+	if err != nil {
 		if anXPath.MatchString(text) {
 			return nil, errors.New("it is an XPath, and webb takes CSS, such as h1 or .price")
 		}
-		return nil, err
-	}
-	p := selectorParser{text: text}
-	chains, err := p.group()
-	if err == nil && p.at < len(p.text) {
-		err = errors.New("webb does not understand it")
-	}
-	if err != nil {
 		return nil, err
 	}
 	return &Selector{Own: p.own, chains: chains}, nil
@@ -89,6 +87,14 @@ func (p *selectorParser) next() byte {
 	return 0
 }
 
+// wrong says that something else should stand here.
+func (p *selectorParser) wrong() error {
+	if p.at >= len(p.text) {
+		return errors.New("it ends where something is to follow")
+	}
+	return fmt.Errorf("%q is not to be in it here", p.text[p.at:p.at+1])
+}
+
 // space passes over white space and comments, and reports whether there was any.
 func (p *selectorParser) space() bool {
 	from := p.at
@@ -97,20 +103,22 @@ func (p *selectorParser) space() bool {
 			p.at++
 			continue
 		}
-		length := strings.Index(p.text[p.at:], "*/")
-		if !strings.HasPrefix(p.text[p.at:], "/*") || length < 2 {
+		comment, begun := strings.CutPrefix(p.text[p.at:], "/*")
+		length := strings.Index(comment, "*/")
+		if !begun || length < 0 {
 			break
 		}
-		p.at += length + 2
+		p.at += len("/*") + length + len("*/")
 	}
 	return p.at > from
 }
 
-// group reads selectors with commas between them, up to the end or a parenthesis.
-func (p *selectorParser) group() ([]chain, error) {
+// group reads selectors with commas between them, up to the end or a parenthesis. Those of a
+// :has() may begin with how what they name stands to its element.
+func (p *selectorParser) group(has bool) ([]chain, error) {
 	var out []chain
 	for {
-		c, err := p.chain()
+		c, err := p.chain(has)
 		if err != nil {
 			return nil, err
 		}
@@ -121,10 +129,18 @@ func (p *selectorParser) group() ([]chain, error) {
 	}
 }
 
-func (p *selectorParser) chain() (chain, error) {
+func (p *selectorParser) chain(has bool) (chain, error) {
 	var out chain
 	p.space()
 	how := byte(0)
+	if has {
+		out, how = chain{link{}}, ' '
+		if c := p.next(); c == '>' || c == '+' || c == '~' {
+			how = c
+			p.at++
+			p.space()
+		}
+	}
 	for {
 		l, err := p.link()
 		if err != nil {
@@ -146,13 +162,16 @@ func (p *selectorParser) chain() (chain, error) {
 	}
 }
 
+// endOne are the characters that end what one element must be.
+const endOne = " \t\r\n\f>+~,)/"
+
 // link reads what one element must be.
 func (p *selectorParser) link() (link, error) {
 	var l link
 	from := p.at
 	var base strings.Builder
 	keep := func() { base.WriteString(p.text[from:p.at]) }
-	for p.at < len(p.text) && strings.IndexByte(" \t\r\n\f>+~,)/", p.text[p.at]) < 0 {
+	for p.at < len(p.text) && strings.IndexByte(endOne, p.text[p.at]) < 0 {
 		switch p.text[p.at] {
 		case '\\':
 			p.escape()
@@ -163,24 +182,32 @@ func (p *selectorParser) link() (link, error) {
 			from = p.at
 			name := p.name()
 			switch name {
-			case "haschild", "contains", "containsown", "matches", "matchesown":
+			case "contains", "containsown", "matches", "matchesown":
 				p.own = true
 			}
 			switch name {
-			case "not", "has", "haschild":
-				if name != "not" && p.within {
+			case "haschild": // cascadia has it, and would try every way through what an element holds
+				return l, errors.New(":haschild() is not CSS, which writes it as :has(> a)")
+			case "not", "has":
+				has, outer := name == "has", p.within
+				if has && outer {
 					return l, errors.New(":has() holds another, which CSS does not allow")
 				}
-				outer := p.within
-				p.within = outer || name != "not"
+				p.within = outer || has
 				p.at++
-				chains, err := p.group()
+				chains, err := p.group(has)
+				if err == nil && p.next() != ')' {
+					err = p.wrong()
+				}
 				if err != nil {
 					return l, err
 				}
 				p.at++
 				p.within = outer
-				l.with = append(l.with, condition{name, chains})
+				if p.at < len(p.text) && strings.IndexByte(endOne+".#[:", p.text[p.at]) < 0 {
+					return l, p.wrong() // a name stands in front
+				}
+				l.with = append(l.with, condition{has, chains})
 				from = p.at
 			case "":
 			default:
@@ -193,7 +220,10 @@ func (p *selectorParser) link() (link, error) {
 	}
 	keep()
 	text := base.String()
-	if text == "" && l.with != nil {
+	switch {
+	case text == "" && l.with == nil:
+		return l, p.wrong()
+	case text == "":
 		text = "*"
 	}
 	var err error
@@ -241,6 +271,7 @@ func (p *selectorParser) until(end byte, quotes bool) {
 		}
 		p.at++
 	}
+	p.at = len(p.text)
 }
 
 // escape passes over a backslash and what it escapes: a character, or up to six
@@ -254,7 +285,7 @@ func (p *selectorParser) escape() {
 	}
 	switch {
 	case digits == 0:
-		p.at++
+		p.at = min(p.at+1, len(p.text))
 	case strings.HasPrefix(p.text[min(p.at, len(p.text)):], "\r\n"):
 		p.at += 2
 	case p.at < len(p.text) && strings.IndexByte(" \t\r\n\f", p.text[p.at]) >= 0:
@@ -264,14 +295,13 @@ func (p *selectorParser) escape() {
 
 // Match reports whether an element is one the selector names. Once ctx is done it says
 // no, so whoever goes through a page asks ctx before believing that nothing matched.
-func (s *Selector) Match(ctx context.Context, n *html.Node) bool { return matches(ctx, s.chains, n) }
+func (s *Selector) Match(ctx context.Context, n *html.Node) bool {
+	return matches(ctx, s.chains, n)
+}
 
 func matches(ctx context.Context, chains []chain, n *html.Node) bool {
-	if n.Type != html.ElementNode {
-		return false
-	}
 	for _, c := range chains {
-		if c.at(ctx, n) == yes {
+		if c.at(ctx, n, nil) == yes {
 			return true
 		}
 	}
@@ -290,18 +320,27 @@ const (
 	never             // nor at one around it
 )
 
-func (c chain) at(ctx context.Context, n *html.Node) verdict {
+// at says whether a chain ends at an element. In a :has() it begins at the element of.
+func (c chain) at(ctx context.Context, n, of *html.Node) verdict {
 	if ctx.Err() != nil {
 		return never // what an element holds can take long to look at
 	}
 	last, before := c[len(c)-1], c[:len(c)-1]
+	switch {
+	case last.base == nil && n == of:
+		return yes
+	case n == of:
+		return never // all of the chain is in it or behind it
+	case last.base == nil:
+		return no
+	}
 	if n.Type != html.ElementNode || !last.fits(ctx, n) {
 		return no
 	}
 	switch last.how {
 	case ' ':
 		for p := n.Parent; p != nil; p = p.Parent {
-			if v := before.at(ctx, p); v == yes || v == never {
+			if v := before.at(ctx, p, of); v == yes || v == never {
 				return v
 			}
 		}
@@ -310,7 +349,7 @@ func (c chain) at(ctx context.Context, n *html.Node) verdict {
 		if n.Parent == nil {
 			return never
 		}
-		if v := before.at(ctx, n.Parent); v == yes || v == never {
+		if v := before.at(ctx, n.Parent, of); v == yes || v == never {
 			return v
 		}
 		return noSibling
@@ -319,10 +358,10 @@ func (c chain) at(ctx context.Context, n *html.Node) verdict {
 		if s == nil {
 			return noSibling
 		}
-		return before.at(ctx, s)
+		return before.at(ctx, s, of)
 	case '~':
 		for s := beside(n); s != nil; s = beside(s) {
-			if v := before.at(ctx, s); v != no {
+			if v := before.at(ctx, s, of); v != no {
 				return v
 			}
 		}
@@ -343,30 +382,50 @@ func (l link) fits(ctx context.Context, n *html.Node) bool {
 		return false
 	}
 	for _, c := range l.with {
-		if c.holds(ctx, n) == (c.name == "not") {
+		if c.has && !c.held(ctx, n) || !c.has && matches(ctx, c.chains, n) {
 			return false
 		}
 	}
 	return true
 }
 
-// holds reports whether the selectors of a condition match: the element, one in it, or
-// one directly in it.
-func (c condition) holds(ctx context.Context, n *html.Node) bool {
-	inside := n.Descendants()
-	switch c.name {
-	case "not":
-		return matches(ctx, c.chains, n)
-	case "haschild":
-		inside = n.ChildNodes()
-	}
-	for d := range inside {
-		if ctx.Err() != nil {
-			return false
-		}
-		if matches(ctx, c.chains, d) {
-			return true
+// held reports whether one of the chains of a :has() leads from an element to another.
+func (c condition) held(ctx context.Context, n *html.Node) bool {
+	for _, chain := range c.chains {
+		for to := range chain.ends(n) {
+			if ctx.Err() != nil {
+				return false
+			}
+			if chain.at(ctx, to, n) == yes {
+				return true
+			}
 		}
 	}
 	return false
+}
+
+// ends are the places where a chain can end that begins at an element.
+func (c chain) ends(n *html.Node) iter.Seq[*html.Node] {
+	first, alone := c[1].how, len(c) == 2
+	switch {
+	case first == '>' && alone:
+		return n.ChildNodes()
+	case first == '>' || first == ' ':
+		return n.Descendants()
+	}
+	return func(yield func(*html.Node) bool) {
+		for s := n.NextSibling; s != nil; s = s.NextSibling {
+			if !yield(s) {
+				return
+			}
+			if alone {
+				continue
+			}
+			for d := range s.Descendants() {
+				if !yield(d) {
+					return
+				}
+			}
+		}
+	}
 }
