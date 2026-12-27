@@ -63,19 +63,23 @@
 	// beside the other. Each place is the node before which it goes.
 	const inline = new Set("a abbr b bdi bdo button cite data del em font i ins label mark q s small span strong time u".split(" "));
 	const beside = (last, next) => {
-		let above = next.parentElement, boxes = false, out = false;
+		let above = next.parentElement, boxes = false;
 		while (above && !above.contains(last)) above = above.parentElement;
 		if (!above) return null;
-		const flows = (e) => {
+		// What lies between a text and what holds both: null when a name keeps it apart, else
+		// whether it is taken out of the line.
+		const taken = (e) => {
+			let out = false;
 			for (; e !== above; e = e.parentElement) {
-				if (!inline.has(e.localName) && !e.localName.includes("-")) return false; // its own name keeps it apart
+				if (!inline.has(e.localName) && !e.localName.includes("-")) return null;
 				const own = e.ownerDocument.defaultView.getComputedStyle(e);
 				boxes ||= !/^(inline|contents)$/.test(own.display);
-				out ||= /^(absolute|fixed)$/.test(own.position); // it is none of the line, wherever it is drawn
+				out ||= /^(absolute|fixed)$/.test(own.position);
 			}
-			return true;
+			return out;
 		};
-		if (!flows(last.parentElement) || !flows(next.parentElement) || !boxes) return null;
+		const one = taken(last.parentElement), other = taken(next.parentElement);
+		if (one === null || other === null || !boxes) return null;
 		const range = next.ownerDocument.createRange();
 		const box = (text, from) => {
 			range.setStart(text, from);
@@ -83,7 +87,7 @@
 			return range.getBoundingClientRect();
 		};
 		const a = box(last, last.length - 1), b = box(next, 0);
-		if (a.height && b.height && !out) {
+		if (a.height && b.height && one === other) {
 			const row = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > Math.min(a.height, b.height) / 2;
 			if (row && Math.max(b.left - a.right, a.left - b.right) < b.height / 8) return null;
 		}
@@ -91,6 +95,7 @@
 		while (to.parentNode !== above) to = to.parentNode;
 		return to;
 	};
+	const begins = /^[^\s.,;:!?)\]}、。，；：！？）】」』]|^[^\s\p{L}\p{N}]+[\p{L}\p{N}]/u; // something, and is no full stop
 	const spaces = (doc) => {
 		const places = [], all = doc.createTreeWalker(doc.body ?? doc.documentElement, 5);
 		let last = null, left = ask.texts;
@@ -100,7 +105,7 @@
 				continue;
 			}
 			if (!n.data) continue;
-			const to = last && /^\S/.test(n.data) && !n.parentElement.closest("pre, textarea, script, style, svg, math") ? (left--, beside(last, n)) : null;
+			const to = last && begins.test(n.data) && !n.parentElement.closest("pre, textarea, script, style, svg, math") ? (left--, beside(last, n)) : null;
 			if (to) places.push(to);
 			last = /\S$/.test(n.data) ? n : null;
 		}

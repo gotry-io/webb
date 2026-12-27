@@ -316,7 +316,7 @@ What a script puts into a text area, such as the example code of a manual, is no
 A page can set two texts apart by its style alone: the items of a row, a number in a badge, an arrow behind a link. In its HTML nothing is between them, and `<span>Endpoint</span><span>28</span>` would be read as "Endpoint28". So what Chromium renders is taken with a space at each place where a reader sees one, and it stands in `raw` as well.
 
 - **Where they can stand apart** is between two texts with only elements for a part of a line between them, such as `span`, `a` and `button`, of which one is laid out as a box of its own or taken out of the line. Any other element, such as `div` or `li`, keeps its text apart by its name.
-- **They do stand apart** when they are in different rows, when the distance between the last character of the one and the first of the other is an eighth of a line's height or more, or when one is not in the line at all: hidden, or placed over the page. A word whose letters are boxes that touch, as an animation makes them, stays one word.
+- **They do stand apart** when they are in different rows, when the distance between the last character of the one and the first of the other is an eighth of a line's height or more, or when one of them is not in the line at all: hidden, or placed over the page. A word whose letters are boxes that touch, as an animation makes them, stays one word, and a full stop stays at the word before it.
 - **Not in code,** drawings and formulas, where a space is a part of what is written.
 - **Bounds:** the first 20,000 such places are looked at.
 
