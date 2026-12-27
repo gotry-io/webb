@@ -344,6 +344,7 @@ func (c *Client) Checks(ctx context.Context, name string) ([]Check, error) {
 // that are kept.
 type Query struct {
 	Monitor string // of all monitors when empty
+	URL     string // of all pages when empty
 	Cursor  string
 	Last    int           // begin with so many, 0 for all
 	Wait    time.Duration // for one to come when there is none
@@ -361,6 +362,9 @@ func (c *Client) Changes(ctx context.Context, q Query) ([]Change, string, error)
 	query := url.Values{}
 	if q.Monitor != "" {
 		query.Set("monitor", q.Monitor)
+	}
+	if q.URL != "" {
+		query.Set("url", q.URL)
 	}
 	if q.Cursor != "" {
 		query.Set("cursor", q.Cursor)

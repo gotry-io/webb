@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/gotry-io/webb/internal/failure"
@@ -559,10 +560,26 @@ func scanChange(row interface{ Scan(...any) error }, more ...any) (*Change, erro
 	return &c, err
 }
 
-// Changes are the changes after a number, in order, of one monitor or, when it is empty,
-// of all: up to so many bytes together but at least one.
-func (s *Store) Changes(ctx context.Context, monitor string, after int64, most int) ([]*Change, error) {
-	return s.changes(ctx, most, "id > ? AND (?2 = '' OR monitor = ?2) ORDER BY id", after, monitor)
+// Changes are the changes after a number, in order, of one monitor and of one page by the
+// ways its address may be written, or of all where these are empty: up to so many bytes
+// together but at least one.
+func (s *Store) Changes(ctx context.Context, monitor string, urls []string, after int64, most int) ([]*Change, error) {
+	where, args := whose(monitor, urls)
+	return s.changes(ctx, most, where+"id > ? ORDER BY id", append(args, after)...)
+}
+
+// whose is the beginning of a condition for the changes of a monitor and a page.
+func whose(monitor string, urls []string) (where string, args []any) {
+	if monitor != "" {
+		where, args = where+"monitor = ? AND ", append(args, monitor)
+	}
+	if len(urls) > 0 {
+		where += "url IN (?" + strings.Repeat(", ?", len(urls)-1) + ") AND "
+		for _, at := range urls {
+			args = append(args, at)
+		}
+	}
+	return where, args
 }
 
 // Newest is the number of the last change there was, 0 when there was none.
@@ -608,8 +625,9 @@ func (s *Store) Latest(ctx context.Context, monitor string, number, most int) (f
 }
 
 // Before is the number after which the newest so many changes follow.
-func (s *Store) Before(ctx context.Context, monitor string, newest int) (after int64, err error) {
-	err = s.reads.QueryRowContext(ctx, "SELECT coalesce(min(id), 1) - 1 FROM (SELECT id FROM changes WHERE ?1 = '' OR monitor = ?1 ORDER BY id DESC LIMIT ?2)", monitor, newest).Scan(&after)
+func (s *Store) Before(ctx context.Context, monitor string, urls []string, newest int) (after int64, err error) {
+	where, args := whose(monitor, urls)
+	err = s.reads.QueryRowContext(ctx, "SELECT coalesce(min(id), 1) - 1 FROM (SELECT id FROM changes WHERE "+where+"true ORDER BY id DESC LIMIT ?)", append(args, newest)...).Scan(&after)
 	return after, err
 }
 

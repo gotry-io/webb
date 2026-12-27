@@ -173,6 +173,7 @@ CREATE TABLE changes (
 CREATE INDEX changes_by_was ON changes (was) WHERE was IS NOT NULL;
 CREATE INDEX changes_by_shows ON changes (shows) WHERE shows IS NOT NULL;
 CREATE INDEX changes_by_monitor ON changes (monitor, id, size);
+CREATE INDEX changes_by_url ON changes (url, id);
 CREATE INDEX changes_to_tell ON changes (monitor, id) WHERE kind <> 'initial' AND held_back = 0;
 
 -- Where a monitor's changes are sent, and how far each destination was told.

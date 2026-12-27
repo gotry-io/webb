@@ -149,6 +149,11 @@ func TestAMonitor(t *testing.T) {
 	if _, body := ask(t, "GET", s.URL+"/v1/changes?last=1", ""); len(list(body, "changes")) != 1 {
 		t.Errorf("the newest change: %v", body)
 	}
+	for query, want := range map[string]int{"url=" + p.URL: 2, "url=" + p.URL + "&last=1": 1, "url=" + p.URL + "&monitor=plans": 2, "url=" + p.URL + "/other": 0, "url=" + p.URL + "&cursor=" + change["id"].(string): 0} {
+		if _, body := ask(t, "GET", s.URL+"/v1/changes?"+query, ""); len(list(body, "changes")) != want {
+			t.Errorf("%s: got %v, want %d changes", query, body, want)
+		}
+	}
 	if _, body := ask(t, "GET", s.URL+"/v1/monitors", ""); len(list(body, "monitors")) != 1 || body["next_cursor"] != nil {
 		t.Errorf("%v", body)
 	}
@@ -447,6 +452,7 @@ func TestWhatMonitorsRefuse(t *testing.T) {
 		"a wait that is too long":  {"GET", "/changes?wait=2m", "", 400, "invalid_request"},
 		"a beginning and a cursor": {"GET", "/changes?cursor=1&last=2", "", 400, "invalid_request"},
 		"the newest none":          {"GET", "/changes?last=0", "", 400, "invalid_request"},
+		"an address that is none":  {"GET", "/changes?url=", "", 400, "invalid_request"},
 	} {
 		if status, body := ask(t, test.method, s.URL+"/v1"+test.path, test.body); status != test.status || why(body)["code"] != test.code {
 			t.Errorf("%s: %d %v", name, status, body)

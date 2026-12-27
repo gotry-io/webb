@@ -172,7 +172,7 @@ func (b *bench) comes(name string) string {
 // that are held back are in brackets.
 func (b *bench) found(name string) string {
 	b.t.Helper()
-	changes, err := b.store.Changes(b.t.Context(), name, b.seen, 1<<20)
+	changes, err := b.store.Changes(b.t.Context(), name, nil, b.seen, 1<<20)
 	if err != nil {
 		b.t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func TestAListedPage(t *testing.T) {
 	b.want("they stand", b.stands("m"), "/a changed, /b same")
 	b.want("afterwards", b.comes("m"), "")
 
-	all, err := b.store.Changes(t.Context(), "m", 0, 1<<20)
+	all, err := b.store.Changes(t.Context(), "m", nil, 0, 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -364,7 +364,7 @@ func TestValuesAndEntries(t *testing.T) {
 
 	last := func(name string) string {
 		t.Helper()
-		all, err := b.store.Changes(t.Context(), name, 0, 1<<20)
+		all, err := b.store.Changes(t.Context(), name, nil, 0, 1<<20)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -412,7 +412,7 @@ func TestAPageNearTheBoundOfItsMainContent(t *testing.T) {
 	b.comes("m")
 	differs := func(path string) string {
 		t.Helper()
-		changes, err := b.store.Changes(t.Context(), "m", 0, 1<<20)
+		changes, err := b.store.Changes(t.Context(), "m", nil, 0, 1<<20)
 		if err != nil {
 			t.Fatal(err)
 		}

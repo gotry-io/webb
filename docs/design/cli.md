@@ -120,7 +120,7 @@ $ webb changes pricing
   + Pro: $25 a month
 ```
 
-`webb changes` shows the newest 20, the last one at the end, of all monitors or of one. A difference is shown up to 4,000 characters, and `--json` gives it whole. Pages of a monitor's first check are counted on one line, since nothing changed on them. Where there is nothing to show, a line on standard error names the command that says how the pages stand: they may never have been read.
+`webb changes` shows the newest 20, the last one at the end, of all monitors or of one, and with `--url` of one page. A difference is shown up to 4,000 characters, and `--json` gives it whole. Pages of a monitor's first check are counted on one line, since nothing changed on them. Where there is nothing to show, a line on standard error names the command that says how the pages stand: they may never have been read.
 
 A monitor with [conditions](monitoring.md#conditions) shows what became of each, and a change that met none is marked as held back:
 
@@ -301,7 +301,7 @@ Options have the API's names, defaults and [meaning](api.md), in the form of the
 - `monitor show`: `--pages`, `--checks`, `--json`; `monitor list`: `--json`.
 - `monitor apply`: `--dry-run`, `--delete-others`.
 - `import changedetection`: none.
-- `changes`: `--last`, `--cursor`, `--follow`, `--screenshots`, `--json`.
+- `changes`: `--url`, `--last`, `--cursor`, `--follow`, `--screenshots`, `--json`.
 - `destination list`: `--json`.
 - all of `monitor`, `changes` and `destination`, and `session set`, `list` and `delete`: `--server`.
 - `serve`: `--listen`, `--data`, `--allow-private`, `--allow-host`, `--browser-pages`, `--model-daily-tokens`; `backup`: `--data`.

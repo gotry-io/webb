@@ -32,6 +32,7 @@ const (
 func showChanges(ctx context.Context, c *call) error {
 	connect := c.server()
 	f := c.flags
+	of := f.String("url", "", "only the changes of the page at this `address`")
 	last := f.Int("last", 20, "begin with the newest, this `number` of them")
 	cursor := f.String("cursor", "", "begin after the change with this `cursor`")
 	follow := f.Bool("follow", false, "go on with those that come, until it is stopped")
@@ -44,7 +45,7 @@ func showChanges(ctx context.Context, c *call) error {
 	if *last < 1 {
 		return usageError{"--last takes a number from 1"}
 	}
-	q := client.Query{Cursor: *cursor}
+	q := client.Query{URL: *of, Cursor: *cursor}
 	if *cursor == "" {
 		q.Last = *last
 	} else if c.given("last") {

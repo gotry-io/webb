@@ -190,7 +190,7 @@ func TestPicturesHaveAMinute(t *testing.T) {
 	seen := b.seen
 	b.show(map[string]string{"/a": "<p>two", "/b": "<p>two", "/c": "<p>two"})
 	b.want("all changed", b.comes("m"), "changed /a, changed /b, changed /c")
-	changes, err := b.store.Changes(t.Context(), "m", seen, 1<<20)
+	changes, err := b.store.Changes(t.Context(), "m", nil, seen, 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +328,7 @@ func TestThePictureOfOneOfSeveral(t *testing.T) {
 	if b.last.Changes == nil || len(b.last.Changes) != 3 {
 		t.Fatalf("told of %+v", b.last.Changes)
 	}
-	changes, err := b.store.Changes(t.Context(), "m", 0, 1<<20)
+	changes, err := b.store.Changes(t.Context(), "m", nil, 0, 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gotry-io/webb/internal/failure"
@@ -341,12 +342,37 @@ func (s *Server) whose(r *http.Request) (string, error) {
 	return name, noMonitor(err)
 }
 
+// written are the ways in which a monitor may have written the address that a request names:
+// as it stands there, whole, and that of a site's start page with its slash and without.
+func written(at string) ([]string, error) {
+	u, err := parse(at)
+	if err != nil {
+		return nil, err
+	}
+	forms := []string{strings.TrimSpace(at), u.String()}
+	switch u.Path {
+	case "":
+		u.Path = "/"
+	case "/":
+		u.Path = ""
+	default:
+		return forms, nil
+	}
+	return append(forms, u.String()), nil
+}
+
 func (s *Server) changes(w http.ResponseWriter, r *http.Request) error {
 	monitor, err := s.whose(r)
 	if err != nil {
 		return err
 	}
 	q := r.URL.Query()
+	var at []string
+	if q.Has("url") {
+		if at, err = written(q.Get("url")); err != nil {
+			return err
+		}
+	}
 	var after int64
 	if text := q.Get("cursor"); text != "" {
 		if after, err = s.place(r.Context(), text); err != nil {
@@ -358,7 +384,7 @@ func (s *Server) changes(w http.ResponseWriter, r *http.Request) error {
 		if err != nil || last < 1 || q.Has("cursor") {
 			return failure.New(failure.InvalidRequest, "last: this is a number of changes to begin with, without a cursor")
 		}
-		if after, err = s.Store.Before(r.Context(), monitor, last); err != nil {
+		if after, err = s.Store.Before(r.Context(), monitor, at, last); err != nil {
 			return err
 		}
 	}
@@ -369,7 +395,7 @@ func (s *Server) changes(w http.ResponseWriter, r *http.Request) error {
 	var found []*store.Change
 	err = s.await(r.Context(), wait, s.Monitors.News(), func() (bool, error) {
 		var err error
-		found, err = s.Store.Changes(r.Context(), monitor, after, maxAnswer)
+		found, err = s.Store.Changes(r.Context(), monitor, at, after, maxAnswer)
 		return len(found) > 0, err
 	})
 	if err != nil {

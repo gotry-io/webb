@@ -331,7 +331,7 @@ The answer to a `PUT` also says its `outcome`: `created`, `changed`, or `unchang
 
 ### Changes
 
-`GET /v1/changes` gives the changes under `changes`, the oldest first, of all monitors or with `?monitor=` of one:
+`GET /v1/changes` gives the changes under `changes`, the oldest first, of all monitors or with `?monitor=` of one, and with `?url=` of one page's address:
 
 ```json
 {

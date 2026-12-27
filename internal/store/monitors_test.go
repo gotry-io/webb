@@ -103,23 +103,23 @@ func TestChanges(t *testing.T) {
 			t.Errorf("%q is %d", name, number)
 		}
 	}
-	all, err := s.Changes(t.Context(), "", 0, 1<<20)
+	all, err := s.Changes(t.Context(), "", nil, 0, 1<<20)
 	if err != nil || len(all) != 3 || all[0].Kind != PageInitial || all[0].After != nil || all[1].Failure.Code != failure.Refused || string(all[2].Difference) != `{"lines":1}` || !all[2].HeldBack || string(all[2].Conditions) != "[]" || string(all[2].Model) != `{"matters":false}` || string(all[2].Screenshot) != `{"places":[]}` || all[1].Screenshot != nil || all[1].HeldBack || all[1].Conditions != nil || all[1].Model != nil {
 		t.Errorf("%+v, %v", all, err)
 	}
-	if some, err := s.Changes(t.Context(), "a", first, 1<<20); err != nil || len(some) != 1 || some[0].ID != last {
+	if some, err := s.Changes(t.Context(), "a", nil, first, 1<<20); err != nil || len(some) != 1 || some[0].ID != last {
 		t.Errorf("those of a after the first: %+v, %v", some, err)
 	}
-	if one, err := s.Changes(t.Context(), "", 0, 1); err != nil || len(one) != 1 {
+	if one, err := s.Changes(t.Context(), "", nil, 0, 1); err != nil || len(one) != 1 {
 		t.Errorf("more than fits: %d, %v", len(one), err)
 	}
 	if told, more, err := s.Latest(t.Context(), "", 9, 1<<20); err != nil || more || len(told) != 1 || told[0].ID != other {
 		t.Errorf("what people are told of: %+v, %t, %v", told, more, err)
 	}
-	if after, err := s.Before(t.Context(), "", 2); err != nil || after != other-1 {
+	if after, err := s.Before(t.Context(), "", nil, 2); err != nil || after != other-1 {
 		t.Errorf("before the newest two: %d, %v", after, err)
 	}
-	if after, err := s.Before(t.Context(), "none", 2); err != nil || after != 0 {
+	if after, err := s.Before(t.Context(), "none", nil, 2); err != nil || after != 0 {
 		t.Errorf("before the newest of none: %d, %v", after, err)
 	}
 	whole, err := s.Change(t.Context(), first)
@@ -278,7 +278,7 @@ func TestAHistoryIsBounded(t *testing.T) {
 			t.Errorf("change %d is not what it was: %+v", i, c)
 		}
 	}
-	if list, err := s.Changes(t.Context(), "a", 0, 1<<20); err != nil || len(list) != 7 || !list[1].Expired || list[4].Expired {
+	if list, err := s.Changes(t.Context(), "a", nil, 0, 1<<20); err != nil || len(list) != 7 || !list[1].Expired || list[4].Expired {
 		t.Errorf("%d changes are listed, %v", len(list), err)
 	}
 	for i := range 7 {
@@ -306,7 +306,7 @@ func TestChecks(t *testing.T) {
 	}
 	site := &Change{URL: "https://example.com/", At: start, Kind: PageFailed, Failure: failure.New(failure.Refused, "no")}
 	check(t, s.EndCheck(t.Context(), m, &Check{Started: start, Ended: start, Failure: site.Failure}, site))
-	if told, err := s.Changes(t.Context(), "a", 0, 1<<20); err != nil || len(told) != 1 || told[0].Kind != PageFailed {
+	if told, err := s.Changes(t.Context(), "a", nil, 0, 1<<20); err != nil || len(told) != 1 || told[0].Kind != PageFailed {
 		t.Errorf("what was found of the site: %+v, %v", told, err)
 	}
 	check(t, s.EndCheck(t.Context(), &Monitor{Name: "gone"}, &Check{Started: start, Ended: start}))

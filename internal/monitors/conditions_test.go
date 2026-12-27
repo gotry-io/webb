@@ -20,7 +20,7 @@ const watched = `"schedule": "every 1h", "notify": ["` + chat + `"], "page": {"f
 // "price falls: $20 → $15, met; price rises: $20 → $15".
 func (b *bench) judged(name string) string {
 	b.t.Helper()
-	all, err := b.store.Changes(b.t.Context(), name, 0, 1<<20)
+	all, err := b.store.Changes(b.t.Context(), name, nil, 0, 1<<20)
 	if err != nil {
 		b.t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestConditionsOnEntries(t *testing.T) {
 	b.want("one of them", b.comes("m"), "changed /a")
 	b.tells()
 	b.want("in these words", b.reads(), "title has '/^Go /'\n+ Go 1.27 at "+b.site+"/Go-1.27\nand 2 other entries that meet no condition")
-	all, _ := b.store.Changes(t.Context(), "m", 0, 1<<20)
+	all, _ := b.store.Changes(t.Context(), "m", nil, 0, 1<<20)
 	if d := string(all[2].Difference); strings.Count(d, `"held_back":true`) != 2 || strings.Index(d, "Go 1.27") > strings.Index(d, "Rust 3") {
 		t.Errorf("a program gets %s", d)
 	}
@@ -176,7 +176,7 @@ func TestEntriesThatComeToMeetACondition(t *testing.T) {
 	b.want("a price falls", b.comes("m"), "changed /a")
 	b.want("it is told", b.tells(), "chat.example: changed /a")
 	b.want("in these words", b.reads(), "price below 9\n~ lamp at "+b.site+"/lamp\nprice: $10 → $5")
-	all, _ := b.store.Changes(t.Context(), "m", 0, 1<<20)
+	all, _ := b.store.Changes(t.Context(), "m", nil, 0, 1<<20)
 	if d := string(all[1].Difference); !strings.Contains(d, `"key":"`+b.site+`/lamp","fields":{`) || !strings.Contains(d, `"op":"changed","before":{"price":"$10"}`) {
 		t.Errorf("a program gets %s", d)
 	}

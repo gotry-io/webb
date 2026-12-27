@@ -102,7 +102,7 @@ func (s *Server) routes() []route {
 		{"POST /v1/monitors/{name}/check", s.checkMonitor, nil},
 		{"POST /v1/monitors/{name}/pause", s.pauseMonitor, nil},
 		{"POST /v1/monitors/{name}/resume", s.resumeMonitor, nil},
-		{"GET /v1/changes", s.changes, []string{"monitor", "cursor", "last", "wait"}},
+		{"GET /v1/changes", s.changes, []string{"monitor", "url", "cursor", "last", "wait"}},
 		{"GET " + feedPath, s.feed, []string{"monitor"}},
 		{"GET /v1/changes/{id}", s.change, nil},
 		{"GET /v1/changes/{id}/original", s.original, nil},

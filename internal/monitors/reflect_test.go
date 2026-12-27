@@ -31,7 +31,7 @@ func thinking(b *bench) *model.Fake {
 // verdicts are what the changes after the last number say a model said, in order.
 func (b *bench) verdicts(after int64) string {
 	b.t.Helper()
-	changes, err := b.store.Changes(b.t.Context(), "m", after, 1<<20)
+	changes, err := b.store.Changes(b.t.Context(), "m", nil, after, 1<<20)
 	if err != nil {
 		b.t.Fatal(err)
 	}

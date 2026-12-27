@@ -905,6 +905,12 @@
             "example": "pricing"
           },
           {
+            "name": "url", "in": "query",
+            "description": "Only the changes of the page at this address",
+            "schema": {"type": "string"},
+            "example": "https://example.com/pricing"
+          },
+          {
             "name": "last", "in": "query",
             "description": "Start with the newest so many changes. It does not go with `cursor`",
             "schema": {"type": "integer", "minimum": 1},
