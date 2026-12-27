@@ -183,8 +183,9 @@ func fenced(text, language string) string {
 	return fence + language + "\n" + text + "\n" + fence
 }
 
-// Parse reads an HTML page and the address its links are relative to. Its links and
-// images have their addresses in full, and its frames hold what the page has of them.
+// Parse reads an HTML page and the address its links are relative to. What was sent in pieces
+// is in its place, its links and images have their addresses in full, and its frames hold what
+// the page has of them.
 func Parse(b *Budget, body []byte, contentType, address string) (*html.Node, *url.URL, error) {
 	if kind := TypeOf(body, contentType); !isHTML(kind) {
 		return nil, nil, failure.New(failure.UnsupportedType, "a response of type %s has no elements to select", failure.Said(kind))
@@ -200,6 +201,9 @@ func Parse(b *Budget, body []byte, contentType, address string) (*html.Node, *ur
 	}
 	doc, nodes, err := parseHTML(b.ctx, body, 0)
 	if err != nil {
+		return nil, nil, err
+	}
+	if err := assemble(b, doc); err != nil {
 		return nil, nil, err
 	}
 	base := baseOf(doc, address)

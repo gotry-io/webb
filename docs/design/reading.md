@@ -40,6 +40,12 @@ When Chromium fails, and the plain answer holds what was asked for, that is give
 
 Some sites hold a request that is not a browser's, without a word, and refuse it after a minute or never. The page's time would be over by then, though the site shows the page to Chromium, which names itself as webb too. So Chromium does not wait for the end of a request that nothing comes of. The request is not given up either: a report that takes a server 20 seconds to make comes to whoever asks, and Chromium does not read what is no page.
 
+### A page that is sent in pieces
+
+React, and what is built on it such as Next.js, can send a page before all of it is ready. What comes later stands hidden at the end, and a script puts it into its place, where "Loading…" was shown until then. In a plain answer the page is thus out of order and seems to be hidden in part. webb puts the pieces into their places itself, by the names React gives them (`S:1` for a piece, `B:1` or `P:1` for its place), before anything else is made of the page. `raw` stays as it was sent.
+
+Of 109 pages of documentation, prices and news, read plainly in December 2026, 12 were sent in this way. Without this, three of them lacked an eighth, a quarter and half of their text, and the `main` of another was empty. With it, six held what Chromium shows to the letter, and four more within 1 %.
+
 ## Requests
 
 - **Identity:** `User-Agent: Mozilla/5.0 (compatible; webb/<version>; +https://github.com/gotry-io/webb)`. In Chromium, `webb/<version>` follows the browser's own, whatever part of the page asks: a frame, a window it opens, a worker. `headers` in the options are sent to the scheme and host the page's address names, and not on to others after a redirect. In Chromium, they go with what the pages of this host ask of it. A page of another host, to which the first one led, asks there as anybody would. A [session](sessions.md#where-it-is-sent) goes to the hosts it names, and no others.
