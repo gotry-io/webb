@@ -119,6 +119,31 @@ func TestScrape(t *testing.T) {
 	}
 }
 
+func TestAddressesInAnAnswer(t *testing.T) {
+	w, c := newWebsite(t), connect(t, here())
+	page := w.URL + "/lamps/"
+	for addresses, want := range map[string]string{
+		"":      "[Small](" + w.URL + "/a) A small lamp",
+		"none":  "Small A small lamp",
+		"links": "[Small](" + w.URL + "/a) A small lamp",
+		"all":   "[Small](" + w.URL + "/a) ![A small lamp](" + w.URL + "/small.png)",
+	} {
+		arguments := object{"url": page}
+		if addresses != "" {
+			arguments["addresses"] = addresses
+		}
+		if text, wrong := c.call("scrape", arguments); wrong || !strings.HasSuffix(quoted(t, text)[0], "\n\n"+want) {
+			t.Errorf("%q: %s\nwant %q", addresses, text, want)
+		}
+	}
+	if text, wrong := c.call("scrape", object{"url": page, "formats": []string{"html"}}); wrong || !strings.Contains(text, `src="`+w.URL+`/small.png"`) {
+		t.Errorf("the HTML has all addresses: %s", text)
+	}
+	if text, wrong := c.call("crawl", object{"url": page, "limit": 1}); wrong || !strings.HasSuffix(quoted(t, text)[0], "/a) A small lamp") {
+		t.Errorf("a crawl: %s", text)
+	}
+}
+
 func TestAPageCannotEndItsOwnWords(t *testing.T) {
 	w, c := newWebsite(t), connect(t, here())
 	seen := map[string]bool{}
@@ -368,7 +393,7 @@ func TestWrongArguments(t *testing.T) {
 		"none":                {"scrape", `{}`, "url: "},
 		"no arguments at all": {"scrape", ``, "url: "},
 		"a list":              {"scrape", `[1]`, "not a JSON object"},
-		"an unknown option":   {"scrape", `{"url":"example.com","headers":{"Cookie":"secret"}}`, `no option "headers"; scrape has url, formats, content, include, exclude, wait_for, pdf_pages, part`},
+		"an unknown option":   {"scrape", `{"url":"example.com","headers":{"Cookie":"secret"}}`, `no option "headers"; scrape has url, formats, content, include, exclude, addresses, wait_for, pdf_pages, part`},
 		"a wrong type":        {"scrape", `{"url":"example.com","include":"main"}`, "include: this option takes a list"},
 		"a wrong value":       {"scrape", `{"url":"example.com","formats":["pdf"]}`, `no format "pdf"`},
 		"no address":          {"scrape", `{"url":"ftp://example.com"}`, "not an http or https address"},

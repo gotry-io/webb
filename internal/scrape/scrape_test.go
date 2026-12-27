@@ -838,6 +838,18 @@ func TestLinesAreChosen(t *testing.T) {
 	}
 }
 
+func TestAddresses(t *testing.T) {
+	s := origin(t)
+	page, err := read(t, nil, s.URL+"/page", func(o *Options) {
+		o.Formats, o.Addresses = []string{Markdown, HTML, Links}, NoAddresses
+	})
+	if err != nil || page.Markdown != "# Title\n\nX" {
+		t.Errorf("%q, %v", page.Markdown, err)
+	} else if !strings.Contains(page.HTML, s.URL+"/x") || len(page.Links) != 1 {
+		t.Errorf("more than the Markdown is without them: %s, %v", page.HTML, page.Links)
+	}
+}
+
 func options(text string) (Options, error) {
 	o := Defaults()
 	err := wire.Read([]byte(text), &o)
@@ -850,7 +862,7 @@ func options(text string) (Options, error) {
 func TestOptions(t *testing.T) {
 	o, err := options(`{"formats": ["markdown", "screenshot"], "full_page": true, "viewport": {"width": 800, "height": 600}, "content": "all",
 		"include": ["main"], "exclude": [".ad"], "include_lines": ["a"], "exclude_lines": ["/b/i"], "wait_for": "#content", "wait": "1.5s", "mobile": true, "headers": {"X-A": "1"}, "timeout": "30s",
-		"languages": ["de"], "insecure": true, "inline_images": true, "pdf_pages": "3-7", "browser": "always"}`)
+		"languages": ["de"], "insecure": true, "inline_images": true, "addresses": "all", "pdf_pages": "3-7", "browser": "always"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -858,7 +870,7 @@ func TestOptions(t *testing.T) {
 		!o.Mobile || o.Headers["X-A"] != "1" || o.Timeout != 30*time.Second || o.Languages[0] != "de" || !o.Insecure || !o.InlineImages || o.PDFPages != "3-7" || o.Browser != Always {
 		t.Errorf("%+v", o)
 	}
-	if o, err := options(`{}`); err != nil || o.Formats[0] != Markdown || o.Content != Main || o.Timeout != time.Minute || o.Browser != Auto {
+	if o, err := options(`{}`); err != nil || o.Formats[0] != Markdown || o.Content != Main || o.Addresses != AllAddresses || o.Timeout != time.Minute || o.Browser != Auto {
 		t.Errorf("the defaults: %+v, %v", o, err)
 	}
 	if o, err := options(`{"entries": {}}`); err != nil || o.Formats != nil {
@@ -873,6 +885,9 @@ func TestOptions(t *testing.T) {
 	}
 	if _, err := options(`{"ask": "The price", "formats": ["links"], "exclude_lines": ["Sponsored"]}`); err != nil {
 		t.Errorf("lines of what a model is given: %v", err)
+	}
+	if _, err := options(`{"ask": "The price", "addresses": "none"}`); err != nil {
+		t.Errorf("the addresses of what a model is given: %v", err)
 	}
 	if o, err := options(`{"summary": true, "formats": ["links"], "fields": {"a": "h1"}, "ask": {"prompt": "The price", "schema": {"type": "object"}}}`); err != nil || strings.Join(o.Formats, " ") != Links {
 		t.Errorf("a model beside all else: %+v, %v", o, err)
@@ -896,6 +911,10 @@ func TestOptions(t *testing.T) {
 		`{"include_lines": ["a"], "product": true}`:                   "include_lines",
 		`{"exclude_lines": ["a"], "formats": ["html", "screenshot"]}`: "include_lines and exclude_lines: these are lines of the markdown",
 		`{"exclude_lines": ["/a"], "include_lines": ["/(/"]}`:         `include_lines: "/(/": `,
+		`{"addresses": "images"}`:                                     `addresses: "images" is not all, links or none`,
+		`{"addresses": "none", "entries": {}}`:                        "addresses",
+		`{"addresses": "none", "formats": ["html"]}`:                  "addresses: these are those of the markdown",
+		`{"addresses": "links", "inline_images": true}`:               "inline_images",
 		`{"formats": ["pdf"]}`:                                        `"pdf"`,
 		`{"formats": []}`:                                             "formats",
 		`{"content": "page"}`:                                         "content",

@@ -34,6 +34,9 @@ type Selection struct {
 	Lines   bool // JSON is given in lines, for a comparison
 	Files   bool // a file that is none of a page's types is described
 
+	Unlinked   bool // the Markdown says what links say, and not where they lead
+	Unpictured bool // and what images show, and not where they are
+
 	Banners bool      // a consent banner belongs to the page
 	Banner  *Selector // one that another reading of the page had, nil for none
 }
@@ -258,7 +261,7 @@ func ofHTML(ctx context.Context, body []byte, contentType, address string, s Sel
 	if c.HTML, err = render(b, roots); err != nil {
 		return nil, err
 	}
-	if c.Markdown, err = markdown(b, doc, roots, keepImages); err != nil {
+	if c.Markdown, err = markdown(b, doc, roots, s, keepImages); err != nil {
 		return nil, err
 	}
 	return c, nil

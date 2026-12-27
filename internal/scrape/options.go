@@ -54,6 +54,13 @@ const (
 	All  = "all"
 )
 
+// Which addresses the Markdown has. What links and images say is in it in any case.
+const (
+	AllAddresses   = "all"
+	LinksAddresses = "links" // and none of images
+	NoAddresses    = "none"
+)
+
 // The limits of the options.
 const (
 	defaultTimeout = time.Minute
@@ -86,6 +93,7 @@ type Options struct {
 	Mobile       bool              `json:"mobile"`
 	Viewport     *Viewport         `json:"viewport"`
 	FullPage     bool              `json:"full_page"`
+	Addresses    string            `json:"addresses"`
 	InlineImages bool              `json:"inline_images"`
 	Banners      bool              `json:"consent_banners"` // they belong to the page
 	PDFPages     string            `json:"pdf_pages"`       // all when empty
@@ -120,7 +128,7 @@ type Options struct {
 
 // Defaults are the options of a request that names none.
 func Defaults() Options {
-	return Options{Content: Main, Browser: Auto, Timeout: defaultTimeout}
+	return Options{Content: Main, Addresses: AllAddresses, Browser: Auto, Timeout: defaultTimeout}
 }
 
 // Asking are the options that say how a site is asked for a page, and what a picture of it
@@ -184,8 +192,8 @@ func (o *Options) Compile() error {
 	case o.Asks() && o.Formats == nil: // a model is given the Markdown, whatever else there is
 	case o.Formats == nil && o.extraction == nil:
 		o.Formats = []string{Markdown}
-	case o.Formats == nil && (o.Content != Main || len(o.Include)+len(o.Exclude)+len(o.IncludeLines)+len(o.ExcludeLines) > 0 || o.InlineImages):
-		return invalid("content, include, exclude, include_lines, exclude_lines and inline_images: these are for formats, and none is named; product, fields and entries look at the whole page")
+	case o.Formats == nil && (o.Content != Main || len(o.Include)+len(o.Exclude)+len(o.IncludeLines)+len(o.ExcludeLines) > 0 || o.Addresses != AllAddresses || o.InlineImages):
+		return invalid("content, include, exclude, include_lines, exclude_lines, addresses and inline_images: these are for formats, and none is named; product, fields and entries look at the whole page")
 	case o.Formats != nil && len(o.Formats) == 0:
 		return invalid("formats: name at least one of %s", strings.Join(formats, ", "))
 	}
@@ -196,6 +204,18 @@ func (o *Options) Compile() error {
 	}
 	if o.Content != Main && o.Content != All {
 		return invalid("content: %q is not main or all", o.Content)
+	}
+	switch o.Addresses {
+	case AllAddresses:
+	case LinksAddresses, NoAddresses:
+		switch {
+		case o.InlineImages:
+			return invalid("inline_images: this keeps what images hold in place of an address, and addresses: %s leaves both out", o.Addresses)
+		case !o.wants(Markdown) && !o.Asks():
+			return invalid("addresses: these are those of the markdown, which formats does not name")
+		}
+	default:
+		return invalid("addresses: %q is not all, links or none", o.Addresses)
 	}
 	if o.Timeout < minTimeout || o.Timeout > maxTimeout {
 		return invalid("timeout: %s is not between %s and %s", wire.Duration(o.Timeout), wire.Duration(minTimeout), wire.Duration(maxTimeout))
@@ -248,6 +268,7 @@ func (o *Options) Compile() error {
 	if o.selection, err = content.Select(o.Content == Main, o.Include, o.Exclude); err != nil {
 		return err
 	}
+	o.selection.Unlinked, o.selection.Unpictured = o.Addresses == NoAddresses, o.Addresses != AllAddresses
 	if o.choice, err = content.ChooseLines(o.IncludeLines, o.ExcludeLines); err != nil {
 		return err
 	}

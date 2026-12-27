@@ -19,7 +19,7 @@ import (
 )
 
 // markdown writes elements of a page as Markdown. It changes the page.
-func markdown(b *Budget, doc *html.Node, roots []*html.Node, keepImages bool) (string, error) {
+func markdown(b *Budget, doc *html.Node, roots []*html.Node, s Selection, keepImages bool) (string, error) {
 	readyCode(b, doc)
 	readyFormulas(b, doc)
 	dropIcons(doc)
@@ -33,7 +33,7 @@ func markdown(b *Budget, doc *html.Node, roots []*html.Node, keepImages bool) (s
 	var parts []string
 	for _, root := range roots {
 		if !keepImages {
-			embedded(root)
+			inWords(root, s.Unlinked, s.Unpictured)
 		}
 		if readyTables(b, root); b.Err() != nil {
 			return "", b.Err()
@@ -326,18 +326,22 @@ func joinTexts(root *html.Node) {
 	}
 }
 
-// embedded writes each image that is held in the page itself as what it says it shows:
-// its data is long and means nothing in a text.
-func embedded(root *html.Node) {
-	var images []*html.Node
+// inWords writes images and links as what they say, without their addresses: each image
+// that is held in the page itself, whose data is long and means nothing in a text, and all
+// of them when asked.
+func inWords(root *html.Node, links, images bool) {
+	var found []*html.Node
 	for n := range root.Descendants() {
-		if n.DataAtom == atom.Img && strings.HasPrefix(attribute(n, "src"), "data:") {
-			images = append(images, n)
+		switch {
+		case n.DataAtom == atom.Img && (images || strings.HasPrefix(attribute(n, "src"), "data:")):
+			found = append(found, n)
+		case n.DataAtom == atom.A && links:
+			n.Attr = nil
 		}
 	}
-	for _, n := range images {
+	for _, n := range found {
 		if alt := strings.TrimSpace(attribute(n, "alt")); alt != "" {
-			n.Parent.InsertBefore(&html.Node{Type: html.TextNode, Data: alt}, n)
+			n.Parent.InsertBefore(&html.Node{Type: html.TextNode, Data: " " + alt + " "}, n)
 		}
 		n.Parent.RemoveChild(n)
 	}

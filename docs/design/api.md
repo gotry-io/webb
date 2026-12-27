@@ -141,6 +141,7 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
 | `viewport` | | The size of Chromium's window, as in `{"width": 1280, "height": 800}` |
 | `full_page` | `false` | Take the [screenshot](screenshots.md#taking-one) of the whole page, up to 20,000 pixels high, and not of the window |
 | `consent_banners` | `false` | Read the page with its [consent banner](consent.md), which is left out of it otherwise |
+| `addresses` | `"all"` | Which [addresses the Markdown has](reading.md#addresses-in-the-markdown): `"all"`, `"links"` for those of links and none of images, or `"none"`. What links and images say stays |
 | `inline_images` | `false` | Keep in the Markdown the images whose data the page itself holds |
 | `pdf_pages` | all | Read only these [pages](documents.md#its-pages) of a PDF, counted from 1: `"12"`, `"3-12"`, or `"300-"` for all from one on |
 | `body` | | What to send with the request, which it makes [a POST](reading.md#forms-and-search-apis): a form's fields, as in `q=lamp&sort=price`, or JSON. Only for what may be sent again and again, such as a search, and never an order or a message: a monitor sends it with every check |

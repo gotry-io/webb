@@ -230,6 +230,42 @@ The Markdown says what a reader of the page sees, as a person would write it dow
 
 Formulas are written with dollar signs because GitHub, notebooks and most programs that show Markdown read them so, and language models write them so.
 
+### Addresses in the Markdown
+
+Of what a page's Markdown costs a language model, more than a third is addresses in the middle: where links lead, and where images are. `addresses` says which of them the Markdown has. **Every word stays.** What a link says and what an image shows, by its `alt`, stand in the text without the address:
+
+| `addresses` | A link | An image |
+|---|---|---|
+| `"all"`, the default | `[Pricing](https://example.com/pricing)` | `![A lamp](https://example.com/lamp.png)` |
+| `"links"` | `[Pricing](https://example.com/pricing)` | A lamp |
+| `"none"` | Pricing | A lamp |
+
+- **`"links"` is for a reader that cannot look at a picture,** and goes on from page to page. It is what [assistants get](mcp.md#tools) unless they ask for something else.
+- **`"none"` is for a text that is read once:** a question to a [model](language-models.md#a-page-once), a summary, a search index. With `formats` of `markdown` and `links`, each address is given once, beside the text.
+- **It is for the Markdown that webb writes,** as `inline_images` is. The `html`, the `links`, [values](extraction.md) and what a crawl follows are as they would be without. A response that is Markdown or plain text by itself is given as it is.
+- **An image that is a link** and has no word about it leaves nothing in the Markdown. Neither does one whose data the page itself holds, which is why `inline_images` stands with `"all"` only.
+- **In a monitor** an address that changes under the same words is then no change: a picture that is served from another place each time, or a link with a number that counts.
+
+What they cost, measured on 33 pages in December 2026: news, manuals, shops, articles, lists, forums and code, their Markdown counted in tokens (`o200k_base`):
+
+| Without | Median | Mean | Most |
+|---|---|---|---|
+| Any address (`"none"`) | 41% | 43% | 77%, a list in an encyclopedia |
+| The addresses of images (`"links"`) | 1% | 8% | 53%, a company's front page |
+| Links and images with their words | 42% | 45% | |
+| The part of an address that names its own site | 6% | 8% | |
+| Links to places in the same page | 0% | 3% | 25% |
+| The titles of links | 0% | 2% | |
+
+Prose has the least: 10 to 30% in most manuals and articles. Lists have the most, 67 to 77%.
+
+- **The words stay, since they are the text.** Without links and images as a whole a sentence loses its nouns, and a list of links all it says, for a saving of one or two parts in a hundred more.
+- **One option with three values, and not one for links and one for images.** Nobody needs images without links: whoever can look at an image can follow a link.
+- **No format of its own.** It would have to be named wherever `markdown` is: by lines, by monitors, by a model's question. As an option it holds for each of them.
+- **Not done, for what it would save:** addresses without their site, which nobody could follow once the text is taken elsewhere; addresses as notes at the end, which cost as much; leaving out links within the page.
+
+[Firecrawl](https://docs.firecrawl.dev/api-reference/endpoint/scrape) has `includeLinks` and `includeImages`, both on. [Jina Reader](https://github.com/jina-ai/reader) has a header for each, `X-Retain-Links` and `X-Retain-Images`, with values that keep the text only, and one that lists the links at the end; it too keeps all of them by default.
+
 ### Text areas
 
 What a script puts into a text area, such as the example code of a manual, is not in the page's HTML. Neither is what a person types. So webb takes from Chromium what each one shows, and it stands in `raw` as well.

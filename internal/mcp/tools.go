@@ -100,6 +100,7 @@ var pageTools = []tool{
 		[2]string{"content", `{"type":"string","enum":["main","all"],"default":"main","description":"The page's main content, or all of it with header, navigation and footer"}`},
 		[2]string{"include", `{"type":"array","items":{"type":"string"},"description":"CSS selectors of the only elements to take"}`},
 		[2]string{"exclude", `{"type":"array","items":{"type":"string"},"description":"CSS selectors of elements to leave out"}`},
+		[2]string{"addresses", `{"type":"string","enum":["links","none","all"],"default":"links","description":"Which addresses the Markdown has: those of links; none, which makes most pages a third shorter, when only the text matters; or all, those of images too"}`},
 		[2]string{"wait_for", `{"type":"string","description":"Wait for an element that matches this CSS selector, on a page that loads its content late"}`},
 		[2]string{"pdf_pages", `{"type":"string","description":"Only these pages of a PDF: one as 12, some as 3-12, or all from one on as 300-","examples":["12","3-12","300-"]}`},
 		[2]string{"part", part},
@@ -238,19 +239,26 @@ func words(d *scrape.Document) string {
 func scrapePage(ctx context.Context, c *call) ([]block, error) {
 	o := scrape.Defaults()
 	q := struct {
-		URL     string   `json:"url"`
-		Formats []string `json:"formats"`
-		Content string   `json:"content"`
-		Include []string `json:"include"`
-		Exclude []string `json:"exclude"`
-		WaitFor string   `json:"wait_for"`
-		Pages   string   `json:"pdf_pages"`
-		Part    string   `json:"part"`
+		URL       string   `json:"url"`
+		Formats   []string `json:"formats"`
+		Content   string   `json:"content"`
+		Include   []string `json:"include"`
+		Exclude   []string `json:"exclude"`
+		Addresses string   `json:"addresses"`
+		WaitFor   string   `json:"wait_for"`
+		Pages     string   `json:"pdf_pages"`
+		Part      string   `json:"part"`
 	}{Formats: []string{scrape.Markdown}, Content: o.Content}
 	if err := c.read(&q); err != nil {
 		return nil, err
 	}
 	o.Formats, o.Content, o.Include, o.Exclude, o.WaitFor, o.PDFPages, o.Timeout = q.Formats, q.Content, q.Include, q.Exclude, q.WaitFor, q.Pages, timeout
+	switch {
+	case q.Addresses != "":
+		o.Addresses = q.Addresses
+	case slices.Contains(o.Formats, scrape.Markdown):
+		o.Addresses = scrape.LinksAddresses
+	}
 	if err := o.Compile(); err != nil {
 		return nil, err
 	}
@@ -377,6 +385,7 @@ func crawlSite(ctx context.Context, c *call) ([]block, error) {
 		return nil, err
 	}
 	o.Limit, o.Scope, o.IncludePaths, o.ExcludePaths, o.MaxDepth = q.Limit, q.Scope, q.IncludePaths, q.ExcludePaths, q.MaxDepth
+	o.Page.Addresses = scrape.LinksAddresses
 	if err := o.Compile(); err != nil {
 		return nil, err
 	}

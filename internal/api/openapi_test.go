@@ -295,6 +295,7 @@ func equal(a, b jsontext.Value) bool {
 var sets = map[string][][2]string{
 	"PageOptions.formats[]": {{"../scrape", "Markdown"}},
 	"PageOptions.content":   {{"../scrape", "Main"}},
+	"PageOptions.addresses": {{"../scrape", "AllAddresses"}},
 	"PageOptions.browser":   {{"../scrape", "Auto"}},
 	"PageOptions.method":    {{"../scrape", "Get"}},
 	"SiteOptions.scope":     {{"../site", "ScopePath"}},

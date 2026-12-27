@@ -1763,6 +1763,12 @@
             "default": false,
             "description": "Read the page with its [consent banner](https://github.com/gotry-io/webb/blob/main/docs/design/consent.md), which is left out of it otherwise"
           },
+          "addresses": {
+            "type": "string",
+            "enum": ["all", "links", "none"],
+            "default": "all",
+            "description": "Which [addresses the Markdown has](https://github.com/gotry-io/webb/blob/main/docs/design/reading.md#addresses-in-the-markdown): `\"all\"`, `\"links\"` for those of links and none of images, or `\"none\"`. What links and images say stays"
+          },
           "inline_images": {
             "type": "boolean",
             "default": false,
