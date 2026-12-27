@@ -200,7 +200,15 @@ This was chosen by a recording of 115 pages of documentation, prices, shops and 
 
 A [monitor](monitoring.md) waits by the same rule, though it compares a page with itself. Of 92 pages of prices, news, projects and shops that it watched, each read three times by each rule in turns, 18 differed from themselves by this one, and 19 by the one that waits for every request. No page showed the same three times by each of them and yet something else by the other. What differed was the sites' own: rankings, clocks, and versions of a page that take turns.
 
-Quiet for 200 or 300 ms in place of 500 lost text on three pages. A text that stood still for 3 seconds went on after it on others.
+Quiet for 200 or 300 ms in place of 500 lost text on three pages.
+
+A page is waited for longer than its text needs: in 264 recordings of 252 pages by 1.2 seconds (median), and by over 4 for one in ten. Such a page asks for one thing after the other that shows nothing, each from another host: settings for consent, experiments, measuring, a video player. Nothing in a request tells it from one that brings the content, and these rules were tried and left out:
+
+| A page is also taken | Mean of 3.7 s becomes | What it loses |
+|---|---|---|
+| once its text stood still for 4 seconds, whatever it asks for | 3.5 s | all prices of a page whose scripts put it in the place of another one, on which nothing had changed for 7 seconds |
+| once its text stood still for 7 seconds | 3.7 s | nothing |
+| without data from other sites, once its text stood still for 2 seconds | 3.5 s | all results of a search for packages, and the whole description of an API: each came from another company's service, 3 seconds after the page's frame |
 
 What comparable tools do, by their documentation in December 2026: Playwright has the 500 ms without any request too, as `networkidle`, and discourages it: whoever tests a page is to wait for what it should hold. A reader does not know that. Crawl4AI takes a page when its document is complete, and Firecrawl after a time of its own choosing; whoever misses something names a selector or a time to wait. Jina Reader waits, when asked for content, until what affects it has come and half a second was quiet.
 
