@@ -25,7 +25,7 @@ What a browser keeps so that a site knows its visitor again, and the hosts it is
 }
 ```
 
-- **`hosts`** are those the user named, each with its scheme, and its port when that is not the scheme's own. `https` is understood when there is none.
+- **`hosts`** are those the user named, each with its scheme, and its port when that is not the scheme's own. Without one it is [understood](api.md#reading-a-page) as in any address.
 - **`cookies`** and **`origins`** are written as [Playwright](https://playwright.dev/docs/auth) writes them. A cookie whose `expires` is `-1` has no end. One whose `domain` begins with a dot is for the hosts below it too, of which only those in `hosts` get it.
 - What is for none of the hosts is not kept, nor is what has expired. A session that then holds nothing is refused.
 - 1 to 20 hosts, and 4 MB in all.

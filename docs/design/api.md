@@ -126,7 +126,7 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
 
 | Option | Default | Meaning |
 |---|---|---|
-| `url` | | The page's address. `https` is understood when it names no scheme |
+| `url` | | The page's address. Without a scheme it is taken for one with `https`, or with `http` when its host is an IP address or a name of a private network such as `localhost`, as browsers do |
 | `formats` | `["markdown"]`, or none beside `product`, `fields`, `entries`, `ask` and `summary` | What to give of the page: `markdown`, `html`, `raw`, `links`, `screenshot` ([formats](reading.md#formats)) |
 | `product` | `false` | Take the name, price, currency and availability of [the page's product](products.md), as shops say them for machines |
 | `fields` | | Values to take from the page, each a name with [its rule](extraction.md#fields): `{"price": ".price", "buy": "a.buy@href", "version": "h1 /v([\\d.]+)/"}` |

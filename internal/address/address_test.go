@@ -23,6 +23,13 @@ func TestParse(t *testing.T) {
 		"https://example.com/?a=b c%20&d='<\"e\">'+/?:@":  "https://example.com/?a=b%20c%20&d=%27%3C%22e%22%3E%27+/?:@",
 		"http://[2606:2800:220:1::1]:80/":                 "http://[2606:2800:220:1::1]/",
 		"http://[2606:2800:220:1::1]:8080/":               "http://[2606:2800:220:1::1]:8080/",
+		"example.com/?to=http://example.org":              "https://example.com/?to=http://example.org",
+		"localhost:3000/a":                                "http://localhost:3000/a",
+		"127.0.0.1:80":                                    "http://127.0.0.1",
+		"[::1]:3000":                                      "http://[::1]:3000",
+		"nas":                                             "http://nas",
+		"NAS.local.:8080":                                 "http://nas.local:8080",
+		"https://localhost:3000":                          "https://localhost:3000",
 	} {
 		u, err := Parse(raw)
 		if err != nil {

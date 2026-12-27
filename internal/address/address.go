@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -50,6 +51,11 @@ var carriers = map[netip.Prefix]int{
 
 // privateNames end the names only a private network resolves.
 var privateNames = []string{".localhost", ".local", ".internal", ".home.arpa"}
+
+// isPrivateName reports whether only a private network resolves a host's name.
+func isPrivateName(host string) bool {
+	return !strings.Contains(host, ".") || slices.ContainsFunc(privateNames, func(s string) bool { return strings.HasSuffix(host, s) })
+}
 
 func prefixes(texts ...string) []netip.Prefix {
 	out := make([]netip.Prefix, len(texts))
@@ -143,11 +149,16 @@ func isInside(a netip.Addr) bool {
 	return !madeUp.Contains(a.Unmap()) && !(&Guard{}).reaches("", a) && (&Guard{Private: true}).reaches("", a)
 }
 
-// Parse reads an address as a person or a program writes it: https is understood when
-// there is no scheme. It comes back in the one form that requests name it by.
+// schemed is an address that names its scheme.
+var schemed = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
+
+// Parse reads an address as a person or a program writes it. Without a scheme it is taken
+// for one as browsers take it: https, and http where hardly anybody has a certificate. It
+// comes back in the one form that requests name it by.
 func Parse(raw string) (*url.URL, error) {
 	text := strings.TrimSpace(raw)
-	if !strings.Contains(text, "://") {
+	bare := !schemed.MatchString(text)
+	if bare {
 		text = "https://" + text
 	}
 	u, err := url.Parse(text)
@@ -163,6 +174,9 @@ func Parse(raw string) (*url.URL, error) {
 	host, err := ascii(u.Hostname())
 	if err != nil {
 		return nil, failure.New(failure.InvalidRequest, "%q is not a host's name", failure.Said(u.Hostname()))
+	}
+	if _, err := netip.ParseAddr(host); bare && (err == nil || isPrivateName(host)) {
+		u.Scheme = "http"
 	}
 	setHost(u, host)
 	u.RawQuery = query(u.RawQuery)
@@ -225,13 +239,12 @@ func (g *Guard) Check(u *url.URL) error {
 	if g.Private || g.named(host) {
 		return nil
 	}
-	dot := strings.LastIndexByte(host, '.')
-	if dot < 0 || slices.ContainsFunc(privateNames, func(s string) bool { return strings.HasSuffix(host, s) }) {
+	if isPrivateName(host) {
 		return g.refuse(host, "is a private network's name")
 	}
 	// A resolver may take a name that ends in a number, such as 127.1 or 0x7f000001, for
 	// an address.
-	if last := host[dot+1:]; last == "" || (last[0] >= '0' && last[0] <= '9') {
+	if last := host[strings.LastIndexByte(host, '.')+1:]; last == "" || (last[0] >= '0' && last[0] <= '9') {
 		return g.refuse(host, "is not a public host's name")
 	}
 	return nil

@@ -1980,7 +1980,7 @@
             "properties": {
               "url": {
                 "type": "string",
-                "description": "The page's address. `https` is understood when it names no scheme",
+                "description": "The page's address. Without a scheme it is taken for one with `https`, or with `http` when its host is an IP address or a name of a private network such as `localhost`, as browsers do",
                 "examples": ["https://example.com/pricing"]
               }
             },
@@ -2771,7 +2771,7 @@
             "items": {"type": "string"},
             "minItems": 1,
             "maxItems": 20,
-            "description": "The hosts it is sent to, and [no others](https://github.com/gotry-io/webb/blob/main/docs/design/sessions.md#where-it-is-sent): each with its scheme, and its port when that is not the scheme's own. `https` is understood when there is none",
+            "description": "The hosts it is sent to, and [no others](https://github.com/gotry-io/webb/blob/main/docs/design/sessions.md#where-it-is-sent): each with its scheme, and its port when that is not the scheme's own. Without a scheme it is taken as the `url` of a page is",
             "examples": [["https://app.example.com"]]
           },
           "cookies": {"type": "array", "items": {"$ref": "#/components/schemas/Cookie"}, "description": "What the sites have set"},
