@@ -545,7 +545,7 @@ What webb makes of a page holds only characters a text needs: the Markdown, the 
 | The other control characters: U+0000 to U+001F, U+007F to U+009F | are dropped. In an address they are written as `%1B`, and it leads where it led. So is all that has no place in one, as browsers write it |
 | Overrides of the direction: U+202D, U+202E | are dropped. They show a text in another order than it has, so that `gnp.exe` is read as `exe.png` |
 | Marks, embeddings and isolates of the direction | stay. Texts in Arabic and Hebrew need them beside numbers and Latin words, and each letter keeps its own direction |
-| Soft hyphens, joiners, spaces of no width | stay. Many scripts and emoji are written with them. A [monitor](monitoring.md) compares without them |
+| Soft hyphens, joiners, spaces of no width | stay. Many scripts and emoji are written with them. A [monitor](monitoring.md) compares without them, and a [value](extraction.md#fields) does not end with one |
 | Any of those above in the name of an element or an attribute | become U+FFFD. Without one, a name that means nothing could be another, such as `script` |
 | Bytes that are no text in the page's encoding | become U+FFFD |
 

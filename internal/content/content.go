@@ -427,7 +427,20 @@ func setAttribute(n *html.Node, key, value string) {
 // TextOf is an element's text on one line, without that of the elements in it a reader
 // sees nothing of. What follows the element, where it is given, is read on with it.
 func TextOf(n *html.Node, following ...*html.Node) string {
-	return textOf(n, math.MaxInt, following...)
+	return trimWords(textOf(n, math.MaxInt, following...))
+}
+
+// trimWords is a text without the characters that take no place and stand at an end of a word:
+// a heading's link to itself often has such a one for its text. Within a word they stay.
+func trimWords(text string) string {
+	if !strings.ContainsFunc(text, takesNoPlace) {
+		return text
+	}
+	words := strings.Fields(text)
+	for i, word := range words {
+		words[i] = strings.TrimFunc(word, takesNoPlace)
+	}
+	return strings.Join(slices.DeleteFunc(words, func(word string) bool { return word == "" }), " ")
 }
 
 // textOf is the beginning of that text when it is longer than most bytes: all that takes

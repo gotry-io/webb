@@ -183,7 +183,12 @@ func withoutBlanks(text []byte) []byte {
 
 // isBlank reports whether nothing is seen of a character: a space, or one that takes no place.
 func isBlank(r rune) bool {
-	return unicode.IsSpace(r) || strings.ContainsRune("\u00ad\u200b\u2060\ufeff", r)
+	return unicode.IsSpace(r) || takesNoPlace(r)
+}
+
+// takesNoPlace reports whether a character only says where a line may break or may not.
+func takesNoPlace(r rune) bool {
+	return r == '\u00ad' || r == '\u200b' || r == '\u2060' || r == '\ufeff'
 }
 
 // writeLines writes a text with something before its first line, before each of the others, and

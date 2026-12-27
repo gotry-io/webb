@@ -97,6 +97,15 @@ func TestFields(t *testing.T) {
 	}
 }
 
+// The link of a heading to itself often has a space of no width for its text.
+func TestAValueEndsWhereWhatIsSeenOfItEnds(t *testing.T) {
+	const page = "<h2>Version 2<a href='#v2'>\u200b</a></h2><p>\ufeffa \u200b b\u200bc co\u00adop\u00ad\u2060</p><i>\u200b</i><b>\u200c👩\u200d💻\u200e</b>"
+	gives(t, "the end of a text", `{"fields": {"a": "h2", "b": "h2 /\\d$/"}}`, page, htmlDoc, `{"fields":{"a":"Version 2","b":"2"}}`)
+	gives(t, "the ends of its words", `{"fields": {"a": "p"}}`, page, htmlDoc, `{"fields":{"a":"a b`+"\u200bc co\u00adop"+`"}}`)
+	gives(t, "characters that change what is seen", `{"fields": {"a": "b"}}`, page, htmlDoc, `{"fields":{"a":"`+"\u200c👩\u200d💻\u200e"+`"}}`)
+	refuses(t, "a text of nothing else", `{"fields": {"a": "h2", "b": {"selector": "i", "required": true}}}`, page, htmlDoc, failure.Empty, "b is required and matched nothing")
+}
+
 func TestAnAddressIsFoundAsThePageWritesItAndInFull(t *testing.T) {
 	const page = `<base href="/shop/"><a href="/blog/one">One</a><a href="two">Two</a><a href="https://example.com/blog/three">Three</a>
 		<iframe srcdoc="<base href='/framed/'><img alt=x src='four.png'>"></iframe>`

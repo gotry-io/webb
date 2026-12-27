@@ -23,7 +23,7 @@ gives `"fields": {"price": "$20", "buy": "https://example.com/buy/pro"}`.
 - A field is a [selector](#selectors). With `@` and a name after it, it takes that attribute of the element and not its text: `a@href`.
 - With a [pattern](#texts-and-patterns) behind it, it takes [a part](#a-part-of-a-value) of what is there: `"h1 /v([\d.]+)/"`.
 - Or it is an object: `selector`, `attribute`, a [`path`](#json) into JSON, `match` for the pattern, `all` and `required`. `"a@href"` is short for `{"selector": "a", "attribute": "href"}`.
-- A value is the text a reader sees in the first element that matches, with its white space collapsed, or that element's attribute. An address is made absolute.
+- A value is the text a reader sees in the first element that matches, with its white space collapsed, or that element's attribute. An address is made absolute. Spaces of no width and soft hyphens at the end of a word are left out: the link of a heading to itself often has such a one for its text, and "Version 2" would not end with its number.
 - With `all`, it is the list of what every element that matches has, or every place its path leads to: `{"selector": ".tag", "all": true}` gives `["News", "API"]`. Those that hold nothing, or do not have its pattern, are left out.
 - A field is `null` when nothing matches or the match holds nothing. When a `required` one is, or all of them are, the read fails as `empty`: the page changed its form, or the rule is wrong.
 
