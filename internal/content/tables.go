@@ -192,6 +192,7 @@ func readyCell(b *Budget, cell *html.Node) {
 type flat struct {
 	budget        *Budget
 	begun, breaks bool
+	first         *html.Node // the outermost of the elements that have begun and hold nothing yet
 }
 
 // perLine is what a line takes that was one of many in a text and becomes a text of its
@@ -217,23 +218,30 @@ func (f *flat) move(from, into *html.Node, pre bool) {
 		case c.Type != html.ElementNode:
 		case blocks[c.DataAtom]:
 			f.breaks = true
-			to := into
 			if slices.Contains(headings, c.DataAtom) {
-				to = &html.Node{Type: html.ElementNode, DataAtom: atom.Strong, Data: "strong"}
-				f.gap(into)
-				into.AppendChild(to)
+				f.within(c, &html.Node{Type: html.ElementNode, DataAtom: atom.Strong, Data: "strong"}, into, pre)
+			} else {
+				f.move(c, into, pre || c.DataAtom == atom.Pre)
 			}
-			f.move(c, to, pre || c.DataAtom == atom.Pre)
 			f.breaks = true
 		default:
 			if c.FirstChild == nil { // such as an image
 				f.gap(into)
 				f.begun = true
 			}
-			to := &html.Node{Type: c.Type, DataAtom: c.DataAtom, Data: c.Data, Attr: c.Attr}
-			into.AppendChild(to)
-			f.move(c, to, pre)
+			f.within(c, &html.Node{Type: c.Type, DataAtom: c.DataAtom, Data: c.Data, Attr: c.Attr}, into, pre)
 		}
+	}
+}
+
+// within moves a node's children into an element of a line.
+func (f *flat) within(from, to, into *html.Node, pre bool) {
+	into.AppendChild(to)
+	if f.first == nil {
+		f.first = to
+	}
+	if f.move(from, to, pre); f.first == to {
+		f.first = nil
 	}
 }
 
@@ -246,12 +254,16 @@ func (f *flat) text(text string, into *html.Node) {
 	into.AppendChild(&html.Node{Type: html.TextNode, Data: text})
 }
 
-// gap writes the break due before what comes next.
+// gap writes the break due before what comes next, and before the elements that begin with it.
 func (f *flat) gap(into *html.Node) {
 	if f.breaks && f.begun {
-		into.AppendChild(&html.Node{Type: html.ElementNode, DataAtom: atom.Br, Data: "br"})
+		var next *html.Node
+		if f.first != nil {
+			into, next = f.first.Parent, f.first
+		}
+		into.InsertBefore(&html.Node{Type: html.ElementNode, DataAtom: atom.Br, Data: "br"}, next)
 	}
-	f.breaks = false
+	f.breaks, f.first = false, nil
 }
 
 const (
