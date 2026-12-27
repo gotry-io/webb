@@ -2721,8 +2721,8 @@
         "properties": {
           "reason": {
             "type": "string",
-            "enum": ["clock", "counter", "order", "unstable", "waiting"],
-            "description": "The two reads of the page disagree about it (`unstable`), what is new comes and goes and is told once it has stayed for a day (`waiting`), a number grew that does so often, and is told once a day (`counter`), a line stands elsewhere and says the same (`order`), or it names the same moment as before (`clock`)"
+            "enum": ["address", "clock", "counter", "order", "unstable", "waiting"],
+            "description": "The two reads of the page disagree about it (`unstable`), what is new comes and goes and is told once it has stayed for a day (`waiting`), a number grew that does so often, and is told once a day (`counter`), a link or a picture has the same words and another address, again and again, and is told once a day (`address`), a line stands elsewhere and says the same (`order`), or it names the same moment as before (`clock`)"
           },
           "since": {"type": "string", "format": "date-time", "description": "Since when it has been `waiting`"},
           "lines": {"type": "array", "items": {"$ref": "#/components/schemas/Line"}, "description": "Of the Markdown and the values"},

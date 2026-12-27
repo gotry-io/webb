@@ -263,6 +263,7 @@ func (c *comparison) leftOut(j *judge, ch *change) {
 	gone, came := j.held[ch.a0:ch.a1], j.now[ch.b0:ch.b1]
 	c.setAsideLines(Waiting, pick(gone, ch.gone, known), pick(came, ch.came, known))
 	c.setAsideLines(Counter, pick(gone, ch.gone, counts), pick(came, ch.came, counts))
+	c.setAsideLines(Address, pick(gone, ch.gone, leads), pick(came, ch.came, leads))
 }
 
 func (c *comparison) fields() {

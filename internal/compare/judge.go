@@ -11,7 +11,7 @@ type fate byte
 
 const (
 	dropped fate = iota // it says the same
-	waits               // the page has said this before, or counts on: told later
+	waits               // the page has said this before, or goes on as it did: told later
 	told
 )
 
@@ -23,15 +23,16 @@ const (
 	known        // it comes and goes
 	moved        // it stands elsewhere and says the same there
 	counts       // only its numbers grew, and it was told of that often enough lately
+	leads        // only its addresses are others, and it was told of that often enough lately
 )
 
 // A change is a stretch in which the page differs from what is held.
 type change struct {
 	hunk
 	fate       fate
-	gone, came []state // of each line
-	pairs      []int   // for each line gone, the one that came in its place, or -1
-	counters   []uint64
+	gone, came []state  // of each line
+	pairs      []int    // for each line gone, the one that came in its place, or -1
+	again      []uint64 // the lines in which something changes that may do so again and again
 }
 
 // A judge compares what a page says with what is held.
@@ -150,7 +151,7 @@ func (j *judge) changes(hunks []hunk) []change {
 					c.came[i] = news
 				}
 			}
-			for _, id := range c.counters {
+			for _, id := range c.again {
 				j.tells(id)
 			}
 		}
@@ -290,12 +291,13 @@ func (j *judge) fateOf(c *change) fate {
 			c.gone[i], c.came[to] = known, known
 			continue
 		}
-		if to >= 0 && j.grew(j.held[c.a0+i], j.now[c.b0+to]) {
-			id := j.counter(c.b0 + to)
-			c.counters = append(c.counters, id)
-			if j.rests(id) {
-				c.gone[i], c.came[to] = counts, counts
-				continue
+		if to >= 0 {
+			if id, how := j.again(c.a0+i, c.b0+to); how != news {
+				c.again = append(c.again, id)
+				if j.rests(id) {
+					c.gone[i], c.came[to] = how, how
+					continue
+				}
 			}
 		}
 		if j.knows(whole(j.heldMark[c.a0+i].here)) {

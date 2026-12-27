@@ -11,6 +11,7 @@ const (
 	Unstable Reason = "unstable" // the two readings disagree
 	Waiting  Reason = "waiting"  // the page goes back and forth; it is told once it stayed so for a day
 	Counter  Reason = "counter"  // only whole numbers grew, again; it is told once a day
+	Address  Reason = "address"  // only where links and pictures lead is another place, again; it is told once a day
 )
 
 // An Aside is what was not told for one reason.
@@ -61,7 +62,7 @@ func (a *Aside) since(at int64) {
 
 func (c *comparison) asides() []Aside {
 	var out []Aside
-	for _, why := range []Reason{Waiting, Counter, Unstable, Order, Clock} {
+	for _, why := range []Reason{Waiting, Counter, Address, Unstable, Order, Clock} {
 		if a := c.aside[why]; a != nil {
 			out = append(out, *a)
 		}

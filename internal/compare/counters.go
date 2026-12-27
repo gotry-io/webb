@@ -5,14 +5,16 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // A counter is a line in which whole numbers grow and nothing else changes, such as
 // "1,903 stars". A new number is a change, and one that comes by the hour is soon a message
-// that nobody reads. So a line that was told for that alone often enough lately is told at
-// most once a day.
+// that nobody reads. The same goes for a line whose words stay and whose links lead to
+// another address with each version of a site. So a line that was told for that alone
+// often enough lately is told at most once a day.
 
-// often is how many times a counter is told at once, within the time that is remembered.
+// often is how many times such a line is told at once, within the time that is remembered.
 const often = 3
 
 var (
@@ -21,9 +23,34 @@ var (
 	// amount is in a line about money, or about a share of something. When these grow, it
 	// matters.
 	amount = regexp.MustCompile(`[\p{Sc}%％]|\d\s*(?:[元円원]|zł|Kč|kr\b)|\b(?:USD|EUR|GBP|JPY|CNY|RMB|KRW|INR|BRL|CAD|AUD|NZD|CHF|SEK|NOK|DKK|PLN|CZK|HUF|HKD|TWD|SGD|MXN|TRY|ZAR|RUB|UAH|ILS|AED|THB|VND|IDR|MYR|PHP)\b`)
-	// target is where a link leads to.
-	target = regexp.MustCompile(`\]\([^)]*\)`)
+	// target is where a link leads to, or an address that is written out.
+	target = regexp.MustCompile(`\]\([^)]*\)|https?://[^\s<>"]+`)
+	// leadsTo is its address alone, without the title that may follow.
+	leadsTo = regexp.MustCompile(`\]\([^)\s]*`)
 )
+
+// again says how a line differs from the one it took the place of, as counts or leads, when
+// it is in a way that may go on like that, and what such a line is known by.
+func (j *judge) again(held, now int) (id uint64, how state) {
+	switch was, is := j.held[held], j.now[now]; {
+	case j.grew(was, is):
+		return digest(2, uncounted(context(j.now, now, is.said))), counts
+	case readdressed(was, is):
+		return digest(5, unaddressed(context(j.now, now, is.said))), leads
+	}
+	return 0, news
+}
+
+// readdressed says whether two lines have the same words, and lead to other addresses.
+func readdressed(held, now line) bool {
+	said := unaddressed(now.said)
+	return held.said != now.said && unaddressed(held.said) == said && strings.ContainsFunc(said, func(r rune) bool {
+		return unicode.IsLetter(r) || unicode.IsDigit(r)
+	})
+}
+
+// unaddressed is a text without the addresses of its links and pictures.
+func unaddressed(text string) string { return leadsTo.ReplaceAllString(text, "](") }
 
 // counted reads a whole number.
 func counted(word string) (float64, bool) {
@@ -65,11 +92,6 @@ func (j *judge) grew(held, now line) bool {
 	return len(differ) > 0
 }
 
-// counter is what one of the lines there now is known by, whatever its numbers are.
-func (j *judge) counter(at int) uint64 {
-	return digest(2, uncounted(context(j.now, at, j.now[at].said)))
-}
-
 // uncounted is a text with the same number in the place of each whole one.
 func uncounted(text string) string {
 	said := words(text)
@@ -81,10 +103,10 @@ func uncounted(text string) string {
 	return strings.Join(said, "")
 }
 
-// telling is what the last times a counter was told are remembered by, the latest as 1.
+// telling is what the last times a line was told are remembered by, the latest as 1.
 func telling(id uint64, n int) uint64 { return digest(id, "told "+strconv.Itoa(n)) }
 
-// rests says whether a counter was told often lately, and less than a day ago.
+// rests says whether a line was told often lately, and less than a day ago.
 func (m *mind) rests(id uint64) bool {
 	last, first := m.Seen[telling(id, 1)], m.Seen[telling(id, often)]
 	return first != 0 && m.fresh(first) && m.fresh(last) && !m.stood(last)

@@ -234,6 +234,52 @@ func TestCountersThatLookAlike(t *testing.T) {
 	}
 }
 
+// The words of a link or a picture stay while its address is another one with each version
+// of the site: news at first, and then one a day.
+func TestAddressesThatChangeAgainAndAgain(t *testing.T) {
+	formula := func(version, commit int) Content {
+		return page(fmt.Sprintf("# go\n\nVersion %d\n\n[Pull requests](https://example.com/pulls)\n\nFormula code: [`go.rb`](https://example.com/blob/%x/go.rb) on GitHub", version, 0xb75dfda52456+commit*7919))
+	}
+	w := watching(t, formula(1, 0))
+	var told []int
+	for hour := 1; hour <= 24*4; hour++ {
+		r := w.check(time.Hour, formula(1, hour))
+		switch got := r.asideFor(Address); {
+		case r.Verdict == Changed:
+			told = append(told, hour)
+		case !strings.Contains(got, fmt.Sprintf("+ Formula code: [`go.rb`](https://example.com/blob/%x/go.rb)", 0xb75dfda52456+hour*7919)):
+			t.Errorf("hour %d: set aside %+v", hour, r.Aside)
+		}
+	}
+	if want := []int{1, 2, 3, 27, 51, 75}; !slices.Equal(told, want) {
+		t.Errorf("told after hours %v, want %v", told, want)
+	}
+	// What else changes is told at once.
+	if r := w.check(time.Second, formula(2, 24*4)); !strings.HasPrefix(textOf(r), "go\n- Version 1\n+ Version 2\n") || r.asideFor(Address) == "" {
+		t.Errorf("told %q, set aside %+v", textOf(r), r.Aside)
+	}
+}
+
+// A link with other words is another one, and so is a picture without any.
+func TestAddressesThatSaySomething(t *testing.T) {
+	for _, line := range []string{"[Post %d](https://example.com/%[1]d)", "![](https://example.com/%d.png)", "[Read it](https://example.com/ \"Post %d\")", "https://example.com/%d"} {
+		w := watching(t, page("# News\n\n"+fmt.Sprintf(line, 1)))
+		for n := 2; n < 8; n++ {
+			if r := w.check(time.Hour, page("# News\n\n"+fmt.Sprintf(line, n))); r.Verdict != Changed {
+				t.Errorf("%s is %s the %dth time, set aside %+v", line, r.Verdict, n, r.Aside)
+			}
+		}
+	}
+	// What stands beside something new is told with it.
+	card := func(n int) Content {
+		return page(fmt.Sprintf("# News\n\nPost %c\n\n[Read more](https://example.com/%d)", 'A'+n, n))
+	}
+	w := watching(t, card(0))
+	for n := 1; n < 8; n++ {
+		w.tells(w.check(time.Hour, card(n)), fmt.Sprintf("News\n- Post %c\n+ Post %c\n- [Read more](https://example.com/%d)\n+ [Read more](https://example.com/%d)", 'A'+n-1, 'A'+n, n-1, n))
+	}
+}
+
 func TestACounterBesideNews(t *testing.T) {
 	repo := func(stars int, about string) Content {
 		return page(fmt.Sprintf("# webb\n\n%d stars\n\n%s", stars, about))
@@ -287,6 +333,7 @@ func TestGrew(t *testing.T) {
 		{"Version 1.2.3", "Version 1.2.4", false},
 		{"At 13:45", "At 13:55", false},
 		{"[Next](https://example.com/7)", "[Next](https://example.com/8)", false},
+		{"Next: https://example.com/7", "Next: https://example.com/8", false},
 	} {
 		names := table{}
 		j := judge{passed: time.Hour}
