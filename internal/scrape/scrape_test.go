@@ -316,9 +316,9 @@ func TestAskingWithPost(t *testing.T) {
 	defer s.Close()
 	b := &stub{page: "<main>Rendered</main>"}
 	for text, want := range map[string]string{
-		`{"body": "q=a&b=[1]"}`:       "q=a&b=\\[1] as application/x-www-form-urlencoded",
-		`{"body": " {\"q\": [1]}\n"}`: `{"q": \[1]} as application/json`,
-		`{"body": "[3]"}`:             `\[3] as application/json`,
+		`{"body": "q=a&b=[1]"}`:       "q=a&b=[1] as application/x-www-form-urlencoded",
+		`{"body": " {\"q\": [1]}\n"}`: `{"q": [1]} as application/json`,
+		`{"body": "[3]"}`:             `[3] as application/json`,
 		`{"body": "3"}`:               "3 as application/x-www-form-urlencoded",
 		`{"body": "{q}"}`:             "{q} as application/x-www-form-urlencoded",
 		`{"method": "POST"}`:          "as application/x-www-form-urlencoded",

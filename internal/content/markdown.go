@@ -62,60 +62,19 @@ func plugins() []converter.Plugin {
 	}
 }
 
-// The library writes each < and > as an entity. Here they are marked in a text and written
-// at the end, with characters that no text holds (chars.Clean): as they are, but for a <
-// that could begin a tag and a > that could begin a quotation, which are escaped.
-const (
-	less, more               = '\x01', '\x02'
-	lessEscaped, moreEscaped = '\x03', '\x04'
-)
-
-func markAngles(_ converter.Context, text string) string {
-	if !strings.ContainsAny(text, "<>") {
-		return text
-	}
-	out := []byte(text)
-	for i, c := range out {
-		switch {
-		case c == '<' && (i+1 == len(out) || tagBegins.Match(out[i+1:i+2])):
-			out[i] = lessEscaped
-		case c == '<':
-			out[i] = less
-		case c == '>' && len(bytes.TrimSpace(out[:i])) == 0:
-			out[i] = moreEscaped
-		case c == '>':
-			out[i] = more
-		}
-	}
-	return string(out)
-}
-
-var (
-	tagBegins = regexp.MustCompile(`[A-Za-z/!?]`)
-	angles    = strings.NewReplacer(string(less), "<", string(more), ">", string(lessEscaped), `\<`, string(moreEscaped), `\>`)
-)
-
-func writeAngles(_ converter.Context, out []byte) []byte {
-	if !bytes.ContainsAny(out, "\x01\x02\x03\x04\x05\x06\x0e") {
-		return out
-	}
-	return []byte(asSigns.Replace(angles.Replace(string(out))))
-}
-
 // convert is what the library writes for a tree, within a budget.
 //
 // The library knows no limit and no time: a line in 400 quotations takes 800 characters,
 // and a page of 100 KB minutes and 15 MB. It calls what is registered with it for each
-// element and each character it may escape, though, and a meter there ends it. What it
-// does with the tree before that is bounded by the tree.
+// element and each text, though, and a meter there ends it. What it does with the tree
+// before that is bounded by the tree.
 func convert(b *Budget, root *html.Node) (out []byte, err error) {
 	joinTexts(root)
 	if steps(root) > maxSteps {
 		return nil, failure.New(failure.TooLarge, "the page's elements are nested too deep in one another")
 	}
 	m := &meter{budget: b}
-	conv := converter.NewConverter(converter.WithPlugins(append([]converter.Plugin{m}, plugins()...)...))
-	conv.Register.UnEscaper(m.restore, converter.PriorityLate)
+	conv := converter.NewConverter(converter.WithPlugins(append([]converter.Plugin{m}, plugins()...)...), converter.WithEscapeMode(converter.EscapeModeDisabled))
 	defer func() {
 		switch end := recover().(type) {
 		case nil:
@@ -139,12 +98,6 @@ type meter struct {
 	budget  *Budget
 	written int        // by the elements that are done, each counted once however deep it is
 	within  *html.Node // the element that is about to be given back to the library
-
-	// The text in which brackets are looked at, the last one that was, and the end of
-	// what could be a link's text behind it.
-	chars     []byte
-	last, end int
-	hidden    bool
 }
 
 // Name makes the meter a plugin of the library.
@@ -156,7 +109,6 @@ func (m *meter) Name() string { return "meter" }
 func (m *meter) Init(conv *converter.Converter) error {
 	conv.Register.Renderer(m.element, converter.PriorityEarly)
 	conv.Register.TextTransformer(m.text, converter.PriorityEarly)
-	conv.Register.UnEscaper(m.bracket, converter.PriorityEarly)
 	return nil
 }
 
@@ -217,38 +169,6 @@ func (s *sheet) Write(p []byte) (int, error) { s.need(len(p)); return s.Buffer.W
 func (s *sheet) WriteString(text string) (int, error) {
 	s.need(len(text))
 	return s.Buffer.WriteString(text)
-}
-
-// bracket says whether a bracket is to be escaped, which it is where another one closes it
-// on its line. The library looks for that one from each bracket on, up to the line's end.
-// Here the place is remembered. Where there is none, the library is kept from looking: the
-// bracket is hidden from it until restore.
-func (m *meter) bracket(chars []byte, index int) int {
-	m.need(0)
-	if chars[index] != '[' {
-		return -1
-	}
-	if len(chars) != len(m.chars) || &chars[0] != &m.chars[0] || index < m.last {
-		m.chars, m.end = chars, 0
-	}
-	if m.last = index; m.end <= index {
-		m.end = len(chars)
-		if n := bytes.IndexAny(chars[index+1:], "]\n"); n >= 0 {
-			m.end = index + 1 + n
-		}
-	}
-	if m.end < len(chars) && chars[m.end] == ']' {
-		return 1
-	}
-	chars[index], m.hidden = 0, true
-	return -1
-}
-
-func (m *meter) restore(chars []byte, index int) int {
-	if m.hidden {
-		chars[index], m.hidden = '[', false
-	}
-	return -1
 }
 
 // maxSteps is how much of a tree may be gone through again and again, in elements and

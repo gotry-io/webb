@@ -57,7 +57,7 @@ func TestWhatATextHasOtherwise(t *testing.T) {
 
 		"angle brackets": {
 			`<p>a &lt; b &gt; c -&gt; d, f&lt;T&gt; and 1 &lt;2</p><p>&gt; no quotation &gt;</p><p>&lt;!-- &lt;</p>`,
-			"a < b > c -> d, f\\<T> and 1 <2\n\n\\> no quotation >\n\n\\<!-- \\<"},
+			"a < b > c -> d, f\\<T> and 1 <2\n\n\\> no quotation >\n\n\\<!-- <"},
 		"two lists": {`<ul><li>a</li></ul><ul><li>b</li></ul>`, "- a\n\n- b"},
 
 		"columns and rows that hold nothing": {

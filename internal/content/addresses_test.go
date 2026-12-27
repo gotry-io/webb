@@ -28,7 +28,7 @@ func TestAddressesInTheMarkdown(t *testing.T) {
 			"A lamp\n\n## [Lamp](https://example.com/lamp)\n\n$20", "A lamp\n\n## Lamp\n\n$20"},
 		"signs of Markdown": {
 			`<p><a href="/a">[1]</a> <img src="/a.png" alt="*new*"></p>`,
-			`[\[1\]](https://example.com/a) \*new*`, `\[1] \*new*`},
+			`[\[1\]](https://example.com/a) \*new*`, `[1] \*new*`},
 	} {
 		all := of(t, test.page, Selection{})
 		for want, s := range map[string]Selection{test.links: {Unpictured: true}, test.none: {Unpictured: true, Unlinked: true}} {

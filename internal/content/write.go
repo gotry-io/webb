@@ -20,19 +20,23 @@ func (own) Name() string { return "own" }
 // ahead is the place of what is written here, before what the library would write.
 const ahead = converter.PriorityEarly + 1
 
-// Init registers what is to write links, images, formulas, page breaks and angle brackets.
+// Init registers what is to write links, images, headings, formulas and page breaks, and what
+// escapes the signs in a text.
 func (own) Init(conv *converter.Converter) error {
 	conv.Register.RendererFor("span", converter.TagTypeInline, pageBreak, converter.PriorityEarly)
 	conv.Register.RendererFor("math", converter.TagTypeInline, formula, converter.PriorityStandard)
 	conv.Register.RendererFor("a", converter.TagTypeInline, writeLink, ahead)
 	conv.Register.RendererFor("img", converter.TagTypeInline, writeImage, ahead)
+	for _, name := range []string{"h1", "h2", "h3", "h4", "h5", "h6"} {
+		conv.Register.RendererFor(name, converter.TagTypeBlock, writeHeading, ahead)
+	}
 	for block := range blocks { // of which the library knows most
 		if block != atom.Br {
 			conv.Register.TagType(block.String(), converter.TagTypeBlock, converter.PriorityStandard)
 		}
 	}
-	conv.Register.TextTransformer(markAngles, converter.PriorityEarly)
-	conv.Register.PostRenderer(writeAngles, converter.PriorityLate)
+	conv.Register.TextTransformer(func(_ converter.Context, text string) string { return markText(text) }, converter.PriorityEarly)
+	conv.Register.PostRenderer(escape, converter.PriorityLate)
 	return nil
 }
 
@@ -58,7 +62,7 @@ func writeLink(ctx converter.Context, w converter.Writer, n *html.Node) converte
 		return converter.RenderTryNext
 	}
 	var said bytes.Buffer
-	ctx.RenderChildNodes(ctx.WithValue("is_inside_link", true), &said, n) // which has the library escape each ]
+	ctx.RenderChildNodes(ctx, &said, n)
 	text := bytes.TrimSpace(said.Bytes())
 	if len(text) == 0 {
 		w.Write(said.Bytes())
@@ -67,7 +71,7 @@ func writeLink(ctx converter.Context, w converter.Writer, n *html.Node) converte
 	before, after, _ := bytes.Cut(said.Bytes(), text)
 	w.Write(before)
 	w.WriteString("[")
-	w.Write(lineEnds.ReplaceAll(text, []byte("  \n")))
+	w.Write(noBrackets(lineEnds.ReplaceAll(text, []byte("  \n"))))
 	w.WriteString("]" + target(to, attribute(n, "title")))
 	w.Write(after)
 	return converter.RenderSuccess
@@ -78,10 +82,24 @@ var lineEnds = regexp.MustCompile(`\s*\n\s*`)
 // writeImage writes an image that has an address, with what it shows.
 func writeImage(ctx converter.Context, w converter.Writer, n *html.Node) converter.RenderStatus {
 	if at := strings.TrimSpace(attribute(n, "src")); at != "" {
-		w.WriteString("![" + brackets.Replace(oneLine(attribute(n, "alt"))) + "]" + target(at, attribute(n, "title")))
+		w.WriteString("![" + string(noBrackets([]byte(markText(oneLine(attribute(n, "alt")))))) + "]" + target(at, attribute(n, "title")))
 	}
 	return converter.RenderSuccess
 }
+
+// writeHeading writes a heading on one line.
+func writeHeading(ctx converter.Context, w converter.Writer, n *html.Node) converter.RenderStatus {
+	var said bytes.Buffer
+	ctx.RenderChildNodes(ctx, &said, n)
+	if text := bytes.TrimSpace(gapsInLine.ReplaceAll(said.Bytes(), []byte(" "))); len(text) > 0 {
+		w.WriteString("\n\n" + strings.Repeat("#", int(n.Data[1]-'0')) + " ")
+		w.Write(text)
+		w.WriteString("\n\n")
+	}
+	return converter.RenderSuccess
+}
+
+var gapsInLine = regexp.MustCompile(`[ \r\n]+`)
 
 // target is where a link leads or an image is.
 func target(address, title string) string {
@@ -97,7 +115,6 @@ func target(address, title string) string {
 }
 
 var (
-	brackets = strings.NewReplacer(`\`, `\\`, "[", `\[`, "]", `\]`)
 	// bare writes the characters of an address that would end it in Markdown, or in a row of
 	// a table, as they are written in one.
 	bare = strings.NewReplacer(" ", "%20", "\t", "%09", "\n", "%0A", "(", "%28", ")", "%29", "<", "%3C", ">", "%3E", "[", "%5B", "\\", "%5C", "]", "%5D", "|", "%7C")

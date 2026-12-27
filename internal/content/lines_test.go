@@ -25,6 +25,9 @@ func TestALineAsAReaderSeesIt(t *testing.T) {
 		"[![A lamp](a.png)](https://example.com/) now":  "A lamp now",
 		"[model](https://example.com/a_\\(b\\)) 5":      "model 5",
 		"[a](b)[c](d)[![e](f)](g)[![h](i)](j)":          "aceh",
+		"*Data is delayed, 2 * 3":                       "*Data is delayed, 2 * 3",
+		"**a *b*** and *a **b***, [*a*](b) _c":          "a b and a b, a _c",
+		"`` a`b `` [a \\[b\\]](c) \\*d*":                "a`b a [b] *d*",
 		"\\[a](b)":                                      "[a](b)",
 	} {
 		if got := seen(line); got != want {
@@ -34,8 +37,8 @@ func TestALineAsAReaderSeesIt(t *testing.T) {
 }
 
 func TestWhatALineIsOf(t *testing.T) {
-	const page = "Run *this*\n\n````sh\n# comment *x*  <y>\n```\n| pipe\n````\n\n| Plan | |\n| :-- | --- |\n| Pro | $5 |\n\n![](a.png)"
-	want := []Line{{Seen: "Run this"}, {}, {Part: Opens}, {Seen: "# comment *x* <y>", Part: Code}, {Seen: "```", Part: Code}, {Seen: "| pipe", Part: Code}, {Part: Closes}, {},
+	const page = "1. ```\n   a\n   ```\n\n``` `a` ```\n\nRun *this*\n\n````sh\n# comment *x*  <y>\n```\n| pipe\n````\n\n| Plan | |\n| :-- | --- |\n| Pro | $5 |\n\n![](a.png)"
+	want := []Line{{Part: Opens}, {Seen: "a", Part: Code}, {Part: Closes}, {}, {Seen: "`a`"}, {}, {Seen: "Run this"}, {}, {Part: Opens}, {Seen: "# comment *x* <y>", Part: Code}, {Seen: "```", Part: Code}, {Seen: "| pipe", Part: Code}, {Part: Closes}, {},
 		{Seen: "Plan"}, {Part: Rule}, {Seen: "Pro $5"}, {}, {}}
 	for i, text := range strings.Split(page, "\n") {
 		want[i].Text = text

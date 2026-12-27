@@ -24,6 +24,15 @@ func numbered(format string, n int) string {
 	return b.String()
 }
 
+// ticks are some, in runs of each length.
+func ticks(n int) string {
+	var b strings.Builder
+	for run := 1; b.Len() < n; run++ {
+		b.WriteString(strings.Repeat("`", run) + " ")
+	}
+	return b.String()
+}
+
 // heap is how many MB are in use while something is done, at most.
 func heap(do func()) int {
 	used := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
@@ -76,6 +85,10 @@ func TestPagesThatAskForMuch(t *testing.T) {
 		{"formats that begin and end in links", "<p><b>" + r("<a href=/a>a<i>b </i></a>", 50_000), nil},
 		{"punctuation", "<p><b>" + r("!", 400_000) + "</b>", nil},
 		{"comments between texts", r("a<!---->", 50_000), nil},
+		{"texts like signs", "<p>" + r("*a_ ~b` [c](d) &amp;lt; \\* <i>!</i>", 30_000), nil},
+		{"runs of ticks of each length", "<p>" + ticks(500_000) + "<code>a</code>", nil},
+		{"code with runs of ticks of each length", r("<p>`<code>"+ticks(5000)+"</code>", 100), nil},
+		{"lines like items", "<p>" + r("- - > 1. # a<br>", 50_000), nil},
 		{"lines of spaces", "<pre>" + r(" ", 200_000) + "a" + r("\n ", 200_000), nil},
 		{"titles in one another", "<title>a b</title><main>" + r("<h2><div>", 200) + r("a ", 400_000) + "</main>" + r("<h1>a</h1>", 50_000), nil},
 		{"links to other languages in one another", r("<div><a href=/a hreflang=de>a</a><a href=/b hreflang=fr>b</a>", 400) + "<p>" + r("<a href=/c hreflang=es>c</a> ", 100_000), nil},

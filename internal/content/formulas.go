@@ -57,12 +57,10 @@ func formula(_ converter.Context, w converter.Writer, n *html.Node) converter.Re
 	if n.FirstChild == nil {
 		return converter.RenderSuccess
 	}
-	// The table's writer escapes a marked pipe.
-	tex := strings.ReplaceAll(n.FirstChild.Data, "|", "\a|")
-	if displayed(n) {
+	if tex := n.FirstChild.Data; displayed(n) {
 		w.WriteString("\n\n$$\n" + tex + "\n$$\n\n")
 	} else {
-		w.WriteString("$" + tex + "$")
+		w.WriteString("$" + strings.ReplaceAll(tex, "|", string(mark)+"|") + "$") // which is escaped in a table
 	}
 	return converter.RenderSuccess
 }

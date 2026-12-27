@@ -5,7 +5,6 @@ import (
 	"iter"
 	"regexp"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 )
 
@@ -34,13 +33,13 @@ func Lines(markdown string) iter.Seq[Line] {
 		fence := "" // that opened the block of code
 		for text := range strings.SplitSeq(markdown, "\n") {
 			l := Line{Text: text}
-			bare := strings.TrimSpace(begin.ReplaceAllString(text, ""))
+			bare := strings.TrimSpace(around.ReplaceAllString(text, ""))
 			switch {
 			case fence != "" && strings.HasPrefix(bare, fence) && strings.Trim(bare, fence[:1]) == "":
 				l.Part, fence = Closes, ""
 			case fence != "":
 				l.Part, l.Seen = Code, oneLine(text)
-			case strings.HasPrefix(bare, "```"):
+			case strings.HasPrefix(bare, "```") && !strings.Contains(strings.TrimLeft(bare, "`"), "`"):
 				l.Part, fence = Opens, bare[:len(bare)-len(strings.TrimLeft(bare, "`"))]
 			case rule.MatchString(bare):
 				l.Part = Rule
@@ -59,12 +58,16 @@ func oneLine(text string) string { return strings.Join(strings.Fields(text), " "
 
 var (
 	linksIn = regexp.MustCompile(`(\\.)|!?\[((?:[^\[\]\\]|\\.)*)\]\((?:[^()\\]|\\.)*\)`)
-	begin   = regexp.MustCompile(`^\s*(?:(?:#{1,6}|[-+*>]) )+`)
+	begin   = regexp.MustCompile(`^\s*(?:[-+*>] )*(?:#{1,6} )?`)
+	around  = regexp.MustCompile(`^\s*(?:(?:[-+*>]|[0-9]{1,9}[.)]) )*`) // what a block stands in
 	rule    = regexp.MustCompile(`^\|(?:\s*:?-+:?\s*\|)+$`)
 )
 
+// special are the characters that may mean something else in a line than themselves.
+const special = "\\`*~|<&"
+
 // seen is a line of Markdown without its marks, as this package writes them: what looks like
-// one and belongs to the text stands behind a backslash, or opens nothing.
+// one and belongs to the text stands behind a backslash, or neither begins nor ends anything.
 func seen(line string) string {
 	if strings.Contains(line, "](") {
 		line = linksIn.ReplaceAllString(line, "$1$2")
@@ -73,71 +76,93 @@ func seen(line string) string {
 	row := strings.HasPrefix(line, "|")
 	line = begin.ReplaceAllString(line, "")
 
-	var out strings.Builder
-	var open []int // the stars that opened what is emphasized
-	var struck bool
-	alone := len(line) + 1 // ticks that no others close, nor would more of them
-	last := ' '
-	for line != "" {
-		mark, run := line[0], 1
-		if mark == '`' || mark == '*' || mark == '~' {
-			run = len(line) - len(strings.TrimLeft(line, line[:1]))
+	// A sign that opened something, and may be ended still.
+	type opened struct {
+		sign    byte
+		run, at int  // how many are left, and in which part
+		all     int  // how many there were
+		ends    bool // whether it could end something as well
+	}
+	var (
+		parts []string
+		open  []opened
+		of    = map[byte]int{} // how many of them there are of a sign
+		ticks = ticksIn(line)
+		last  = ' '
+	)
+	for at := 0; at < len(line); {
+		rest := line[at:]
+		sign, size, said, run := rest[0], 1, rest[:1], 0
+		if sign == '`' || sign == '*' || sign == '~' {
+			run = len(rest) - len(strings.TrimLeft(rest, said))
 		}
-		next, _ := utf8.DecodeRuneInString(line[run:])
-		word := run < len(line) && !unicode.IsSpace(next) // it goes on without a space
-		text, size := line[:1], 1
 		switch {
-		case mark == '\\' && len(line) > 1 && strings.IndexByte("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~", line[1]) >= 0:
-			text, size = line[1:2], 2
-		case mark == '`':
-			text, size = line[:run], run
-			if run >= alone {
-				break
+		case sign == '\\' && len(rest) > 1 && rest[1] < utf8.RuneSelf && isMark(rune(rest[1])):
+			size, said = 2, rest[1:2]
+		case sign == '`':
+			for size, said = run, rest[:run]; len(ticks[run]) > 0; ticks[run] = ticks[run][1:] {
+				if end := ticks[run][0]; end >= at+run {
+					size, said = end+run-at, line[at+run:end]
+					break
+				}
 			}
-			if code, _, closed := strings.Cut(line[run:], line[:run]); closed {
-				text, size = code, run+len(code)+run
-			} else {
-				alone = run
+		case sign == '~' && run != 2:
+			size, said = run, rest[:run]
+		case sign == '*' || sign == '~':
+			next := ' '
+			if size = run; run < len(rest) {
+				next, _ = utf8.DecodeRuneInString(rest[run:])
 			}
-		case mark == '*':
-			text, size = "", run
-			if !unicode.IsSpace(last) {
-				for len(open) > 0 && run >= open[len(open)-1] {
-					run -= open[len(open)-1]
+			opens, ends := flanks(last, next)
+			for ends && run > 0 && of[sign] > 0 {
+				o := &open[len(open)-1]
+				if o.sign == sign && (opens || o.ends) && (o.all+size)%3 == 0 && size%3 != 0 {
+					break // as the one star in **a*b
+				}
+				if o.sign == sign {
+					both := min(o.run, run)
+					o.run, run, parts[o.at] = o.run-both, run-both, parts[o.at][both:]
+				}
+				if o.sign != sign || o.run == 0 {
+					of[o.sign]--
 					open = open[:len(open)-1]
 				}
 			}
-			switch {
-			case run == 0:
-			case word:
-				open = append(open, run)
-			case len(open) > 0 && !unicode.IsSpace(last):
-				open[len(open)-1] -= run
-			default:
-				text = line[:run]
+			if said = rest[:run]; opens && run > 0 {
+				of[sign]++
+				open = append(open, opened{sign, run, len(parts), size, ends})
 			}
-		case mark == '~':
-			text, size = line[:run], run
-			if run == 2 && (struck || word) {
-				text, struck = "", !struck
-			}
-		case mark == '|' && row:
-			text = " "
-		case strings.HasPrefix(line, "<br />"):
-			text, size = " ", len("<br />")
-		case mark == '&':
-			if end := strings.IndexByte(line[:min(len(line), 40)], ';'); end > 0 {
-				if sign := html.UnescapeString(line[:end+1]); !strings.HasSuffix(sign, ";") {
-					text, size = sign, end+1
-				}
-			}
+		case sign == '|' && row:
+			said = " "
+		case strings.HasPrefix(rest, "<br />"):
+			size, said = len("<br />"), " "
+		case sign == '&' && character.MatchString(rest[:min(len(rest), 40)]):
+			size = strings.IndexByte(rest, ';') + 1
+			said = html.UnescapeString(rest[:size])
 		default:
-			_, size = utf8.DecodeRuneInString(line)
-			text = line[:size]
+			if size = 1 + strings.IndexAny(rest[1:], special); size == 0 {
+				size = len(rest)
+			}
+			said = rest[:size]
 		}
-		out.WriteString(text)
-		last, _ = utf8.DecodeLastRuneInString(line[:size])
-		line = line[size:]
+		parts = append(parts, said)
+		last, _ = utf8.DecodeLastRuneInString(rest[:size])
+		at += size
 	}
-	return oneLine(out.String())
+	return oneLine(strings.Join(parts, ""))
+}
+
+// ticksIn are the places in a line where so many backticks stand beside each other.
+func ticksIn(line string) map[int][]int {
+	places := map[int][]int{}
+	for at := strings.IndexByte(line, '`'); at >= 0 && at < len(line); {
+		run := len(line[at:]) - len(strings.TrimLeft(line[at:], "`"))
+		places[run] = append(places[run], at)
+		next := strings.IndexByte(line[at+run:], '`')
+		if next < 0 {
+			break
+		}
+		at += run + next
+	}
+	return places
 }

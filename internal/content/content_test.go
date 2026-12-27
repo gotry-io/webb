@@ -90,7 +90,7 @@ func TestMarkdown(t *testing.T) {
 			`<h2>Install <a href="#install">#</a></h2><h2><a href="#use">Use</a></h2>`, "## Install\n\n## [Use](https://example.com/docs/page#use)"},
 		"links to where they stand": {
 			`<h2 id="use"><a href="#use">Use</a></h2><section id="a%20b"><p>First.<a href="#a%2520b">¶</a></p></section><p id="n">Note <a href="#ref">1</a> <a href="#use">↑</a></p><p>See <a href="#n">the note</a>, <a href="#later">*</a></p><p id="later">Later</p>`,
-			"## Use\n\nFirst.\n\nNote [1](https://example.com/docs/page#ref)\n\nSee [the note](https://example.com/docs/page#n), [\\*](https://example.com/docs/page#later)\n\nLater"},
+			"## Use\n\nFirst.\n\nNote [1](https://example.com/docs/page#ref)\n\nSee [the note](https://example.com/docs/page#n), [*](https://example.com/docs/page#later)\n\nLater"},
 		"links that lead nowhere else": {
 			`<h1><a href="/docs/page">Title</a></h1><p><a href="JavaScript:void(0)">Vote</a> <a href="#">▲</a> <a href="javascript:show()"><img src="/i.png" alt="Map"></a></p>`,
 			"# Title\n\nVote ![Map](https://example.com/i.png)"},

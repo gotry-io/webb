@@ -27,11 +27,14 @@ const (
 
 var formats = map[atom.Atom]format{atom.S: struck, atom.Strike: struck, atom.Del: struck, atom.B: strong, atom.Strong: strong, atom.I: emphasized, atom.Em: emphasized}
 
-// signOf are the characters that stand for the signs until the end: no text holds them
-// (chars.Clean), and the library does not take them for something to escape.
-var signOf = map[format]string{struck: "\x0e", strong: "\x05", emphasized: "\x06"}
+// These characters stand for the signs until all is written: no text holds them (chars.Clean).
+const (
+	strongSign     = '\x05'
+	emphasizedSign = '\x06'
+	struckSign     = '\x0e'
+)
 
-var asSigns = strings.NewReplacer("\x0e", "~~", "\x05", "**", "\x06", "*")
+var signOf = map[format]string{struck: string(struckSign), strong: string(strongSign), emphasized: string(emphasizedSign)}
 
 // A piece is what stands in a line between two places for a sign: a part of a text, or an
 // element that is written as one, such as a link.
@@ -272,6 +275,9 @@ func stretches(line []piece, as format) []stretch {
 			return out
 		}
 		found[next] = found[next][:len(found[next])-1]
+		if n := len(open); n > 0 && open[0].last == s.first-1 && !line[s.first].apart && open[0].as != struck && s.as != struck {
+			continue // the stars of both would be one sign
+		}
 		open = slices.DeleteFunc(open, func(o stretch) bool { return o.last < s.first })
 		for _, o := range open {
 			if o.last < s.last { // it ends within this one, whose rest may go on behind a space

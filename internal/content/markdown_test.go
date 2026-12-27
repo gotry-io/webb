@@ -21,7 +21,7 @@ func asWritten(t *testing.T, page string) {
 		}
 		return doc
 	}
-	want, wrong := converter.NewConverter(converter.WithPlugins(plugins()...)).ConvertNode(read())
+	want, wrong := converter.NewConverter(converter.WithPlugins(plugins()...), converter.WithEscapeMode(converter.EscapeModeDisabled)).ConvertNode(read())
 	got, err := convert(NewBudget(context.Background(), math.MaxInt), read())
 	if fmt.Sprint(err) != fmt.Sprint(wrong) || !bytes.Equal(got, want) {
 		t.Fatalf("%q: got %v\n%s\nthe library has %v\n%s", page, err, got, wrong, want)

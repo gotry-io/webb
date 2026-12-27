@@ -297,7 +297,7 @@ The Markdown says what a reader of the page sees, as a person would write it dow
 | Numbers that are raised or lowered | The characters for them, as in x², 10⁻³ and H₂O. As plain digits, 10⁶ would be 106 |
 | A table | A table, without the columns and the rows that hold nothing in any cell. One that says it is for presentation, holds a table or a displayed formula, or has one column then, lays out the page: its cells become blocks |
 | Where a [page of a PDF](documents.md#its-pages) begins | A comment with its number, `<!-- page 12 -->` |
-| `<` and `>` in a text | Themselves, escaped where Markdown would take them for a tag or a quotation |
+| A character that Markdown has for a sign, such as `*`, `_`, `[` or `<` | Itself, with a backslash [where it would be one](#signs-in-a-text) |
 
 [Images](#images) and [strong and emphasized texts](#emphasis) have a section of their own below.
 
@@ -311,6 +311,20 @@ Strong, emphasized and struck texts are written with `**`, `*` and `~~`. In a pa
 - **Spaces at the ends stand outside,** and so do images. The same holds for the spaces at the ends of a link and of `code`.
 - **A sign between a letter and punctuation** goes to the other side of that one character: `**Note**:now`. Where that does not help, the text stands without signs, since its words matter more than its form.
 - **Formats that overlap** are closed and opened again, so that each ends within the other.
+
+### Signs in a text
+
+`snake_case`, "5*", "[1]" and "~40" are texts, and Markdown knows `_`, `*`, `[` and `~` as signs. A backslash makes a sign a character again, and is read by everyone who does not look at the text through a program that shows Markdown: a language model, a search, a person in a terminal, a comparison. So one stands where a program would take the character for a sign, and nowhere else. A backslash that is missing changes what the text says; one too many makes a name another name.
+
+What a character means is decided by what stands around it, often far behind it. So webb looks once the text is written, at a paragraph, a heading or a row of a table as a whole:
+
+- **`*`, `_`, `~` and backticks** are escaped when they could begin something and another of the kind behind them could end it. A lone star stays as it is, and so does every `_` within a word.
+- **`[`** is escaped when a `](` follows, or a `]:` in the same line at whose beginning it stands.
+- **What only counts at the beginning of a line,** such as `#`, `-`, `1.` or `|`, is escaped there and nowhere else, and `|` in the rows of a table.
+- **`<`** is escaped before what would be a tag, `&` before what would be a character by its name, as in a manual's `&amp;`, and `!` before a link.
+- **A backslash** is escaped before a character that it would escape, so `C:\new` stays.
+
+Of 548 pages 183 are written with fewer of them than when every character of the kind is escaped that could be a sign somewhere: 50 `_` in place of 961.
 
 ### Images
 
