@@ -51,6 +51,10 @@ type stranger struct {
 // bareName ends the names under which the gate asks hosts without cookies. No site has it.
 const bareName = ".webb.invalid"
 
+// apart has the page of a host that is asked without cookies in a frame be of an origin of
+// its own there, whose scripts neither see nor set the cookies of the host's domain.
+const apart = "sandbox allow-scripts allow-forms"
+
 // asBare marks a request that came under such a name, and whether its answer matters.
 type asBare struct{}
 
@@ -70,6 +74,7 @@ func (c *Client) Gate(ctx context.Context, here, browser netip.Addr, bars func(h
 		ModifyResponse: func(r *http.Response) error {
 			if matters, bare := r.Request.Context().Value(asBare{}).(bool); bare {
 				r.Header.Del("Set-Cookie")
+				r.Header.Add("Content-Security-Policy", apart)
 				if matters && (r.StatusCode == http.StatusUnauthorized || r.StatusCode == http.StatusForbidden) {
 					g.note(&g.denied, r.Request.URL)
 				}
@@ -113,9 +118,9 @@ func (g *Gate) refuse(host string, err error) {
 }
 
 // Bare is the address at which the page is given what is at another one, asked for without
-// the browser's cookies and leaving none with it. Chromium adds them after the last moment
-// at which a request can be changed, unless it is for a host that it has none for. matters
-// is whether the page lacks something when the host lets nobody in.
+// the browser's cookies, leaving none with it and showing none to a script. Chromium adds them
+// after the last moment at which a request can be changed, unless it is for a host that it has
+// none for. matters is whether the page lacks something when the host lets nobody in.
 func (g *Gate) Bare(u *url.URL, matters bool) string {
 	g.mu.Lock()
 	defer g.mu.Unlock()

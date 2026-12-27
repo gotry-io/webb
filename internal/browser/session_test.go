@@ -161,6 +161,15 @@ func TestASessionInTheBrowser(t *testing.T) {
 			fmt.Fprint(w, `<p>Text</p><script>navigator.sendBeacon("http://count.example.test/closed", "x"); fetch("http://api.example.test/closed").catch(() => {})</script>`)
 		case "api.example.test/closed", "count.example.test/closed":
 			w.WriteHeader(http.StatusUnauthorized)
+		case "app.example.test/around":
+			fmt.Fprint(w, `<p></p><script>addEventListener("message", e => document.querySelector("p").textContent = e.data)</script>
+				<iframe src="http://pages.example.test/theirs"></iframe>`)
+		case "pages.example.test/theirs":
+			fmt.Fprint(w, `<script>
+				let seen;
+				try { seen = document.cookie; document.cookie = "sid=theirs; Domain=example.test"; document.cookie = "planted=1; Domain=example.test" } catch { seen = "nothing" }
+				parent.postMessage("They see " + seen, "*");
+			</script>`)
 		case "app.example.test/away":
 			http.Redirect(w, r, "http://login.example.test/", http.StatusFound)
 		case "app.example.test/far":
@@ -229,6 +238,21 @@ func TestASessionInTheBrowser(t *testing.T) {
 		}
 		if !strings.Contains(string(got.Body), "api: you are sid=s2") || slices.Contains(got.Unnamed, "http://api.example.test") {
 			t.Errorf("a stranger to %q: %s", got.Unnamed, got.Body)
+		}
+	})
+
+	// The other host may be run by somebody else, and a script reads the cookies of its domain.
+	t.Run("is not to be seen by the frame of another host", func(t *testing.T) {
+		v := visit(t, app)
+		got, err := shows(t, b, "http://app.example.test/around", v, func(o *scrape.Options) { o.WaitFor = "p:not(:empty)" })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(got.Body), "They see nothing") {
+			t.Errorf("the page: %s", got.Body)
+		}
+		if now := ordered(v.Cookie(home)); now != "__Host-no=1; old=1; own=1; sid=s1" {
+			t.Errorf("the session sends %q now", now)
 		}
 	})
 

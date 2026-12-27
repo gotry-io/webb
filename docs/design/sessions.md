@@ -76,7 +76,7 @@ The rule is that of [`headers`](reading.md#requests): **to the schemes and hosts
 
 Many pages behind a login load their files from `static.example.com` and their data from `api.example.com`. The files are the same for everybody and need no login. The data does, and its host has to be named.
 
-webb asks such a host without the session, and takes no cookie from it: one for the whole domain would take the place of the login. What becomes of the page depends on what it wanted there:
+webb asks such a host without the session, and takes no cookie from it: one for the whole domain would take the place of the login. A frame with a page of such a host runs its scripts, and these see no cookie and set none: the host may be run by somebody else. What becomes of the page depends on what it wanted there:
 
 | The page, from a host that is not named | |
 |---|---|
@@ -93,7 +93,7 @@ name this; if something is missing, add it to the hosts of the session
 
 **With a warning alone, a page can lack its main part.** The host may have answered with an empty list, and the page may show its frame and "nothing here yet". No rule can see that this is not what its user would get. `wait_for` and required fields can, as they do for [other pages for strangers](#a-session-that-ran-out). So a monitor with a session should have one of the two. The monitor shows the warning with the page, as `webb monitor show --pages` prints it, and sends nobody a message about it.
 
-How it is done: Chromium adds the cookies to a request after the last moment at which a program can change it, so they cannot be taken out there. webb has the request go on to a name that no site has, `0.webb.invalid`, for which Chromium holds no cookies. The page still sees the address it asked for. [webb's proxy](reading.md#chromium), the page's only way out, knows which host is meant, and asks it without `Cookie` and passes on no `Set-Cookie`. WebSockets and what a worker asks for cannot be led to another name in this way. The proxy does not connect them.
+How it is done: Chromium adds the cookies to a request after the last moment at which a program can change it, so they cannot be taken out there. webb has the request go on to a name that no site has, `0.webb.invalid`, for which Chromium holds no cookies. The page still sees the address it asked for. [webb's proxy](reading.md#chromium), the page's only way out, knows which host is meant, and asks it without `Cookie` and passes on no `Set-Cookie`. A script could still read those that are for the whole domain and not `HttpOnly`, so the proxy adds `Content-Security-Policy: sandbox allow-scripts allow-forms` to each answer: a frame's page then has an origin of its own, without cookies and local storage. To a script, a style or an image it means nothing. WebSockets and what a worker asks for cannot be led to another name in this way. The proxy does not connect them.
 
 ## Whose page it is
 
