@@ -207,7 +207,8 @@ func ofHTML(ctx context.Context, body []byte, contentType, address string, s Sel
 	if err != nil {
 		return nil, err
 	}
-	c := &Content{Metadata: metadataOf(doc, base), Scripts: scripted(doc)}
+	about, isArticle := metadataOf(doc, base)
+	c := &Content{Metadata: about, Scripts: scripted(doc)}
 	s.withoutConsent(ctx, doc)
 	c.Shell = c.Scripts && letters(bodyOf(doc)) < fewLetters
 	page := pageOf(address)
@@ -218,6 +219,9 @@ func ofHTML(ctx context.Context, body []byte, contentType, address string, s Sel
 	c.Anchors = anchors(b, doc)
 	roots, whole := s.of(ctx, doc, page, c.Metadata)
 	c.Whole = whole
+	if s.Main && len(s.Include) == 0 && isArticle {
+		remove(listsAround(roots, page))
+	}
 	c.Empty = !slices.ContainsFunc(roots, ownContent)
 	unframe(roots)
 	for _, root := range roots {

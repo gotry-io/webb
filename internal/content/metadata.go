@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -25,9 +26,10 @@ type Metadata struct {
 	Modified     string `json:"modified,omitempty"`
 }
 
-// metadataOf reads a page's head. The first of each field counts.
-func metadataOf(doc *html.Node, base *url.URL) Metadata {
-	var m, shared Metadata // shared is what the page says to those that link to it
+// metadataOf reads a page's head. The first of each field counts. isArticle says whether the
+// page calls itself an article and says when it was published.
+func metadataOf(doc *html.Node, base *url.URL) (m Metadata, isArticle bool) {
+	var shared Metadata // shared is what the page says to those that link to it
 	var image string
 	fields := map[string]*string{
 		"description": &m.Description, "author": &m.Author,
@@ -49,6 +51,7 @@ func metadataOf(doc *html.Node, base *url.URL) Metadata {
 			}
 		case atom.Meta:
 			name := strings.ToLower(cmp.Or(attribute(n, "name"), attribute(n, "property"), attribute(n, "itemprop")))
+			isArticle = isArticle || name == "og:type" && strings.EqualFold(attribute(n, "content"), "article")
 			if to := fields[name]; to != nil {
 				set(to, attribute(n, "content"))
 			} else if dates[name] == "" {
@@ -56,9 +59,11 @@ func metadataOf(doc *html.Node, base *url.URL) Metadata {
 			}
 		case atom.Script:
 			if attribute(n, "type") == "application/ld+json" && n.FirstChild != nil {
-				for name, date := range datesOf(n.FirstChild.Data) {
+				said, article := described(n.FirstChild.Data)
+				for name, date := range said {
 					dates[name] = cmp.Or(dates[name], date)
 				}
+				isArticle = isArticle || article
 			}
 		case atom.Link:
 			if strings.EqualFold(attribute(n, "rel"), "canonical") {
@@ -78,7 +83,7 @@ func metadataOf(doc *html.Node, base *url.URL) Metadata {
 		m.Image = at.String()
 	}
 	m.Title, m.Description = cmp.Or(m.Title, shared.Title), cmp.Or(m.Description, shared.Description)
-	return m
+	return m, isArticle && m.Published != ""
 }
 
 // The names under which pages say when they were published and changed, the most
@@ -89,15 +94,21 @@ var (
 	modified = []string{"article:modified_time", "og:article:modified_time", "og:updated_time", "datemodified", "dcterms.modified", "last-modified"}
 )
 
-// datesOf are the dates of what a page describes to search engines in JSON-LD. Those of
-// its parts, such as a comment, are not the page's.
-func datesOf(text string) map[string]string {
+// articleType finds the types that schema.org has for articles and posts: NewsArticle,
+// BlogPosting and others.
+var articleType = regexp.MustCompile(`(Article|BlogPosting)"`)
+
+// described are the dates of what a page describes to search engines in JSON-LD, and whether
+// it is an article. What it says of its parts, such as a comment, is not said of the page.
+func described(text string) (dates map[string]string, isArticle bool) {
 	type thing struct {
+		Type      json.RawMessage `json:"@type"`
 		Published json.RawMessage `json:"datePublished"`
 		Modified  json.RawMessage `json:"dateModified"`
 	}
-	dates := map[string]string{}
+	dates = map[string]string{}
 	add := func(t thing) {
+		isArticle = isArticle || articleType.Match(t.Type)
 		for name, value := range map[string]json.RawMessage{"datepublished": t.Published, "datemodified": t.Modified} {
 			var date string
 			if dates[name] == "" && json.Unmarshal(value, &date) == nil {
@@ -125,20 +136,20 @@ func datesOf(text string) map[string]string {
 		Graph json.RawMessage `json:"@graph"`
 	}
 	if text = strings.TrimSpace(text); !json.Valid([]byte(text)) {
-		return nil
+		return nil, false
 	}
 	if strings.HasPrefix(text, "[") {
 		if each(text) != nil {
-			return nil
+			return nil, false
 		}
-		return dates
+		return dates, isArticle
 	}
 	if json.Unmarshal([]byte(text), &one) != nil {
-		return nil
+		return nil, false
 	}
 	if one.Graph != nil && string(one.Graph) != "null" && each(string(one.Graph)) != nil {
-		return nil
+		return nil, false
 	}
 	add(one.thing)
-	return dates
+	return dates, isArticle
 }

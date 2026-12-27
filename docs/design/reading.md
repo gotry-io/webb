@@ -159,7 +159,7 @@ The first two count when they hold text, and at least a quarter of what the thir
 
 A [consent banner](consent.md) is in none of it, nor in `"content": "all"`.
 
-The rules read what the page itself declares, in its elements, their roles and the addresses of its links. They score no text, look for no words of a language and know no site, so the same page gives the same answer, and a surprising one can be explained.
+The rules read what the page itself declares, in its elements, their roles and the addresses of its links, and one of them counts how much of a text is in links. They rate no text, look for no words of a language and know no site, so the same page gives the same answer, and a surprising one can be explained.
 
 ### The title
 
@@ -177,6 +177,7 @@ A page's `main` holds more than its content. Left out of it, in each case above,
 | The list of the page's other languages: the element around links that name a language each in `hreflang`, which holds nothing else but links, labels and buttons | it is the same page once more |
 | A link that opens the page's own source for editing, by its address (`action=edit` with the page's name, or `/edit/` before the name of a file), when it stands in a heading or in a block of its own | it is for the page's authors. One within a sentence stays, and so does one to a page that a wiki is still to have |
 | The buttons to share the page: links that each hand its address to another site in their query, where there are several and they stand on lines without anything else. `?share=` on the page's own address is one too | they are for a reader in a browser, and their addresses are longer than the paragraphs beside them |
+| The [lists around an article](#around-an-article) | they lead to other pages, and change while the article stays |
 | On a page without a `main`, the links before everything else that lead further down on it | they skip a menu that is not there |
 
 Losing content is worse than keeping some of the frame. So each rule has its limits:
@@ -184,9 +185,31 @@ Losing content is worse than keeping some of the frame. So each rule has its lim
 - **What opens in its place is content:** a tab, an answer below its question. A `hidden` element stays when it is a `tabpanel` or `until-found`, when a control (`aria-controls`, `data-target`) or a link of the page names it, or when it follows an element with `aria-expanded`. One hidden by a style stays too, since that alone does not tell an answer from a message.
 - **A link to share the page is one that a button could be.** One with a sentence to be passed on is text, and one that also names a page of another site is a way to a shop, which learns where its readers come from.
 - **None but that for navigation takes most of a page.** When what a rule would leave out is more than nine tenths of the text, the rule is not for this page: one that its scripts are to show is hidden whole, and an index of translations is a list of languages.
-- **What only words tell is kept,** such as "Was this page helpful?" or a list of related pages. So is an `aside` within the content: it is a note as often as an advertisement. `exclude` is for those.
+- **What only words tell is kept,** such as "Was this page helpful?" or the comments below an article. So is an `aside` within the content: it is a note as often as an advertisement. `exclude` is for those.
 
-Compared in December 2026, from their documentation:
+### Around an article
+
+"Most read", "More on this topic", a menu without a `nav`: around a news story or a post stand lists that often hold more words than it does. They cost a language model its attention, and a monitor of the story reports them every hour.
+
+No page says which of its lists these are. But most say that they are an article, for search engines and for the previews in messengers, and where one does, a list of links beside its text is about other pages. So the rule is for pages that **say that they are an article and when it was published**: with `og:type`, or a type of [schema.org](https://schema.org/Article) in JSON-LD, and one of the names there are for the date. Front pages, categories and topics often call themselves articles by mistake; they have no such date.
+
+On such a page:
+
+- **The text** is the smallest element that holds more than half of all letters that are in no link.
+- **A list** is an element with three links or more to other pages of the same site, in which these make up more than half of the letters, and at least 100 of them. Links to files count for no list, since they may be what the article is about, and neither do links to other sites, which may be its sources.
+- **The lists after the text and before the title are left out.**
+
+And its limits:
+
+- **What stands between the title and the text stays:** who wrote it, when, and when it was last changed. Where no heading is the title, all that is before the text stays.
+- **What is in the text stays,** whatever it links to: a list of sources, or the ten posts that a post recommends.
+- **A list that is longer than the text stays:** the page may be there for it.
+- **The entries of a list stay or go together.** Where three elements side by side have links, none is taken apart: a title would go, and the sentence below it stay.
+- **Tags and small lists stay,** those of fewer than 100 letters. They cost little, and tell what the article is about.
+
+### Compared
+
+In December 2026, from their documentation:
 
 | | How it finds the content |
 |---|---|
@@ -195,6 +218,18 @@ Compared in December 2026, from their documentation:
 | Defuddle | removes what matches lists of selectors and of parts of class names, what is hidden, and what scores low |
 | Firecrawl | leaves out headers, navigation, footers and the like; more on request, by a language model |
 | Turndown, Pandoc | do not: they convert what they are given |
+
+And measured on the 181 pages of a [public benchmark](https://github.com/scrapinghub/article-extraction-benchmark), all of them articles. Precision is how much of what a program gives is in the article's body, recall how much of the body it gives:
+
+| | Precision | Recall |
+|---|---|---|
+| webb | 0.729 | 0.993 |
+| Firecrawl, by the list of selectors in its source | 0.696 | 0.982 |
+| Mozilla Readability | 0.914 | 0.982 |
+| trafilatura | 0.938 | 0.978 |
+| html-text, which gives all of the text | 0.500 | 0.994 |
+
+Part of what webb gives beyond the body is wanted: the title, the author and the date, the captions of pictures and the comments are no part of the body for the benchmark. The rest is what only words tell.
 
 Scores and lists of names find more of the frame on the pages they were made with. They also drop a short paragraph or a table now and then, and whoever watches a page would be told of a change when a score moves over its bound.
 
