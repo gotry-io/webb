@@ -23,19 +23,33 @@ const (
 // An Action is something done to a page in Chromium before it is read
 // (docs/design/actions.md). One of the members of the first group says what.
 type Action struct {
-	Click   string        `json:"click,omitzero"`
-	Fill    string        `json:"fill,omitzero"`
-	Select  string        `json:"select,omitzero"`
-	Press   string        `json:"press,omitzero"`
-	Scroll  int           `json:"scroll,omitzero"` // down so many windows at most
-	WaitFor string        `json:"wait_for,omitzero"`
-	Wait    time.Duration `json:"wait,omitzero"`
+	Click     string        `json:"click,omitzero"`
+	ClickEach string        `json:"click_each,omitzero"`
+	Fill      string        `json:"fill,omitzero"`
+	Select    string        `json:"select,omitzero"`
+	Press     string        `json:"press,omitzero"`
+	Scroll    int           `json:"scroll,omitzero"` // down so many windows at most
+	WaitFor   string        `json:"wait_for,omitzero"`
+	Wait      time.Duration `json:"wait,omitzero"`
 
-	Times    *int   `json:"times,omitzero"`  // of Click, once when nil
-	With     string `json:"with,omitzero"`   // what Fill types, which may be secret
-	Option   string `json:"option,omitzero"` // what Select chooses
-	In       string `json:"in,omitzero"`     // what Scroll scrolls, the page when empty
+	Times    *int   `json:"times,omitzero"`     // of Click, once when nil
+	ThenEach string `json:"then_each,omitzero"` // of ClickEach, after each of its clicks
+	Keep     string `json:"keep,omitzero"`      // of ClickEach, a tab's panel when empty
+	With     string `json:"with,omitzero"`      // what Fill types, which may be secret
+	Option   string `json:"option,omitzero"`    // what Select chooses
+	In       string `json:"in,omitzero"`        // what Scroll scrolls, the page when empty
 	Optional bool   `json:"optional,omitzero"`
+}
+
+// Panel is what ClickEach keeps when it does not say.
+const Panel = "[role=tabpanel]"
+
+// Selectors are those of the elements an action is about, by the names of the members.
+func (a *Action) Selectors() map[string]string {
+	return map[string]string{
+		"click": a.Click, "click_each": a.ClickEach, "then_each": a.ThenEach, "keep": a.Keep,
+		"fill": a.Fill, "select": a.Select, "wait_for": a.WaitFor, "in": a.In,
+	}
 }
 
 // Keys are the names of the keys that are no characters.
@@ -51,7 +65,7 @@ func (a *Action) names() []string {
 		name  string
 		given bool
 	}{
-		{"click", a.Click != ""}, {"fill", a.Fill != ""}, {"select", a.Select != ""}, {"press", a.Press != ""},
+		{"click", a.Click != ""}, {"click_each", a.ClickEach != ""}, {"fill", a.Fill != ""}, {"select", a.Select != ""}, {"press", a.Press != ""},
 		{"scroll", a.Scroll != 0}, {"wait_for", a.WaitFor != ""}, {"wait", a.Wait != 0},
 	} {
 		if one.given {
@@ -66,6 +80,8 @@ func (a Action) String() string {
 	switch {
 	case a.Click != "":
 		return fmt.Sprintf("click %q", a.Click)
+	case a.ClickEach != "":
+		return fmt.Sprintf("click_each %q", a.ClickEach)
 	case a.Fill != "":
 		return fmt.Sprintf("fill %q", a.Fill)
 	case a.Select != "":
@@ -87,7 +103,7 @@ func (a *Action) compile(at string) error {
 	}
 	does := a.names()
 	if len(does) == 0 {
-		return invalid(": say what to do: click, fill, select, press, scroll, wait_for or wait")
+		return invalid(": say what to do: click, click_each, fill, select, press, scroll, wait_for or wait")
 	}
 	if len(does) > 1 {
 		return invalid(": an action does one thing, and this one names %s", strings.Join(does, " and "))
@@ -98,10 +114,12 @@ func (a *Action) compile(at string) error {
 		of    []string
 	}{
 		{"times", a.Times != nil, []string{"click"}},
+		{"then_each", a.ThenEach != "", []string{"click_each"}},
+		{"keep", a.Keep != "", []string{"click_each"}},
 		{"with", a.With != "", []string{"fill"}},
 		{"option", a.Option != "", []string{"select"}},
 		{"in", a.In != "", []string{"scroll"}},
-		{"optional", a.Optional, []string{"click", "fill", "select"}},
+		{"optional", a.Optional, []string{"click", "click_each", "fill", "select"}},
 	} {
 		if beside.given && !slices.Contains(beside.of, does[0]) {
 			return invalid(".%s: this is for %s, and not for %s", beside.name, strings.Join(beside.of, ", "), does[0])
@@ -123,7 +141,7 @@ func (a *Action) compile(at string) error {
 	case a.Wait < 0:
 		return invalid(".wait: %s is less than 0s", wire.Duration(a.Wait))
 	}
-	for name, selector := range map[string]string{"click": a.Click, "fill": a.Fill, "select": a.Select, "wait_for": a.WaitFor, "in": a.In} {
+	for name, selector := range a.Selectors() {
 		if err := known(at+"."+name, selector); err != nil {
 			return err
 		}

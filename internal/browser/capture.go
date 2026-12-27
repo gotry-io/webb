@@ -40,24 +40,32 @@ type wish struct {
 	Advertisements [][2]int `json:"advertisements"`
 	Late           bool     `json:"late"`
 	Typed          []string `json:"typed"`
+
+	Part string    `json:"part"` // all that is to be read, the whole page when empty
+	Kept []keeping `json:"kept"` // what stands in the place of parts
 }
 
 // A sight is the page's document as a script finds it.
 type sight struct {
 	HTML, URL, Type string
-	Empty           bool // it has no element
-	Late            bool // frames of its own are being loaded, that had waited to be scrolled to
+	Empty           bool   // it has no element
+	Late            bool   // frames of its own are being loaded, that had waited to be scrolled to
+	Gone            string // the selector of a part that is not there
+	Heading         int    // the level of one above the part
 	response        *network.Response
 }
 
 // look finds the document, for which it waits a little while there is none: another one
-// may be about to take its place.
-func (p *page) look() (sight, error) {
-	w := wish{Most: content.MaxHTML, Looks: looksAt, Texts: looksBetween, Elements: looksTwice, Few: fewLetters, Compared: mostCompared, Frames: mostFrames, Deep: deepestFrames, Thinnest: content.Thinnest, Advertisements: content.Advertisements, Late: true, Typed: []string{}}
+// may be about to take its place. With a part, a selector, that is all it reads.
+func (p *page) look(part string) (sight, error) {
+	w := wish{Part: part, Kept: []keeping{}, Most: content.MaxHTML, Looks: looksAt, Texts: looksBetween, Elements: looksTwice, Few: fewLetters, Compared: mostCompared, Frames: mostFrames, Deep: deepestFrames, Thinnest: content.Thinnest, Advertisements: content.Advertisements, Late: true, Typed: []string{}}
 	for _, a := range p.Options.Actions {
 		if a.Fill != "" {
 			w.Typed = append(w.Typed, a.With)
 		}
+	}
+	if part == "" {
+		w.Kept = append(w.Kept, p.keeps...)
 	}
 	for began := p.clock.Now(); ; {
 		text, err := json.Marshal(w)

@@ -63,9 +63,12 @@ type page struct {
 	large  chan struct{}      // held while a large picture is taken
 	clock  clock.Clock
 	client *fetch.Client
-	doing  string   // the action under way, empty when none is
-	asked  bool     // the browser was told the address
-	short  []string // what actions that ended at their number left, for who reads the page
+	doing  string    // the action under way, empty when none is
+	asked  bool      // the browser was told the address
+	short  []string  // what actions that ended at their number left, for who reads the page
+	keeps  []keeping // what actions kept of parts of the page
+	kept   int       // of how many tabs
+	held   int       // its letters
 	gate   *fetch.Gate
 	may    func() error                                 // waits until the site may be asked
 	idle   func(within time.Duration) (rest, bare bool) // waits for the page's scripts: whether they rest, and leave it next to nothing
@@ -649,7 +652,10 @@ func (p *page) showing() *document {
 
 // capture reads the page as it is now.
 func (p *page) capture() (*scrape.Rendering, error) {
-	now, err := p.look()
+	now, err := p.look("")
+	if err == nil && now.Gone != "" {
+		err = failure.New(failure.Action, "what was kept has no place, since no element matches %q any more", now.Gone)
+	}
 	if err != nil {
 		return nil, err
 	}

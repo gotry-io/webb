@@ -28,6 +28,7 @@ webb scrape https://example.com/shop --actions '{"fill": "input[name=q]", "with"
 |---|---|---|
 | `{"click": ".more"}` | Clicks an element | `times`: again, up to so often in all, for as long as it is there |
 | `{"fill": "#q", "with": "lamp"}` | Types a text into a field, in place of what it holds. A date is written as `2026-12-01`, a time as `09:30` | |
+| `{"click_each": ".billing button", "keep": ".plans"}` | [Goes through tabs](#tabs-one-after-the-other): clicks each element that matches, and keeps what the page shows after each | `keep`: the part to keep, `[role=tabpanel]` unless it says otherwise. `then_each`: the tabs within a tab |
 | `{"select": "#country", "option": "Germany"}` | Chooses an option of a `<select>`, by what it says or by its value | |
 | `{"press": "Enter"}` | Presses a key, wherever the page has its focus | |
 | `{"scroll": 10}` | Goes down the page by up to so many windows, and stops at its end | `in`: the element that has a scroll bar of its own |
@@ -42,9 +43,34 @@ webb scrape https://example.com/shop --actions '{"fill": "input[name=q]", "with"
 - **"Load more"** is `click` with `times`. It ends without a failure when the button has gone, is hidden or is disabled. A selector that a clicked element ceases to match goes through all of them: `{"click": ".faq button[aria-expanded=false]", "times": 50}` opens each answer.
 - **A page that goes on by itself** is `scroll`. It stops at each window until what that brought is there, and goes on when the page has grown at its end. Where the window's middle lies in an area with a scroll bar of its own, half as high as the window or more, that area is scrolled first.
 
+### Tabs, one after the other
+
+A page often holds more than it shows: prices by the month and by the year, plans for one person and for a team, an example in four languages. One of them is seen, and a click brings the next in its place. `click_each` goes through all of them, so that one read has each:
+
+```json
+{"url": "https://example.com/pricing", "actions": [{"click_each": ".billing button", "keep": ".plans"}]}
+```
+
+In the page that is read, what each click brought stands in the place of that part, one after the other and under the name of its tab:
+
+```html
+<section data-kept="Monthly"><h3>Monthly</h3><div class="plans">… $20 …</div></section>
+<section data-kept="Yearly"><h3>Yearly</h3><div class="plans">… $16 …</div></section>
+```
+
+So everything that webb makes of a page has them: its Markdown, [fields](extraction.md) (`[data-kept="Yearly"] .price`), a monitor's changes. The rest of the page, and a screenshot, are as the last click left them.
+
+- **Each element that matches and is seen has its turn,** in the order of the page. One that says it is the chosen one (`aria-selected`, `aria-checked`, `aria-pressed`, `aria-current`) is not clicked, since that can take the choice back. One that is disabled is left out, with a [warning](reading.md#warnings).
+- **A `<select>`** is as many tabs as it has options that can be chosen: `{"click_each": "#region", "keep": "table.prices"}`.
+- **`then_each` names the tabs within a tab,** as plans for a team have a month and a year of their own: `{"click_each": ".audience button", "then_each": ".billing button", "keep": ".plans"}`. The names are "Team / Monthly", "Team / Yearly" then. A tab that has none within it is kept by itself.
+- **The name of a tab** is what it says, up to 100 characters, or its label (`aria-label`, `title`, the `alt` of its image), or its number when it has neither.
+- **`keep` takes each element that matches and is seen,** but none within the page's components. Of a row, a cell or an item it takes the whole table or list. When none is there after a click, webb waits for it as it does for [an element](#an-element-that-is-ready), and then the page fails.
+- **Tabs that all show the same** have a warning: `keep` may name another part than the one that changes.
+- **What has no tabs today** is read as it is with `optional`.
+
 ### An action that may not be needed
 
-A dialog that offers a newsletter is there on some reads only. With `"optional": true`, a `click`, a `fill` or a `select` is passed over when its element is missing, hidden or disabled for 3 seconds. It still fails when the element is there and something else is in the way, since what follows would then be done to another page than the one meant.
+A dialog that offers a newsletter is there on some reads only. With `"optional": true`, a `click`, a `click_each`, a `fill` or a `select` is passed over when its element is missing, hidden or disabled for 3 seconds. It still fails when the element is there and something else is in the way, since what follows would then be done to another page than the one meant.
 
 ### A consent banner
 
@@ -78,8 +104,8 @@ A click can load another page, bring more entries, or change nothing. webb does 
 
 - All of it happens within the page's `timeout`, a minute unless it says otherwise. When that ends, the failure is `timeout` and names the action it ended in.
 - The times to `wait`, that beside `actions` among them, are together at most a minute, and less than `timeout`.
-- At most 50 actions, 100 `times`, 100 windows to `scroll`, and 2,000 characters to type.
-- **When an action ends at its number and not at the page's end,** the page is given with a [warning](reading.md#warnings) that says so: `scroll` where the page goes on below, and `click` with `times` where the element is still there. Whether that holds anything new, webb cannot tell. A higher number goes further.
+- At most 50 actions, 100 `times`, 100 windows to `scroll`, 50 tabs to keep, and 2,000 characters to type. What is kept counts as part of [the page's HTML](reading.md#limits).
+- **When an action ends at its number and not at the page's end,** the page is given with a [warning](reading.md#warnings) that says so: `scroll` where the page goes on below, `click` with `times` where the element is still there, and `click_each` where there are more tabs. Whether that holds anything new, webb cannot tell. A higher number goes further.
 
 ## Where actions are done
 
@@ -108,10 +134,12 @@ What comparable tools do, by their documentation in December 2026:
 - **The checks are Playwright's.** They find the mistakes that otherwise look like success: a click that a banner caught, a button that was still disabled.
 - **`optional` stands on one action,** not on all: the banner may be missing and the search field may not.
 - **webb waits after each action by itself.** Where users have to add the waiting, a slow day of the site gives them half of a page.
+- **Tabs are one action.** To read each of them, the others need a request or a step for each tab, whose names are then written down, and a tab that is added is missed without a word. Firecrawl's `scrape` action gives copies of the page beside it, in a list without names, that its formats and its monitors do not read.
 - **`fill` types, key by key.** Suggestions and many forms listen for keys, and a value that is only set is one they never hear of.
 
 Left out:
 
 - **JavaScript.** It could do all of this and more, and then nothing could be said about what a request does: whether it waits, what it sends and where, whether it hides what webb is. A step that is needed and missing is better added here.
-- **Screenshots and copies between actions,** as Firecrawl has them. A request reads one page once. Two states of a page are two requests.
+- **Screenshots and copies between actions,** as Firecrawl has them. A request reads one page once. What a page shows in turn is what [`click_each`](#tabs-one-after-the-other) is for.
+- **A switch with two ends,** such as one between the month and the year. Which end is which is written beside it, if at all. Where the words can be clicked, they are the tabs.
 - **Moving the pointer over an element, dragging, uploading files, keys held together.** No page that is read has needed them so far.

@@ -1,5 +1,5 @@
 // What an action asks of a page (docs/design/actions.md): to find its element, to say what
-// keeps it from being used, and to ready it. ask is {do, selector, text, on}. The answer has a
+// keeps it from being used, and to ready it. ask is {do, selector, text, on, tab}. The answer has a
 // `why` when the element cannot be used, and is `idle` when there is nothing to use.
 (ask) => {
 	const matching = (root) => {
@@ -27,7 +27,14 @@
 		e.dispatchEvent(new Event("change", {bubbles: true}));
 	};
 
-	let e = null;
+	const off = (e) => !!e.closest("button:disabled, input:disabled, select:disabled, textarea:disabled, [aria-disabled=true], [inert]");
+	// The name of a tab.
+	const called = (e) => {
+		const texts = [e.label, e.innerText, e.ariaLabel, e.title, ...[...e.querySelectorAll("[aria-label], [title], [alt]")].map((n) => n.ariaLabel || n.title || n.alt)];
+		return [...texts.map((text) => text?.replace(/\s+/g, " ").trim()).find(Boolean) ?? ""].slice(0, 100).join("");
+	};
+
+	let e = null, seen = [];
 	if (ask.selector) {
 		let found;
 		try {
@@ -35,14 +42,32 @@
 		} catch {
 			return {why: "the browser does not understand this selector"};
 		}
-		e = found.find((e) => box(e) && getComputedStyle(e).visibility === "visible");
+		seen = found.filter((e) => box(e) && getComputedStyle(e).visibility === "visible");
+		e = seen[ask.do === "tab" ? ask.tab - 1 : 0];
 		if (!e) return {idle: true, why: found.length ? "the element is hidden" : "no element matches"};
-		if (e.closest("button:disabled, input:disabled, select:disabled, textarea:disabled, [aria-disabled=true], [inert]")) return {idle: true, why: "the element is disabled"};
+		if (off(e) && (ask.do !== "tabs" || e.localName === "select")) return {idle: true, why: "the element is disabled"};
 	}
 
 	switch (ask.do) {
 	case "find":
 		return {};
+	case "tabs": {
+		const list = e.localName === "select";
+		const tabs = (list ? [...e.options] : seen).map((t, i) => ({n: i + 1, name: called(t) || `${i + 1}`, off: off(t)}));
+		return {list, tabs: list ? tabs.filter((_, i) => !e.options[i].matches(":disabled")) : tabs};
+	}
+	case "option": {
+		const o = e.options?.[ask.tab - 1];
+		if (!o) return {why: "the option is gone"};
+		if (!o.selected) {
+			o.selected = true;
+			told(e);
+		}
+		return {};
+	}
+	case "tab":
+		if ([e.ariaSelected, e.ariaChecked, e.ariaPressed].includes("true") || e.ariaCurrent && e.ariaCurrent !== "false") return {set: true};
+		// falls through
 	case "click": {
 		e.scrollIntoView({block: "center", inline: "center", behavior: "instant"});
 		const r = box(e);

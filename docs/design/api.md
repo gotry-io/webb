@@ -137,7 +137,7 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
 | `include`, `exclude` | | CSS selectors of the elements to take, and of those to leave out, also of a [screenshot](screenshots.md#taking-one) |
 | `include_lines`, `exclude_lines` | | The only [lines](reading.md#lines) of the Markdown to take, and those to leave out: a text, or a [pattern](extraction.md#texts-and-patterns) between slashes, as in `["Last updated", "/\\d+ people/"]` |
 | `browser` | `"auto"` | Whether to read [in Chromium](reading.md#two-ways-to-read): as the page needs it, `"always"` or `"never"` |
-| `actions` | | In Chromium, what to do before the page is read: [click, fill, select, press, scroll and wait](actions.md), one after the other |
+| `actions` | | In Chromium, what to do before the page is read: [click, go through tabs, fill, select, press, scroll and wait](actions.md), one after the other |
 | `wait_for` | | In Chromium, wait for an element that matches this selector |
 | `wait` | `"0s"` | In Chromium, wait this long once the page is ready, up to `"1m"` and less than `timeout` |
 | `mobile` | `false` | In Chromium, show the page as a phone does |

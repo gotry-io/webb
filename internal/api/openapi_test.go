@@ -400,6 +400,8 @@ var with = map[string]object{
 	"wait":                {"timeout": "5m"},
 	"actions":             {"timeout": "5m"},
 	"actions[].times":     {"click": "a"},
+	"actions[].then_each": {"click_each": "a"},
+	"actions[].keep":      {"click_each": "a"},
 	"actions[].fill":      {"with": "a"},
 	"actions[].with":      {"fill": "a"},
 	"actions[].select":    {"option": "a"},

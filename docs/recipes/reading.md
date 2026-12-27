@@ -171,6 +171,41 @@ webb scrape https://shop.example.com/search \
 
 A cookie banner needs no click: webb [leaves it out](../design/consent.md), and neither accepts nor refuses for you. When a site shows its page only after an answer, webb says so. Give yours by an action that names the button, or once in the window of `webb session login`.
 
+## Prices behind tabs
+
+A page that shows its prices by the month, and those by the year only after a click:
+
+```bash
+webb scrape https://example.com/pricing \
+  --actions '{"click_each": ".billing button", "keep": ".plans"}'
+```
+
+```markdown
+### Monthly
+
+| Pro | $20 |
+
+### Yearly
+
+| Pro | $16 |
+```
+
+`click_each` names the tabs and `keep` the part that they change. A new tab is read as soon as the page has it. For one price of each, name the tab in the field: `--fields 'yearly=[data-kept="Yearly"] .price'`.
+
+In a file of monitors:
+
+```yaml
+  - name: pricing
+    url: https://example.com/pricing
+    page:
+      actions:
+        - click_each: ".audience button"
+          then_each: ".billing button"
+          keep: ".plans"
+```
+
+This one has two rows of tabs, and is told apart as "Team / Yearly". [More about tabs](../design/actions.md#tabs-one-after-the-other).
+
 ## The answer to a form, or of a search API
 
 When the address stays the same however you search, the form is sent with POST. Your browser shows what is sent: open the page, press F12, choose Network, send the form, and look at the request it made, under Payload or Request. `--body` sends the same:

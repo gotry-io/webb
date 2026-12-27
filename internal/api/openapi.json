@@ -1740,7 +1740,7 @@
             "type": "array",
             "items": {"$ref": "#/components/schemas/Action"},
             "maxItems": 50,
-            "description": "In Chromium, what to do before the page is read: [click, fill, select, press, scroll and wait](https://github.com/gotry-io/webb/blob/main/docs/design/actions.md), one after the other. When one cannot be done, the page fails as `action`",
+            "description": "In Chromium, what to do before the page is read: [click, go through tabs, fill, select, press, scroll and wait](https://github.com/gotry-io/webb/blob/main/docs/design/actions.md), one after the other. When one cannot be done, the page fails as `action`",
             "examples": [[{"click": "#accept", "optional": true}, {"click": ".load-more", "times": 5}], [{"fill": "[name=q]", "with": "desk lamp"}, {"press": "Enter"}]]
           },
           "wait_for": {
@@ -1838,7 +1838,7 @@
       },
       "Action": {
         "type": "object",
-        "description": "[Something to do](https://github.com/gotry-io/webb/blob/main/docs/design/actions.md#the-actions) on a page. It names one of `click`, `fill`, `select`, `press`, `scroll`, `wait_for` and `wait`, and what belongs to it",
+        "description": "[Something to do](https://github.com/gotry-io/webb/blob/main/docs/design/actions.md#the-actions) on a page. It names one of `click`, `click_each`, `fill`, `select`, `press`, `scroll`, `wait_for` and `wait`, and what belongs to it",
         "properties": {
           "click": {"type": "string", "description": "Click the element that matches this selector", "examples": [".load-more"]},
           "times": {
@@ -1848,6 +1848,9 @@
             "default": 1,
             "description": "Beside `click`: click again for as long as the element is there, up to 100 times in all"
           },
+          "click_each": {"type": "string", "description": "[Go through tabs](https://github.com/gotry-io/webb/blob/main/docs/design/actions.md#tabs-one-after-the-other): click each element that matches this selector, or choose each option of a `<select>`, and keep what the page shows after each, up to 50 times", "examples": [".billing button"]},
+          "keep": {"type": "string", "default": "[role=tabpanel]", "description": "Beside `click_each`: the part of the page to keep, by a selector. All that was kept stands in its place, each in a `section` with the name of its tab as `data-kept` and as a heading", "examples": [".plans"]},
+          "then_each": {"type": "string", "description": "Beside `click_each`: the tabs within each tab, by a selector", "examples": [".audience button"]},
           "fill": {"type": "string", "description": "Type into the field that matches this selector, in place of what it holds", "examples": ["[name=q]"]},
           "with": {"type": "string", "maxLength": 2000, "description": "Beside `fill`, which needs it: the text to type, while the page is on the site of `url`. It never appears in an answer"},
           "select": {"type": "string", "description": "Choose an option of the `<select>` that matches this selector", "examples": ["#country"]},
@@ -1868,7 +1871,7 @@
           "optional": {
             "type": "boolean",
             "default": false,
-            "description": "Beside `click`, `fill` and `select`: pass over it when the element does not show, or is disabled"
+            "description": "Beside `click`, `click_each`, `fill` and `select`: pass over it when the element does not show, or is disabled"
           }
         },
         "minProperties": 1,
@@ -2917,7 +2920,7 @@
       "WarningCode": {
         "type": "string",
         "enum": ["action", "browser", "consent", "empty", "entries", "no_text", "product", "screenshot", "session", "too_large", "unsupported_type"],
-        "description": "What a warning is about, for programs:\n\n- `action`: An [action](https://github.com/gotry-io/webb/blob/main/docs/design/actions.md) ended at its number where the page goes on, so it may hold more\n- `browser`: The page was read without Chromium, or Chromium failed on it, and what its scripts and frames show may be missing\n- `consent`: Hardly any text stands beside the [consent banner](https://github.com/gotry-io/webb/blob/main/docs/design/consent.md), and the page may wait for the answer\n- `empty`: No line has what `include_lines` names, so the Markdown is empty\n- `entries`: Several entries have the same [key](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#entries), which may be the wrong one\n- `no_text`: Pages of a PDF are images, whose text webb [does not recognize](https://github.com/gotry-io/webb/blob/main/docs/design/documents.md#its-pages)\n- `product`: The shop writes a price or an availability in a way that can be read as another or not at all, or its variants [differ](https://github.com/gotry-io/webb/blob/main/docs/design/products.md#variants-and-offers)\n- `screenshot`: The picture lacks images or fonts, or [what is beyond its largest size](https://github.com/gotry-io/webb/blob/main/docs/design/screenshots.md#taking-one). In a monitor: the page is none that a browser shows, so its changes come [without a picture](https://github.com/gotry-io/webb/blob/main/docs/design/screenshots.md#beside-a-change-of-what-a-page-says)\n- `session`: The page may not be that of the user it was asked for: it led to a login, or wants more than the [session](https://github.com/gotry-io/webb/blob/main/docs/design/sessions.md) gives it. Or what the site changed of the session is lost\n- `too_large`: In a [webhook](https://github.com/gotry-io/webb/blob/main/docs/design/notifications.md#webhooks): the difference is left out\n- `unsupported_type`: In a monitor: webb cannot read the [file](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#files), and compares only its size and checksum\n\nMore may come: show the `message` of one you do not know."
+        "description": "What a warning is about, for programs:\n\n- `action`: An [action](https://github.com/gotry-io/webb/blob/main/docs/design/actions.md) ended at its number where the page goes on, so it may hold more, or a [tab](https://github.com/gotry-io/webb/blob/main/docs/design/actions.md#tabs-one-after-the-other) could not be read by itself\n- `browser`: The page was read without Chromium, or Chromium failed on it, and what its scripts and frames show may be missing\n- `consent`: Hardly any text stands beside the [consent banner](https://github.com/gotry-io/webb/blob/main/docs/design/consent.md), and the page may wait for the answer\n- `empty`: No line has what `include_lines` names, so the Markdown is empty\n- `entries`: Several entries have the same [key](https://github.com/gotry-io/webb/blob/main/docs/design/extraction.md#entries), which may be the wrong one\n- `no_text`: Pages of a PDF are images, whose text webb [does not recognize](https://github.com/gotry-io/webb/blob/main/docs/design/documents.md#its-pages)\n- `product`: The shop writes a price or an availability in a way that can be read as another or not at all, or its variants [differ](https://github.com/gotry-io/webb/blob/main/docs/design/products.md#variants-and-offers)\n- `screenshot`: The picture lacks images or fonts, or [what is beyond its largest size](https://github.com/gotry-io/webb/blob/main/docs/design/screenshots.md#taking-one). In a monitor: the page is none that a browser shows, so its changes come [without a picture](https://github.com/gotry-io/webb/blob/main/docs/design/screenshots.md#beside-a-change-of-what-a-page-says)\n- `session`: The page may not be that of the user it was asked for: it led to a login, or wants more than the [session](https://github.com/gotry-io/webb/blob/main/docs/design/sessions.md) gives it. Or what the site changed of the session is lost\n- `too_large`: In a [webhook](https://github.com/gotry-io/webb/blob/main/docs/design/notifications.md#webhooks): the difference is left out\n- `unsupported_type`: In a monitor: webb cannot read the [file](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#files), and compares only its size and checksum\n\nMore may come: show the `message` of one you do not know."
       },
       "Failure": {
         "type": "object",

@@ -2,11 +2,14 @@
 // its own holds its page in `srcdoc` and each text area what it shows, and one that nobody
 // sees is `hidden`, and texts that only its style sets apart have a space between them. ask
 // is {most, looks, texts, elements, few, compared, frames, deep, thinnest, advertisements,
-// late, typed}: the most HTML, how many frames and text areas are looked at, and how many
+// late, typed, part, kept}: the most HTML, how many frames and text areas are looked at, and how many
 // texts and elements, how few letters are a word that is said anywhere, how many letters are
 // gone through for what is said twice, how many frames are filled and how deep in one
 // another, what is too thin to be seen, the sizes of advertisements, whether frames that wait
-// to be scrolled to may be loaded, and what actions typed into the page. The answer is `Late` when some frames are being loaded.
+// to be scrolled to may be loaded, and what actions typed into the page. With `part`, a
+// selector, only the elements are read that match it and are seen, and `kept` is what
+// actions kept of parts, {of, html}, that stands in their place. The answer is `Late` when
+// some frames are being loaded, and `Gone` names a part that is not there.
 (ask) => {
 	const page = {URL: document.location.href, Type: document.contentType};
 	if (!document.documentElement) return {...page, Empty: true};
@@ -57,6 +60,34 @@
 			e.contentDocument?.URL === "about:blank" && e.src.startsWith(location.origin + "/") && !concealed(e, true));
 		for (const e of waiting) e.loading = "eager";
 		if (waiting.length) return {...page, Late: true};
+	}
+
+	// The elements of a part, without those within another. One that is nothing without its
+	// table or list stands for the whole of it.
+	const parts = (selector) => {
+		const shown = [...document.querySelectorAll(selector)].filter((e) => {
+			if (!e.checkVisibility({visibilityProperty: true})) return false;
+			return getComputedStyle(e).display === "contents" || [...e.getClientRects()].some((r) => r.width > 0 && r.height > 0);
+		}).map((e) => e === document.documentElement ? document.body :
+			e.closest(e.matches("tbody, thead, tfoot, tr, td, th, caption") ? "table" : e.matches("li, dt, dd") ? "ul, ol, menu, dl" : "*") ?? e);
+		return [...new Set(shown)].filter((e, _, all) => !all.some((other) => other !== e && other.contains(e)));
+	};
+	const only = ask.part ? parts(ask.part) : null;
+	if (only && !only.length) return {...page, Gone: ask.part};
+	const places = new Map(); // what stands in the place of an element
+	for (const {of, html} of ask.kept) {
+		const own = parts(of);
+		if (!own.length) return {...page, Gone: of};
+		for (const [i, e] of own.entries()) {
+			let to = e, all = i ? "" : html;
+			for (const [other, had] of places) {
+				if (!other.contains(to) && !to.contains(other)) continue;
+				places.delete(other);
+				all = had + all;
+				if (other.contains(to)) to = other;
+			}
+			places.set(to, all);
+		}
 	}
 
 	// Where a space belongs: between two texts that nothing in the HTML keeps apart and a
@@ -202,12 +233,26 @@
 		}
 		for (const e of twice(doc)) if (!e.hidden && !e.hasAttribute(mark)) change(e, (tag, rest) => `${tag} hidden="twice"${rest}`);
 		const between = spaces(doc).map((to) => to.parentNode.insertBefore(doc.createTextNode(" "), to));
-		const html = doc.documentElement.outerHTML;
-		for (const text of between) text.remove();
+		const around = deep > 0 ? [] : [...places.keys()].flatMap((e, i) => {
+			const ends = [doc.createComment(`${mark}:${i}`), doc.createComment(`/${mark}`)];
+			e.before(ends[0]);
+			e.after(ends[1]);
+			return ends;
+		});
+		let html = deep === 0 && only ? only.map((e) => e.outerHTML).join("") : doc.documentElement.outerHTML;
+		for (const n of [...between, ...around]) n.remove();
 		for (const [e] of changes) e.removeAttribute(mark);
+		if (around.length) {
+			const kept = [...places.values()];
+			html = html.replace(new RegExp(`<!--${mark}:(\\d+)-->[^]*?<!--/${mark}-->`, "g"), (_, i) => kept[i]);
+		}
 		if (deep === 0) size = html.length;
 		return changes.length && size <= ask.most ? html.replace(marked, (_, tag, i, more, rest) => changes[i][1](tag + more, rest ?? "")) : html;
 	};
 	const html = written(document, 0);
-	return {...page, HTML: size > ask.most ? "" : "<!DOCTYPE html>" + html};
+	if (size > ask.most) return {...page, HTML: ""};
+	if (!only) return {...page, HTML: "<!DOCTYPE html>" + html};
+	const levels = only.flatMap((e) => [e, ...e.querySelectorAll("h1, h2, h3, h4, h5, h6")]).map((e) => +/^h([1-6])$/.exec(e.localName)?.[1] || 7);
+	const first = Math.min(...levels);
+	return {...page, HTML: html, Heading: first > 6 ? 3 : Math.max(first - 1, 2)};
 }

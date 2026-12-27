@@ -25,6 +25,7 @@ Tasks people have, each complete. Put your own addresses in place of `example.co
 - [A list as a table](reading.md#a-list-as-a-table)
 - [A page behind a login](reading.md#a-page-behind-a-login)
 - [A page that needs a click](reading.md#a-page-that-needs-a-click)
+- [Prices behind tabs](reading.md#prices-behind-tabs)
 - [The answer to a form, or of a search API](reading.md#the-answer-to-a-form-or-of-a-search-api)
 - [What a page shows in a frame](reading.md#what-a-page-shows-in-a-frame)
 - [A page in another language, or as a phone shows it](reading.md#a-page-in-another-language-or-as-a-phone-shows-it)

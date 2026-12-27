@@ -81,6 +81,29 @@ var pages = map[string]string{
 		}});</script>`,
 	"/links": `<a id="denied" href="/denied">a</a> <a id="dead" href="http://127.0.0.1:1/">b</a> <a id="file" href="/file">c</a> <a id="nothing" href="/nothing">d</a>
 		<a id="next" href="/moved">e</a> <a id="window" href="/more" target="_blank">f</a><p>the links</p>`,
+	"/tabs": `<h2>Prices</h2><div role="tablist" id="terms"><button role="tab" aria-selected="true">Monthly</button><button role="tab">Yearly <b>−20%</b></button><button role="tab" disabled>Weekly</button><button role="tab" style="display:none">Daily</button></div>
+		<div role="tabpanel" id="plans"><h4>Pro</h4><p class="price">$20</p></div><footer id="end">the end</footer><button id="leave" onclick="plans.remove()">x</button><script>
+		let clicks = 0;
+		for (const e of terms.children) e.onclick = async () => {
+			for (const other of terms.children) other.ariaSelected = "" + (other === e);
+			plans.textContent = "…";
+			await fetch("/slow?" + ++clicks);
+			plans.innerHTML = "<h4>Pro</h4><p class=price>$" + (e === terms.children[1] ? "16" : "never") + "</p>";
+		}</script>`,
+	"/tabs/within": `<div id="who"><a href="#one">One</a><a href="#team">Team</a><a href="#all">Company</a></div><div id="terms"><button>Month</button><button>Year</button></div>
+		<table><tbody id="prices"><tr><td>1 Month</td></tr></tbody></table><script>
+		let is = ["1", "Month"];
+		const show = () => { prices.innerHTML = "<tr><td>" + is.join(" ") + "</td></tr>"; };
+		for (const [i, e] of [...who.children].entries()) e.onclick = () => { is[0] = i + 1; terms.hidden = i === 2; if (i === 2) is[1] = "ask us"; show(); };
+		for (const e of terms.children) e.onclick = () => { is[1] = e.textContent; show(); };</script>`,
+	"/tabs/list": `<select id="region"><option>Europe</option><option disabled>choose</option><option value="us">United States</option></select><p id="out">Europe: 1</p><i id="fixed">same</i><script>
+		region.onchange = () => { out.textContent = region.value + ": 2"; }</script>`,
+	"/tabs/pages": `<nav><a href="?m">Month</a> <a href="?y">Year</a></nav><main></main><aside>beside</aside><script>document.querySelector("main").textContent = "prices " + location.search</script>`,
+	"/tabs/two": `<main><div id="terms"><button>M</button><button>Y</button></div><p id="price">1</p><div id="langs"><button aria-label="Go"></button><button><img alt="C"></button><button><i></i></button></div><pre id="code">go</pre></main><script>
+		for (const e of terms.children) e.onclick = () => { price.textContent = e.textContent + "$1$&"; };
+		for (const [i, e] of [...langs.children].entries()) e.onclick = () => { code.textContent = "code " + i; };</script>`,
+	"/tabs/many": `<div id="all"></div><p id="out">0</p><script>
+		for (let i = 1; i <= 60; i++) all.insertAdjacentHTML("beforeend", "<button aria-label='tab " + i + "' onclick='out.textContent = " + i + "'></button>");</script>`,
 	"/faq": `<button aria-expanded="false">a</button><button aria-expanded="false">b</button><button aria-expanded="false">c</button><p id="out"></p><script>
 		for (const e of document.querySelectorAll("button")) e.onclick = () => { e.ariaExpanded = "true"; out.textContent += e.textContent };</script>`,
 }
@@ -149,11 +172,25 @@ func TestActions(t *testing.T) {
 		"the end of a list that goes on":           {"/endless", `{"scroll": 2}`, "entry 4</p>", ""},
 		"the area in the middle":                   {"/area", `{"scroll": 9}`, "area 1300", ""},
 		"an area by its name":                      {"/area", `{"scroll": 2, "in": "#side"}`, "side 1400", ""},
-		"an element within a component":            {"/component", `{"click": ".ok"}`, "open</p>", ""},
-		"a link to another page":                   {"/links", `{"click": "#next"}`, "<p>moved</p>", "/results?moved"},
-		"a link to a file":                         {"/links", `{"click": "#file"}`, "the links", ""},
-		"a link to nothing":                        {"/links", `{"click": "#nothing"}`, "the links", ""},
-		"a link to another window":                 {"/links", `{"click": "#window"}`, "the links", ""},
+		"tabs": {"/tabs", `{"click_each": "#terms button"}`, `</div>
+		<section data-kept="Monthly"><h3>Monthly</h3><div role="tabpanel" id="plans"><h4>Pro</h4><p class="price">$20</p></div></section>` +
+			`<section data-kept="Yearly −20%"><h3>Yearly −20%</h3><div role="tabpanel" id="plans"><h4>Pro</h4><p class="price">$16</p></div></section><footer`, ""},
+		"tabs within tabs, of a table": {"/tabs/within", `{"click_each": "#who a", "then_each": "#terms button", "keep": "#prices"}`, `</div>
+		<section data-kept="One / Month"><h3>One / Month</h3><table><tbody id="prices"><tr><td>1 Month</td></tr></tbody></table></section>` +
+			`<section data-kept="One / Year"><h3>One / Year</h3><table><tbody id="prices"><tr><td>1 Year</td></tr></tbody></table></section>` +
+			`<section data-kept="Team / Month"><h3>Team / Month</h3><table><tbody id="prices"><tr><td>2 Month</td></tr></tbody></table></section>` +
+			`<section data-kept="Team / Year"><h3>Team / Year</h3><table><tbody id="prices"><tr><td>2 Year</td></tr></tbody></table></section>` +
+			`<section data-kept="Company"><h3>Company</h3><table><tbody id="prices"><tr><td>3 ask us</td></tr></tbody></table></section><script>`, "/tabs/within#all"},
+		"options as tabs":                    {"/tabs/list", `{"click_each": "#region", "keep": "#out"}`, `</select><section data-kept="Europe"><h3>Europe</h3><p id="out">Europe: 1</p></section><section data-kept="United States"><h3>United States</h3><p id="out">us: 2</p></section><i`, ""},
+		"tabs that are pages":                {"/tabs/pages", `{"click_each": "nav a", "keep": "main"}`, `</nav><section data-kept="Month"><h3>Month</h3><main>prices ?m</main></section><section data-kept="Year"><h3>Year</h3><main>prices ?y</main></section><aside>`, "/tabs/pages?y"},
+		"tabs twice":                         {"/tabs/two", `{"click_each": "#terms button", "keep": "#price"}, {"click_each": "#langs button", "keep": "#code"}`, `</div><section data-kept="M"><h3>M</h3><p id="price">M$1$&amp;</p></section><section data-kept="Y"><h3>Y</h3><p id="price">Y$1$&amp;</p></section><div id="langs"><button aria-label="Go"></button><button><img alt="C"></button><button><i></i></button></div><section data-kept="Go"><h3>Go</h3><pre id="code">code 0</pre></section><section data-kept="C"><h3>C</h3><pre id="code">code 1</pre></section><section data-kept="3"><h3>3</h3><pre id="code">code 2</pre></section></main>`, ""},
+		"tabs of a part of what others keep": {"/tabs/two", `{"click_each": "#terms button", "keep": "#price"}, {"click_each": "#langs button:first-child", "keep": "main"}`, `<body><section data-kept="M"><h3>M</h3><p id="price">M$1$&amp;</p></section><section data-kept="Y"><h3>Y</h3><p id="price">Y$1$&amp;</p></section><section data-kept="Go"><h3>Go</h3><main>`, ""},
+		"tabs that may be missing":           {"/links", `{"click_each": "[role=tab]", "optional": true}`, "the links", ""},
+		"an element within a component":      {"/component", `{"click": ".ok"}`, "open</p>", ""},
+		"a link to another page":             {"/links", `{"click": "#next"}`, "<p>moved</p>", "/results?moved"},
+		"a link to a file":                   {"/links", `{"click": "#file"}`, "the links", ""},
+		"a link to nothing":                  {"/links", `{"click": "#nothing"}`, "the links", ""},
+		"a link to another window":           {"/links", `{"click": "#window"}`, "the links", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -185,6 +222,9 @@ func TestActionsThatEndBeforeThePageDoes(t *testing.T) {
 		"a list to its end":                   {"/endless", `{"scroll": 100}`, ""},
 		"windows as many as the page has":     {"/tall", `{"scroll": 2}`, ""},
 		"an area that goes on":                {"/area", `{"scroll": 2, "in": "#side"}`, "actions.0, scroll 2: the page goes on below, so it may hold more"},
+		"a tab that is disabled":              {"/tabs", `{"click_each": "#terms button"}`, `actions.0, click_each "#terms button": "Weekly" is disabled and was left out`},
+		"more tabs than are kept":             {"/tabs/many", `{"click_each": "#all button", "keep": "#out"}`, `actions.0, click_each "#all button": the page has more tabs than the 50 that were kept`},
+		"tabs that change nothing":            {"/tabs/list", `{"click_each": "#region", "keep": "#fixed"}`, `actions.0, click_each "#region": "#fixed" was the same for each of them, so it may not be the part that they change`},
 		"the area in the middle that goes on": {"/area", `{"scroll": 1}`, "actions.0, scroll 1: the page goes on below, so it may hold more"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -216,6 +256,9 @@ func TestActionsThatCannotBeDone(t *testing.T) {
 		"covered":                {"/banner?late", `{"wait": "9s"}, {"click": "#tab", "optional": true}`, failure.Action, `covered by <button id="yes">`},
 		"no such option":         {"/search", `{"select": "[name=in]", "option": "Chairs"}`, failure.Action, "no such option"},
 		"no date":                {"/search", `{"fill": "[name=day]", "with": "hunter2"}`, failure.Action, "is for a date"},
+		"no tabs":                {"/login", `{"click_each": "[role=tab]"}`, failure.Action, `actions.0, click_each "[role=tab]": no element matches`},
+		"nothing to keep":        {"/tabs", `{"click_each": "#terms button", "keep": ".plans"}`, failure.Action, `actions.0, click_each "#terms button": what to keep, ".plans", is not there after "Monthly"`},
+		"nothing in its place":   {"/tabs", `{"click_each": "#terms button"}, {"click": "#leave"}`, failure.Action, `what was kept has no place, since no element matches "[role=tabpanel]" any more`},
 		"unknown to the browser": {"/login", `{"click": "p:input"}`, failure.Action, "does not understand"},
 		"a page that refuses":    {"/links", `{"click": "#denied"}`, failure.Refused, "403"},
 		"a page that is down":    {"/links", `{"click": "#dead"}`, failure.Network, "127.0.0.1 could not be opened"},

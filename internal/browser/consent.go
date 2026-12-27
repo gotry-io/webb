@@ -50,7 +50,7 @@ func (p *page) clear(named []string, last bool) error {
 func (p *page) named() []string {
 	some := append([]string{}, p.Options.Include...)
 	for _, a := range p.Options.Actions {
-		for _, s := range []string{a.Click, a.Fill, a.Select, a.In, a.WaitFor} {
+		for _, s := range a.Selectors() {
 			if s != "" {
 				some = append(some, s)
 			}

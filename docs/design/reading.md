@@ -154,7 +154,7 @@ webb scrape https://docs.example.com/install --headers "Accept: text/markdown"
 
 - **What webb gives is what a reader of the page sees.** A site can tell a program that asks for Markdown something that it tells no person, and most do. That is their right, and nothing an answer should hold unless somebody asked for it. An [assistant](mcp.md) that is told by a page what to do is what webb's answers are made to guard against.
 - **A page reads the same way each time.** Whether a site answers with Markdown changes with its settings and with the service that hosts it, and a monitor would tell that as a change of the whole page.
-- **It is seldom better.** The words are mostly the same, and the text is longer by 13% in the median. It has the better of it in the last row alone, where an [action](actions.md) that clicks on the tab brings the example too.
+- **It is seldom better.** The words are mostly the same, and the text is longer by 13% in the median. It has the better of it in the last row alone, where an action that [goes through the tabs](actions.md#tabs-one-after-the-other) brings the example too.
 - **It has no option of its own,** since the header is one already, and says to anybody who knows it what it does. Assistants have no `headers`. They can read the address that many such sites have for the text, which is the page's with `.md` behind it.
 
 [Firecrawl](https://docs.firecrawl.dev/features/scrape) takes a `sourcePreference` for its Markdown, a list in which `markdown-direct` asks the site for its own.
@@ -616,7 +616,7 @@ A page that was read can come with `warnings`: what its reader should know, such
 
 | Code | Meaning |
 |---|---|
-| `action` | An [action](actions.md) ended at its number where the page goes on, so it may hold more |
+| `action` | An [action](actions.md) ended at its number where the page goes on, so it may hold more, or a [tab](actions.md#tabs-one-after-the-other) could not be read by itself |
 | `browser` | The page was read without Chromium, or Chromium failed on it, and what its scripts and frames show may be missing |
 | `consent` | Hardly any text stands beside the [consent banner](consent.md), and the page may wait for the answer |
 | `empty` | No line has what `include_lines` names, so the Markdown is empty |
