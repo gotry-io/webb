@@ -191,7 +191,23 @@ webb.example.com {
 }
 ```
 
-A proxy that gives up on an answer after a minute, as nginx does, needs longer: a page may take that long (`proxy_read_timeout 180s`). Other machines then name the server with `WEBB_SERVER=https://webb.example.com`, and give its token in `WEBB_TOKEN`.
+nginx needs a certificate from elsewhere, such as from `certbot`, and two limits of its own raised: it takes no request over 1 MB, where a crawl of many addresses or a file of many monitors is [up to 4 MB](design/api.md#conventions), and gives up on an answer after a minute, which a slow page may take longer than:
+
+```nginx
+server {
+	listen 443 ssl;
+	server_name webb.example.com;
+	ssl_certificate /etc/letsencrypt/live/webb.example.com/fullchain.pem;
+	ssl_certificate_key /etc/letsencrypt/live/webb.example.com/privkey.pem;
+	client_max_body_size 4m;
+	location / {
+		proxy_pass http://127.0.0.1:9322;
+		proxy_read_timeout 180s;
+	}
+}
+```
+
+Other machines then name the server with `WEBB_SERVER=https://webb.example.com`, and give its token in `WEBB_TOKEN`.
 
 ### What the server reads from its environment
 
