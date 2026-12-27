@@ -1,6 +1,6 @@
 # Changelog
 
-User-visible changes by version. Versions follow [Semantic Versioning](https://semver.org).
+User-visible changes by version. Versions follow [Semantic Versioning](https://semver.org), and [what stays as it is](docs/design/release.md#what-stays-as-it-is) says what that covers.
 
 ## [Unreleased]
 

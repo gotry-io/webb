@@ -142,7 +142,7 @@ A script needs no receiver. With `?wait=1m` the server answers when the crawl ha
 SERVER=http://127.0.0.1:9322
 id=$(curl -s $SERVER/v1/crawls -d '{"url": "https://docs.example.com/guide", "limit": 500}' | jq -r .id)
 while [ "$(curl -s "$SERVER/v1/crawls/$id?wait=1m" | jq -r .state)" = running ]; do :; done
-cursor=0
+cursor=
 while [ "$cursor" != null ]; do
   curl -s "$SERVER/v1/crawls/$id/pages?cursor=$cursor" > part.json
   jq -r '.pages[] | [.url, .title // .error.message] | @tsv' part.json

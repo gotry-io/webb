@@ -39,4 +39,4 @@ Taking over the format of one of them gives webb its client libraries. It also g
 ## Consequences
 
 - There are no client libraries to begin with. A description in OpenAPI, from which they can be made, is part of the [first release](../roadmap.md#m3-easy-to-start).
-- From the first release on, `/v1` changes by addition.
+- From the first release on, `/v1` changes [by addition](../design/release.md#what-stays-as-it-is).

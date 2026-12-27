@@ -24,6 +24,7 @@ make check  # what every change passes
 - One change per pull request, with tests for changed behavior and the documents it affects. A bug fix starts with a test that reproduces the bug.
 - Commit messages: `type(scope): description`, with the types `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci` and `chore`.
 - User-visible changes go under Unreleased in [CHANGELOG.md](CHANGELOG.md).
+- What [people build on](docs/design/release.md#what-stays-as-it-is), such as the API, the command line and the files, changes by addition.
 - A new dependency needs a reason and a license compatible with Apache-2.0. Code under GPL, AGPL or LGPL cannot be accepted, nor can code translated from it.
 - Everything in the repository is written in English.
 

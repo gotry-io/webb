@@ -19,7 +19,7 @@
 | [cli.md](cli.md) | The commands and their options, output, exit codes, monitors in a file |
 | [import.md](import.md) | What becomes of each option of a watch in changedetection.io |
 | [mcp.md](mcp.md) | Tools for AI assistants, long answers, what a page may do |
-| [release.md](release.md) | What one consists of, how it is built, signed and kept current; the container image |
+| [release.md](release.md) | What one consists of, what stays as it is from one to the next, how it is built, signed and kept current; the container image |
 | [website.md](website.md) | How it is made from the documents and the API's description |
 
 A design is written before its code. What is built already is in the [roadmap](../roadmap.md).
