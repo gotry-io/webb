@@ -153,3 +153,22 @@ func TestPagesThatAskForMuch(t *testing.T) {
 		})
 	}
 }
+
+// A page may be one long line, of anything, and so may a value.
+func TestALongLineTakesNoLongTime(t *testing.T) {
+	var ticks strings.Builder
+	for run := 1; ticks.Len() < 500_000; run++ {
+		ticks.WriteString(strings.Repeat("`", run) + " ")
+	}
+	lines := []string{ticks.String()}
+	for _, part := range []string{"a", "&", "*", "`a", "~~", "[", "![", "\\", "<", "*a `` ", "$", "1 000 ", "111 ", "1,111"} {
+		lines = append(lines, strings.Repeat(part, 500_000/len(part))+"1")
+	}
+	for _, line := range lines {
+		start := time.Now()
+		seen(line)
+		if took := time.Since(start); took > 10*time.Second {
+			t.Errorf("a line of %.10q takes %v", line, took)
+		}
+	}
+}
