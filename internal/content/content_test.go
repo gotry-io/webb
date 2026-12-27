@@ -103,7 +103,7 @@ func TestMarkdown(t *testing.T) {
 if a &lt; 2 {}</code></pre>`, "```go\na := 1\nif a < 2 {}\n```"},
 		"a table of values": {
 			`<table><tr><th>Plan</th><th>Price</th></tr><tr><td>Pro</td><td><p>$10</p><p>a month</p></td></tr></table>`,
-			"| Plan | Price |\n|---|---|\n| Pro | $10  <br />a month |"},
+			"| Plan | Price |\n|---|---|\n| Pro | $10<br />a month |"},
 		"a table that lays out the page": {
 			`<table><tr><td><h1>Title</h1></td></tr><tr><td><p>Text</p></td></tr></table>`, "# Title\n\nText"},
 		"what nobody sees": {

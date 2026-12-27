@@ -295,11 +295,11 @@ The Markdown says what a reader of the page sees, as a person would write it dow
 | An image that says it adds nothing (`alt=""`) and is smaller than 64 pixels, or gives no size and stands in a line with words; one without a word about it that is hidden from assistive technology; one a pixel wide or high | Nothing. It is in the `html`. A larger one, and one that stands alone or in a `figure`, stays, since many pages leave out what they should say of it |
 | Something said twice, once to be seen (`aria-hidden`) and once to be heard beside it: `1h` and "1 hour ago", or a price in pieces and as a whole; a `title` that repeats the text of its link or image | It once, in the words that are heard: a clock is known by "1 hour ago", and not by `1h`. What is seen stays when it says a word or a number that the other does not, and when it holds a link |
 | Numbers that are raised or lowered | The characters for them, as in x², 10⁻³ and H₂O. As plain digits, 10⁶ would be 106 |
-| A table | A table, without the columns and the rows that hold nothing in any cell. One that says it is for presentation, holds a table or a displayed formula, or has one column then, lays out the page: its cells become blocks |
+| A table | [A table](#tables), without the columns and the rows that hold nothing in any cell. One that says it is for presentation, holds a table or a displayed formula, or has one column then, lays out the page: its cells become blocks |
 | Where a [page of a PDF](documents.md#its-pages) begins | A comment with its number, `<!-- page 12 -->` |
 | A character that Markdown has for a sign, such as `*`, `_`, `[` or `<` | Itself, with a backslash [where it would be one](#signs-in-a-text) |
 
-[Images](#images) and [strong and emphasized texts](#emphasis) have a section of their own below.
+[Images](#images), [tables](#tables) and [strong and emphasized texts](#emphasis) have a section of their own below.
 
 Formulas are written with dollar signs because GitHub, notebooks and most programs that show Markdown read them so, and language models write them so.
 
@@ -325,6 +325,15 @@ What a character means is decided by what stands around it, often far behind it.
 - **A backslash** is escaped before a character that it would escape, so `C:\new` stays.
 
 Of 548 pages 183 are written with fewer of them than when every character of the kind is escaped that could be a sign somewhere: 50 `_` in place of 961.
+
+### Tables
+
+A table is read by its rows and columns, by a person and by a program, so each value has to stand in its own.
+
+- **The first row is the head where it has the names of the columns:** in the `thead`, or when its cells are all `th`, but for the first one above the names of the rows. Where `th` begins each row, as in the data of a product, the first one is a row as any other. A program would take "Weight" and "2 kg" for the names of what stands below them. Markdown has no table without a head, and an empty one says that there is none.
+- **Rows stand in the order in which they are seen:** the head first, and the `tfoot` last, wherever the HTML has them. What the table is called (`caption`) stands above it.
+- **A cell over several rows or columns** has its text once, in the first of them. The others are empty, so that all that follows stands in its own column.
+- **A cell is one line.** Its paragraphs and items are parted by `<br />`. A `|` in it is written `\|`, in code as well, since programs tell the cells apart before they look at anything else.
 
 ### Images
 

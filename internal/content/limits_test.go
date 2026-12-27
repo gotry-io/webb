@@ -78,6 +78,7 @@ func TestPagesThatAskForMuch(t *testing.T) {
 		{"tables in one another", r("<table><tr><td>", 120) + r("a<br>", 50_000), []failure.Code{large, late, ""}},
 		{"a wide row over many narrow ones", "<table><tr>" + r("<td>x", 10_000) + r("<tr><td>x<td>y", 10_000) + "</table>", []failure.Code{large}},
 		{"cells across a table that is not as wide", "<table><tr>" + r("<td colspan=1000 rowspan=65534>x", 3000) + r("<tr><td>x<td>y", 300) + "</table>", nil},
+		{"cells over the many rows below", "<table>" + numbered("<tr><td rowspan=%d>x", 140) + r("<tr><td>x<td>y", 100_000) + "</table>", nil},
 		{"elements too deep in one another", r("<div>", 5000), []failure.Code{large}},
 		{"brackets that nothing closes", "<p>" + r("[", 200_000), nil},
 		{"brackets that one closes", "<p>" + r("[", 200_000) + "]", nil},

@@ -66,6 +66,9 @@ var (
 // special are the characters that may mean something else in a line than themselves.
 const special = "\\`*~|<&"
 
+// inRow stands for a | that does not end a cell.
+const inRow = "\x01"
+
 // seen is a line of Markdown without its marks, as this package writes them: what looks like
 // one and belongs to the text stands behind a backslash, or neither begins nor ends anything.
 func seen(line string) string {
@@ -74,6 +77,9 @@ func seen(line string) string {
 		line = linksIn.ReplaceAllString(line, "$1$2") // an image may stand in a link
 	}
 	row := strings.HasPrefix(line, "|")
+	if row { // of which the cells are told apart before anything else, code too
+		line = strings.ReplaceAll(line, `\|`, inRow)
+	}
 	line = begin.ReplaceAllString(line, "")
 
 	// A sign that opened something, and may be ended still.
@@ -149,7 +155,7 @@ func seen(line string) string {
 		last, _ = utf8.DecodeLastRuneInString(rest[:size])
 		at += size
 	}
-	return oneLine(strings.Join(parts, ""))
+	return oneLine(strings.ReplaceAll(strings.Join(parts, ""), inRow, "|"))
 }
 
 // ticksIn are the places in a line where so many backticks stand beside each other.

@@ -267,9 +267,8 @@ func (f *flat) gap(into *html.Node) {
 }
 
 const (
-	maxSpanned = 10_000      // cells that a table's spans may add to it
-	maxShifted = 100_000_000 // cells that may move aside for those, one for each before which one is added
-	perCell    = 32          // bytes an empty cell takes
+	maxSpanned = 10_000 // cells that a table's spans may add to it
+	perCell    = 32     // bytes an empty cell takes
 )
 
 // holdSpans holds what a table's cells say they span to the table's own rows and
@@ -303,7 +302,7 @@ func holdSpans(b *Budget, table *html.Node) bool {
 			added += across*down - 1
 		}
 	}
-	if added > maxSpanned || added*wide > maxShifted {
+	if added > maxSpanned {
 		wide = columns
 		for _, row := range rows {
 			for _, c := range row {

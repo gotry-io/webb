@@ -20,13 +20,14 @@ func (own) Name() string { return "own" }
 // ahead is the place of what is written here, before what the library would write.
 const ahead = converter.PriorityEarly + 1
 
-// Init registers what is to write links, images, headings, formulas and page breaks, and what
+// Init registers what is to write links, images, tables, headings, formulas and page breaks, and what
 // escapes the signs in a text.
 func (own) Init(conv *converter.Converter) error {
 	conv.Register.RendererFor("span", converter.TagTypeInline, pageBreak, converter.PriorityEarly)
 	conv.Register.RendererFor("math", converter.TagTypeInline, formula, converter.PriorityStandard)
 	conv.Register.RendererFor("a", converter.TagTypeInline, writeLink, ahead)
 	conv.Register.RendererFor("img", converter.TagTypeInline, writeImage, ahead)
+	conv.Register.RendererFor("table", converter.TagTypeBlock, writeTable, ahead)
 	for _, name := range []string{"h1", "h2", "h3", "h4", "h5", "h6"} {
 		conv.Register.RendererFor(name, converter.TagTypeBlock, writeHeading, ahead)
 	}
