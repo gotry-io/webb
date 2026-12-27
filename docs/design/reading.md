@@ -233,7 +233,7 @@ Compared, from their documentation: Firecrawl puts the content of frames into th
 | `markdown` | The content as GitHub-flavored Markdown, with absolute links |
 | `html` | The content as HTML, without scripts and styles, with absolute links |
 | `raw` | The page as it was sent, or as Chromium rendered it with [its own frames](#frames) |
-| `links` | The addresses the content links to, each once, in order |
+| `links` | The addresses the content links to, each once and in order, with [what the link says](#links): `{"url": "https://example.com/pro", "text": "Pro"}` |
 | `screenshot` | A PNG of the window, of the whole page with `full_page`, or of the elements in `include` ([screenshots.md](screenshots.md#taking-one)) |
 
 [How Markdown is written](#markdown) is said below. A response that is Markdown or plain text is its own Markdown. JSON and XML become a fenced block, as they are served, but that JSON is written in lines where [lines are chosen](#lines). So does any other text, such as YAML or a script: that it is one is seen in its bytes, whatever type the server names. A monitor [writes JSON in lines](monitoring.md#json). Documents, e-books, CSV files and feeds become pages ([documents.md](documents.md)). Any other file is `unsupported_type`, and a monitor [compares it](monitoring.md#files) by its checksum.
@@ -297,6 +297,10 @@ Prose has the least: 10 to 30% in most manuals and articles. Lists have the most
 - **Not done, for what it would save:** addresses without their site, which nobody could follow once the text is taken elsewhere; addresses as notes at the end, which cost as much; leaving out links within the page.
 
 [Firecrawl](https://docs.firecrawl.dev/api-reference/endpoint/scrape) has `includeLinks` and `includeImages`, both on. [Jina Reader](https://github.com/jina-ai/reader) has a header for each, `X-Retain-Links` and `X-Retain-Images`, with values that keep the text only, and one that lists the links at the end; it too keeps all of them by default.
+
+### Links
+
+The `text` of a link is what it says, or what its picture says in place of itself (`alt`). Where a page links to an address twice, it is that of the first link that says something, and a link that says nothing has no `text`. A [map](crawling.md#results) gives its addresses in the same form. The word is `text` in both and not `title`: much of what links say is "Read more", which is nobody's title.
 
 ### Text areas
 

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/gotry-io/webb/internal/address"
+	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/scrape"
 	"github.com/gotry-io/webb/internal/site"
@@ -113,7 +114,7 @@ var pageTools = []tool{
 		sorry:       notRead,
 	}.with(
 		[2]string{"url", `{"type":"string","description":"The site's address, or that of the part of it to list"}`},
-		[2]string{"search", `{"type":"string","description":"Words of which an address or its title holds at least one, the best match first"}`},
+		[2]string{"search", `{"type":"string","description":"Words of which an address, or what a link to it says, holds at least one, the best match first"}`},
 		[2]string{"scope", `{"type":"string","enum":["path","host","domain"],"default":"path","description":"List what is below the address, everything on its host, or on its domain"}`},
 		[2]string{"limit", `{"type":"integer","minimum":1,"default":5000,"description":"List at most so many addresses"}`},
 		[2]string{"part", part},
@@ -287,7 +288,7 @@ func scrapePage(ctx context.Context, c *call) ([]block, error) {
 			case scrape.Raw:
 				r.add("", "raw", page.Raw)
 			case scrape.Links:
-				r.add("", "links", strings.Join(page.Links, "\n"))
+				r.add("", "links", addresses(page.Links))
 			case scrape.Screenshot:
 				picture = []block{{Type: "image", Data: base64.StdEncoding.EncodeToString(page.Screenshot), MIMEType: "image/png"}}
 			}
@@ -336,12 +337,8 @@ func mapSite(ctx context.Context, c *call) ([]block, error) {
 		if found.Left > 0 {
 			r.head += fmt.Sprintf(" %d more were found than the limit of %d.", found.Left, q.Limit)
 		}
-		var lines []string
-		for _, l := range found.Links {
-			lines = append(lines, strings.Join(strings.Fields(written(l.URL)+" "+l.Title), " "))
-		}
-		if len(lines) > 0 {
-			r.add("", "addresses", strings.Join(lines, "\n"))
+		if len(found.Links) > 0 {
+			r.add("", "addresses", addresses(found.Links))
 		}
 		r.end("")
 		return r, nil
@@ -350,6 +347,15 @@ func mapSite(ctx context.Context, c *call) ([]block, error) {
 		return nil, err
 	}
 	return []block{{Type: "text", Text: text}}, nil
+}
+
+// addresses gives each link a line: its address, and what it says.
+func addresses(links []content.Link) string {
+	var lines []string
+	for _, l := range links {
+		lines = append(lines, strings.Join(strings.Fields(written(l.URL)+" "+l.Text), " "))
+	}
+	return strings.Join(lines, "\n")
 }
 
 func count(n int, one, more string) string {

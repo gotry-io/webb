@@ -1,6 +1,7 @@
 package content
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -117,14 +118,26 @@ if a &lt; 2 {}</code></pre>`, "```go\na := 1\nif a < 2 {}\n```"},
 func TestLinks(t *testing.T) {
 	c := of(t, `<nav><a href="/home">Home</a></nav><main><a href="/a"><img src="x.png"></a><a href="/a">Page A</a><a href="mailto:a@example.com">Mail</a>
 		<a href="https://other.example/b#c">B</a><a href="javascript:void(0)">Open</a></main>`, selection(t, true, nil, nil))
-	if got, want := strings.Join(c.Links, " "), "https://example.com/a https://other.example/b#c"; got != want {
-		t.Errorf("the content's links: %s, want %s", got, want)
+	if want := []Link{{"https://example.com/a", "Page A"}, {"https://other.example/b#c", "B"}}; !slices.Equal(c.Links, want) {
+		t.Errorf("the content's links: %+v, want %+v", c.Links, want)
 	}
-	if len(c.Anchors) != 3 || c.Anchors[0] != (Anchor{"https://example.com/home", "Home"}) || c.Anchors[1] != (Anchor{"https://example.com/a", "Page A"}) {
+	if len(c.Anchors) != 3 || c.Anchors[0] != (Link{"https://example.com/home", "Home"}) || c.Anchors[1] != (Link{"https://example.com/a", "Page A"}) {
 		t.Errorf("the page's links: %+v", c.Anchors)
 	}
+	for page, want := range map[string]string{
+		`<a href="/a"><img src="a.png" alt=" A
+ lamp"></a><a href="/a">Read more</a>`: "A lamp",
+		`<a href="/a"><img src="a.png" alt="A lamp"> The lamp</a>`:                                     "The lamp",
+		`<a href="/a"><img src="a.png" alt=""></a><a href="/a">Read more</a><a href="/a">The lamp</a>`: "Read more",
+		`<img src="map.png" usemap="#m"><map name="m"><area href="/a" alt="North"></map>`:              "North",
+		`<a href="/a"><img src="a.png"></a>`:                                                           "",
+	} {
+		if c := of(t, "<main><p>Text</p>"+page+"</main>", selection(t, true, nil, nil)); len(c.Links) != 1 || c.Links[0].Text != want {
+			t.Errorf("%s: %+v, want one that says %q", page, c.Links, want)
+		}
+	}
 	c = of(t, `<head><base href="https://cdn.example/root/"></head><a href="x">X</a>`, selection(t, true, nil, nil))
-	if len(c.Links) != 1 || c.Links[0] != "https://cdn.example/root/x" {
+	if len(c.Links) != 1 || c.Links[0].URL != "https://cdn.example/root/x" {
 		t.Errorf("a page with a base: %v", c.Links)
 	}
 }
@@ -307,7 +320,7 @@ func TestCharacters(t *testing.T) {
 	if want := (Metadata{Title: "A ]0;b[31mc", Description: "de", Language: "en"}); c.Metadata != want {
 		t.Errorf("metadata: %+q, want %+q", c.Metadata, want)
 	}
-	if len(c.Anchors) != 1 || c.Anchors[0] != (Anchor{"https://example.com/r%1Bs", "u[0mv"}) || c.Links[0] != c.Anchors[0].URL {
+	if len(c.Anchors) != 1 || c.Anchors[0] != (Link{"https://example.com/r%1Bs", "u[0mv"}) || c.Links[0] != c.Anchors[0] {
 		t.Errorf("links: %q, %q", c.Anchors, c.Links)
 	}
 	if strings.ContainsFunc(c.HTML, func(r rune) bool { return r < ' ' && r != '\n' && r != '\t' || r == 0x7f || r == 0x9b || r == 0x202e }) {

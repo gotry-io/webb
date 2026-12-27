@@ -63,25 +63,26 @@ func Select(main bool, include, exclude []string) (Selection, error) {
 // A Content is what a response holds.
 type Content struct {
 	Markdown string
-	HTML     string   // empty for a response that is no HTML
-	Links    []string // of the content, each once
+	HTML     string // empty for a response that is no HTML
+	Links    []Link // of the content, each address once
 	Metadata Metadata
-	Anchors  []Anchor // of the whole page, its frame included
-	Whole    bool     // the main content is all but the frame: no part of the page is it
-	Empty    bool     // the selection holds nothing a reader would see
-	Letters  int      // of the content's text, spaces not counted
-	Scripts  bool     // the page holds scripts, which may change it
-	Shell    bool     // it holds scripts and next to no text: they are to build it
-	File     bool     // it is a file that is only described
+	Anchors  []Link // of the whole page, its frame included
+	Whole    bool   // the main content is all but the frame: no part of the page is it
+	Empty    bool   // the selection holds nothing a reader would see
+	Letters  int    // of the content's text, spaces not counted
+	Scripts  bool   // the page holds scripts, which may change it
+	Shell    bool   // it holds scripts and next to no text: they are to build it
+	File     bool   // it is a file that is only described
 
 	Unfinished bool   // it has frames of its own that only a browser fills
 	Elsewhere  string // the address of its first frame that is a link here
 }
 
-// An Anchor is a link of a page and what it says.
-type Anchor struct {
-	URL  string
-	Text string
+// A Link is an address that a page links to, and what the first of these links that says
+// anything says.
+type Link struct {
+	URL  string `json:"url"`
+	Text string `json:"text,omitzero"`
 }
 
 // Of takes a response apart. contentType is its header, and address where it came from.
@@ -255,9 +256,7 @@ func ofHTML(ctx context.Context, body []byte, contentType, address string, s Sel
 	for _, root := range roots {
 		c.Letters += letters(root)
 	}
-	for _, a := range anchors(b, roots...) {
-		c.Links = append(c.Links, a.URL)
-	}
+	c.Links = anchors(b, roots...)
 	if c.HTML, err = render(b, roots); err != nil {
 		return nil, err
 	}
@@ -556,8 +555,8 @@ func absolute(b *Budget, doc *html.Node, base *url.URL) {
 
 // anchors are the links within the elements, each address once, in order, as far as the
 // budget goes: links can be in one another, and each says what is in it.
-func anchors(b *Budget, roots ...*html.Node) []Anchor {
-	var out []Anchor
+func anchors(b *Budget, roots ...*html.Node) []Link {
+	var out []Link
 	at := map[string]int{}
 	for _, root := range roots {
 		visit := func(n *html.Node) bool {
@@ -568,12 +567,12 @@ func anchors(b *Budget, roots ...*html.Node) []Anchor {
 			if err != nil || (to.Scheme != "http" && to.Scheme != "https") || to.Host == "" {
 				return b.Goes()
 			}
-			address, text := to.String(), TextOf(n)
+			address, text := to.String(), linkText(n)
 			i, known := at[address]
 			switch {
 			case !known:
 				at[address] = len(out)
-				out = append(out, Anchor{URL: address, Text: text})
+				out = append(out, Link{URL: address, Text: text})
 				return b.Take(len(address) + len(text))
 			case out[i].Text == "":
 				out[i].Text = text
@@ -591,6 +590,21 @@ func anchors(b *Budget, roots ...*html.Node) []Anchor {
 		}
 	}
 	return out
+}
+
+// linkText is what a link says: its text, and without any what its pictures say in place of
+// themselves.
+func linkText(n *html.Node) string {
+	if text := TextOf(n); text != "" {
+		return text
+	}
+	said := strings.Fields(attribute(n, "alt")) // of a part of an image map
+	for c := range n.Descendants() {
+		if c.DataAtom == atom.Img {
+			said = append(said, strings.Fields(attribute(c, "alt"))...)
+		}
+	}
+	return strings.Join(said, " ")
 }
 
 var symbols = regexp.MustCompile(`^[^\p{L}\p{N}]*$`)

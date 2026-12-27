@@ -2,7 +2,6 @@ package content
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 
@@ -110,7 +109,7 @@ func TestFramesAsElements(t *testing.T) {
 	if want := `<main><p>Text</p><div><p class="price">$5</p></div><div><a href="https://video.example/1">Film</a></div></main>`; c.HTML != want {
 		t.Errorf("the HTML is %s, want %s", c.HTML, want)
 	}
-	if !slices.Equal(c.Links, []string{"https://video.example/1"}) || len(c.Anchors) != 1 {
+	if len(c.Links) != 1 || c.Links[0].URL != "https://video.example/1" || len(c.Anchors) != 1 {
 		t.Errorf("the links are %q and %v", c.Links, c.Anchors)
 	}
 }

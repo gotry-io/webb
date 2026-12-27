@@ -69,7 +69,7 @@ published: 2026-12-01
 
 - **Text, and no structured content beside it.** Its reader is a model. The protocol asks that structured content be given as text as well, which doubles the answer, and Markdown inside JSON is longer and harder to read. Programs have the API.
 - A screenshot is an image beside the text.
-- `map` gives one address a line, with its title. `crawl` gives each page as `scrape` does, below its address, and the pages that could not be read by their failures.
+- `map` gives one address a line, with what a link to it says, and so do the `links` of a page. `crawl` gives each page as `scrape` does, below its address, and the pages that could not be read by their failures.
 - Beside what a page says stand only facts about it. How to treat it is said in the instructions, since models are taught to distrust orders in what a tool returns ([Anthropic's guide](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks)).
 
 ### Long answers

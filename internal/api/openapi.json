@@ -100,7 +100,7 @@
                       "title": "Pricing",
                       "language": "en",
                       "markdown": "# Pricing\n\n…",
-                      "links": ["https://example.com/en/contact"]
+                      "links": [{"url": "https://example.com/en/contact", "text": "Contact"}]
                     }
                   },
                   "values": {
@@ -190,7 +190,7 @@
                 "examples": {
                   "search": {
                     "summary": "The addresses that are about something",
-                    "value": {"links": [{"url": "https://docs.example.com/guide/install", "title": "Install"}], "left": 0}
+                    "value": {"links": [{"url": "https://docs.example.com/guide/install", "text": "Install"}], "left": 0}
                   }
                 }
               }
@@ -2010,8 +2010,8 @@
           "raw": {"type": "string", "description": "The page as it was sent, or as Chromium rendered it"},
           "links": {
             "type": "array",
-            "items": {"type": "string"},
-            "description": "The addresses the content links to, each once, in order"
+            "items": {"$ref": "#/components/schemas/Link"},
+            "description": "The addresses the content links to, each once and in order"
           },
           "screenshot": {"type": "string", "description": "A PNG as a `data:` address"},
           "product": {
@@ -2124,7 +2124,7 @@
               "search": {
                 "type": "string",
                 "default": "",
-                "description": "Words of which an address or its title holds at least one. The best match comes first"
+                "description": "Words of which an address, or what a link to it says, holds at least one. The best match comes first"
               },
               "limit": {
                 "type": "integer",
@@ -2156,10 +2156,10 @@
       },
       "Link": {
         "type": "object",
-        "description": "An address of a site",
+        "description": "An address that a page links to, or one of a site",
         "properties": {
           "url": {"type": "string"},
-          "title": {"type": "string", "description": "What a link to it says, or the start page's own title"}
+          "text": {"type": "string", "description": "What the first link to it that says anything says, or its picture's `alt`. In a map, the start page has its title there"}
         },
         "required": ["url"]
       },

@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/gotry-io/webb/internal/address"
+	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/model"
 	"github.com/gotry-io/webb/internal/scrape"
@@ -200,7 +201,7 @@ func write(w io.Writer, d scrape.Document, parts []string) error {
 	case scrape.Raw:
 		text = d.Raw
 	case scrape.Links:
-		text = strings.Join(d.Links, "\n")
+		text = lines(d.Links)
 	case scrape.Screenshot:
 		_, err := w.Write(d.Screenshot)
 		return err
@@ -426,10 +427,17 @@ func mapSite(ctx context.Context, c *call) error {
 	if found.Left > 0 {
 		fmt.Fprintf(c.err, "webb: %s found; --limit lists more\n", count(found.Left, "more address"))
 	}
-	for _, l := range found.Links {
-		if _, err := fmt.Fprintln(c.out, l.URL); err != nil {
-			return err
-		}
+	if len(found.Links) > 0 {
+		_, err = fmt.Fprintln(c.out, lines(found.Links))
 	}
-	return nil
+	return err
+}
+
+// lines gives each address a line of its own.
+func lines(links []content.Link) string {
+	var out []string
+	for _, l := range links {
+		out = append(out, l.URL)
+	}
+	return strings.Join(out, "\n")
 }

@@ -114,7 +114,7 @@ func TestScrape(t *testing.T) {
 		t.Errorf("some elements: %s", text)
 	}
 	text, _ = c.call("scrape", object{"url": w.URL + "/", "formats": []string{"html", "links", "markdown"}})
-	if got := quoted(t, text); len(got) != 3 || !strings.Contains(got[0], "<h1>Home</h1>") || !strings.HasPrefix(got[1], w.URL+"/a\n") || !strings.Contains(got[2], "# Home") {
+	if got := quoted(t, text); len(got) != 3 || !strings.Contains(got[0], "<h1>Home</h1>") || !strings.HasPrefix(got[1], w.URL+"/a First page\n") || !strings.Contains(got[2], "# Home") {
 		t.Errorf("several formats: %s", text)
 	}
 }

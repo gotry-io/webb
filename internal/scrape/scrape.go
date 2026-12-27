@@ -35,12 +35,12 @@ type Document struct {
 	ContentType string    `json:"content_type,omitempty"`
 	ReadAt      time.Time `json:"read_at"`
 	content.Metadata
-	PDFPages   int      `json:"pdf_pages,omitempty"` // that a PDF has
-	Markdown   *string  `json:"markdown,omitzero"`   // nil when it was not asked for
-	HTML       string   `json:"html,omitempty"`
-	Raw        string   `json:"raw,omitempty"`
-	Links      []string `json:"links,omitzero"` // empty and not nil when a page has none
-	Screenshot PNG      `json:"screenshot,omitempty"`
+	PDFPages   int            `json:"pdf_pages,omitempty"` // that a PDF has
+	Markdown   *string        `json:"markdown,omitzero"`   // nil when it was not asked for
+	HTML       string         `json:"html,omitempty"`
+	Raw        string         `json:"raw,omitempty"`
+	Links      []content.Link `json:"links,omitzero"` // empty and not nil when a page has none
+	Screenshot PNG            `json:"screenshot,omitempty"`
 
 	Product *extract.Product `json:"product,omitzero"`
 	Fields  extract.Values   `json:"fields,omitzero"`
@@ -86,7 +86,7 @@ func (p *PNG) UnmarshalText(text []byte) (err error) {
 // A Page is a document, and what a crawl and a monitor need of it.
 type Page struct {
 	Document
-	Anchors  []content.Anchor
+	Anchors  []content.Link
 	Keys     []string        // what tells each of the entries from the others, in their order
 	Original []byte          // the response as it was served, or as Chromium rendered it
 	Whole    bool            // its main content is all but its frame
@@ -567,7 +567,7 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 		}
 	}
 	if o.wants(Links) {
-		page.Links = append([]string{}, c.Links...)
+		page.Links = append([]content.Link{}, c.Links...)
 	}
 	if shown.Banner != "" && c.Shell {
 		page.warn("the page holds hardly any text beside its consent banner, and may wait for the answer; " + answering)

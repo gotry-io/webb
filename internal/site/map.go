@@ -8,20 +8,15 @@ import (
 	"strings"
 
 	"github.com/gotry-io/webb/internal/address"
+	"github.com/gotry-io/webb/internal/content"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/scrape"
 )
 
-// A Link is one address of a site.
-type Link struct {
-	URL   string `json:"url"`
-	Title string `json:"title,omitempty"`
-}
-
 // A Listing is what a map found. Its JSON is the API's.
 type Listing struct {
-	Links []Link `json:"links"`
-	Left  int    `json:"left"` // how many more there are than the limit allows
+	Links []content.Link `json:"links"` // each with what a link to it says, and the start page with its title
+	Left  int            `json:"left"`  // how many more there are than the limit allows
 }
 
 // Map lists a site's addresses from its sitemaps and its start page, with options that
@@ -32,7 +27,7 @@ func (c Crawler) Map(ctx context.Context, start *url.URL, o MapOptions) (*Listin
 	r := &crawl{Crawler: c, Options: Options{Choice: o.Choice}, start: start, hosts: []string{bare(start.Host)}, robots: map[string]*Robots{}}
 	var page *scrape.Page
 	var err error
-	links := []Link{{URL: start.String()}}
+	links := []content.Link{{URL: start.String()}}
 	if o.Sitemap != Only {
 		read := scrape.Defaults()
 		read.Formats, read.Content = []string{scrape.Raw}, scrape.All
@@ -40,7 +35,7 @@ func (c Crawler) Map(ctx context.Context, start *url.URL, o MapOptions) (*Listin
 			return nil, err
 		}
 		if page, err = c.Reader.Read(ctx, start.String(), read); page != nil {
-			links[0].Title = page.Title
+			links[0].Text = page.Title
 			if to, err := address.Parse(page.FinalURL); err == nil && r.external(to) {
 				r.hosts = append(r.hosts, bare(to.Host))
 			}
@@ -58,26 +53,24 @@ func (c Crawler) Map(ctx context.Context, start *url.URL, o MapOptions) (*Listin
 			return nil, failure.New(failure.Timeout, "the sitemaps of %s took longer than allowed", start.Host)
 		}
 		for _, u := range pages {
-			links = append(links, Link{URL: u.String()})
+			links = append(links, content.Link{URL: u.String()})
 		}
 	}
 	if err != nil && len(links) == 1 {
 		return nil, err
 	}
 	if page != nil {
-		for _, a := range page.Anchors {
-			links = append(links, Link{URL: a.URL, Title: a.Text})
-		}
+		links = append(links, page.Anchors...)
 	}
 	links = search(r.unique(links), o.Search)
 	shown := min(len(links), o.Limit)
 	return &Listing{Links: links[:shown:shown], Left: len(links) - shown}, nil
 }
 
-// unique are the links that belong to the site, each page once, with a title if any of
-// its links has one.
-func (r *crawl) unique(links []Link) []Link {
-	out := []Link{}
+// unique are the links that belong to the site, each page once, with what the first of
+// its links that says anything says.
+func (r *crawl) unique(links []content.Link) []content.Link {
+	out := []content.Link{}
 	at := map[string]int{}
 	for _, l := range links {
 		u, err := address.Parse(l.URL)
@@ -90,29 +83,29 @@ func (r *crawl) unique(links []Link) []Link {
 		}
 		key := Key(u, r.IgnoreQuery)
 		if i, known := at[key]; known {
-			out[i].Title = cmp.Or(out[i].Title, l.Title)
+			out[i].Text = cmp.Or(out[i].Text, l.Text)
 			continue
 		}
 		at[key] = len(out)
-		out = append(out, Link{URL: u.String(), Title: l.Title})
+		out = append(out, content.Link{URL: u.String(), Text: l.Text})
 	}
 	return out
 }
 
 // search keeps the links that hold a word asked for, those that hold the most first.
-func search(links []Link, what string) []Link {
+func search(links []content.Link, what string) []content.Link {
 	if words := strings.Fields(strings.ToLower(what)); len(words) > 0 {
 		held := map[string]int{}
 		for _, l := range links {
-			text := strings.ToLower(l.URL + " " + l.Title)
+			text := strings.ToLower(l.URL + " " + l.Text)
 			for _, w := range words {
 				if strings.Contains(text, w) {
 					held[l.URL]++
 				}
 			}
 		}
-		links = slices.DeleteFunc(links, func(l Link) bool { return held[l.URL] == 0 })
-		slices.SortStableFunc(links, func(a, b Link) int { return held[b.URL] - held[a.URL] })
+		links = slices.DeleteFunc(links, func(l content.Link) bool { return held[l.URL] == 0 })
+		slices.SortStableFunc(links, func(a, b content.Link) int { return held[b.URL] - held[a.URL] })
 	}
 	return links
 }

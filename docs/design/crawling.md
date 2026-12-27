@@ -51,7 +51,7 @@ A page whose redirect ends on a page already read is not counted again, and neit
 
 - Pages that could not be read are listed with their failures beside the others, and do not end the crawl.
 - A crawl whose start page could not be read has failed.
-- A map takes the same options for which addresses belong as a crawl, and lists them with the title where a link gives one: the start address first, then the sitemap's order, then links. It reads the start page and no other, so it does not know the links of the rest. `search` keeps the addresses that contain the words, best match first.
+- A map takes the same options for which addresses belong as a crawl, and lists them with [what a link to them says](reading.md#links), as far as the start page has one: the start address first, with its title, then the sitemap's order, then links. It reads the start page and no other, so it does not know the links of the rest. `search` keeps the addresses that contain the words, best match first.
 
 ## A list of pages
 

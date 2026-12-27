@@ -248,7 +248,7 @@ func TestMap(t *testing.T) {
 	at, s := origin(t), server(t, "")
 	status, body := ask(t, "POST", s.URL+"/v1/map", fmt.Sprintf(`{"url":%q,"search":"a","limit":2}`, at))
 	links, _ := body["links"].([]any)
-	if status != 200 || len(links) != 2 || links[0].(object)["url"] != at+"/a" || links[0].(object)["title"] != "A" || body["left"] != 2.0 {
+	if status != 200 || len(links) != 2 || links[0].(object)["url"] != at+"/a" || links[0].(object)["text"] != "A" || body["left"] != 2.0 {
 		t.Errorf("%d %v", status, body)
 	}
 	if status, body := ask(t, "POST", s.URL+"/v1/map", fmt.Sprintf(`{"url":%q,"timeout":"1ms"}`, at)); status != 400 {

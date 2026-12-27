@@ -277,7 +277,7 @@ func (n *noted) Read(_ context.Context, at string, o scrape.Options) (*scrape.Pa
 	n.heads[at] = o.Headers
 	page := &scrape.Page{Document: scrape.Document{URL: at, FinalURL: at}}
 	for _, to := range n.links {
-		page.Anchors = append(page.Anchors, content.Anchor{URL: to})
+		page.Anchors = append(page.Anchors, content.Link{URL: to})
 	}
 	return page, nil
 }
@@ -732,7 +732,7 @@ func TestMap(t *testing.T) {
 		}
 		var out []string
 		for _, l := range found.Links {
-			out = append(out, strings.TrimPrefix(l.URL, f.URL)+"="+l.Title)
+			out = append(out, strings.TrimPrefix(l.URL, f.URL)+"="+l.Text)
 		}
 		same(t, name, out, test.want)
 		if found.Left != test.left {

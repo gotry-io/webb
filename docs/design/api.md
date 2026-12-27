@@ -65,7 +65,7 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
   "title": "Pricing",
   "language": "en",
   "markdown": "# Pricing\n\n…",
-  "links": ["https://example.com/en/contact"]
+  "links": [{"url": "https://example.com/en/contact", "text": "Contact"}]
 }
 ```
 
@@ -177,10 +177,10 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
 `POST /v1/map` takes `url` and
 
 - [which addresses belong](crawling.md#which-addresses-belong), as a crawl does: `scope`, `external_links`, `include_paths`, `exclude_paths`, `match_full_url`, `sitemap`, `ignore_query`;
-- `search`, words of which an address or its title holds at least one;
+- `search`, words of which an address, or what a link to it says, holds at least one;
 - `limit`, 5,000 unless said otherwise, and `timeout`, a minute unless said otherwise and at most five.
 
-It answers `{"links": [{"url": "…", "title": "…"}], "left": 0}`. `left` is how many more addresses were found than the limit allows.
+It answers `{"links": [{"url": "…", "text": "…"}], "left": 0}`, with [what a link to each says](reading.md#links), and the start page with its title. `left` is how many more addresses were found than the limit allows.
 
 ## Reading many pages
 
