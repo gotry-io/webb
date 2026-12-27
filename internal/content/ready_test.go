@@ -28,7 +28,7 @@ func TestWhatATextHasOtherwise(t *testing.T) {
 			"![Shoe](" + at + "a.png)\n\n### [Runner](" + at + "a)\n\nLight\n\n$110"},
 		"a card without a heading": {
 			`<ul><li><a href="/a"><img src="/a.png" alt="Shoe"><div><span>Runner</span> <b>new</b></div><div>$110</div></a></li></ul>`,
-			"- ![Shoe](" + at + "a.png)\n  \n  [Runner **new**](" + at + "a)\n  \n  $110"},
+			"- ![Shoe](" + at + "a.png)\n\n  [Runner **new**](" + at + "a)\n\n  $110"},
 		"a link around a picture alone": {
 			`<a href="/a"><div><img src="/a.png" alt="Shoe"></div></a>`, "[![Shoe](" + at + "a.png)](" + at + "a)"},
 		"a link in a heading": {

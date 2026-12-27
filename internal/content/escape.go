@@ -360,4 +360,4 @@ func characterAt(text []byte) rune {
 var tagBegins = regexp.MustCompile(`^[A-Za-z/!?]`)
 
 // asSigns writes what stood for something else until the end.
-var asSigns = strings.NewReplacer(string(mark), "", string(less), "<", string(more), ">", string(strongSign), "**", string(emphasizedSign), "*", string(struckSign), "~~")
+var asSigns = strings.NewReplacer(string(mark), "", string(less), "<", string(more), ">", string(strongSign), "**", string(emphasizedSign), "*", string(struckSign), "~~", string(codeEnds), "\n")

@@ -8,7 +8,7 @@ func TestSignsStandWhereTheyMeanSomething(t *testing.T) {
 		"in one another":    {`<p><b>a <i>b</i></b> <i><b>c</b></i> <b><b>d</b></b>`, "**a *b c* d**"},
 		"spaces at the end": {`<p>a<b> b </b>c<i>&nbsp;d</i>`, "a **b** c\u00a0*d*"},
 		"several elements":  {`<p><b>Re</b><b>ad</b> <b>this</b> <b></b>now`, "**Read this** now"},
-		"only a space":      {`<p>a<b> </b>b<b>&#8203;</b>`, "a b\u200b"},
+		"only a space":      {`<p>a<b> </b>b<b>&#8203;</b>`, "a b"},
 		"across a link":     {`<p><b>See:</b> <a href="/a"><b>a</b></a><b>.</b>`, "**See: [a](https://example.com/a).**"},
 		"a link alone":      {`<p>a <a href="/a"><b>a</b></a>, <b><a href="/b">b</a></b>`, "a [**a**](https://example.com/a), [**b**](https://example.com/b)"},
 		"a part of a link":  {`<p><a href="/a"><b>a</b> b</a><b> c</b>`, "[**a** b](https://example.com/a) **c**"},

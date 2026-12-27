@@ -296,6 +296,8 @@ The Markdown says what a reader of the page sees, as a person would write it dow
 | Something said twice, once to be seen (`aria-hidden`) and once to be heard beside it: `1h` and "1 hour ago", or a price in pieces and as a whole; a `title` that repeats the text of its link or image | It once, in the words that are heard: a clock is known by "1 hour ago", and not by `1h`. What is seen stays when it says a word or a number that the other does not, and when it holds a link |
 | Numbers that are raised or lowered | The characters for them, as in x², 10⁻³ and H₂O. As plain digits, 10⁶ would be 106 |
 | A table | [A table](#tables), without the columns and the rows that hold nothing in any cell. One that says it is for presentation, holds a table or a displayed formula, or has one column then, lays out the page: its cells become blocks |
+| A numbered list | The numbers that the page shows: `start`, `reversed` and an item's own `value` count, since a text says "see step 7" |
+| Lines on which nothing is seen, such as a paragraph with a no-break space in it that an editor wrote for the distance | One empty line. In a block of code each line stays |
 | Where a [page of a PDF](documents.md#its-pages) begins | A comment with its number, `<!-- page 12 -->` |
 | A character that Markdown has for a sign, such as `*`, `_`, `[` or `<` | Itself, with a backslash [where it would be one](#signs-in-a-text) |
 

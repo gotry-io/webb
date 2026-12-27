@@ -2,11 +2,9 @@ package content
 
 import (
 	"bytes"
-	"regexp"
 	"strings"
 
 	"github.com/JohannesKaufmann/html-to-markdown/v2/converter"
-	"github.com/JohannesKaufmann/html-to-markdown/v2/marker"
 	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/base"
 	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/commonmark"
 	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/strikethrough"
@@ -46,10 +44,8 @@ func markdown(b *Budget, doc *html.Node, roots []*html.Node, s Selection, keepIm
 			parts = append(parts, string(out))
 		}
 	}
-	return gaps.ReplaceAllString(strings.Join(parts, "\n\n"), "\n\n"), nil
+	return strings.Join(parts, "\n\n"), nil
 }
-
-var gaps = regexp.MustCompile(`\n{3,}`)
 
 func plugins() []converter.Plugin {
 	return []converter.Plugin{
@@ -122,10 +118,6 @@ var copied = map[string]bool{"blockquote": true, "ul": true, "ol": true, "li": t
 	"b": true, "strong": true, "i": true, "em": true, "s": true, "strike": true, "del": true,
 	"h1": true, "h2": true, "h3": true, "h4": true, "h5": true, "h6": true}
 
-// widest is how far a list may indent its items: by the digits of a number and three
-// characters more.
-const widest = 22
-
 // element has the library write an element into a sheet, which is measured.
 func (m *meter) element(ctx converter.Context, w converter.Writer, n *html.Node) converter.RenderStatus {
 	m.need(0)
@@ -139,10 +131,6 @@ func (m *meter) element(ctx converter.Context, w converter.Writer, n *html.Node)
 	s := &sheet{meter: m, before: m.written}
 	m.within = n
 	ctx.RenderNodes(ctx, s, n)
-	if n.Data == "li" {
-		// A block of code is indented in one piece.
-		m.need(s.before + s.Len() + widest*bytes.Count(s.Bytes(), marker.BytesMarkerCodeBlockNewline))
-	}
 	m.written = s.before + s.Len()
 	w.Write(s.Bytes())
 	return converter.RenderSuccess

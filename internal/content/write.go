@@ -20,14 +20,18 @@ func (own) Name() string { return "own" }
 // ahead is the place of what is written here, before what the library would write.
 const ahead = converter.PriorityEarly + 1
 
-// Init registers what is to write links, images, tables, headings, formulas and page breaks, and what
-// escapes the signs in a text.
+// Init registers what is to write all but paragraphs, breaks, code within a line and what is emphasized,
+// and what escapes the signs in a text.
 func (own) Init(conv *converter.Converter) error {
 	conv.Register.RendererFor("span", converter.TagTypeInline, pageBreak, converter.PriorityEarly)
 	conv.Register.RendererFor("math", converter.TagTypeInline, formula, converter.PriorityStandard)
 	conv.Register.RendererFor("a", converter.TagTypeInline, writeLink, ahead)
 	conv.Register.RendererFor("img", converter.TagTypeInline, writeImage, ahead)
 	conv.Register.RendererFor("table", converter.TagTypeBlock, writeTable, ahead)
+	conv.Register.RendererFor("pre", converter.TagTypeBlock, writeCode, ahead)
+	conv.Register.RendererFor("blockquote", converter.TagTypeBlock, writeQuote, ahead)
+	conv.Register.RendererFor("ul", converter.TagTypeBlock, writeList, ahead)
+	conv.Register.RendererFor("ol", converter.TagTypeBlock, writeList, ahead)
 	for _, name := range []string{"h1", "h2", "h3", "h4", "h5", "h6"} {
 		conv.Register.RendererFor(name, converter.TagTypeBlock, writeHeading, ahead)
 	}
@@ -37,6 +41,7 @@ func (own) Init(conv *converter.Converter) error {
 		}
 	}
 	conv.Register.TextTransformer(func(_ converter.Context, text string) string { return markText(text) }, converter.PriorityEarly)
+	conv.Register.PostRenderer(func(_ converter.Context, text []byte) []byte { return withoutBlanks(text) }, converter.PriorityEarly)
 	conv.Register.PostRenderer(escape, converter.PriorityLate)
 	return nil
 }
