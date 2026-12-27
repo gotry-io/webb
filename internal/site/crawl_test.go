@@ -302,6 +302,63 @@ func TestHeadersStayWithTheSiteTheUserNamed(t *testing.T) {
 	}
 }
 
+// A looking log reads each page once more, for something else.
+type looking struct {
+	memory
+	within time.Duration
+	errs   []error
+}
+
+func (l *looking) Read(r Result) error {
+	o := scrape.Defaults()
+	o.Headers = map[string]string{"Authorization": "mine", "Once": "more"}
+	if r.Err == nil {
+		_, err := r.Reread(context.Background(), o, l.within)
+		l.errs = append(l.errs, err)
+	}
+	return l.memory.Read(r)
+}
+
+// What a log wants to read of a page keeps the crawl's delay and its headers, or is not read
+// when that takes too long.
+func TestAPageThatIsReadOnceMore(t *testing.T) {
+	c, now := crawler()
+	reader := &noted{links: []string{"https://example.com/a", "http://example.com/c"}, heads: map[string]map[string]string{}}
+	c.Reader = reader
+	o := Defaults()
+	o.Concurrency, o.IgnoreRobots, o.Sitemap, o.ExternalLinks, o.Delay = 1, true, Skip, true, 10*time.Second
+	if err := o.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	before := now.Now()
+	log := &looking{within: time.Minute}
+	if err := c.Crawl(t.Context(), parse(t, "https://example.com/"), o, nil, log); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(log.errs...); err != nil || len(log.errs) != 3 {
+		t.Errorf("%d pages were read once more: %v", len(log.errs), err)
+	}
+	// Three pages of one host, twice each.
+	if took := now.Now().Sub(before); took < 50*time.Second || took > 55*time.Second {
+		t.Errorf("it took %v", took)
+	}
+	if reader.heads["https://example.com/a"]["Once"] != "more" || reader.heads["http://example.com/c"] != nil {
+		t.Errorf("read with the headers %v", reader.heads)
+	}
+	before, log = now.Now(), &looking{within: 9 * time.Second}
+	if err := c.Crawl(t.Context(), parse(t, "https://example.com/"), o, nil, log); err != nil {
+		t.Fatal(err)
+	}
+	for _, err := range log.errs {
+		if !failure.Is(err, failure.Timeout) {
+			t.Errorf("a page that is to wait too long: %v", err)
+		}
+	}
+	if took := now.Now().Sub(before); took > 25*time.Second {
+		t.Errorf("without them it took %v", took)
+	}
+}
+
 func TestACrawlWithASession(t *testing.T) {
 	f := newFake(t, map[string]string{
 		"/robots.txt": "404",

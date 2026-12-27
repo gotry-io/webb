@@ -14,6 +14,7 @@ import (
 	"github.com/gotry-io/webb/internal/model"
 	"github.com/gotry-io/webb/internal/scrape"
 	"github.com/gotry-io/webb/internal/session"
+	"github.com/gotry-io/webb/internal/wire"
 )
 
 // A Target is an address a crawl knows and how far from the start it was found.
@@ -36,6 +37,10 @@ type Result struct {
 	// Outside is how many other pages of the host it links to that only the scope of the
 	// crawl leaves out, those of earlier results not among them.
 	Outside int
+	// Reread reads the page once more, with other options, while the log takes the result: as
+	// the crawl asks for pages of its host, and within a time that the wait for that is part
+	// of. It is nil where there is no page.
+	Reread func(ctx context.Context, o scrape.Options, within time.Duration) (*scrape.Page, error)
 }
 
 // A Log keeps a crawl's progress, so that a crawl can go on after it was interrupted.
@@ -394,10 +399,8 @@ func (r *crawl) run(ctx context.Context) error {
 				if _, known := r.robots[u.Host]; !known && !r.IgnoreRobots {
 					ask, r.robots[u.Host] = u, nil
 				}
-				if u.Scheme != r.start.Scheme || bare(u.Host) != bare(r.start.Host) {
-					o.Headers = nil // they may be secret, and are for the site as the user named it
-				}
 			}
+			o.Headers = r.headers(t.URL, o.Headers)
 			r.begun[host(t.URL)] = r.Client.Clock().Now()
 			underWay++
 			readers.Go(func() {
@@ -615,8 +618,39 @@ func (r *crawl) took(ctx context.Context, result Result) error {
 func (r *crawl) keep(result Result) error {
 	if result.Err != nil {
 		result.Page = nil
+	} else {
+		result.Reread = func(ctx context.Context, o scrape.Options, within time.Duration) (*scrape.Page, error) {
+			return r.reread(ctx, result.URL, o, within)
+		}
 	}
 	return r.log.Read(result)
+}
+
+// reread reads a page once more for the log.
+func (r *crawl) reread(ctx context.Context, at string, o scrape.Options, within time.Duration) (*scrape.Page, error) {
+	clock := r.Client.Clock()
+	ready, _ := r.ready(at)
+	wait := max(ready.Sub(clock.Now()), 0)
+	if wait >= within {
+		return nil, failure.New(failure.Timeout, "%s is not to be asked for another page for %s", host(at), wire.Duration(wait.Round(time.Second)))
+	}
+	ctx, cancel := context.WithTimeout(ctx, within)
+	defer cancel()
+	if err := clock.Sleep(ctx, wait); err != nil {
+		return nil, err
+	}
+	r.begun[host(at)] = clock.Now()
+	o.Headers = r.headers(at, o.Headers)
+	return r.Read(ctx, at, o)
+}
+
+// headers are those a page is asked for with. They may be secret, and are for the site as the
+// user named it.
+func (r *crawl) headers(at string, all map[string]string) map[string]string {
+	if u, err := address.Parse(at); err == nil && r.start != nil && (u.Scheme != r.start.Scheme || bare(u.Host) != bare(r.start.Host)) {
+		return nil
+	}
+	return all
 }
 
 // links are those of a page that are to be followed.
