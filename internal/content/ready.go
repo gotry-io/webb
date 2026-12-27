@@ -206,7 +206,8 @@ func unlink(doc *html.Node) {
 }
 
 // spaceApart puts a space between two links, buttons or labels that touch, and between words
-// that are seen and those that are heard alone: a page has the distance in its style.
+// that are seen and those that are heard alone or stand for a drawing: a page has the
+// distance in its style.
 func spaceApart(doc *html.Node) {
 	last := ' '                                // the last character on the line
 	ended, begun, apart := false, false, false // what was passed since: the end of a link, the beginning of one, a bound of what is only heard
@@ -231,7 +232,7 @@ func spaceApart(doc *html.Node) {
 			defer func() { last = ' ' }()
 		}
 		link := n.DataAtom == atom.A || n.DataAtom == atom.Label || isControl(n)
-		alone := slices.ContainsFunc(classes(n), func(c string) bool { return slices.Contains(heard, c) })
+		alone := attribute(n, "role") == "img" || slices.ContainsFunc(classes(n), func(c string) bool { return slices.Contains(heard, c) })
 		begun, apart = begun || link, apart || alone
 		had := texts
 		for c := range n.ChildNodes() {

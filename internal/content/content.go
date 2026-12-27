@@ -229,6 +229,7 @@ func ofHTML(ctx context.Context, body []byte, contentType, address string, s Sel
 	c.Empty = !slices.ContainsFunc(roots, ownContent)
 	unframe(roots)
 	for _, root := range roots {
+		nameDrawings(root, page)
 		tidy(b, root, page)
 	}
 	if b.Goes(); b.Err() != nil {
@@ -276,12 +277,18 @@ func (s Selection) of(ctx context.Context, doc *html.Node, page string, about Me
 		remove(outermost(ctx, doc, m))
 	}
 	var out []*html.Node
+	drawings := map[*html.Node]string{}
 	for n := range doc.Descendants() {
-		if n.Type == html.CommentNode || unseen[n.DataAtom] && n.DataAtom != atom.Textarea {
+		if name := drawnValue(n); name != "" {
+			drawings[n] = name
+		} else if n.Type == html.CommentNode || unseen[n.DataAtom] && n.DataAtom != atom.Textarea {
 			out = append(out, n)
 		}
 	}
 	remove(out)
+	for n, name := range drawings {
+		draw(n, name)
+	}
 	if len(s.Include) > 0 {
 		roots = outermost(ctx, doc, s.Include...)
 	}

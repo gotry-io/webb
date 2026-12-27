@@ -202,3 +202,75 @@ func inWords(b *Budget, root *html.Node, s Selection, keep bool) {
 		inPlace([]*html.Node{n}, " "+alt+" ")
 	}
 }
+
+// nameDrawings puts the words that a page has for a drawing in the place of it, such as
+// "4.5 out of 5 stars" for a row of stars. What a control shows is no content, a name that
+// programs gave it no words, and what stands beside the drawing is not said again.
+func nameDrawings(root *html.Node, page string) {
+	beside := map[*html.Node]string{} // what the link or the block around a drawing says
+	var drawings []*html.Node
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if attribute(n, "aria-hidden") == "true" || isControl(n) && !has(n, "href") || n.DataAtom == atom.A && strings.HasPrefix(attribute(n, "href"), page+"#") {
+			return
+		}
+		if attribute(n, "role") == "img" && n.DataAtom != atom.Img && !shows(n) {
+			drawings = append(drawings, n)
+			return
+		}
+		for c := range n.ChildNodes() {
+			walk(c)
+		}
+	}
+	walk(root)
+	for _, n := range drawings {
+		name := oneLine(attribute(n, "aria-label"))
+		around := n.Parent
+		for around != nil && around != root && around.DataAtom != atom.A && !blocks[around.DataAtom] {
+			around = around.Parent
+		}
+		if name == "" || around == nil || strings.ContainsAny(name, "-_") && !strings.Contains(name, " ") ||
+			slices.ContainsFunc(classes(n), func(c string) bool { return strings.HasSuffix(c, "-"+name) }) {
+			continue
+		}
+		text, known := beside[around]
+		if !known {
+			text = strings.ToLower(textOf(around, shortLine))
+		}
+		if said := strings.ToLower(name); !strings.Contains(text, said) {
+			draw(n, name)
+			n.AppendChild(&html.Node{Type: html.TextNode, Data: name})
+			text += " " + said
+		}
+		beside[around] = text
+	}
+}
+
+// draw makes an element one that stands for a drawing with a name and holds nothing.
+func draw(n *html.Node, name string) {
+	becomes(n, atom.Span)
+	n.Attr = []html.Attribute{{Key: "role", Val: "img"}, {Key: "aria-label", Val: name}}
+	n.FirstChild, n.LastChild, n.Namespace = nil, nil, ""
+}
+
+// drawnValue is what a page calls a drawing that is all a cell holds, such as the hook that
+// says yes. The names of others in a text are those of icons, and mostly say what is beside them.
+func drawnValue(n *html.Node) string {
+	if n.DataAtom != atom.Svg || attribute(n, "aria-hidden") == "true" {
+		return ""
+	}
+	cell := n.Parent
+	for cell != nil && !isCell(cell) && cell.DataAtom != atom.Dd {
+		cell = cell.Parent
+	}
+	if cell == nil || shows(cell) {
+		return ""
+	}
+	name := attribute(n, "aria-label")
+	for c := range n.ChildNodes() {
+		if name == "" && c.Data == "title" {
+			name = textIn(c)
+		}
+	}
+	return strings.TrimSpace(name)
+}

@@ -346,6 +346,7 @@ An image is written with its address and with the words that stand for it, its `
 - **Nowhere yet,** when a script is to say it. Then the image is what HTML says it is without one: the words of its `alt`.
 - **An `alt` that names the image's own file** was written by a program. It is left out, as it says no more than the address.
 - **Without a word about it, an image is shown once.** The second one with the same address is the grey square again, the sign of a video or a face beside each comment. In a cell of a table it stays, where it is a value, and where it is all there is of a link.
+- **A drawing that has a name** and shows no text is written as its name, in the `html` and the `links` too: a row of stars says "4.5 out of 5 stars" (`role="img"` with an `aria-label`), and the hook in a cell "Yes" (an `svg` that is all the cell holds). Without them a review has no rating, and a list of what a product can do no answers. The names of other `svg` are left out. They are those of icons: "Flame", "Chevron", "External link". So is what a program calls an icon, such as `arrow-right`, and what is on a button.
 - **Words that a line of the page says as well,** such as the title of a story below its picture, are left out where an image is written [without its address](#addresses-in-the-markdown), if they are 20 bytes long or longer. What is shorter, such as "Yes", means something in each place.
 
 ### Addresses in the Markdown

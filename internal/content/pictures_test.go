@@ -74,3 +74,24 @@ func TestASetOfManyImagesTakesNoLongTime(t *testing.T) {
 		t.Errorf("the largest is %.20q", got)
 	}
 }
+
+func TestADrawingWithAName(t *testing.T) {
+	const at = "https://example.com/"
+	inMarkdown{
+		"all that a cell holds": {`<table><tr><th>Wi-Fi<th>Fan<th>Hub<tr><td><svg aria-label="Yes"><path d="M1"/></svg><td><div><svg><title>No</title><path/></svg></div><td><svg aria-label="Info"></svg>4</table>`,
+			"| Wi-Fi | Fan | Hub |\n|---|---|---|\n| Yes | No | 4 |"},
+		"stars": {`<p><a href="/a"><b>A lamp</b><i role="img" aria-label="4.5 out of 5 stars"><svg></svg><svg></svg></i>(7)</a></p>`,
+			"[**A lamp** 4.5 out of 5 stars (7)](" + at + "a)"},
+		"all that a link shows": {`<p><a href="/a">a</a><a href="https://social.example/a"><span role="img" aria-label="Our news"></span></a></p>`,
+			"[a](" + at + "a) [Our news](https://social.example/a)"},
+		"that a text beside it says as well": {`<p>Rated 5 of 5 <b role="img" aria-label="rated 5"></b></p><p><b role="img" aria-label="Good"></b> <b role="img" aria-label="Good"></b></p>`,
+			"Rated 5 of 5\n\nGood"},
+		"an icon": {`<p>a<svg aria-label="Flame"></svg><i role="img" aria-label="arrow-right"></i><i role="img" aria-label="user" class="icon icon-user"></i><i role="img" aria-label=" "></i></p>`, "a"},
+		"that nobody hears, or that shows something itself": {`<p>a <span aria-hidden="true"><i role="img" aria-label="b"></i></span><span role="img" aria-label="fire">🔥</span></p>`, "a 🔥"},
+		"on a button, and behind a heading":                 {`<h2>a <a href="#a"><i role="img" aria-label="Link"></i></a></h2><p id="a">b <button><i role="img" aria-label="Close"></i></button></p>`, "## a\n\nb"},
+	}.try(t)
+	c := of(t, `<p>a <a href="https://social.example/a"><i role="img" aria-label="Our news"></i></a></p>`, selection(t, true, nil, nil))
+	if len(c.Links) != 1 || c.Links[0].Text != "Our news" {
+		t.Errorf("the links are %+v", c.Links)
+	}
+}
