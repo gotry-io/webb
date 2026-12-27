@@ -31,6 +31,10 @@ func TestDocumentsThatAskForMuch(t *testing.T) {
 		"ppt/_rels/presentation.xml.rels": `<Relationships><Relationship Id="a" Target="s"/></Relationships>`,
 		"ppt/s":                           `<sld><cSld><spTree><sp><txBody><p><r><t>` + r("a", 10_000) + `</t></r></p></txBody></sp></spTree></cSld></sld>`,
 	}
+	noted := word("<w:p>" + r(`<w:r><w:footnoteReference w:id="1"/></w:r>`, 5000) + "</w:p>")
+	noted["word/footnotes.xml"] = `<w:footnotes><w:footnote w:id="1"><w:p><w:r><w:t>` + r("a", 10_000) + `</w:t></w:r></w:p></w:footnote></w:footnotes>`
+	three := word(r("<w:p/>", maxNodes/2))
+	three["word/footnotes.xml"] = "<a>" + r("<b/>", maxNodes/2) + "</a>"
 	var small strings.Builder
 	for i := range 200 {
 		small.WriteString(say("R", 0.2, 10, float64(20+2*i), r("ab ", 1000)))
@@ -42,6 +46,8 @@ func TestDocumentsThatAskForMuch(t *testing.T) {
 		says string
 	}{
 		{"an element of many attributes", packedOf(t, word("<w:p "+r("a ", maxNodes+1)+"/>")), "2000000 elements"},
+		{"parts that are large together", packedOf(t, three), "2000000 elements"},
+		{"a note that is referred to again and again", packedOf(t, noted), "10 MB"},
 		{"signs that are written as names", packedOf(t, word("<w:p><w:r><w:t>"+r("'", 3_000_000))), "10 MB"},
 		{"an address that each link repeats", packedOf(t, linked), "10 MB"},
 		{"a slide that is shown again and again", packedOf(t, slides), "10 MB"},

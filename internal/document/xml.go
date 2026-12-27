@@ -21,14 +21,14 @@ import (
 
 const (
 	maxDepth = 200              // how deep the elements of a part may be in one another
-	maxNodes = content.MaxNodes // elements, texts and attributes in a part, which take 100 bytes each and more
+	maxNodes = content.MaxNodes // elements, texts and attributes in the parts read at a time, which take 100 bytes each and more
 )
 
 func tooLarge(format string, args ...any) error {
 	return failure.New(failure.TooLarge, "the document "+format, args...)
 }
 
-func tooManyNodes() error { return tooLarge("has a part of more than %d elements", maxNodes) }
+func tooManyNodes() error { return tooLarge("has more than %d elements", maxNodes) }
 
 func tooDeep() error { return tooLarge("has elements nested too deep in one another") }
 
@@ -78,23 +78,24 @@ type node struct {
 	kids []*node
 }
 
-// parse reads an XML part.
-func parse(ctx context.Context, r io.Reader) (*node, error) {
+// parse reads an XML part of at most so many elements, texts and attributes, and says how
+// many it has.
+func parse(ctx context.Context, r io.Reader, most int) (n *node, count int, err error) {
 	d := decoder(r)
 	d.Strict = false
 	d.Entity = xml.HTMLEntity
 	root := &node{}
 	open := []*node{root}
-	for count := 0; ; {
+	for {
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return nil, 0, ctx.Err()
 		}
-		if count > maxNodes {
-			return nil, tooManyNodes()
+		if count > most {
+			return nil, 0, tooManyNodes()
 		}
 		if count > content.LargeNodes {
 			if err := content.Turn(ctx); err != nil {
-				return nil, err
+				return nil, 0, err
 			}
 		}
 		token, err := d.Token()
@@ -102,13 +103,13 @@ func parse(ctx context.Context, r io.Reader) (*node, error) {
 			break
 		}
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		top := open[len(open)-1]
 		switch t := token.(type) {
 		case xml.StartElement:
 			if len(open) > maxDepth {
-				return nil, tooDeep()
+				return nil, 0, tooDeep()
 			}
 			count += 1 + len(t.Attr)
 			n := &node{name: t.Name.Local, attr: append([]xml.Attr(nil), t.Attr...)}
@@ -125,10 +126,10 @@ func parse(ctx context.Context, r io.Reader) (*node, error) {
 	}
 	for _, n := range root.kids {
 		if n.name != "" {
-			return n, nil
+			return n, count, nil
 		}
 	}
-	return nil, errors.New("it holds no element")
+	return nil, 0, errors.New("it holds no element")
 }
 
 // get is the value of an attribute, by its name without its namespace.
@@ -215,11 +216,34 @@ func (n *node) content() string {
 	return b.String()
 }
 
-// An archive is an Office document's ZIP file.
+// spaced is the text of an element with a space wherever one of those in it ends a line.
+func spaced(n *node) string {
+	if n == nil {
+		return ""
+	}
+	var b strings.Builder
+	var walk func(*node)
+	walk = func(n *node) {
+		b.WriteString(n.text)
+		for _, k := range n.kids {
+			walk(k)
+		}
+		switch n.name {
+		case "p", "s", "tab", "line-break", "br":
+			b.WriteByte(' ')
+		}
+	}
+	walk(n)
+	return b.String()
+}
+
+// An archive is the ZIP file of an Office document.
 type archive struct {
 	ctx   context.Context // ends the reading
 	files map[string]*zip.File
 	left  int64 // how much may still be unpacked
+	kept  int   // how many elements, texts and attributes of its parts are in memory for longer
+	last  int   // and how many the part has that was read last
 }
 
 func unpack(ctx context.Context, body []byte) (*archive, error) {
@@ -252,14 +276,24 @@ func (a *archive) part(name string) (*node, error) {
 	}
 	defer r.Close()
 	limited := &io.LimitedReader{R: r, N: a.left}
-	n, err := parse(a.ctx, limited)
+	n, count, err := parse(a.ctx, limited, maxNodes-a.kept)
 	if a.left = limited.N; a.left <= 0 {
 		return nil, tooLarge("unpacks to more than %d MB", maxUnpacked>>20)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
+	a.last = count
 	return n, nil
+}
+
+// keep reads a part that stays in memory while others are read, which are then to have
+// that much less.
+func (a *archive) keep(name string) (*node, error) {
+	a.last = 0
+	n, err := a.part(name)
+	a.kept += a.last
+	return n, err
 }
 
 // A relation is what a part refers to by a name of its own.

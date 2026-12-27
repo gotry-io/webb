@@ -24,7 +24,8 @@ func readAll(t *testing.T, body []byte, contentType string) (title, inside strin
 		t.Fatal(err)
 	}
 	_, rest, _ := strings.Cut(string(p.HTML), "<title>")
-	title, rest, _ = strings.Cut(rest, "</title></head><body>\n")
+	title, rest, _ = strings.Cut(rest, "</title>")
+	_, rest, _ = strings.Cut(rest, "</head><body>\n")
 	return title, strings.TrimSuffix(rest, "</body></html>\n")
 }
 
@@ -134,6 +135,71 @@ func TestWord(t *testing.T) {
 `)
 }
 
+func TestWordNotesAndNumbers(t *testing.T) {
+	para := func(properties, text string) string {
+		return `<w:p><w:pPr>` + properties + `</w:pPr><w:r><w:t>` + text + `</w:t></w:r></w:p>`
+	}
+	item := func(list, level, text string) string {
+		return para(`<w:numPr><w:ilvl w:val="`+level+`"/><w:numId w:val="`+list+`"/></w:numPr>`, text)
+	}
+	const note = `<w:r><w:footnoteReference w:id="2"/></w:r>`
+	_, got := readAll(t, packedOf(t, map[string]string{
+		"word/styles.xml": `<w:styles` + namespaces + `>
+			<w:style w:styleId="1"><w:name w:val="heading 1"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style>
+			<w:style w:styleId="2"><w:name w:val="heading 2"/><w:pPr><w:numPr><w:ilvl w:val="1"/><w:numId w:val="1"/></w:numPr></w:pPr></w:style>
+			<w:style w:styleId="Item"><w:name w:val="List Bullet"/><w:pPr><w:numPr><w:numId w:val="2"/></w:numPr></w:pPr></w:style>
+			<w:style w:styleId="Own"><w:name w:val="Own"/><w:basedOn w:val="Item"/></w:style>
+			<w:style w:styleId="Contents"><w:name w:val="toc 1"/></w:style></w:styles>`,
+		"word/numbering.xml": `<w:numbering` + namespaces + `>
+			<w:abstractNum w:abstractNumId="7"><w:lvl w:ilvl="0"><w:start w:val="2"/><w:numFmt w:val="upperRoman"/><w:lvlText w:val="Part %1"/></w:lvl>
+				<w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="lowerLetter"/><w:lvlText w:val="%1.%2)"/></w:lvl></w:abstractNum>
+			<w:abstractNum w:abstractNumId="8"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/></w:lvl></w:abstractNum>
+			<w:abstractNum w:abstractNumId="9"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/></w:lvl><w:lvl w:ilvl="2"><w:numFmt w:val="decimal"/></w:lvl></w:abstractNum>
+			<w:num w:numId="1"><w:abstractNumId w:val="7"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="8"/></w:num><w:num w:numId="3"><w:abstractNumId w:val="9"/></w:num>
+			<w:num w:numId="4"><w:abstractNumId w:val="9"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="5"/></w:lvlOverride></w:num></w:numbering>`,
+		"word/footnotes.xml":            `<w:footnotes` + namespaces + `><w:footnote w:id="2"><w:p><w:r><w:footnoteRef/></w:r><w:hyperlink r:id="r1"><w:r><w:t>By her</w:t></w:r></w:hyperlink>` + note + `</w:p></w:footnote></w:footnotes>`,
+		"word/endnotes.xml":             `<w:endnotes` + namespaces + `><w:endnote w:id="2">` + para("", "In print") + `</w:endnote></w:endnotes>`,
+		"word/_rels/footnotes.xml.rels": relationships + `<Relationship Id="r1" Target="https://example.com/" TargetMode="External"/></Relationships>`,
+		"word/document.xml": `<w:document` + namespaces + `><w:body>` +
+			para(`<w:pStyle w:val="Contents"/>`, "Goods 1") + para(`<w:pStyle w:val="1"/>`, "Goods") + para(`<w:pStyle w:val="2"/>`, "Small") + para(`<w:pStyle w:val="2"/>`, "Large") + para(`<w:pStyle w:val="1"/>`, "Services") +
+			`<w:p><w:r><w:t>Said</w:t>` + `</w:r>` + note + `<w:r><w:t xml:space="preserve"> twice</w:t><w:endnoteReference w:id="2"/></w:r></w:p>` +
+			para(`<w:pStyle w:val="Item"/>`, "by its style") + para(`<w:pStyle w:val="Own"/>`, "by what that is based on") +
+			item("3", "0", "one") + item("3", "2", "deep") + para("", "between") + item("3", "0", "two") + item("4", "0", "five") + item("4", "0", "six") +
+			`</w:body></w:document>`,
+	}), "")
+	same(t, got, `<nav><p>Goods 1</p></nav>
+<h1>Part II Goods</h1>
+<h2>II.a) Small</h2>
+<h2>II.b) Large</h2>
+<h1>Part III Services</h1>
+<p>Said<sup>1</sup> twice<sup>2</sup></p>
+<ul><li>by its style</li>
+<li>by what that is based on</li></ul>
+<ol><li>one<ol><li>deep</li></ol>
+</li></ol>
+<p>between</p>
+<ol start="2"><li>two</li></ol>
+<ol start="5"><li>five</li>
+<li>six</li></ol>
+<hr>
+<ol><li><p><a href="https://example.com/">By her</a></p></li>
+<li><p>In print</p></li>
+</ol>
+`)
+}
+
+func TestNumerals(t *testing.T) {
+	for _, c := range []struct {
+		format string
+		number int
+		want   string
+	}{{"1", 12, "12"}, {"a", 1, "a"}, {"A", 26, "Z"}, {"a", 28, "bb"}, {"i", 1994, "1994"}, {"I", 944, "CMXLIV"}, {"a", 0, "0"}, {"", 3, ""}} {
+		if got := numeral(c.format, c.number); got != c.want {
+			t.Errorf("%d as %q: got %q, want %q", c.number, c.format, got, c.want)
+		}
+	}
+}
+
 func TestPowerPoint(t *testing.T) {
 	slide := func(attributes, title, body string) string {
 		return `<p:sld` + namespaces + attributes + `><p:cSld><p:spTree>
@@ -146,7 +212,7 @@ func TestPowerPoint(t *testing.T) {
 		"ppt/_rels/presentation.xml.rels": relationships + `<Relationship Id="r1" Target="slides/slide1.xml"/><Relationship Id="r2" Target="/ppt/slides/slide2.xml"/>
 			<Relationship Id="r3" Target="slides/slide3.xml"/></Relationships>`,
 		"ppt/slides/_rels/slide1.xml.rels": relationships + `<Relationship Id="r9" Target="https://example.com" TargetMode="External"/></Relationships>`,
-		"ppt/slides/slide1.xml": slide("", "Second", `<p:sp><p:nvSpPr><p:nvPr><p:ph idx="1"/></p:nvPr></p:nvSpPr><p:txBody>
+		"ppt/slides/slide1.xml": slide("", "Sec</a:t></a:r></a:p><a:p><a:r><a:t>ond", `<p:sp><p:nvSpPr><p:nvPr><p:ph idx="1"/></p:nvPr></p:nvSpPr><p:txBody>
 			<a:p><a:r><a:t>a &amp; </a:t></a:r><a:r><a:rPr><a:hlinkClick r:id="r9"/></a:rPr><a:t>b</a:t></a:r></a:p><a:p><a:r><a:t>c</a:t></a:r></a:p></p:txBody></p:sp>`),
 		"ppt/slides/slide2.xml": slide("", "First", `<p:grpSp><p:sp><p:txBody><a:p><a:r><a:t>beside</a:t></a:r></a:p></p:txBody></p:sp></p:grpSp>
 			<p:graphicFrame><a:graphic><a:tbl><a:tr><a:tc><a:txBody><a:p><a:r><a:t>x</a:t></a:r></a:p><a:p><a:r><a:t>y</a:t></a:r></a:p></a:txBody></a:tc></a:tr></a:tbl></a:graphic></p:graphicFrame>`),
@@ -157,7 +223,7 @@ func TestPowerPoint(t *testing.T) {
 <p>beside</p>
 <table><tr><th>x<br>y</th></tr>
 </table>
-<h2>Second</h2>
+<h2>Sec ond</h2>
 <ul><li>a &amp; <a href="https://example.com">b</a></li>
 <li>c</li></ul>
 `)

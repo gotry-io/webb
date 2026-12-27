@@ -65,7 +65,7 @@ func shapes(tree *node, links map[string]relation, p *page) {
 			place := s.at("nvSpPr", "nvPr", "ph").get("type")
 			switch place {
 			case "title", "ctrTitle":
-				p.element("h2", oneLine(s.at("txBody").content()))
+				p.element("h2", oneLine(spaced(s.at("txBody"))))
 			case "sldNum", "dt", "ftr", "hdr":
 			default:
 				said(s.at("txBody"), links, p, place == "body" || place == "" && s.at("nvSpPr", "nvPr", "ph") != nil)

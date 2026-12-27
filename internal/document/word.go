@@ -1,6 +1,7 @@
 package document
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"strconv"
@@ -9,11 +10,38 @@ import (
 
 // A wordFile is a Word document being read.
 type wordFile struct {
-	*page
+	*items
 	links  map[string]relation
-	levels map[string]int // heading levels by style
-	lists  map[string]map[string]string
-	open   []string // the lists that are open, by their elements
+	styles map[string]wordStyle
+	lists  map[string]*wordList
+	counts map[string]*[wordLevels]int     // the last number of each level of the lists, by what they are based on
+	said   map[string]map[string]*wordNote // the notes, by the elements that refer to them
+}
+
+// A wordStyle is what the style of a paragraph says of it.
+type wordStyle struct {
+	level    int    // as a heading
+	list     string // it is an item of, and how deep
+	depth    string
+	contents bool // it is one of a table of contents
+}
+
+// A wordNote is a footnote or an endnote.
+type wordNote struct {
+	*node
+	links map[string]relation
+}
+
+// wordLevels is how deep lists go.
+const wordLevels = 9
+
+// A wordList is a list, which goes on with the numbers of others that are based on the same.
+type wordList struct {
+	based  string
+	kinds  [wordLevels]string // how its numbers are written, empty where it has none
+	texts  [wordLevels]string // what they stand in, as in "%1.%2"
+	starts [wordLevels]int
+	begins bool // with its own numbers, once
 }
 
 func word(ctx context.Context, body []byte, p *page) error {
@@ -22,22 +50,22 @@ func word(ctx context.Context, body []byte, p *page) error {
 		return err
 	}
 	const main = "word/document.xml"
-	doc, err := a.part(main)
+	doc, err := a.keep(main)
 	if err != nil {
 		return err
 	}
 	if doc == nil {
 		return errors.New("it has no text part")
 	}
-	w := &wordFile{page: p, levels: map[string]int{}, lists: map[string]map[string]string{}}
+	w := &wordFile{items: &items{page: p}, styles: map[string]wordStyle{}, lists: map[string]*wordList{}, counts: map[string]*[wordLevels]int{},
+		said: map[string]map[string]*wordNote{}}
 	if w.links, err = a.relations(main); err != nil {
 		return err
 	}
-	if err := w.styles(a); err != nil {
-		return err
-	}
-	if err := w.numbering(a); err != nil {
-		return err
+	for _, learn := range []func(*archive) error{w.learnStyles, w.learnLists, w.learnNotes} {
+		if err := learn(a); err != nil {
+			return err
+		}
 	}
 	p.title = a.title()
 	w.blocks(doc.at("body"))
@@ -45,10 +73,10 @@ func word(ctx context.Context, body []byte, p *page) error {
 	return nil
 }
 
-// styles learns which styles are headings: by their name, which is English in every
+// learnStyles learns which styles are headings: by their name, which is English in every
 // language's Word, or by their outline level, their own or that of the style they are
-// based on.
-func (w *wordFile) styles(a *archive) error {
+// based on. A style can make a paragraph an item of a list, too.
+func (w *wordFile) learnStyles(a *archive) error {
 	n, err := a.part("word/styles.xml")
 	if err != nil {
 		return err
@@ -57,38 +85,106 @@ func (w *wordFile) styles(a *archive) error {
 	for s := range n.all("style") {
 		id, name := s.get("styleId"), strings.ToLower(s.at("name").get("val"))
 		based[id] = s.at("basedOn").get("val")
+		properties := s.at("pPr")
+		style := wordStyle{
+			list: properties.at("numPr", "numId").get("val"), depth: properties.at("numPr", "ilvl").get("val"),
+			contents: strings.HasPrefix(name, "toc ") || name == "table of figures",
+		}
 		if level, err := strconv.Atoi(strings.TrimPrefix(name, "heading ")); err == nil && strings.HasPrefix(name, "heading ") {
-			w.levels[id] = level
+			style.level = level
 		} else if name == "title" {
-			w.levels[id] = 1
-		} else if level, err := strconv.Atoi(s.at("pPr", "outlineLvl").get("val")); err == nil && level < 9 {
-			w.levels[id] = level + 1
+			style.level = 1
+		} else if level, err := strconv.Atoi(properties.at("outlineLvl").get("val")); err == nil && level < 9 {
+			style.level = level + 1
 		}
+		w.styles[id] = style
 	}
-	for id := range based {
-		for from, steps := based[id], 0; w.levels[id] == 0 && from != "" && steps < 10; from, steps = based[from], steps+1 {
-			w.levels[id] = w.levels[from]
+	for id, style := range w.styles {
+		for from, steps := based[id], 0; from != "" && steps < 10; from, steps = based[from], steps+1 {
+			style.level = cmp.Or(style.level, w.styles[from].level)
+			if style.list == "" {
+				style.list, style.depth = w.styles[from].list, cmp.Or(style.depth, w.styles[from].depth)
+			}
 		}
+		w.styles[id] = style
 	}
 	return nil
 }
 
-// numbering learns which lists are numbered, by list and level.
-func (w *wordFile) numbering(a *archive) error {
+// learnLists learns which lists are numbered, and from where.
+func (w *wordFile) learnLists(a *archive) error {
 	n, err := a.part("word/numbering.xml")
 	if err != nil {
 		return err
 	}
-	abstract := map[string]map[string]string{}
+	abstract := map[string]wordList{}
 	for d := range n.all("abstractNum") {
-		levels := map[string]string{}
+		list := wordList{based: d.get("abstractNumId")}
 		for l := range d.all("lvl") {
-			levels[l.get("ilvl")] = l.at("numFmt").get("val")
+			at := levelOf(l.get("ilvl"))
+			list.kinds[at], list.texts[at], list.starts[at] = wordNumerals(l.at("numFmt").get("val")), l.at("lvlText").get("val"), startOf(l.at("start"))
 		}
-		abstract[d.get("abstractNumId")] = levels
+		abstract[list.based] = list
 	}
 	for d := range n.all("num") {
-		w.lists[d.get("numId")] = abstract[d.at("abstractNumId").get("val")]
+		list := abstract[d.at("abstractNumId").get("val")]
+		for o := range d.all("lvlOverride") {
+			if start := o.at("startOverride"); start != nil {
+				list.starts[levelOf(o.get("ilvl"))], list.begins = startOf(start), true
+			}
+		}
+		w.lists[d.get("numId")] = &list
+	}
+	return nil
+}
+
+// wordNumerals is how the numbers of a list are written.
+func wordNumerals(format string) string {
+	switch format {
+	case "", "none", "bullet":
+		return ""
+	case "lowerLetter":
+		return "a"
+	case "upperLetter":
+		return "A"
+	case "lowerRoman":
+		return "i"
+	case "upperRoman":
+		return "I"
+	}
+	return "1"
+}
+
+func levelOf(text string) int {
+	level, _ := strconv.Atoi(text)
+	return min(max(level, 0), wordLevels-1)
+}
+
+// startOf is the number a list begins with, 1 when it does not say.
+func startOf(n *node) int {
+	if start, err := strconv.Atoi(n.get("val")); err == nil && start >= 0 {
+		return start
+	}
+	return 1
+}
+
+// learnNotes learns what the notes say. Their links are those of parts of their own.
+func (w *wordFile) learnNotes(a *archive) error {
+	for _, kind := range []string{"footnote", "endnote"} {
+		name := "word/" + kind + "s.xml"
+		n, err := a.keep(name)
+		if err != nil {
+			return err
+		}
+		links, err := a.relations(name)
+		if err != nil {
+			return err
+		}
+		notes := map[string]*wordNote{}
+		for note := range n.all(kind) {
+			notes[note.get("id")] = &wordNote{note, links}
+		}
+		w.said[kind+"Reference"] = notes
 	}
 	return nil
 }
@@ -116,67 +212,75 @@ func (w *wordFile) blocks(n *node) {
 	}
 }
 
+// within is the same document, written to another page.
+func (w *wordFile) within(p *page) *wordFile {
+	inside := *w
+	inside.items = &items{page: p}
+	return &inside
+}
+
 func (w *wordFile) paragraph(n *node) {
-	inside := &wordFile{page: &page{Budget: w.Budget}, links: w.links}
+	inside := w.within(w.another())
 	inside.runs(n)
 	text := strings.TrimSpace(inside.body.String())
 	properties := n.at("pPr")
-	level := w.levels[properties.at("pStyle").get("val")]
+	style := w.styles[properties.at("pStyle").get("val")]
+	level := style.level
 	if own, err := strconv.Atoi(properties.at("outlineLvl").get("val")); err == nil && own < 9 {
 		level = own + 1
 	}
-	list := properties.at("numPr", "numId").get("val")
+	list, depth := style.list, style.depth
+	if own := properties.at("numPr"); own != nil {
+		list, depth = cmp.Or(own.at("numId").get("val"), list), cmp.Or(own.at("ilvl").get("val"), depth)
+	}
+	at, number, numbered := levelOf(depth), unnumbered, w.lists[list]
+	if numbered != nil && numbered.kinds[at] != "" {
+		number = w.next(numbered, at)
+	}
 	switch {
 	case text == "":
+	case style.contents || level == 0 && (list == "" || list == "0"):
+		w.items.paragraph(0, style.contents, text)
 	case level > 0:
-		w.closeLists(0)
-		h := "h" + strconv.Itoa(min(level, 6))
-		w.tag("<", h, ">")
-		w.move(text)
-		w.tag("</", h, ">\n")
-	case list != "" && list != "0":
-		depth := properties.at("numPr", "ilvl").get("val")
-		w.item(w.lists[list][depth], depth, text)
-	default:
-		w.closeLists(0)
-		w.tag("<p>")
-		w.move(text)
-		w.tag("</p>\n")
-	}
-}
-
-// item writes a list's item, opening and closing lists to be as deep as it is.
-func (w *wordFile) item(format, depth, text string) {
-	kind := "ul"
-	if format != "" && format != "bullet" && format != "none" {
-		kind = "ol"
-	}
-	level, _ := strconv.Atoi(depth)
-	level = min(max(level, 0), 8)
-	w.closeLists(level + 1)
-	if len(w.open) == level+1 && w.open[level] != kind {
-		w.closeLists(level)
-	}
-	if len(w.open) == level+1 {
-		w.tag("</li>\n")
-	}
-	for len(w.open) < level+1 {
-		w.open = append(w.open, kind)
-		w.tag("<", kind, ">")
-		if len(w.open) < level+1 {
-			w.tag("<li>")
+		label := w.another()
+		if number != unnumbered {
+			label.text(w.label(numbered, at))
 		}
+		w.items.paragraph(level, false, label.body.String()+text)
+	default:
+		w.item(at, number, text)
 	}
-	w.tag("<li>")
-	w.move(text)
 }
 
-// closeLists closes lists until so many are open.
-func (w *wordFile) closeLists(until int) {
-	for len(w.open) > until {
-		w.tag("</li></", w.open[len(w.open)-1], ">\n")
-		w.open = w.open[:len(w.open)-1]
+// label is the number of a heading, with those it stands under where they are part of it.
+func (w *wordFile) label(list *wordList, at int) string {
+	text := list.texts[at]
+	if len(text) > 100 {
+		return ""
 	}
+	for i := range at + 1 {
+		// A heading that has none above it is numbered as if it had.
+		number := max(w.counts[list.based][i], list.starts[i])
+		text = strings.ReplaceAll(text, "%"+strconv.Itoa(i+1), numeral(list.kinds[i], number))
+	}
+	return strings.TrimSpace(text) + " "
+}
+
+// next is the number of a list's next item on a level. Those below it begin again.
+func (w *wordFile) next(list *wordList, level int) int {
+	counts := w.counts[list.based]
+	if counts == nil || list.begins {
+		counts = &[wordLevels]int{}
+		for i, start := range list.starts {
+			counts[i] = start - 1
+		}
+		w.counts[list.based], list.begins = counts, false
+	}
+	counts[level]++
+	for i := level + 1; i < wordLevels; i++ {
+		counts[i] = list.starts[i] - 1
+	}
+	return counts[level]
 }
 
 // runs writes what a paragraph says.
@@ -230,6 +334,7 @@ func (w *wordFile) run(n *node) {
 		}
 	}
 	text := b.String()
+	defer w.noted(n)
 	if strings.TrimSpace(text) == "" {
 		w.text(text)
 		return
@@ -244,6 +349,20 @@ func (w *wordFile) run(n *node) {
 	w.lines(text)
 	for i := len(ends) - 1; i >= 0; i-- {
 		w.tag("</", ends[i], ">")
+	}
+}
+
+// noted writes the notes that a run refers to.
+func (w *wordFile) noted(n *node) {
+	for _, k := range n.kids {
+		if note := w.said[k.name][k.get("id")]; note != nil {
+			w.note(func(p *page) {
+				inside := w.within(p)
+				inside.links = note.links
+				inside.blocks(note.node)
+				inside.closeLists(0)
+			})
+		}
 	}
 }
 
@@ -269,7 +388,7 @@ func (w *wordFile) grid(n *node) {
 				w.tag(` colspan="`, strconv.Itoa(span), `"`)
 			}
 			w.tag(">")
-			inside := &wordFile{page: &page{Budget: w.Budget}, links: w.links, levels: w.levels, lists: w.lists}
+			inside := w.within(w.another())
 			inside.blocks(c)
 			inside.closeLists(0)
 			w.move(inside.body.String())

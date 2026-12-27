@@ -5,13 +5,23 @@ A document is turned into an HTML page and then read as any page is ([reading.md
 | Kind | Recognized by | Becomes |
 |---|---|---|
 | PDF | `%PDF-` at its start | [headings, paragraphs, lists, tables, links](#pdf) |
-| Word (`.docx`) | a ZIP file with `word/document.xml` | headings, paragraphs, lists, tables, links, emphasis |
+| Word (`.docx`) | a ZIP file with `word/document.xml` | [headings, paragraphs, lists, tables, links, emphasis, notes](#word) |
 | Excel (`.xlsx`) | a ZIP file with `xl/workbook.xml` | a heading and a table for each visible sheet, values as Excel shows them, dates without a format of their own as `2026-06-01`; where cells link to is left out |
 | PowerPoint (`.pptx`) | a ZIP file with `ppt/presentation.xml` | a heading for each slide's title, then its text and tables |
 | CSV | the type `text/csv` or `text/tab-separated-values` | a table |
 | Feed | an RSS, Atom or RDF root element, or JSON Feed's version | the feed's title, then each entry's title with its link, date, author and content |
 
 What a file holds decides, whatever type the server names. The older binary Office formats (`.doc`, `.xls`, `.ppt`) are `unsupported_type`. A document that is protected by a password is `refused`, one that is damaged is `unsupported_type`, and one whose page would be larger than 10 MB is `too_large`: no document is cut short without a word.
+
+## Word
+
+A Word file says what each paragraph is, and webb reads that rather than how it looks:
+
+- **Headings** are those the document's outline has, by the level of their style in whatever language the program was. They keep the numbers that the program gives them, as in `4.2 Payment`, since the text refers to them.
+- **Lists** go on with their numbers after a paragraph between two items.
+- **Footnotes and endnotes** stand at the end of the page in one list, and the text refers to them as `¹`. A program may begin to count anew on each page of paper. A page here has one end, so they are counted through.
+- **A table of contents** is navigation, as a list of a page's headings is. It leads to pages of paper by their numbers, and those change without a change of the text. So it is left out of the main content, and is there with [`content: all`](reading.md#main-content).
+- **What a reader does not see** is left out: comments, deleted and hidden text. So are the lines at the top and the bottom of each page of paper, the pictures and the formulas.
 
 ## PDF
 
@@ -35,7 +45,7 @@ Documents are parsed within limits, and one that goes over fails as `too_large`,
 |---|---|
 | The page a document becomes, counted while it is written | 10 MB |
 | The parts of a ZIP file, unpacked | 128 MB together |
-| Elements, texts and attributes of a part | 2 million, 200 in one another |
+| Elements, texts and attributes of the parts that are read at a time | 2 million, 200 in one another |
 | Entries of a feed, authors of one | 100,000 |
 | Fields of a CSV file | 5 million |
 | Letters of one page of a PDF | 500,000 |

@@ -143,7 +143,7 @@ func day(s string) string {
 }
 
 func xmlFeed(ctx context.Context, body []byte) (*feed, error) {
-	root, err := parse(ctx, bytes.NewReader(body))
+	root, _, err := parse(ctx, bytes.NewReader(body), maxNodes)
 	if err != nil {
 		return nil, err
 	}

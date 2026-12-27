@@ -12,6 +12,7 @@ import (
 	"html"
 	"io"
 	"mime"
+	"strconv"
 	"strings"
 
 	"github.com/gotry-io/webb/internal/chars"
@@ -115,7 +116,7 @@ func (r *Reader) Close() { r.pdf.close() }
 // Read turns a document into a page, a PDF up to as many pages as it may have unless
 // that is 0. What cannot be turned is a failure.
 func (r *Reader) Read(ctx context.Context, body []byte, kind Kind, pdfPages int) (*Page, error) {
-	p := &page{Budget: content.NewBudget(ctx, content.MaxHTML)}
+	p := &page{Budget: content.NewBudget(ctx, content.MaxHTML), notes: &[]string{}}
 	var err error
 	if kind.Text() && len(body) > content.LargeBytes {
 		if err := content.Turn(ctx); err != nil {
@@ -170,10 +171,26 @@ func protected(kind Kind) error {
 type page struct {
 	*content.Budget
 	body  bytes.Buffer
-	title string // what the document calls itself
+	title string    // what the document calls itself
+	notes *[]string // what its notes say, which stand at its end
 	// As Page has them.
 	pages    int
 	pictures []int
+}
+
+// another is a page for a part of this one, which is then moved into it.
+func (p *page) another() *page { return &page{Budget: p.Budget, notes: p.notes} }
+
+// note writes the number of a note, and has what it says stand at the end of the page.
+// Footnotes and endnotes are counted as one, since that is where both are.
+func (p *page) note(says func(*page)) {
+	if p.notes == nil {
+		return // one is not in another
+	}
+	note := &page{Budget: p.Budget}
+	says(note)
+	*p.notes = append(*p.notes, strings.TrimSpace(note.body.String()))
+	p.tag("<sup>", strconv.Itoa(len(*p.notes)), "</sup>")
 }
 
 func (p *page) tag(parts ...string) {
@@ -253,11 +270,20 @@ func (p *page) table(rows [][]string) {
 }
 
 func (p *page) close() []byte {
-	out := &page{Budget: p.Budget}
+	out := p.another()
 	out.tag(`<!doctype html><html><head><meta charset="utf-8"><title>`)
 	out.text(strings.TrimSpace(p.title))
 	out.tag("</title></head><body>\n")
 	out.body.Write(p.body.Bytes())
+	if len(*p.notes) > 0 {
+		out.tag("<hr>\n<ol>")
+		for _, note := range *p.notes {
+			out.tag("<li>")
+			out.move(note)
+			out.tag("</li>\n")
+		}
+		out.tag("</ol>\n")
+	}
 	out.tag("</body></html>\n")
 	return out.body.Bytes()
 }

@@ -25,7 +25,7 @@ func FuzzXML(f *testing.F) {
 	f.Fuzz(func(t *testing.T, part string) {
 		var b bytes.Buffer
 		z := zip.NewWriter(&b)
-		for _, name := range []string{"word/document.xml", "word/styles.xml", "word/numbering.xml", "ppt/presentation.xml", "ppt/_rels/presentation.xml.rels", "docProps/core.xml"} {
+		for _, name := range []string{"word/document.xml", "word/styles.xml", "word/numbering.xml", "word/footnotes.xml", "ppt/presentation.xml", "ppt/_rels/presentation.xml.rels", "docProps/core.xml"} {
 			w, err := z.Create(name)
 			if err != nil {
 				t.Fatal(err)
