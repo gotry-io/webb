@@ -149,7 +149,7 @@ A page's `main` holds more than its content. Left out of it, in each case above,
 Losing content is worse than keeping some of the frame. So each rule has its limits:
 
 - **What opens in its place is content:** a tab, an answer below its question. A `hidden` element stays when it is a `tabpanel` or `until-found`, when a control (`aria-controls`, `data-target`) or a link of the page names it, or when it follows an element with `aria-expanded`. One hidden by a style stays too, since that alone does not tell an answer from a message.
-- **None but that for navigation takes most of a page.** When what a rule would leave out is more than half of the text, the rule is not for this page: one that its scripts are to show is hidden whole, and an index of translations is a list of languages.
+- **None but that for navigation takes most of a page.** When what a rule would leave out is more than nine tenths of the text, the rule is not for this page: one that its scripts are to show is hidden whole, and an index of translations is a list of languages.
 - **What only words tell is kept,** such as "Was this page helpful?", the buttons to share a page, or a list of related ones. So is an `aside` within the content: it is a note as often as an advertisement. `exclude` is for those.
 
 Compared in December 2026, from their documentation:

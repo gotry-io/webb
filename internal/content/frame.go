@@ -38,7 +38,7 @@ func leaveOut(ctx context.Context, doc *html.Node, page, canonical string) {
 		for _, n := range found {
 			out += letters(n)
 		}
-		if out*2 <= letters(doc) {
+		if out*10 <= letters(doc)*9 {
 			remove(found)
 		}
 	}

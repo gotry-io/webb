@@ -1,6 +1,9 @@
 package content
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestWhatStandsWithinTheMainContent(t *testing.T) {
 	const text = "<p>What the page is about, in more words than all that is around it, said once and to the end.</p>"
@@ -33,6 +36,8 @@ func TestWhatStandsWithinTheMainContent(t *testing.T) {
 			said + "\n\nFor Linux\n\nFor others"},
 		"a page that is hidden until its scripts have run": {
 			`<main><h1>T</h1><div hidden>` + text + `</div></main>`, "# T\n\n" + said},
+		"hidden menus with more words than the page": {
+			`<main><h1>T</h1>` + text + strings.Repeat(`<ul role="menu"><li>`+said+`</li></ul>`, 4) + `</main>`, "# T\n\n" + said},
 		"the page in other languages": {
 			`<main><h1>T</h1><div><label>2 languages</label><ul><li><a href="/de" hreflang="de">Deutsch</a></li><li><a href="/fr" hreflang="fr">Français</a></li></ul><div><a href="/langs">Edit links</a></div></div>` + text + `</main>`,
 			"# T\n\n" + said},
