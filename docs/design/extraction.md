@@ -2,7 +2,7 @@
 
 A page's Markdown is for reading. A program often needs one price, or the list of posts, and a monitor needs to compare exactly that. Two [options of a page](api.md#reading-a-page), `fields` and `entries`, give them by rules, so the same page always gives the same answer. To describe in words what is wanted, and have a language model find it, there is [`ask`](language-models.md#a-page-once). For what a shop sells and what it costs, [`product`](products.md) needs no rule. What they give stands in the answer under the same name, beside the formats, or alone when `formats` is left out.
 
-Rules look at the whole page, as it was sent or as Chromium rendered it: a rule names its element itself, and a price may well stand in the page's head. `content`, `include`, `exclude` and the [lines](reading.md#lines) choose for the formats only, and are refused where no format is asked for. [Documents and feeds](documents.md) are looked at as the pages they become.
+Rules look at the whole page, as it was sent or as Chromium rendered it: a rule names its element itself, and a price may well stand in the page's head. `content`, `include`, `exclude` and the [lines](reading.md#lines) choose for the formats only, and are refused where no format is asked for. [Documents and feeds](documents.md) are looked at as the pages they become, and so is [Markdown](#markdown).
 
 A page that holds scripts is read both ways, and the values decide [which reading is given](reading.md#the-fuller-answer).
 
@@ -165,6 +165,26 @@ gives `{"version": "2.1", "month": "December 2026", "text": "Version 2.1 Exports
 - `key` may name others of these fields, for a feed that gives its entries a new identifier each time.
 - Any other response fails as `unsupported_type`, `allow_empty` or not.
 
+## Markdown
+
+Many logs of changes and lists of models are Markdown files, and many sites offer their documentation as such beside the page. Rules look at the page that GitHub shows of one, with its tables and task lists: `# Changes` is an `h1`, an item a `li`, a cell a `td`. Elements that stand in the text, such as `<Update label="2 March">` in documentation, are elements there as well, and a table's columns are found by `td:nth-child(2)`.
+
+- **Plain text is read so too,** since many servers call a Markdown file `text/plain`.
+- **What is said about a file in front of it,** between two lines of hyphens, is for the program that makes the site, and left out.
+- **Only rules look at it so.** The [Markdown](reading.md#formats) of such a response is its own text.
+- A text of more than 4 MB fails as `too_large`, and so does one whose tables, links by name or lists in one another make much more of it than it is.
+
+A table of prices in a file is a list of entries:
+
+```json
+{
+  "url": "https://raw.githubusercontent.com/example/docs/main/models.md",
+  "entries": {"selector": "tr:has(td)", "key": "model", "fields": {"model": "td:nth-child(1)", "price": "td:nth-child(2)"}}
+}
+```
+
+The text is read by [goldmark](https://github.com/yuin/goldmark) (MIT), which follows CommonMark and GitHub's additions, uses nothing beside Go's standard library, and also makes [the website](website.md#how-it-is-made). Compared with it in December 2026, gomarkdown follows neither exactly, and blackfriday is no longer kept up. goldmark cannot be interrupted either, so webb has it ask before each paragraph and each bracket whether there is time, and counts what it would build before it does ([why](reading.md#why-a-total)).
+
 ## JSON
 
 For a response that is JSON, whatever type the server names, `path` stands where `selector` does: names and positions with dots between them, as in `data.items` or `offers.0.price`.
@@ -197,7 +217,7 @@ Many frameworks leave a page's data in it as JSON, often with more than the page
 
 ## Limits
 
-Up to 100 fields, and 100 more of entries; a selector or a path of up to 2,000 characters, a path of up to 100 parts, a [pattern](#texts-and-patterns) of up to 1,000 characters; 100,000 entries, and 32 MB of names and values. A page that gives more fails as `too_large`: a list is not cut short without a word. [The page's own limits](reading.md#limits) and its `timeout` hold here too. A value, a name in it and a text of an entry hold only the [characters a text needs](reading.md#characters), also where JSON writes others as `\u001b`.
+Up to 100 fields, and 100 more of entries; a selector or a path of up to 2,000 characters, a path of up to 100 parts, a [pattern](#texts-and-patterns) of up to 1,000 characters; 100,000 entries, and 32 MB of names and values. A page that gives more fails as `too_large`: a list is not cut short without a word. Of Markdown, there are [limits of its own](#markdown). [The page's own limits](reading.md#limits) and its `timeout` hold here too. A value, a name in it and a text of an entry hold only the [characters a text needs](reading.md#characters), also where JSON writes others as `\u001b`.
 
 A rule that cannot be meant, such as a selector that is none, a key that no field has, or paths beside selectors that would need the response to be both JSON and HTML, is an `invalid_request` before anything is read.
 

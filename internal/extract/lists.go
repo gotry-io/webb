@@ -105,8 +105,7 @@ func (r *reading) items(take func(Values) error) error {
 		}
 		return nil
 	}
-	switch content.TypeOf(body, r.sent.Type) {
-	case "text/plain", "text/markdown", "text/x-markdown":
+	if isMarkdown(content.TypeOf(body, r.sent.Type)) {
 		if text := strings.TrimSpace(string(content.Decode(body, r.sent.Type))); heading.MatchString(text) {
 			return r.llms(text, base, take)
 		}

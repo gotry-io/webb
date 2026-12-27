@@ -62,7 +62,7 @@ A mistake is a link to a file or a section that is not there, a document without
 
 ## How it is made
 
-`website/` is a Go module of its own, so that [goldmark](https://github.com/yuin/goldmark) (MIT), which reads the Markdown, is no dependency of webb. `go run ./website` therefore does not work: a package of another module is run from its own directory, as `go -C website` does. The checks of the repository cover it: `make check` formats, vets and tests it with the rest, and Dependabot follows its `go.mod`.
+`website/` is a Go module of its own, so that nothing it needs is a dependency of webb. Its Markdown is read by [goldmark](https://github.com/yuin/goldmark) (MIT). `go run ./website` therefore does not work: a package of another module is run from its own directory, as `go -C website` does. The checks of the repository cover it: `make check` formats, vets and tests it with the rest, and Dependabot follows its `go.mod`.
 
 | File | Holds |
 |---|---|

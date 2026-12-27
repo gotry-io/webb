@@ -18,6 +18,7 @@ import (
 
 	"github.com/gotry-io/webb/internal/chars"
 	"github.com/gotry-io/webb/internal/content"
+	"github.com/gotry-io/webb/internal/document"
 	"github.com/gotry-io/webb/internal/failure"
 )
 
@@ -176,7 +177,15 @@ func (r *reading) whole(asJSON bool) (place, error) {
 	case !asJSON && r.page.Err != nil:
 		return place{}, r.page.Err
 	case !asJSON && r.doc == nil:
-		doc, base, err := content.Parse(content.NewBudget(r.ctx, content.MaxBuilt), r.page.Body, r.page.Type, r.address)
+		body, kind := r.page.Body, r.page.Type
+		if isMarkdown(content.TypeOf(body, kind)) {
+			var err error
+			if body, err = document.OfMarkdown(r.ctx, content.Decode(body, kind)); err != nil {
+				return place{}, err
+			}
+			kind = "text/html; charset=utf-8"
+		}
+		doc, base, err := content.Parse(content.NewBudget(r.ctx, content.MaxBuilt), body, kind, r.address)
 		if err != nil {
 			return place{}, err
 		}
@@ -192,6 +201,11 @@ func (r *reading) whole(asJSON bool) (place, error) {
 		return place{json: r.json}, nil
 	}
 	return place{node: r.doc}, nil
+}
+
+// isMarkdown reports whether a text of a type may be Markdown, which many servers call plain.
+func isMarkdown(kind string) bool {
+	return kind == "text/markdown" || kind == "text/x-markdown" || kind == "text/plain"
 }
 
 // late is a failure when the page's time is up.

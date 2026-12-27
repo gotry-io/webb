@@ -281,6 +281,16 @@ func TestAFieldStandsAroundItsEntryInJSON(t *testing.T) {
 	}
 }
 
+func TestMarkdownIsLookedAtAsAPage(t *testing.T) {
+	const text = "---\ntitle: Models\n---\n# Models\n\n## 2 March\n\n| Model | Price |\n|---|---|\n| [a](/a) | $1 |\n| b | $2 |\n\n<Update label=\"v2\">\n\nFaster.\n\n</Update>\n"
+	const rule = `{"fields": {"title": "h1", "update": "update@label"}, "entries": {"selector": "tr:has(td)", "key": "model", "fields": {"day": {"selector": "h2", "above": true}, "model": "td:nth-child(1)", "price": "td:nth-child(2)", "url": "a@href"}}}`
+	const want = `{"fields":{"title":"Models","update":"v2"},"entries":[{"day":"2 March","model":"a","price":"$1","url":"https://example.com/a"},{"day":"2 March","model":"b","price":"$2","url":null}]}`
+	for _, kind := range []string{"text/markdown; charset=utf-8", "text/x-markdown", "text/plain"} {
+		gives(t, kind, rule, text, kind, want)
+	}
+	refuses(t, "one that is too large", rule, strings.Repeat("a\n", 3<<20), "text/markdown", failure.TooLarge, "larger than 4 MB")
+}
+
 func TestJSONWithinAPage(t *testing.T) {
 	const page = `<html><head>
 		<script type="application/ld+json">{"@type": "Organization", "name": "Shop"}</script>

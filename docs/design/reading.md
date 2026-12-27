@@ -135,7 +135,7 @@ Many sites with documentation give a page as Markdown to whoever sends `Accept: 
 webb scrape https://docs.example.com/install --headers "Accept: text/markdown"
 ```
 
-`content_type` says which of the two came. Markdown has no elements to choose with `include`, no `title` beside it and no `links`, so a crawl finds its way by the sitemap only. A monitor that asks for it compares the whole page with the whole text on the day the site stops or begins to answer so.
+`content_type` says which of the two came. Markdown has no elements to choose with `include`, no `title` beside it and no `links`, so a crawl finds its way by the sitemap only. [Values and entries](extraction.md#markdown) are taken from it by rules. A monitor that asks for it compares the whole page with the whole text on the day the site stops or begins to answer so.
 
 **Why webb does not ask by itself:** what comes is another text, and not the page in another form. Asked in December 2026 were 35 sites that were likely to have it, each for one page in both forms. One no longer had the page, 4 sent HTML both times, and 30 sent Markdown. Beside webb's own from the same page's HTML, these 30 were:
 

@@ -64,13 +64,13 @@ Reporting a problem: [SECURITY.md](../SECURITY.md).
 | Language | Go, without cgo; the version is in `go.mod` |
 | HTTP | The standard library |
 | HTML | `golang.org/x/net/html`, `github.com/andybalholm/cascadia` for what a selector asks of an element |
-| Markdown | `github.com/JohannesKaufmann/html-to-markdown` goes through the page; blocks, links and signs are webb's own ([why](design/reading.md#who-writes-it)) |
+| Markdown | `github.com/JohannesKaufmann/html-to-markdown` goes through the page; blocks, links and signs are webb's own ([why](design/reading.md#who-writes-it)). For rules that look at Markdown, `github.com/yuin/goldmark` makes a page of it ([why](design/extraction.md#markdown)) |
 | Documents | PDFium in WebAssembly, `github.com/klippa-app/go-pdfium` with `github.com/tetratelabs/wazero`; `github.com/xuri/excelize` ([why](design/documents.md#why-pdfium)) |
 | Browser | Chromium over the DevTools protocol, `github.com/chromedp/chromedp` |
 | Storage | SQLite through `modernc.org/sqlite`; `github.com/klauspost/compress` for zstd, and for screenshots in memory |
 | Monitors in files | YAML through `go.yaml.in/yaml` ([why](design/cli.md#monitors-in-a-file)) |
 | Language models | Two small HTTP APIs over the standard library; `github.com/santhosh-tekuri/jsonschema` for their answers ([why](design/language-models.md#how-it-is-asked)) |
-| Website | A module of its own over the standard library, with `github.com/yuin/goldmark` for Markdown ([why](design/website.md#why-a-program-of-our-own)) |
+| Website | A module of its own over the standard library, with goldmark for its Markdown ([why](design/website.md#why-a-program-of-our-own)) |
 | Checks | `gofmt`, `go vet`, `staticcheck`, `go test -race`; `github.com/santhosh-tekuri/jsonschema` for the API's description ([why](design/openapi.md#the-validator)) |
 
 A dependency beyond this table needs a reason, a permissive license compatible with Apache-2.0 (MIT, BSD, ISC, Apache-2.0 or MPL-2.0), and a line here.
@@ -90,7 +90,7 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/fetch` | Every HTTP request, and every other connection: spacing, redirects, limits, and telling a refusal from a page |
 | `internal/browser` | Chromium: finding or connecting to it, loading a page, acting on it, screenshots |
 | `internal/content` | Turning a response into Markdown, HTML, links and metadata |
-| `internal/document` | Turning PDF and Office documents, e-books, CSV files and feeds into HTML pages; the lists in feeds and sitemaps |
+| `internal/document` | Turning PDF and Office documents, e-books, CSV files, feeds and Markdown into HTML pages; the lists in feeds and sitemaps |
 | `internal/extract` | Values and lists of entries by rules, and what a page says of its product |
 | `internal/session` | Logins as they are kept: their form, their files, which host gets what, and what a site changed in one |
 | `internal/model` | The user's language model: asking it, checking its answers, and what it may use; the questions about pages and changes |
