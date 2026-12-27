@@ -17,16 +17,16 @@ A banner stands in the way of a reading in five places:
 | | |
 |---|---|
 | By itself | Leaves a banner out that it [knows](#how-a-banner-is-known), whichever format is asked for, and lets the page be scrolled |
-| With `"consent_banners": true` | Reads the page with its banner, as a person sees it |
+| With `"consent_banners": true` | Reads the page with its banner, as a person sees it. The words of one in a [frame](reading.md#frames) are in the screenshot only |
 | For its user | Clicks what an [action](actions.md) names, a button of the banner too: then it is the user who answers, and webb who presses |
 | With a [session](sessions.md) | Reads as the person who answered once, in the window of `webb session login` |
 | Never | Accepts, refuses or closes a banner by itself, follows a link in it, writes an answer into the site's cookies, or keeps the scripts from loading that ask |
 
-- **`consent_banner`** in the answer is the element that was left out, as a selector, such as `#onetrust-consent-sdk`. It is there when somebody would have seen a banner.
+- **`consent_banner`** in the answer is the element that was left out, as a selector, such as `#onetrust-consent-sdk`. It is there when somebody would have seen a banner. A page read without Chromium does not have it, since nobody saw that one.
 - **A selector that asks for it gets it.** When all that one of the selectors in `include` matches stands in the banner, that is what was asked for, and it stays.
 - **`raw`** holds the banner, marked with the attribute `data-webb-consent`. [Rules](extraction.md) look at the whole page, the banner included.
 - **An action finds the page as it is.** The banner goes when it is in the way of one, and after the last. A banner that an action names stays until then, since a click on its button is an answer.
-- **The page can be scrolled again** where it was locked (`overflow: hidden`, or `position: fixed` on the page's body). The shade that some sites lay over the page is gone with the banner.
+- **The page can be scrolled again** where it was locked (`overflow: hidden`, or `position: fixed` on the page's body). The shade that some sites lay over the page goes with the banner, when it holds nothing else.
 - **A plain request** has no style to judge by. It knows the banners of platforms by their names, and most of them are not in what the server sends.
 
 ### When nothing is left
@@ -53,7 +53,7 @@ In two ways. Neither is a list of sites.
 1. it stays over the page while that is scrolled (`position: fixed` or `sticky`), or is an open `dialog`;
 2. its own name, or that of an element right around it or of the only one within it, speaks of it: its `id`, `class` or `aria-label` has `cookie`, `consent`, `privacy`, `gdpr`, `dsgvo` or `rgpd` in it;
 3. its text mentions cookies, by the word that its language has for them;
-4. it has a button, and a word or a link about accepting, refusing or a policy;
+4. it has a button, or a link that leads nowhere and is about accepting or refusing, and a word or a link about either or about a policy;
 5. it holds nothing that is a part of the page itself: no `main`, no `article`, no navigation, no search, no password, no video.
 
 What is hidden by its style counts too, so that a page whose banner comes on some reads only is read in the same way each time.
@@ -87,8 +87,8 @@ What comparable tools do, by their documentation in December 2026:
 | [Playwright](https://playwright.dev/docs/api/class-page#page-add-locator-handler) | what the user's program does when an element comes into the way | no |
 | [changedetection.io](https://github.com/dgtlmoon/changedetection.io) | steps in the browser, or selectors to remove, for each page | no |
 
-- **Without being asked.** Of 42 public pages that could be read from outside Europe, 32 had a banner, most of them over the page. An option would have to be set for each of them, and found first.
+- **Without being asked.** Of 42 public pages of a dozen countries, read from outside Europe, 32 had a banner. An option would have to be set for each of them, and found first. webb leaves 30 of them out, 21 by the name of a platform and 9 by what they are. The other two stay: one lies in the page's flow, one has no telling name. Of 19 pages chosen because something could be taken away wrongly, such as articles about cookies, shops that sell them, logins, a newsletter and a question for the age, none lost anything but its banner.
 - **Hidden, and not closed.** A page is told when its dialog closes, and may take that for an answer.
-- **By name and by what it is,** since a third of the banners are the site's own work. The rules are written so that each has to fail before something else is taken away: the word alone is in every shop that sells cookies, a policy and a button are in every login, and something that stays over the page is every header.
+- **By name and by what it is,** since nearly a third of the banners are the site's own work. The rules are written so that each has to fail before something else is taken away: the word alone is in every shop that sells cookies, a policy and a button are in every login, and something that stays over the page is every header.
 - **webb's own list.** The lists of the filter projects hold thousands of rules for single sites. EasyList's is under GPL 3 or CC BY-SA 3, the one of "I still don't care about cookies" under GPL 3, and the rules of Autoconsent (MPL 2.0) and Consent-O-Matic (MIT) are for pressing buttons. The names here come from the platforms' documentation and scripts.
 - **Whoever wants another dialog gone** names it with `exclude`, or closes it by an action.
