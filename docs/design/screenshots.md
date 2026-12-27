@@ -61,7 +61,7 @@ A pixel does when its color is another one by more than half of what sets things
 
 A photograph is harder. A site may send it made smaller or packed in another way, and then it has other pixels that nobody can tell from the first. There, where nothing around a pixel is of one color, none next to it may have had its color either, and the place as a whole has to be darker or lighter.
 
-Pixels that differ make **areas**: rectangles, with what is less than about 50 pixels apart in one.
+Pixels that differ make **areas**: rectangles, with what is less than about 50 pixels apart in one. A single pixel with no other near it makes none: a letter that is drawn a little higher or lower has one now and then.
 
 ### What does not count
 

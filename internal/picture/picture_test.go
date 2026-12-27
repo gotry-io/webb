@@ -265,6 +265,17 @@ func TestSeemsTheSame(t *testing.T) {
 			t.Errorf("got %v", got)
 		}
 	})
+	t.Run("a single pixel", func(t *testing.T) {
+		was, is := usual.draw(), usual.draw()
+		is.fill(image.Rect(300, 310, 301, 311), color.RGBA{30, 30, 30, 255})
+		if got := Compare(was.read(t), is.read(t)).Areas(); got != nil {
+			t.Errorf("got %v", got)
+		}
+		is.fill(image.Rect(302, 310, 303, 311), color.RGBA{30, 30, 30, 255}) // another one near it
+		if got := Compare(was.read(t), is.read(t)).Areas(); len(got) != 1 || got[0].After != image.Rect(300, 310, 303, 311) {
+			t.Errorf("got %v", got)
+		}
+	})
 }
 
 // Whatever two pictures show, all that differs is found, the same either way, and undone.

@@ -83,7 +83,19 @@ func compared(a, b *Picture, effort int) *Comparison {
 		c.column(from, to, c.found[from])
 		from = to
 	}
+	c.specks()
 	return c
+}
+
+// specks drops the places in which a single pixel looks different, with nothing near it: a
+// letter that is drawn a little higher or lower has one now and then.
+func (c *Comparison) specks() {
+	one := image.Pt(1, 1)
+	for _, group := range c.areas() {
+		if a := union(c.cells, group); a.Before.Size() == one && a.After.Size() == one {
+			delete(c.cells, group[0])
+		}
+	}
 }
 
 // strip is what a strip of a picture shows, white where the picture is narrower.
@@ -485,14 +497,20 @@ func (w *window) shade(other *window, x, far int) int {
 
 // Areas are the places in which the pictures differ, from the top of the page down. What is
 // near each other is one, as the words of a line are.
-func (c *Comparison) Areas() []Area { return joined(c.cells, max(3*finest/c.cell, 1)) }
+func (c *Comparison) Areas() []Area { return c.joined(c.areas()) }
 
 // Spots are the same places, each no larger than what touches.
-func (c *Comparison) Spots() []Area { return joined(c.cells, 1) }
+func (c *Comparison) Spots() []Area { return c.joined(grouped(c.cells, 1, whatever)) }
 
-func joined(cells map[image.Point]Area, near int) (out []Area) {
-	for _, group := range grouped(cells, near, func(a, b Area) bool { return true }) {
-		out = append(out, union(cells, group))
+func (c *Comparison) areas() [][]image.Point {
+	return grouped(c.cells, max(3*finest/c.cell, 1), whatever)
+}
+
+func whatever(a, b Area) bool { return true }
+
+func (c *Comparison) joined(groups [][]image.Point) (out []Area) {
+	for _, group := range groups {
+		out = append(out, union(c.cells, group))
 	}
 	return out
 }
