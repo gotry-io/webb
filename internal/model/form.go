@@ -106,7 +106,7 @@ func (nowhere) Load(string) (any, error) {
 }
 
 func newForm(text jsontext.Value) (*form, error) {
-	const at = "schema"
+	const at = "schema:///" // for a file, errors would name the directory webb runs in
 	v, err := jsonschema.UnmarshalJSON(bytes.NewReader(text))
 	if err != nil {
 		return nil, err

@@ -89,6 +89,7 @@ func TestQuestionsThatCannotBeAsked(t *testing.T) {
 		"at '/properties/a/type'":   {Schema: jsontext.Value(`{"type":"object","properties":{"a":{"type":"money"}}}`)},
 		"takes too many steps":      {Schema: jsontext.Value(`{"type":"object","properties":{"a":{"pattern":"(` + strings.Repeat("a", 60) + `){900}"},"b":{"pattern":"(` + strings.Repeat("b", 60) + `){900}"}}}`)},
 		"does not read schemas fro": {Schema: jsontext.Value(`{"type":"object","properties":{"a":{"$ref":"https://example.com/a.json"}}}`)},
+		`"schema:///#/$defs/a"`:     {Schema: jsontext.Value(`{"type":"object","properties":{"a":{"$ref":"#/$defs/a"}}}`)},
 		"from elsewhere":            {Schema: jsontext.Value(`{"type":"object","properties":{"a":{"$ref":"file:///etc/passwd"}}}`)},
 	} {
 		if err := a.Compile(); !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), "ask: ") || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "\n") {
