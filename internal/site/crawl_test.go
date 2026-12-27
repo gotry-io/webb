@@ -848,6 +848,7 @@ func TestOptions(t *testing.T) {
 		`{"page": {"actions": [{"press": "Tab"}, {"fill": "#q", "with": "a"}]}}`: "actions.1.fill",
 		`{"page": {"body": "q=a"}}`:    "body: ",
 		`{"page": {"method": "POST"}}`: "method: ",
+		`{"include_paths": ["(` + strings.Repeat("a", 60) + `){900}"], "exclude_paths": ["(` + strings.Repeat("b", 60) + `){900}"]}`: "exclude_paths: ",
 	} {
 		o := Defaults()
 		err := wire.Read([]byte(text), &o)

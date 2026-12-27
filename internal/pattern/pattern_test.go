@@ -55,8 +55,9 @@ func TestATextOrAnExpression(t *testing.T) {
 		"price.*€":              "/price.*€/",
 		"(?i)recall":            "/(?i)recall/",
 		"/a{1000}(b{1000}){1}/": "",
-		"/" + strings.Repeat("[a-z]{900}", 12) + "/": "takes more than 10,000 steps",
-		strings.Repeat("ä", 1001):                    "more than 1,000 characters",
+		"/" + strings.Repeat("[a-z]{900}", 12) + "/":        "takes more than 10,000 steps",
+		"/" + strings.Repeat(`\pL?`, 200) + `\d{900}` + "/": "",
+		strings.Repeat("ä", 1001):                           "more than 1,000 characters",
 	} {
 		_, err := Parse(text)
 		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {

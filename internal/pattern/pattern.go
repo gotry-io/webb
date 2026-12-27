@@ -73,27 +73,50 @@ func Parse(text string) (*Pattern, error) {
 	case behind != "":
 		return nil, fmt.Errorf("behind the last slash of a pattern stands i, for capital and small letters alike, or nothing, and not %s", behind)
 	}
-	expr, err := regexp.Compile(expression)
-	if err != nil {
-		return nil, fmt.Errorf("%s is no regular expression: %s", text, strings.TrimPrefix(err.Error(), "error parsing regexp: "))
-	}
-	if steps(expression) > maxSteps {
+	expr, err := Compile(expression, new(maxSteps))
+	switch {
+	case errors.Is(err, ErrSteps):
 		return nil, fmt.Errorf("%s takes more than 10,000 steps, with all that is repeated in it written out", text)
+	case err != nil:
+		return nil, fmt.Errorf("%s is no regular expression: %s", text, strings.TrimPrefix(err.Error(), "error parsing regexp: "))
 	}
 	return &Pattern{said: text, expr: expr}, nil
 }
 
-// steps are the instructions of an expression that can be compiled.
-func steps(expression string) int {
+// ErrSteps is returned for an expression that takes more steps than are left.
+var ErrSteps = errors.New("with all that is repeated in it written out, it takes too many steps")
+
+// Compile compiles an expression that somebody else wrote, and takes its steps off those that
+// are left: with {1000} behind it, a line of 2,000 characters takes a hundred megabytes. All
+// that are kept together share what is left.
+func Compile(expression string, left *int) (*regexp.Regexp, error) {
 	tree, err := syntax.Parse(expression, syntax.Perl)
 	if err != nil {
-		return 0
+		return nil, err
 	}
-	program, err := syntax.Compile(tree.Simplify())
-	if err != nil {
-		return 0
+	if *left -= steps(tree); *left < 0 {
+		return nil, ErrSteps
 	}
-	return len(program.Inst)
+	return regexp.Compile(expression)
+}
+
+// steps are about as many as the instructions of an expression once it is compiled. A class
+// counts for the room its letters take too: \pL has 1,300 ends of ranges.
+func steps(tree *syntax.Regexp) int {
+	n := 1
+	switch tree.Op {
+	case syntax.OpLiteral:
+		n = len(tree.Rune)
+	case syntax.OpCharClass:
+		n += len(tree.Rune) / 100
+	}
+	for _, part := range tree.Sub {
+		n += steps(part)
+	}
+	if tree.Op == syntax.OpRepeat {
+		n *= max(tree.Min, tree.Max, 1)
+	}
+	return n
 }
 
 // longLine is a line that an expression is looked for in with an eye on the time.

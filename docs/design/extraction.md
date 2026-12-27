@@ -79,7 +79,7 @@ webb looks for a text in many places: in [lines](reading.md#lines) that count or
 - **It is matched against what a reader sees.** `^` and `$` are the beginning and the end of the line or the value.
 - **They are Go's,** in the syntax of RE2, without lookahead and references back. That is what bounds them: the time one takes grows with the text and no faster, whoever wrote either. A pattern has at most 1,000 characters, and 10,000 instructions once `{1000}` and the like are written out, and it ends with the page's [`timeout`](reading.md#limits).
 
-Addresses are the exception: [`include_paths` and `exclude_paths`](crawling.md#which-addresses-belong) are patterns always, and stand without slashes, of which addresses are full.
+Addresses are the exception: [`include_paths` and `exclude_paths`](crawling.md#which-addresses-belong) are patterns always, and stand without slashes, of which addresses are full. Each has at most 2,000 characters, and all of one crawl have 100,000 instructions together: a thousand patterns with `{1000}` in them would take the memory of the whole server.
 
 ### Selectors
 

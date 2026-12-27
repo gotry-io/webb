@@ -67,7 +67,7 @@ func TestAnswersAreChecked(t *testing.T) {
 		"one that nothing fits, too": {twice("anyOf", `{"type":"string"}`), `{"a":1}`, "takes too long"},
 		"a pattern":                  {`{"type":"object","properties":{"a":{"type":"string","pattern":"^[a-z]+$"}}}`, `{"a":"` + strings.Repeat("a", 100_000) + `"}`, ""},
 		"one that does not match":    {`{"type":"object","properties":{"a":{"type":"string","pattern":"^b"}}}`, `{"a":"a"}`, "does not match pattern"},
-		"one that takes hours":       {`{"type":"object","properties":{"a":{"type":"string","pattern":"` + strings.Repeat("(a?){1000}", 200) + `b"}}}`, `{"a":"` + strings.Repeat("a", 100_000) + `"}`, "takes too long"},
+		"one that takes hours":       {`{"type":"object","properties":{"a":{"type":"string","pattern":"` + strings.Repeat("(a?){1000}", 20) + `b"}}}`, `{"a":"` + strings.Repeat("a", 100_000) + `"}`, "takes too long"},
 	} {
 		began := time.Now()
 		err := compiled(t, Ask{Schema: jsontext.Value(test.schema)}).form.check(jsontext.Value(test.answer))
@@ -87,6 +87,7 @@ func TestQuestionsThatCannotBeAsked(t *testing.T) {
 		"at most 32 KB":             {Schema: jsontext.Value(`{"type":"object","title":"` + strings.Repeat("a", 32<<10) + `"}`)},
 		`its type is "object"`:      {Schema: jsontext.Value(`{"type":"array"}`)},
 		"at '/properties/a/type'":   {Schema: jsontext.Value(`{"type":"object","properties":{"a":{"type":"money"}}}`)},
+		"takes too many steps":      {Schema: jsontext.Value(`{"type":"object","properties":{"a":{"pattern":"(` + strings.Repeat("a", 60) + `){900}"},"b":{"pattern":"(` + strings.Repeat("b", 60) + `){900}"}}}`)},
 		"does not read schemas fro": {Schema: jsontext.Value(`{"type":"object","properties":{"a":{"$ref":"https://example.com/a.json"}}}`)},
 		"from elsewhere":            {Schema: jsontext.Value(`{"type":"object","properties":{"a":{"$ref":"file:///etc/passwd"}}}`)},
 	} {

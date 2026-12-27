@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"regexp"
-	"regexp/syntax"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,6 +16,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/gotry-io/webb/internal/failure"
+	patterns "github.com/gotry-io/webb/internal/pattern"
 )
 
 // The limits of what is asked.
@@ -80,9 +80,15 @@ type form struct {
 	strict bool           // no part of it is optional, which some ask for
 	schema *jsonschema.Schema
 
+	patterns map[string]*pattern // each is asked for twice
+	room     int                 // for those still to come, in steps
+
 	mu   sync.Mutex // for a check
 	left int        // of the steps that one may take
 }
+
+// maxPlaces are the steps of all patterns of a schema together.
+const maxPlaces = 100_000
 
 // steps are those that checking an answer may take. Some lines of a schema can ask for more
 // than anybody has time for: each part of it applies the next one twice. An answer of
@@ -111,7 +117,7 @@ func newForm(text jsontext.Value) (*form, error) {
 	c := jsonschema.NewCompiler()
 	c.DefaultDraft(jsonschema.Draft2020)
 	c.UseLoader(nowhere{})
-	f := &form{text: text, strict: true}
+	f := &form{text: text, strict: true, patterns: map[string]*pattern{}, room: maxPlaces}
 	c.RegisterVocabulary(&jsonschema.Vocabulary{URL: "steps", Compile: f.count})
 	c.AssertVocabs()
 	c.UseRegexpEngine(f.pattern)
@@ -167,19 +173,16 @@ type pattern struct {
 }
 
 func (f *form) pattern(text string) (jsonschema.Regexp, error) {
-	compiled, err := regexp.Compile(text)
+	if p := f.patterns[text]; p != nil {
+		return p, nil
+	}
+	before := f.room
+	compiled, err := patterns.Compile(text, &f.room)
 	if err != nil {
 		return nil, err
 	}
-	parsed, err := syntax.Parse(text, syntax.Perl)
-	if err != nil {
-		return nil, err
-	}
-	program, err := syntax.Compile(parsed.Simplify())
-	if err != nil {
-		return nil, err
-	}
-	return &pattern{compiled, f, len(program.Inst)}, nil
+	f.patterns[text] = &pattern{compiled, f, before - f.room}
+	return f.patterns[text], nil
 }
 
 func (p *pattern) MatchString(text string) bool {

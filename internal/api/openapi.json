@@ -2087,7 +2087,7 @@
           "include_paths": {
             "type": "array",
             "items": {"type": "string", "maxLength": 2000},
-            "description": "Regular expressions of the paths to take. Together with `exclude_paths` at most 1,000",
+            "description": "Regular expressions of the paths to take. Together with `exclude_paths` at most 1,000, and 100,000 instructions once `{1000}` and the like are written out",
             "examples": [["^/docs/"]]
           },
           "exclude_paths": {

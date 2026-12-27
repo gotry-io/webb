@@ -225,7 +225,7 @@ webb does not look for such texts to filter them out. A filter that misses some 
 
 The two APIs are spoken in webb's own code, over the standard library. The providers' libraries for Go would be two, for one request each.
 
-The answers are checked by [`santhosh-tekuri/jsonschema`](https://github.com/santhosh-tekuri/jsonschema) (Apache-2.0), which webb's tests [use already](openapi.md#the-validator). References to other documents are refused: checking an answer fetches nothing. It takes at most a million steps, about a second, since some lines of a schema can ask for more than anybody has time for: each part of it applies the next one twice. An answer that takes more does not fit, and neither does one with a number that programs do not count with, such as `1e10000000`.
+The answers are checked by [`santhosh-tekuri/jsonschema`](https://github.com/santhosh-tekuri/jsonschema) (Apache-2.0), which webb's tests [use already](openapi.md#the-validator). References to other documents are refused: checking an answer fetches nothing. It takes at most a million steps, about a second, since some lines of a schema can ask for more than anybody has time for: each part of it applies the next one twice. Its patterns have at most 100,000 [instructions](extraction.md#texts-and-patterns) together. An answer that takes more does not fit, and neither does one with a number that programs do not count with, such as `1e10000000`.
 
 ## Why this form
 

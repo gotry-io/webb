@@ -200,7 +200,7 @@ A crawl follows a site from `url`, or reads the pages listed in `urls`, at most 
 |---|---|---|
 | `scope` | `"path"` | The start address and what is below it; `"host"`, everything on its host; `"domain"`, on its domain's other hosts too |
 | `external_links` | `false` | Also read the pages of other sites that these link to |
-| `include_paths`, `exclude_paths` | | Regular expressions of the paths to take, and of those to leave out |
+| `include_paths`, `exclude_paths` | | Regular expressions of the paths to take, and of those to leave out: at most 1,000 together, [and not too long ones](extraction.md#texts-and-patterns) |
 | `match_full_url` | `false` | Compare these with the whole address |
 | `sitemap` | `"include"` | Use the sitemap beside the links, `"only"` it, or `"skip"` it |
 | `ignore_query` | `false` | Take addresses that differ in their query for one page |

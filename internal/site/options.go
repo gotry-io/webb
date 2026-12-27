@@ -3,6 +3,7 @@
 package site
 
 import (
+	"errors"
 	"net/url"
 	"regexp"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/gotry-io/webb/internal/address"
 	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/pattern"
 	"github.com/gotry-io/webb/internal/scrape"
 	"github.com/gotry-io/webb/internal/wire"
 )
@@ -35,7 +37,8 @@ const (
 	maxDelay           = time.Hour
 	maxURLs            = 10_000
 	maxPatterns        = 1000
-	maxPattern         = 2000 // characters
+	maxPattern         = 2000    // characters
+	maxSteps           = 100_000 // of all patterns together
 
 	defaultListed  = 5000
 	defaultTimeout = time.Minute
@@ -226,6 +229,7 @@ func (c *Choice) compile() error {
 	case len(c.IncludePaths)+len(c.ExcludePaths) > maxPatterns:
 		return invalid("include_paths and exclude_paths: at most %d patterns", maxPatterns)
 	}
+	left := maxSteps
 	for _, list := range []struct {
 		name string
 		from []string
@@ -233,7 +237,10 @@ func (c *Choice) compile() error {
 	}{{"include_paths", c.IncludePaths, &c.include}, {"exclude_paths", c.ExcludePaths, &c.exclude}} {
 		*list.to = nil
 		for _, text := range list.from {
-			re, err := regexp.Compile(text)
+			re, err := pattern.Compile(text[:min(len(text), maxPattern+1)], &left)
+			if errors.Is(err, pattern.ErrSteps) {
+				return invalid("%s: %q takes the patterns over the 100,000 steps they may have together, with all that is repeated in them written out", list.name, text[:min(len(text), 100)])
+			}
 			if err != nil || len(text) > maxPattern {
 				return invalid("%s: %q is not a pattern webb can use", list.name, text[:min(len(text), 100)])
 			}
