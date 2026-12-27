@@ -552,6 +552,10 @@ func TestCertificates(t *testing.T) {
 	if _, err := c.Get(t.Context(), Request{URL: at(t, s.URL), Insecure: true}); err != nil {
 		t.Errorf("taken as it is: %v", err)
 	}
+	plain := serve(t, func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "ok") })
+	if _, err := c.Get(t.Context(), Request{URL: at(t, strings.Replace(plain.URL, "http:", "https:", 1))}); !failure.Is(err, failure.Network) || !strings.Contains(err.Error(), "http://") {
+		t.Errorf("a server without TLS: %v", err)
+	}
 }
 
 func TestThroughAProxy(t *testing.T) {

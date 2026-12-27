@@ -38,6 +38,9 @@ func (s *Sender) mail(ctx context.Context, to Destination, m Message) *Error {
 		if answer, ok := errors.AsType[*textproto.Error](err); ok {
 			return &Error{Reason: fmt.Sprintf("%s answered %d %s", to.host, answer.Code, answer.Msg), Final: answer.Code >= 500}
 		}
+		if _, ok := errors.AsType[tls.RecordHeaderError](err); ok && to.tls {
+			return &Error{Reason: to.host + " speaks TLS only once connected at this port, which smtp:// is for"}
+		}
 		if errors.Is(err, errNoTLS) {
 			return &Error{Reason: to.host + " " + err.Error()}
 		}

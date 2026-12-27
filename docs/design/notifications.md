@@ -20,6 +20,7 @@ A destination is one text, the same on the command line, in a file and in the AP
 - Slack's and Discord's are known by their host, so what was copied there is pasted here.
 - A character that has a meaning in addresses is written with its percent code, such as `%2F` for a `/` in a password.
 - **Email:** `smtps` speaks TLS from the start, at port 465 unless another is given, and `smtp` turns to it once connected, at port 587. A password is sent over TLS only. Without a login, as for a relay on the same network, `smtp` uses TLS if the server offers it and takes its certificate as it is, since the server might as well offer none. `from` may be left out when the user name is an email address. `to` holds one address or several with commas; a message goes to all of them or, when the server refuses one, to none.
+- A mistake is answered with how the kind that was probably meant is written, such as `ntfy://ntfy.sh/<topic>` for `https://ntfy.sh/<topic>` or for Apprise's `ntfys://`, and with nothing of what was given.
 - A monitor or a crawl has at most 20 destinations, and none twice.
 - A destination stays the same one, with [what it is still to be told](#what-is-still-to-be-told), when another address is put behind its name, or when only the password, token or signing secret in its address changes.
 

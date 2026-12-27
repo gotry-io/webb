@@ -82,6 +82,14 @@ func TestMistakesInDestinations(t *testing.T) {
 		"https://exa mple.com/s3cret":                                      "https://",
 		"https://example.com/%zz/s3cret":                                   "https://",
 		"https://example.com/hook#s3cret":                                  "whsec_",
+		"https://example.com/s3cret":                                       "on a phone by ntfy://ntfy.sh/",
+		"https://ntfy.sh/s3cret":                                           "ntfy://ntfy.sh/<topic>",
+		"ntfys://ntfy.example.com/s3cret":                                  "ntfy://ntfy.sh/<topic>",
+		"tgram://s3cret/-100123":                                           "telegram://<",
+		"s3cret@example.com":                                               "smtps://",
+		"mailto:s3cret@example.com":                                        "smtps://",
+		"mailtos://me:s3cret@example.com":                                  "smtps://",
+		"the s3cret one":                                                   "a name the server has",
 		"https://example.com/hook#whsec_c2hvcnQ":                           "24 to 64",
 		"http://hooks.slack.com/services/T/B/s3cret":                       "https://hooks.slack.com/services/",
 		"https://hooks.slack.com/triggers/s3cret":                          "https://hooks.slack.com/services/",
@@ -152,9 +160,9 @@ func TestDestinationsByName(t *testing.T) {
 	if _, err := named.Read(slices.Repeat([]string{"team"}, MaxDestinations+1)); !failure.Is(err, failure.InvalidRequest) {
 		t.Errorf("too many: %v", err)
 	}
-	for _, wrong := range []string{"WEBB_NOTIFY_TEAM=s3cret", "WEBB_NOTIFY_TEAM=slack://s3cret", "WEBB_NOTIFY_=https://example.com/s3cret", "WEBB_NOTIFY_Team=https://example.com/s3cret"} {
+	for _, wrong := range []string{"WEBB_NOTIFY_TEAM=s3cret", "WEBB_NOTIFY_TEAM=", "WEBB_NOTIFY_TEAM=s3cret@example.com", "WEBB_NOTIFY_TEAM=slack://s3cret", "WEBB_NOTIFY_=https://example.com/s3cret", "WEBB_NOTIFY_Team=https://example.com/s3cret"} {
 		name, _, _ := strings.Cut(wrong, "=")
-		if _, err := FromEnvironment([]string{wrong}); !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), "s3cret") {
+		if _, err := FromEnvironment([]string{wrong}); !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), "s3cret") || strings.Contains(err.Error(), "a name the server has") {
 			t.Errorf("%s: %v", wrong, err)
 		}
 	}

@@ -188,7 +188,11 @@ func Variable(name string) string { return prefix + strings.ToUpper(name) }
 
 func (n Named) read(text string) (Destination, error) {
 	if !plainName.MatchString(text) {
-		return parse(text)
+		d, err := parse(text)
+		if err != nil && err == errUnknown {
+			err = errors.New("a destination is a name the server has, or an address; " + anyForm)
+		}
+		return d, err
 	}
 	if d, ok := n[text]; ok {
 		return d, nil
@@ -208,9 +212,9 @@ func wrong(format string, args ...any) error {
 // What each kind is written as. A mistake is answered with it, and never with a part of
 // what was given.
 const (
-	anyForm = "a destination is a name the server has, or an address that begins with https://, telegram://, ntfy://, gotify://, apprise://, smtps:// or smtp://; those of Slack and Discord are given as these give them"
+	anyForm = "an address begins with ntfy://, telegram://, gotify://, apprise://, smtps:// or smtp://, or with https:// for a program; those of Slack and Discord are given as these give them"
 
-	webhookForm  = `a webhook is written https://example.com/hook#whsec_…, where whsec_ and 24 to 64 random bytes in base64 are the secret it is signed with; "openssl rand -base64 32" makes some`
+	webhookForm  = `the address of a program is written https://example.com/hook#whsec_…, where whsec_ and 24 to 64 random bytes in base64 are the secret its messages are signed with; "openssl rand -base64 32" makes some; people are reached another way, on a phone by ntfy://ntfy.sh/<topic>`
 	slackForm    = "a Slack address is that of an incoming webhook, https://hooks.slack.com/services/…"
 	discordForm  = "a Discord address is that of a webhook, https://discord.com/api/webhooks/…"
 	telegramForm = "a Telegram chat is written telegram://<the bot's token>@<chat>, the chat as its number or as a public channel's name"
@@ -220,11 +224,15 @@ const (
 	emailForm    = "email is written smtps://<user>:<password>@smtp.example.com/?from=webb@example.com&to=me@example.com"
 )
 
+// errUnknown is the mistake of a text that begins as no address does.
+var errUnknown = errors.New(anyForm)
+
 // byScheme are the forms by how an address begins, those that no address has being guesses.
 var byScheme = map[string]string{
-	"http": webhookForm, "https": webhookForm, "slack": slackForm, "discord": discordForm, "telegram": telegramForm,
-	"ntfy": ntfyForm, "ntfy+http": ntfyForm, "gotify": gotifyForm, "gotify+http": gotifyForm, "gotifys": gotifyForm,
+	"http": webhookForm, "https": webhookForm, "slack": slackForm, "discord": discordForm, "telegram": telegramForm, "tgram": telegramForm,
+	"ntfy": ntfyForm, "ntfy+http": ntfyForm, "ntfys": ntfyForm, "gotify": gotifyForm, "gotify+http": gotifyForm, "gotifys": gotifyForm,
 	"apprise": appriseForm, "apprise+http": appriseForm, "apprises": appriseForm, "smtp": emailForm, "smtps": emailForm,
+	"mailto": emailForm, "mailtos": emailForm,
 }
 
 // parse reads an address. Its mistakes show nothing of it.
@@ -259,7 +267,10 @@ func parse(text string) (Destination, error) {
 	if form := byScheme[scheme]; form != "" {
 		return none, errors.New(form)
 	}
-	return none, errors.New(anyForm)
+	if _, err := mail.ParseAddress(strings.TrimPrefix(text, "mailto:")); err == nil {
+		return none, errors.New(emailForm)
+	}
+	return none, errUnknown
 }
 
 // site is the address of a host alone, in the form requests name it by.
@@ -330,6 +341,9 @@ func parseWeb(u *url.URL) (Destination, error) {
 		encoded, ok := strings.CutPrefix(fragment, "whsec_")
 		key, err := base64.RawStdEncoding.DecodeString(strings.TrimRight(encoded, "="))
 		if !ok || err != nil || len(key) < 24 || len(key) > 64 {
+			if name == "ntfy.sh" {
+				return none, errors.New(ntfyForm)
+			}
 			return none, errors.New(webhookForm)
 		}
 		d.key, d.hide = key, secrets(append(d.hide, strings.TrimRight(encoded, "="))...)

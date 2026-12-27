@@ -285,6 +285,7 @@ func TestMailWithoutTLS(t *testing.T) {
 		want   string
 	}{
 		"no TLS":                            {&mailServer{}, true, "smtp", "TLS"},
+		"TLS once connected":                {&mailServer{offers: "STARTTLS"}, true, "smtps", "smtp://"},
 		"a certificate nobody signed":       {&mailServer{offers: "STARTTLS"}, false, "smtp", "certificate"},
 		"the same, with TLS from the start": {&mailServer{tls: true}, false, "smtps", "certificate"},
 	} {
