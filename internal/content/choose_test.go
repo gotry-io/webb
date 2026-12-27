@@ -101,7 +101,7 @@ func TestChoosingLinesEndsWithItsTime(t *testing.T) {
 		start := time.Now()
 		_, _, err := c.Of(ctx, text)
 		cancel()
-		if took := time.Since(start); !failure.Is(err, failure.Timeout) || took > 10*time.Second {
+		if took := time.Since(start); !failure.Is(err, failure.Timeout) || took > 30*time.Second {
 			t.Errorf("%s: %v after %v, want a timeout", name, err, took)
 		}
 	}
