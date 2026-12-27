@@ -88,7 +88,7 @@ This picture is also the one `after` the change, and the one `before` the next.
 
 - A picture of one single color is `empty`: a page that did not draw. With `include` it is compared like any other, since an element may well have one color, such as a light that says how something stands.
 - One of more than 20 MB is `too_large`: it is taken, but not compared. A page of 20,000 rows with photographs has up to 7. What `exclude` names, or all but what `include` does, need not be compared.
-- Without Chromium there is no picture, and the page is an `error`.
+- Without Chromium there is no picture, and the page is `failed`.
 - **A new version of Chromium** may draw pages differently here and there. That is told, since nobody could tell it from a change of the page.
 
 ## The difference

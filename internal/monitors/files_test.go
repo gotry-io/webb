@@ -63,11 +63,11 @@ func TestFiles(t *testing.T) {
 
 	b.put("n", `{"urls": ["@/bad.pdf"], "schedule": "every 1h"}`)
 	b.comes("n")
-	b.want("a document that is damaged", b.stands("n"), "/bad.pdf error")
+	b.want("a document that is damaged", b.stands("n"), "/bad.pdf failed")
 	b.put("r", `{"urls": ["@/fw.zip"], "schedule": "every 1h", "page": {"fields": {"a": "h1"}}}`)
 	b.comes("r")
-	b.want("rules for a file", b.stands("r"), "/fw.zip error")
+	b.want("rules for a file", b.stands("r"), "/fw.zip failed")
 	b.put("s", `{"site": "@/", "schedule": "every 1h"}`)
 	b.comes("s")
-	b.want("a file of a site", b.stands("s"), "/ new, /fw error")
+	b.want("a file of a site", b.stands("s"), "/ new, /fw failed")
 }

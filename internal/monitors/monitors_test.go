@@ -188,7 +188,7 @@ func (b *bench) found(name string) string {
 	return strings.Join(out, ", ")
 }
 
-// stands says how the monitor's pages stand, as in "/a same, /b error".
+// stands says how the monitor's pages stand, as in "/a same, /b failed".
 func (b *bench) stands(name string) string {
 	b.t.Helper()
 	pages, _, err := b.store.Watched(b.t.Context(), name, 0, 1000)
@@ -197,7 +197,7 @@ func (b *bench) stands(name string) string {
 	}
 	var out []string
 	for _, p := range pages {
-		out = append(out, strings.TrimPrefix(p.URL, b.site)+" "+string(p.Status))
+		out = append(out, strings.TrimPrefix(p.URL, b.site)+" "+string(p.State))
 	}
 	slices.Sort(out)
 	return strings.Join(out, ", ")
@@ -296,7 +296,7 @@ func TestPagesAreReadTheSameWayEachTime(t *testing.T) {
 	}
 	s.broken = true
 	b.want("what the scripts add did not go", b.comes("m"), "")
-	b.want("they are unknown", b.stands("m"), all("error"))
+	b.want("they are unknown", b.stands("m"), all("failed"))
 	s.broken, s.adds = false, ""
 	if got := strings.Count(b.comes("m"), "changed"); got != 8 {
 		t.Errorf("%d pages changed, want 8", got)
@@ -346,7 +346,7 @@ func TestValuesAndEntries(t *testing.T) {
 
 	b.show(map[string]string{"/a": `<p>We are moving</p>`})
 	b.want("no price", b.comes("price"), "")
-	b.want("is no change", b.stands("price"), "/a error")
+	b.want("is no change", b.stands("price"), "/a failed")
 }
 
 func TestWhatTwoReadsDisagreeOnIsNoChange(t *testing.T) {
@@ -358,12 +358,12 @@ func TestWhatTwoReadsDisagreeOnIsNoChange(t *testing.T) {
 	b.show(map[string]string{"/a": "two|three"})
 	b.want("two reads", b.comes("m"), "")
 	p, err := b.store.WatchedPage(t.Context(), "m", b.site+"/a")
-	if err != nil || p.Status != store.Same || p.Aside == nil || p.Doubt != nil {
+	if err != nil || p.State != store.Same || p.Aside == nil || p.Doubt != nil {
 		t.Errorf("%+v, %v", p, err)
 	}
 	b.show(map[string]string{"/b": "two|503"})
 	b.want("the second failed", b.comes("n"), "")
-	b.want("it stands", b.stands("n"), "/b error")
+	b.want("it stands", b.stands("n"), "/b failed")
 }
 
 func TestAPageNearTheBoundOfItsMainContent(t *testing.T) {
@@ -474,7 +474,7 @@ func TestAnOutageOfItsOwn(t *testing.T) {
 	if m := b.monitor("s"); m.Failure == nil || !strings.Contains(m.Failure.Message, "offline") {
 		t.Errorf("a site during an outage: %v", m.Failure)
 	}
-	b.want("a page during an outage", b.stands("o"), other.URL+"/a error")
+	b.want("a page during an outage", b.stands("o"), other.URL+"/a failed")
 }
 
 func TestAListedPageThatIsGone(t *testing.T) {
@@ -483,7 +483,7 @@ func TestAListedPageThatIsGone(t *testing.T) {
 	b.comes("m")
 	b.show(map[string]string{"/a": ""})
 	b.want("once", b.comes("m"), "")
-	b.want("it stands", b.stands("m"), "/a error")
+	b.want("it stands", b.stands("m"), "/a failed")
 	b.want("twice", b.comes("m"), "removed /a not_found")
 	for range 4 {
 		b.want("it stays away", b.comes("m"), "")
@@ -499,7 +499,7 @@ func TestAPageThatAppears(t *testing.T) {
 	b.put("m", `{"urls": ["@/a", "@/b", "@/c"], "schedule": "every 30m", "notify": ["`+hook+`"]}`)
 	b.show(map[string]string{"/c": "500"})
 	b.want("the first check", b.comes("m"), "initial /b")
-	b.want("they stand", b.stands("m"), "/a error, /b new, /c error")
+	b.want("they stand", b.stands("m"), "/a failed, /b new, /c failed")
 	b.show(map[string]string{"/a": "one", "/c": "one"})
 	b.want("one was not there, and of the other nobody knows", b.comes("m"), "initial /c, new /a")
 	b.want("it is told", b.tells(), "hook.example: new /a")
@@ -536,7 +536,7 @@ func TestASite(t *testing.T) {
 	for range 4 {
 		b.want("a broken link is not told of", b.comes("m"), "")
 	}
-	b.want("they stand", b.stands("m"), "/ same, /a same, /b same, /gone error")
+	b.want("they stand", b.stands("m"), "/ same, /a same, /b same, /gone failed")
 
 	b.show(map[string]string{"/": `<p>Start</p><a href="/a">a</a> <a href="/c">c</a>`, "/c": "one"})
 	b.want("a new page, and one without links", b.comes("m"), "changed /, new /c")
@@ -802,7 +802,7 @@ func TestAPageBehindALogin(t *testing.T) {
 
 	login("out")
 	b.want("the session has run out", b.comes("m"), "")
-	b.want("the page is unknown", b.stands("m"), "/a error")
+	b.want("the page is unknown", b.stands("m"), "/a failed")
 	pages, _, err := b.store.Watched(t.Context(), "m", 0, 10)
 	if err != nil || len(pages) != 1 || pages[0].Failure == nil || pages[0].Failure.Code != failure.Session || pages[0].Warnings.String() != "" {
 		t.Errorf("%+v, %v; want why", pages, err)
@@ -815,7 +815,7 @@ func TestAPageBehindALogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.comes("m")
-	b.want("there is no session", b.stands("m"), "/a error")
+	b.want("there is no session", b.stands("m"), "/a failed")
 }
 
 func TestWhatIsNoDefinition(t *testing.T) {

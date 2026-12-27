@@ -139,7 +139,7 @@ The five values are compared as [fields](monitoring.md#what-is-compared) are, an
 - **A price in another currency** neither fell nor rose: `falls` and `rises` begin anew with it, and `price changes` is so. The change itself is told like any other. What is sold out often has no price: one that is back and costs 48 fell from the 64 it cost before.
 - **A condition on what the page does not say** cannot be judged, and webb [says so](monitoring.md#numbers) once: "in stock" would otherwise be waited for forever on a page that never says it. While another part of the condition is not so, nothing is missing: `price below 50 and availability has 'in stock'` needs no price while the lamp is sold out.
 - **A field of the same name** stands in the place of a value: with `"fields": {"price": ".price"}` beside `product`, the monitor's `price` is what this selector finds. That is for a shop whose data is wrong in one point.
-- Of a site, each page that describes a product is watched. The others are an `error`, of which nobody is told.
+- Of a site, each page that describes a product is watched. The others are `failed`, of which nobody is told.
 
 ## Bounds
 

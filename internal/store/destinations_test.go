@@ -15,7 +15,7 @@ func TestHowFarADestinationWasTold(t *testing.T) {
 	find := func(kind Kind) int64 {
 		t.Helper()
 		c := Change{URL: "https://example.com/", Kind: kind, At: now.Now()}
-		check(t, s.Watch(t.Context(), "a", &Watched{Key: "k", URL: c.URL, Status: Same}, &c))
+		check(t, s.Watch(t.Context(), "a", &Watched{Key: "k", URL: c.URL, State: Same}, &c))
 		return c.ID
 	}
 	untold := func() []*Destination {
@@ -36,7 +36,7 @@ func TestHowFarADestinationWasTold(t *testing.T) {
 		t.Errorf("the first pages are to be told: %+v", d)
 	}
 	c := Change{URL: "https://example.com/", Kind: PageChanged, HeldBack: true, At: now.Now()}
-	check(t, s.Watch(t.Context(), "a", &Watched{Key: "k", URL: c.URL, Status: Same}, &c))
+	check(t, s.Watch(t.Context(), "a", &Watched{Key: "k", URL: c.URL, State: Same}, &c))
 	end()
 	if d := untold(); len(d) != 0 {
 		t.Errorf("what is held back is to be told: %+v", d)

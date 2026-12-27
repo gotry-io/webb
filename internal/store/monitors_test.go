@@ -25,7 +25,7 @@ func TestAMonitorIsWrittenAgain(t *testing.T) {
 	s, _ := open(t, t.TempDir())
 	put(t, s, "a", start.Add(time.Hour))
 	put(t, s, "b", start)
-	check(t, s.Watch(t.Context(), "a", &Watched{Key: "https://example.com/", URL: "https://example.com/", Status: New, Held: json.RawMessage(`"x"`)}))
+	check(t, s.Watch(t.Context(), "a", &Watched{Key: "https://example.com/", URL: "https://example.com/", State: New, Held: json.RawMessage(`"x"`)}))
 	check(t, s.Pause(t.Context(), "a", true))
 	created, err := s.PutMonitor(t.Context(), "a", json.RawMessage(`{}`), start.Add(2*time.Hour), true, nil)
 	if err != nil || created {
@@ -53,17 +53,17 @@ func TestAMonitorIsWrittenAgain(t *testing.T) {
 func TestWhatAMonitorHoldsOfAPage(t *testing.T) {
 	s, _ := open(t, t.TempDir())
 	put(t, s, "a", start)
-	want := Watched{Key: "example.com", URL: "https://example.com/", First: true, Status: CouldNot, Title: "T", Asked: "a", Made: "b", Known: 7, Held: json.RawMessage(`{"text":"x"}`), Doubt: json.RawMessage(`{"text":"y"}`), Aside: json.RawMessage(`[]`), Warnings: failure.Warnings{{Code: failure.WarnBrowser, Message: "w"}}, Judged: json.RawMessage(`{}`), Failures: 2,
+	want := Watched{Key: "example.com", URL: "https://example.com/", First: true, State: CouldNot, Title: "T", Asked: "a", Made: "b", Known: 7, Held: json.RawMessage(`{"text":"x"}`), Doubt: json.RawMessage(`{"text":"y"}`), Aside: json.RawMessage(`[]`), Warnings: failure.Warnings{{Code: failure.WarnBrowser, Message: "w"}}, Judged: json.RawMessage(`{}`), Failures: 2,
 		Failure: failure.New(failure.Refused, "no").WithStatus(403), Read: start, Changed: start.Add(time.Second), Due: start.Add(time.Hour)}
 	check(t, s.Watch(t.Context(), "a", &want))
 	got, err := s.WatchedPage(t.Context(), "a", want.Key)
 	check(t, err)
-	if got.URL != want.URL || !got.First || string(got.Doubt) != string(want.Doubt) || string(got.Aside) != "[]" || !slices.Equal(got.Warnings, want.Warnings) || string(got.Judged) != "{}" || got.Status != want.Status || got.Title != "T" || got.Asked != "a" || got.Made != "b" || got.Known != 7 || string(got.Held) != string(want.Held) || got.Failures != 2 ||
+	if got.URL != want.URL || !got.First || string(got.Doubt) != string(want.Doubt) || string(got.Aside) != "[]" || !slices.Equal(got.Warnings, want.Warnings) || string(got.Judged) != "{}" || got.State != want.State || got.Title != "T" || got.Asked != "a" || got.Made != "b" || got.Known != 7 || string(got.Held) != string(want.Held) || got.Failures != 2 ||
 		got.Failure.Status != 403 || !got.Read.Equal(want.Read) || !got.Changed.Equal(want.Changed) || !got.Due.Equal(want.Due) {
 		t.Errorf("%+v, want %+v", got, want)
 	}
 	for i := range 3 {
-		check(t, s.Watch(t.Context(), "a", &Watched{Key: fmt.Sprint(i), URL: fmt.Sprint(i), Status: New}))
+		check(t, s.Watch(t.Context(), "a", &Watched{Key: fmt.Sprint(i), URL: fmt.Sprint(i), State: New}))
 	}
 	first, next, err := s.Watched(t.Context(), "a", 0, 3)
 	if err != nil || len(first) != 3 || first[0].Held != nil {
@@ -85,7 +85,7 @@ func TestChanges(t *testing.T) {
 	add := func(monitor string, c Change) int64 {
 		t.Helper()
 		c.At, c.URL = now.Now(), "https://example.com/"
-		check(t, s.Watch(t.Context(), monitor, &Watched{Key: "example.com", URL: "https://example.com/", Status: Changed}, &c))
+		check(t, s.Watch(t.Context(), monitor, &Watched{Key: "example.com", URL: "https://example.com/", State: Changed}, &c))
 		return c.ID
 	}
 	first := add("a", Change{Kind: PageInitial, Title: "T", After: json.RawMessage(`"x"`), Original: []byte("<p>x"), Type: "text/html"})
@@ -141,7 +141,7 @@ func TestTheLatestChanges(t *testing.T) {
 	put(t, s, "b", start)
 	for i := range 6 {
 		c := Change{Kind: PageChanged, URL: "https://example.com/", At: now.Now(), Title: strings.Repeat("x", 100), HeldBack: i == 4}
-		check(t, s.Watch(t.Context(), []string{"a", "b"}[i%2], &Watched{Key: "example.com", URL: "https://example.com/", Status: Changed}, &c))
+		check(t, s.Watch(t.Context(), []string{"a", "b"}[i%2], &Watched{Key: "example.com", URL: "https://example.com/", State: Changed}, &c))
 	}
 	for _, test := range []struct {
 		monitor      string
@@ -175,7 +175,7 @@ func TestPictures(t *testing.T) {
 	put(t, s, "b", start)
 	watch := func(monitor string, p Watched, changes ...*Change) {
 		t.Helper()
-		p.Key, p.URL, p.Status = "example.com", "https://example.com/", Same
+		p.Key, p.URL, p.State = "example.com", "https://example.com/", Same
 		for _, digest := range []string{p.Picture, p.Doubted} {
 			if digest != "" && p.Pictures == nil {
 				p.Pictures = map[string]Picture{}
@@ -226,7 +226,7 @@ func TestPictures(t *testing.T) {
 	if got := left(); got != "one " {
 		t.Errorf("once the monitor was deleted: %s", got)
 	}
-	if err := s.Watch(t.Context(), "b", &Watched{Key: "x", URL: "x", Status: Same, Picture: "none"}); err == nil {
+	if err := s.Watch(t.Context(), "b", &Watched{Key: "x", URL: "x", State: Same, Picture: "none"}); err == nil {
 		t.Error("a page names a picture that is not there")
 	}
 }
@@ -250,7 +250,7 @@ func TestAHistoryIsBounded(t *testing.T) {
 		t.Helper()
 		c := &Change{URL: page, At: now.Now(), Kind: PageChanged, HeldBack: true, Title: strings.Repeat("T", 1000), Conditions: json.RawMessage(`[]`), Model: json.RawMessage(`{}`),
 			Difference: json.RawMessage(`"` + some(2000) + `"`), Before: json.RawMessage(`"x"`), After: json.RawMessage(`"y"`), Original: []byte(some(20_000)), Type: "text/html", Final: page}
-		p := &Watched{Key: page, URL: page, Status: Changed, Pictures: map[string]Picture{}}
+		p := &Watched{Key: page, URL: page, State: Changed, Pictures: map[string]Picture{}}
 		if len(pictures) > 0 {
 			c.Was, c.Shows, p.Picture = pictures[0], pictures[1], pictures[1]
 			for _, digest := range pictures {
@@ -294,7 +294,7 @@ func TestChecks(t *testing.T) {
 	for i := range 103 {
 		at := start.Add(time.Duration(i) * time.Minute)
 		m := &Monitor{Name: "a", Due: at.Add(time.Hour), Settled: true, Failures: i}
-		check(t, s.EndCheck(t.Context(), m, &Check{Started: at, Ended: at.Add(time.Second), Counts: map[Status]int{Same: i}, Left: i}))
+		check(t, s.EndCheck(t.Context(), m, &Check{Started: at, Ended: at.Add(time.Second), Counts: map[PageState]int{Same: i}, Left: i}))
 	}
 	checks, err := s.Checks(t.Context(), "a")
 	if err != nil || len(checks) != 100 || checks[0].Counts[Same] != 102 || checks[0].Left != 102 {

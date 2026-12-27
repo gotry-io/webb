@@ -116,7 +116,7 @@ CREATE TABLE pages (
 	key      TEXT NOT NULL,              -- what all addresses of the page have in common
 	url      TEXT NOT NULL,
 	first    INTEGER NOT NULL,           -- 1 when it was there from the beginning
-	status   TEXT NOT NULL,              -- same, changed, new, removed or error
+	state    TEXT NOT NULL,              -- same, changed, new, removed or failed
 	title    TEXT NOT NULL,
 	asked    TEXT NOT NULL,              -- a digest of how the site was asked for it
 	made     TEXT NOT NULL,              -- a digest of what makes what is held of the response
@@ -188,7 +188,7 @@ CREATE TABLE checks (
 	monitor TEXT NOT NULL REFERENCES monitors ON DELETE CASCADE,
 	started INTEGER NOT NULL,
 	ended   INTEGER NOT NULL,
-	counts  TEXT NOT NULL,    -- pages by status, as JSON
+	counts  TEXT NOT NULL,    -- pages by state, as JSON
 	unread  INTEGER NOT NULL, -- the pages its limit left out
 	error   TEXT              -- why its site could not be read, as JSON
 ) STRICT;

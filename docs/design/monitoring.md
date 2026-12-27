@@ -18,20 +18,20 @@ A monitor reads pages on a schedule and tells what changed. What it reads is ask
 3. A page that differs is read a second time once the others were read. It counts as changed only in what both reads say ([ADR 0008](../adr/0008-a-change-is-confirmed.md)).
 4. What changed is stored, in order, and sent, or of it only what meets one of the monitor's [conditions](#conditions), or [matters](#what-matters-in-words) to its user.
 
-| Status | Meaning |
+| State | Meaning |
 |---|---|
 | `same` | The page says what it said, but for [what does not count](#what-does-not-count) |
 | `changed` | It says something else, and a second read agrees |
 | `new` | The monitor did not hold the page |
 | `removed` | The page is gone: `not_found` on two checks in a row |
-| `error` | The page could not be read. What the monitor holds stays |
+| `failed` | The page could not be read. What the monitor holds stays |
 
 - **From the beginning:** the pages of a monitor's first check are `new` to it, and so is a page that is added to a list. Nobody is told of them: what the history has of them is of the [kind](api.md#changes) `initial`, so that a program which looks for what is `new` finds only what came later.
 - **An address with nothing there yet** can be watched too. A page that was `not_found` when it was looked for the first time is told as `new` when it appears, whether that is a page of a list, the start page of a site, or one behind a broken link. Whoever watched an address that was not there wants to hear that it is there now, and once: such a page is `new`, and not `recovered` too. After any other failure nobody can say whether the page was there, so what is read then is what the monitor begins with.
-- **A page that loads in parts** is asked for with `wait_for`, which names an element it must hold. Without that element it is an `error` and never a change.
-- **A page behind a login** is read with a [session](sessions.md). When that has run out, the page is an `error` with the code `session`, where a [sign](sessions.md#a-session-that-ran-out) shows it. `wait_for` or a required field that only a logged-in reader is shown makes sure of it on every site.
+- **A page that loads in parts** is asked for with `wait_for`, which names an element it must hold. Without that element it is `failed` and never a change.
+- **A page behind a login** is read with a [session](sessions.md). When that has run out, the page is `failed` with the code `session`, where a [sign](sessions.md#a-session-that-ran-out) shows it. `wait_for` or a required field that only a logged-in reader is shown makes sure of it on every site.
 - **After failures:** a page that could not be read three times in a row is told of, once, and again when it can be read. From then on its checks [move apart](#schedules). So it is with a site whose start page cannot be read, the pages below it standing as they are.
-- **An outage of webb's own** is no failure of the pages. When a site does not answer, and no other one did in the last minute, webb connects to the last three others that answered. If none lets it in, the pages are an `error` that says so, and the failure does not count. This holds for up to a day after the last answer, and not for a server that has read only one site, which cannot tell.
+- **An outage of webb's own** is no failure of the pages. When a site does not answer, and no other one did in the last minute, webb connects to the last three others that answered. If none lets it in, the pages are `failed` with an error that says so, and the failure does not count. This holds for up to a day after the last answer, and not for a server that has read only one site, which cannot tell.
 - A check that is still running when the next is due takes its place.
 
 ### Of a site
@@ -40,7 +40,7 @@ A monitor reads pages on a schedule and tells what changed. What it reads is ask
 - A page that leads to another one the site has is `removed`.
 - A page that was removed and comes back is `new`.
 - **The `limit`** is on the pages of a check. When a site has more, the check says how many it left out, and since webb cannot tell a new page from one that was left out before, nobody is told of new ones. The limit is to be raised then, or the sitemap to be watched by its [entries](extraction.md#entries).
-- A broken link is listed as an `error`, and nobody is told of it.
+- A broken link is listed as `failed`, and nobody is told of it.
 
 ## What is compared
 
@@ -55,11 +55,11 @@ A [consent banner](consent.md#in-a-monitor) is no part of a page: one that comes
 
 With rules, what they give is compared and nothing else, unless `formats` names `markdown` or `screenshot` beside them. A monitor takes no other format: the page's HTML at a change is there as [the response itself](#history).
 
-A rule that finds nothing is an `error`, not a change.
+A rule that finds nothing is a failure, not a change.
 
 A page is compared with what it said when it was last told of, or read for the first time, and not with the last read. So a change that comes in small steps is not lost.
 
-A page is read the same way on every check. One with scripts or [frames of its own](reading.md#frames) is read [both ways](reading.md#two-ways-to-read) each time, where a crawl would learn to leave Chromium out: what the scripts add would seem to go and to come back. When Chromium fails, the plain answer can still show that the page says the same. If it differs, the page is an `error`. For pages known to be whole without their scripts, `"browser": "never"` is faster.
+A page is read the same way on every check. One with scripts or [frames of its own](reading.md#frames) is read [both ways](reading.md#two-ways-to-read) each time, where a crawl would learn to leave Chromium out: what the scripts add would seem to go and to come back. When Chromium fails, the plain answer can still show that the page says the same. If it differs, the page is `failed`. For pages known to be whole without their scripts, `"browser": "never"` is faster.
 
 A page whose [main content](reading.md#main-content) was once taken to be all of it but its frame is read like that from then on, also when its `main` would count now. One that stands near the bound would seem to lose its menus and to get them back, and all of the page holds its `main`, so nothing is missed. The other way is a change: what holds most of the page has moved out of its `main`.
 
@@ -96,8 +96,8 @@ SHA-256: 5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef
 - **It says so.** `webb monitor add` and each check carry the warning that this is all that is compared, since someone who watches a picture of a price list may expect more.
 - **The whole file is read at each check,** within the [32 MB](reading.md#requests) that a response may have, so an interval of hours suits it better than one of minutes. A larger file is `too_large`. A server's `ETag` or `Last-Modified` would cost less and say less: many change with each server that answers or each time the site is published, and others are not sent at all.
 - **A file that is made anew for each request,** such as an archive with the time in it, differs in both reads. It is no change then, and is listed as [`unstable`](#what-does-not-count).
-- **What webb should be able to read and cannot,** such as a damaged PDF, is an `error` as ever. So is a file for which there are rules, `include` or `include_lines`: it holds nothing to select.
-- **Of a site,** files are not compared. A crawl [leaves out](crawling.md#which-addresses-belong) the links whose address says that they lead to one, and any other is an `error`: nobody asked for these, and each would be kept in full.
+- **What webb should be able to read and cannot,** such as a damaged PDF, is `failed` as ever. So is a file for which there are rules, `include` or `include_lines`: it holds nothing to select.
+- **Of a site,** files are not compared. A crawl [leaves out](crawling.md#which-addresses-belong) the links whose address says that they lead to one, and any other is `failed`: nobody asked for these, and each would be kept in full.
 
 A picture on a page is compared as part of what the [page looks like](screenshots.md#comparing).
 
@@ -204,7 +204,7 @@ Pricing > Pro
   Unlimited projects
 ```
 
-The difference is a shortest one (Myers, 1986), as `diff` shows it, found with a bound on the work, so that a page of 10 MB takes seconds, and at most a minute or so when it was made to take long. A page whose Markdown is larger is an `error`, `too_large`: it is read, but not compared. Where two texts have too little in common for that, a stretch is told as replaced whole: more than needed, and never less.
+The difference is a shortest one (Myers, 1986), as `diff` shows it, found with a bound on the work, so that a page of 10 MB takes seconds, and at most a minute or so when it was made to take long. A page whose Markdown is larger is `failed` with the code `too_large`: it is read, but not compared. Where two texts have too little in common for that, a stretch is told as replaced whole: more than needed, and never less.
 
 ## Conditions
 

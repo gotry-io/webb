@@ -543,7 +543,7 @@ func (c *call) showPages(ctx context.Context, s *client.Client, name string, asJ
 			fmt.Fprintf(c.out, "%s\n", p.Raw)
 			continue
 		}
-		fmt.Fprintf(c.out, "%-7s  %-16s  %s\n", p.Status, at(p.ReadAt), strings.TrimSpace(oneLine(p.URL)+"  "+oneLine(p.Title)))
+		fmt.Fprintf(c.out, "%-7s  %-16s  %s\n", p.State, at(p.ReadAt), strings.TrimSpace(oneLine(p.URL)+"  "+oneLine(p.Title)))
 		if !p.ChangedAt.IsZero() {
 			fmt.Fprintf(c.out, "         changed %s\n", at(p.ChangedAt))
 		}
@@ -615,7 +615,7 @@ func (c *call) checked(ctx context.Context, s *client.Client, name string, k *cl
 	for _, p := range pages {
 		expected = expected || p.Expected()
 		switch {
-		case p.Error != nil && p.Status == "error":
+		case p.Error != nil && p.State == "failed":
 			c.tell(oneLine(p.URL), errors.New(oneLine(p.Error.Error())))
 		case p.Warnings != nil:
 			c.tell(oneLine(p.URL), errors.New(oneLine(p.Warnings.String())))
@@ -624,7 +624,7 @@ func (c *call) checked(ctx context.Context, s *client.Client, name string, k *cl
 	if expected {
 		fmt.Fprintln(c.err, "A page that was never there is told as new when it appears.")
 	}
-	if k.Error != nil || k.Pages["error"] > 0 {
+	if k.Error != nil || k.Pages["failed"] > 0 {
 		return errReported
 	}
 	return nil

@@ -224,7 +224,7 @@ func (s *Server) resumeMonitor(w http.ResponseWriter, r *http.Request) error {
 type watched struct {
 	URL       string           `json:"url"`
 	Title     string           `json:"title,omitzero"`
-	Status    store.Status     `json:"status"`
+	State     store.PageState  `json:"state"`
 	ReadAt    time.Time        `json:"read_at,omitzero"`
 	ChangedAt time.Time        `json:"changed_at,omitzero"`
 	Error     *failure.Error   `json:"error,omitzero"`
@@ -252,7 +252,7 @@ func (s *Server) monitorPages(w http.ResponseWriter, r *http.Request) error {
 	}
 	var out monitorPages
 	for _, p := range pages {
-		out.Pages = append(out.Pages, watched{p.URL, p.Title, p.Status, p.Read, p.Changed, p.Failure, jsontext.Value(p.Aside), p.Warnings})
+		out.Pages = append(out.Pages, watched{p.URL, p.Title, p.State, p.Read, p.Changed, p.Failure, jsontext.Value(p.Aside), p.Warnings})
 	}
 	if len(pages) == maxWatched {
 		out.Next = strconv.FormatInt(next, 10)
@@ -260,13 +260,13 @@ func (s *Server) monitorPages(w http.ResponseWriter, r *http.Request) error {
 	return answer(w, http.StatusOK, out)
 }
 
-// A checked is a check that ended: how many pages had each status.
+// A checked is a check that ended: how many pages had each state.
 type checked struct {
-	StartedAt time.Time            `json:"started_at"`
-	EndedAt   time.Time            `json:"ended_at"`
-	Pages     map[store.Status]int `json:"pages"`
-	Left      int                  `json:"left"`
-	Error     *failure.Error       `json:"error,omitzero"`
+	StartedAt time.Time               `json:"started_at"`
+	EndedAt   time.Time               `json:"ended_at"`
+	Pages     map[store.PageState]int `json:"pages"`
+	Left      int                     `json:"left"`
+	Error     *failure.Error          `json:"error,omitzero"`
 }
 
 type checkList struct {

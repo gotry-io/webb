@@ -640,7 +640,7 @@
                         {
                           "url": "https://example.com/pricing",
                           "title": "Pricing",
-                          "status": "same",
+                          "state": "same",
                           "read_at": "2026-12-01T08:00:00Z",
                           "changed_at": "2026-11-24T14:30:00Z",
                           "set_aside": [
@@ -655,7 +655,7 @@
                         },
                         {
                           "url": "https://example.com/terms",
-                          "status": "error",
+                          "state": "failed",
                           "error": {"code": "timeout", "message": "example.com took longer than allowed"}
                         }
                       ]
@@ -694,7 +694,7 @@
                         {
                           "started_at": "2026-12-01T08:00:00Z",
                           "ended_at": "2026-12-01T08:01:12Z",
-                          "pages": {"same": 212, "changed": 1, "error": 1},
+                          "pages": {"same": 212, "changed": 1, "failed": 1},
                           "left": 0
                         }
                       ]
@@ -2468,7 +2468,7 @@
         "properties": {
           "url": {"type": "string"},
           "title": {"type": "string"},
-          "status": {"$ref": "#/components/schemas/PageStatus"},
+          "state": {"$ref": "#/components/schemas/PageState"},
           "read_at": {"type": "string", "format": "date-time", "description": "When it was last read"},
           "changed_at": {"type": "string", "format": "date-time", "description": "When it last changed"},
           "error": {"$ref": "#/components/schemas/Failure", "description": "Why it could not be read the last time"},
@@ -2479,12 +2479,12 @@
           },
           "warnings": {"$ref": "#/components/schemas/Warnings"}
         },
-        "required": ["url", "status"]
+        "required": ["url", "state"]
       },
-      "PageStatus": {
+      "PageState": {
         "type": "string",
-        "enum": ["same", "changed", "new", "removed", "error"],
-        "description": "What the last check said of a page: it says what it said, but for what was set aside (`same`), it says something else (`changed`), the monitor did not hold it (`new`), it is gone (`removed`), or it could not be read (`error`)"
+        "enum": ["same", "changed", "new", "removed", "failed"],
+        "description": "What the last check said of a page: it says what it said, but for what was set aside (`same`), it says something else (`changed`), the monitor did not hold it (`new`), it is gone (`removed`), or it could not be read (`failed`), for which `error` says why"
       },
       "CheckList": {
         "type": "object",
@@ -2501,13 +2501,13 @@
           "ended_at": {"type": "string", "format": "date-time"},
           "pages": {
             "type": "object",
-            "description": "How many pages had each status, for those that any had",
+            "description": "How many pages had each state, for those that any had",
             "properties": {
               "same": {"type": "integer"},
               "changed": {"type": "integer"},
               "new": {"type": "integer"},
               "removed": {"type": "integer"},
-              "error": {"type": "integer"}
+              "failed": {"type": "integer"}
             }
           },
           "left": {"type": "integer", "description": "How many pages the limit left out"},

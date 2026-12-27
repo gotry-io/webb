@@ -221,7 +221,7 @@ func TestChangesOfWhatAPageLooksLike(t *testing.T) {
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/pages"):
-			io.WriteString(w, `{"pages": [{"url": "https://example.com/", "status": "same", "set_aside": [{"reason": "unstable", "areas": [{"x": 0, "y": 40, "width": 300, "height": 200}], "cut": 2}]}]}`)
+			io.WriteString(w, `{"pages": [{"url": "https://example.com/", "state": "same", "set_aside": [{"reason": "unstable", "areas": [{"x": 0, "y": 40, "width": 300, "height": 200}], "cut": 2}]}]}`)
 		case r.URL.Path != "/v1/changes":
 			w.WriteHeader(http.StatusNotFound)
 			io.WriteString(w, `{"error": {"code": "not_found", "message": "no such picture"}}`)
@@ -257,7 +257,7 @@ func TestAMonitorThatCannotRead(t *testing.T) {
 	if out, _, _ := webb("monitor", "list"); !strings.HasSuffix(out, "  1 page could not be read\n") {
 		t.Errorf("%s", out)
 	}
-	if out, _, _ := webb("monitor", "show", "--pages", "terms"); !strings.Contains("\n"+out, "\nerror    -                 "+p.URL+"/missing\n         not_found: the page does not exist: status 404\n") {
+	if out, _, _ := webb("monitor", "show", "--pages", "terms"); !strings.Contains("\n"+out, "\nfailed   -                 "+p.URL+"/missing\n         not_found: the page does not exist: status 404\n") {
 		t.Errorf("%s", out)
 	}
 }

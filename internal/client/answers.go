@@ -97,7 +97,7 @@ type Undelivered struct {
 type Page struct {
 	URL       string           `json:"url"`
 	Title     string           `json:"title"`
-	Status    string           `json:"status"`
+	State     string           `json:"state"`
 	ReadAt    time.Time        `json:"read_at"`
 	ChangedAt time.Time        `json:"changed_at"`
 	Error     *failure.Error   `json:"error"`
@@ -112,7 +112,7 @@ func (p *Page) Expected() bool {
 	return p.Error != nil && p.Error.Code == failure.NotFound && p.ReadAt.IsZero()
 }
 
-// A Check is one that ended: how many pages had each status.
+// A Check is one that ended: how many pages had each state.
 type Check struct {
 	StartedAt time.Time      `json:"started_at"`
 	EndedAt   time.Time      `json:"ended_at"`
@@ -127,10 +127,10 @@ type Check struct {
 func (k *Check) String() string {
 	total := 0
 	var counts []string
-	for _, status := range []struct{ name, words string }{{"same", "same"}, {"changed", "changed"}, {"new", "new"}, {"removed", "removed"}, {"error", "could not be read"}} {
-		if n := k.Pages[status.name]; n > 0 {
+	for _, state := range []struct{ name, words string }{{"same", "same"}, {"changed", "changed"}, {"new", "new"}, {"removed", "removed"}, {"failed", "could not be read"}} {
+		if n := k.Pages[state.name]; n > 0 {
 			total += n
-			counts = append(counts, fmt.Sprintf("%d %s", n, status.words))
+			counts = append(counts, fmt.Sprintf("%d %s", n, state.words))
 		}
 	}
 	out := fmt.Sprintf("%d pages", total)

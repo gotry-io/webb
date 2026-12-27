@@ -77,7 +77,7 @@ func TestWhatAPageLooksLike(t *testing.T) {
 
 	b.show(map[string]string{"/a": "<p>"})
 	b.want("nothing is to be seen", b.comes("m"), "")
-	b.want("that is no change", b.stands("m"), "/a error")
+	b.want("that is no change", b.stands("m"), "/a failed")
 	b.show(map[string]string{"/a": "<p>one<p>2<p>three<p>four"})
 	b.want("a line came", b.comes("m"), "changed /a")
 	if c := b.change(); !strings.Contains(string(c.Difference), `"before":{"x":0,"y":1`) && !strings.Contains(string(c.Difference), `"height":0`) {

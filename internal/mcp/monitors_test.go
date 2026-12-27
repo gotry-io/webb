@@ -303,8 +303,8 @@ func TestAMonitorKeepsTheSitesWordsApart(t *testing.T) {
 	change := object{"id": "1", "cursor": "x-1", "monitor": "a", "url": "https://example.com/" + strings.ReplaceAll(claim, " ", "\n"), "at": "2026-12-01T08:00:00Z", "kind": "changed", "title": claim + newline,
 		"conditions": []object{finding, {"condition": "price falls", "met": false, "unclear": claim + newline}}, "error": failure,
 		"difference": object{"fields": []object{{"name": "price", "old": claim, "new": claim + newline}}, "parts": []object{{"under": []string{claim}, "lines": []object{{"op": "added", "text": claim}}}}}}
-	page := object{"url": "https://example.com/", "title": claim + newline, "status": "error", "error": failure}
-	check := object{"ended_at": "2026-12-01T08:00:00Z", "started_at": "2026-12-01T08:00:00Z", "pages": object{"error": 1}, "error": failure}
+	page := object{"url": "https://example.com/", "title": claim + newline, "state": "failed", "error": failure}
+	check := object{"ended_at": "2026-12-01T08:00:00Z", "started_at": "2026-12-01T08:00:00Z", "pages": object{"failed": 1}, "error": failure}
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body any
 		switch path := r.URL.Path; {

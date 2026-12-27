@@ -267,7 +267,7 @@ func (c *call) showMonitor(ctx context.Context, name string) (*reading, error) {
 	if len(pages) > 0 {
 		var lines []string
 		for _, p := range pages {
-			line := p.Status + " " + written(p.URL) + " " + p.Title
+			line := p.State + " " + written(p.URL) + " " + p.Title
 			if p.Error != nil {
 				line += " (" + said(p.Error) + ")"
 			}
@@ -567,7 +567,7 @@ func (c *call) aside(ctx context.Context, r *reading, name string, k *client.Che
 		return err
 	}
 	for _, p := range pages {
-		if p.Status == "error" && p.Error != nil && len(lines) < maxFound {
+		if p.State == "failed" && p.Error != nil && len(lines) < maxFound {
 			lines = append(lines, written(p.URL)+": "+said(p.Error))
 		}
 		if p.Expected() && len(notes) < maxFound {

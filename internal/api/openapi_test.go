@@ -304,7 +304,7 @@ var sets = map[string][][2]string{
 	"Crawl.state":           {{"../store", "Running"}},
 	"Monitor.state":         {{".", "active"}},
 	"Outcome":               {{"../monitors", "Created"}},
-	"PageStatus":            {{"../store", "Same"}},
+	"PageState":             {{"../store", "Same"}},
 	"Change.kind":           {{"../store", "PageNew"}},
 	"Line.op":               {{"../compare", "Kept"}},
 	"Entry.op":              {{"../compare", "Came"}},
@@ -348,7 +348,7 @@ func TestTheSetsOfValuesAreDescribed(t *testing.T) {
 		look(name, s)
 	}
 	same(t, "the sets of values", slices.Collect(maps.Keys(found)), slices.Collect(maps.Keys(sets)))
-	same(t, "the statuses a check counts", slices.Collect(maps.Keys(d.Parts.Schemas["Check"].Properties["pages"].Properties)), d.Parts.Schemas["PageStatus"].Enum)
+	same(t, "the states a check counts", slices.Collect(maps.Keys(d.Parts.Schemas["Check"].Properties["pages"].Properties)), d.Parts.Schemas["PageState"].Enum)
 }
 
 // constants are the texts of the group of constants in a package that has a name.

@@ -72,7 +72,7 @@ A "pay or consent" wall is a banner like any other: webb shows what the site sen
 
 - **A banner that comes on some reads only is no change.** It is left out of each, with its shade.
 - **An update of webb is none either.** One that knows more banners than the webb before it finds its page changed, which did not. So when a [monitor's page](monitoring.md#what-is-compared) is read for the first time by another version, what is held of it is made again without the banner that is found now. A picture cannot be made again: when the one held was taken with another banner left out, or none, the new one is held in its place, and nobody is told.
-- **A page that is nothing but its banner** is an `error`, and is told of as one.
+- **A page that is nothing but its banner** is a failure, and is told of as one.
 
 ## Why this form
 

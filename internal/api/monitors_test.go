@@ -140,7 +140,7 @@ func TestAMonitor(t *testing.T) {
 		t.Errorf("the original: %v %s", h, text)
 	}
 
-	if _, body := ask(t, "GET", at+"/pages", ""); len(list(body, "pages")) != 1 || list(body, "pages")[0].(object)["status"] != "changed" {
+	if _, body := ask(t, "GET", at+"/pages", ""); len(list(body, "pages")) != 1 || list(body, "pages")[0].(object)["state"] != "changed" {
 		t.Errorf("%v", body)
 	}
 	if _, body := ask(t, "GET", at+"/checks", ""); len(list(body, "checks")) != 2 || list(body, "checks")[0].(object)["pages"].(object)["changed"] != 1.0 {

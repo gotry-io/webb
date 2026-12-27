@@ -355,7 +355,7 @@ func (r *Runner) check(ctx context.Context, m *store.Monitor) {
 			return
 		}
 	}
-	c := &check{Runner: r, ctx: ctx, monitor: m, started: r.clock.Now(), counts: map[store.Status]int{}, seen: map[string]bool{}, second: map[string]bool{}, direct: map[string]bool{}}
+	c := &check{Runner: r, ctx: ctx, monitor: m, started: r.clock.Now(), counts: map[store.PageState]int{}, seen: map[string]bool{}, second: map[string]bool{}, direct: map[string]bool{}}
 	err := c.run()
 	if ctx.Err() != nil {
 		return
@@ -373,8 +373,8 @@ func (r *Runner) check(ctx context.Context, m *store.Monitor) {
 	}
 	r.news.look()
 	log = log.With("took", r.clock.Now().Sub(c.started))
-	for status, n := range c.counts {
-		log = log.With(string(status), n)
+	for state, n := range c.counts {
+		log = log.With(string(state), n)
 	}
 	if c.used.Tokens() > 0 {
 		log = log.With("input tokens", c.used.Input, "output tokens", c.used.Output)

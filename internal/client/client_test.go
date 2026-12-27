@@ -49,7 +49,7 @@ func aMonitor(t *testing.T, c *Client) {
 		t.Fatalf("%+v, %v", m, err)
 	}
 	first, found, err := c.Wait(ctx, "plans", time.Time{}, "")
-	if err != nil || len(found) != 1 || found[0].Kind != "initial" || first.Pages["new"] != 1 || first.Pages["error"] != 1 || !strings.Contains(string(first.Raw), `"started_at"`) {
+	if err != nil || len(found) != 1 || found[0].Kind != "initial" || first.Pages["new"] != 1 || first.Pages["failed"] != 1 || !strings.Contains(string(first.Raw), `"started_at"`) {
 		t.Fatalf("%+v, %v", first, err)
 	}
 	if m, err := c.Monitor(ctx, "plans"); err != nil || !c.Due(m, time.Time{}) || c.Due(m, m.CheckedAt) {

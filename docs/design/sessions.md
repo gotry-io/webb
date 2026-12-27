@@ -112,7 +112,7 @@ Which of these a page is depends on nothing but its host and those of the sessio
 
 ## A session that ran out
 
-It fails as `session`, a code of its own, since only a person can help. It is never content, and never "nothing changed": a monitor lists its pages as `error`, keeps what they said, and [tells it](monitoring.md#a-check) as it tells any page that cannot be read.
+It fails as `session`, a code of its own, since only a person can help. It is never content, and never "nothing changed": a monitor lists its pages as `failed`, keeps what they said, and [tells it](monitoring.md#a-check) as it tells any page that cannot be read.
 
 These are the signs, each of which says so on any site:
 

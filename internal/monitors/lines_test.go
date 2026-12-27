@@ -37,7 +37,7 @@ func TestLinesThatDoNotCount(t *testing.T) {
 	b.want("another option is no change", b.comes("m"), "")
 	b.show(map[string]string{"/a": "<p>5 people</p>"})
 	b.want("nothing is left of the page", b.comes("m"), "")
-	b.want("which is a failure", b.stands("m"), "/a error")
+	b.want("which is a failure", b.stands("m"), "/a failed")
 }
 
 // Where nothing has what is waited for, the page says so, and the first line is news.
@@ -90,7 +90,7 @@ func TestLinesOfAFile(t *testing.T) {
 	b := newBench(t, map[string]string{"/fw.zip": "PK\x03\x04 one"})
 	b.put("m", `{"urls": ["@/fw.zip"], "schedule": "every 12h", "page": {"include_lines": ["one"]}}`)
 	b.comes("m")
-	b.want("there are none to take", b.stands("m"), "/fw.zip error")
+	b.want("there are none to take", b.stands("m"), "/fw.zip failed")
 }
 
 // A page of which all but the frame was taken goes on to be read so, also where no line of

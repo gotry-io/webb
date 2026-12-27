@@ -41,7 +41,7 @@ type check struct {
 	asked   string // a digest of how the site is asked for a page
 	made    string // a digest of what is made of its answer, and by which webb
 	started time.Time
-	counts  map[store.Status]int
+	counts  map[store.PageState]int
 
 	pages   int       // that were read, or failed
 	left    int       // that the limit left out
@@ -189,7 +189,7 @@ func (c *check) unseen() error {
 	err := c.each(func(p *store.Watched) {
 		if c.seen[p.Key] {
 			keep = append(keep, p.Key)
-		} else if c.monitor.Settled && p.Status != store.Removed && !p.Read.IsZero() {
+		} else if c.monitor.Settled && p.State != store.Removed && !p.Read.IsZero() {
 			unseen = append(unseen, p)
 		}
 	})
@@ -374,7 +374,7 @@ func (c *check) keep(p *store.Watched, changes []*store.Change) error {
 
 // told reports whether it was told that a page is gone or cannot be read.
 func (c *check) told(p *store.Watched) bool {
-	return (p.Held != nil || c.list()) && (p.Status == store.Removed || p.Failures >= patience)
+	return (p.Held != nil || c.list()) && (p.State == store.Removed || p.Failures >= patience)
 }
 
 // holds keeps a page that was read, and what happened to it.
@@ -399,20 +399,20 @@ func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) err
 	if err != nil {
 		return err
 	}
-	appears := p.Held == nil && !p.First && p.Status == store.CouldNot
+	appears := p.Held == nil && !p.First && p.State == store.CouldNot
 	c.begun = c.begun || appears && !c.list() && p.Key == c.def.of(c.def.Site)
 	c.def.inCurrency(&r.Held.Content, r.Difference)
 	var changes []*store.Change
 	if c.told(p) && !appears {
 		changes = append(changes, &store.Change{URL: p.URL, At: page.ReadAt, Kind: store.PageRecovered, Title: page.Title})
 	}
-	p.Status = store.Same
+	p.State = store.Same
 	if p.Held == nil || p.Asked != c.asked || r.Difference != nil {
 		p.Whole = page.Whole
 	}
 	if p.Held == nil || r.Difference != nil {
 		change := &store.Change{URL: p.URL, At: page.ReadAt, Kind: store.PageNew, Title: page.Title, Original: page.Original, Type: page.ContentType, Final: page.FinalURL, Shows: shows}
-		p.Status = store.New
+		p.State = store.New
 		if change.After, err = written(r.Held.Content); err != nil {
 			return err
 		}
@@ -420,7 +420,7 @@ func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) err
 		case p.Held == nil && p.First:
 			change.Kind = store.PageInitial
 		case p.Held != nil:
-			p.Status, p.Changed, change.Kind = store.Changed, page.ReadAt, store.PageChanged
+			p.State, p.Changed, change.Kind = store.Changed, page.ReadAt, store.PageChanged
 			change.Was = p.Picture
 			if change.Before, err = written(before); err != nil {
 				return err
@@ -457,7 +457,7 @@ func (c *check) holds(p *store.Watched, page *scrape.Page, r compare.Result) err
 	}
 	p.Title, p.Asked, p.Made, p.Held, p.Picture, p.Read, p.Warnings = page.Title, c.asked, c.made, held, shows, page.ReadAt, page.Warnings
 	p.Failures, p.Failure, p.Due = 0, nil, time.Time{}
-	c.counts[p.Status]++
+	c.counts[p.State]++
 	c.await(p.Due)
 	return c.keep(p, changes)
 }
@@ -536,14 +536,14 @@ func (c *check) failed(p *store.Watched, err error) error {
 		p.Failures++
 	}
 	var changes []*store.Change
-	was := p.Status
+	was := p.State
 	if was != store.Removed {
-		p.Status = store.CouldNot
+		p.State = store.CouldNot
 	}
 	switch {
 	case was == store.Removed && c.list():
 	case p.Held != nil && gone:
-		p.Status, p.Changed = store.Removed, now
+		p.State, p.Changed = store.Removed, now
 		held, err := saidOf(p.Held)
 		if err != nil {
 			return err
@@ -566,7 +566,7 @@ func (c *check) failed(p *store.Watched, err error) error {
 			p.Due = c.def.next(c.monitor.Name, now, p.Failures, why)
 		}
 	}
-	c.counts[p.Status]++
+	c.counts[p.State]++
 	c.await(p.Due)
 	return c.keep(p, changes)
 }
