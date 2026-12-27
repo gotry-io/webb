@@ -229,8 +229,8 @@ func ofHTML(ctx context.Context, body []byte, contentType, address string, s Sel
 	c.Anchors = anchors(b, doc)
 	roots, whole := s.of(ctx, doc, page, c.Metadata)
 	c.Whole = whole
-	if s.Main && len(s.Include) == 0 && isArticle {
-		remove(listsAround(roots, page))
+	if s.Main && len(s.Include) == 0 {
+		remove(listsAround(roots, page, c.Metadata.Title, isArticle))
 	}
 	c.Empty = !slices.ContainsFunc(roots, ownContent)
 	unframe(roots)

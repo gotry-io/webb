@@ -72,6 +72,36 @@ func TestListsAroundAnArticle(t *testing.T) {
 		})
 	}
 
+	// Before the title of a page that is no article.
+	const menu = `<div><ul><li><a href="/">Overview of the service, its parts and its limits</a></li><li>Billing <ul><li><a href="/b">How a month is billed</a></li>` +
+		`<li><a href="/c">How to pay, and in which currencies that is</a></li></ul></li></ul></div>`
+	const menued = "- [Overview of the service, its parts and its limits](https://example.com/)\n- Billing\n\n  - [How a month is billed](https://example.com/b)\n" +
+		"  - [How to pay, and in which currencies that is](https://example.com/c)\n\n"
+	const text = "<p>A month costs 5 euros.</p>"
+	for name, test := range map[string]struct{ address, page, want string }{
+		"a menu, longer than the page": {"/docs/prices", `<title>Prices - Example Cloud</title><main>` + menu + `<div><h1>Prices ¶</h1>` + text + `</div></main>`,
+			"# Prices ¶\n\nA month costs 5 euros."},
+		"behind the names of the parts it is in": {"/docs/prices", `<title>Example Cloud: Manual - The prices</title>` + menu + `<h1>The Prices</h1>` + text,
+			"# The Prices\n\nA month costs 5 euros."},
+		"beside a name of the site that is a heading too": {"/docs/prices", `<title>Prices - Example Cloud</title><h1>Example</h1>` + menu + `<h1>Prices</h1>` + text + menu,
+			"# Example\n\n# Prices\n\nA month costs 5 euros.\n\n" + strings.TrimSpace(menued)},
+		"a heading that is not in the title": {"/docs/prices", `<title>Price list - Example Cloud</title>` + menu + `<h1>Prices</h1>` + text,
+			menued + "# Prices\n\nA month costs 5 euros."},
+		"a part of a word in the title": {"/docs/prices", `<title>Pricesless - Example Cloud</title>` + menu + `<h1>Prices</h1>` + text,
+			menued + "# Prices\n\nA month costs 5 euros."},
+		"what else stands before it stays": {"/docs/prices", `<title>Prices - Example Cloud</title><p>Prices change on Monday.</p>` + menu + `<p><a href="/new">New</a></p><h1>Prices</h1>` + text,
+			"Prices change on Monday.\n\n[New](https://example.com/new)\n\n# Prices\n\nA month costs 5 euros."},
+		"the first page of a site": {"/", `<title>Example</title>` + menu + `<h1>Example</h1>`, strings.NewReplacer("[Over", "Over", "](https://example.com/)", "").Replace(menued) + "# Example"},
+	} {
+		c, err := Of(t.Context(), []byte(test.page), "text/html", "https://example.com"+test.address, selection(t, true, nil, nil), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.Markdown != test.want {
+			t.Errorf("%s: got\n%s\nwant\n%s", name, c.Markdown, test.want)
+		}
+	}
+
 	page := "<html><head>" + isArticle + "</head><body><main><h1>T</h1><div>" + story + "</div><div>" + others + "</div></main></body></html>"
 	if c := of(t, page, selection(t, false, nil, nil)); !strings.Contains(c.Markdown, listed) {
 		t.Errorf("all of a page: %s", c.Markdown)

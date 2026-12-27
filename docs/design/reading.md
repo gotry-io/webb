@@ -235,7 +235,7 @@ A page's `main` holds more than its content. Left out of it, in each case above,
 | The list of the page's other languages: the element around links that name a language each in `hreflang`, which holds nothing else but links, labels and buttons | it is the same page once more |
 | A link that opens the page's own source for editing, by its address (`action=edit` with the page's name, or `/edit/` before the name of a file), when it stands in a heading or in a block of its own | it is for the page's authors. One within a sentence stays, and so does one to a page that a wiki is still to have |
 | The buttons to share the page: links that each hand its address to another site in their query, where there are several and they stand on lines without anything else. `?share=` on the page's own address is one too | they are for a reader in a browser, and their addresses are longer than the paragraphs beside them |
-| The [lists around an article](#around-an-article) | they lead to other pages, and change while the article stays |
+| The [lists around an article](#around-an-article), and those [before the title](#before-the-title) | they lead to other pages, and change while the article stays |
 | On a page without a `main`, the links before everything else that lead further down on it | they skip a menu that is not there |
 
 Losing content is worse than keeping some of the frame. So each rule has its limits:
@@ -265,6 +265,12 @@ And its limits:
 - **The entries of a list stay or go together.** Where three elements side by side have links, none is taken apart: a title would go, and the sentence below it stay.
 - **Tags and small lists stay,** those of fewer than 100 letters. They cost little, and tell what the article is about.
 
+### Before the title
+
+Manuals and reference pages are seldom marked as articles, and some have the menu of the whole manual in plain elements before their text: at one cloud provider 128,000 of a page's 134,000 characters. So on any page but the first one of a site, the lists that stand before its title are left out, by the same measure and however long they are. **The title** is the first `h1` whose words stand in the page's `<title>`, next to one another: "Billing" in "Example Cloud: Manual - Billing". One with which the `<title>` begins comes first, since the site's name can be a heading too. Without such a heading all stays, and so does whatever comes after it: an index is a title and a list of links.
+
+Of 343 public pages in December 2026, 9 became shorter by it, and none lost anything but menus.
+
 ### Compared
 
 In December 2026, from their documentation:
@@ -281,7 +287,7 @@ And measured on the 181 pages of a [public benchmark](https://github.com/scrapin
 
 | | Precision | Recall |
 |---|---|---|
-| webb | 0.729 | 0.993 |
+| webb | 0.730 | 0.993 |
 | Firecrawl, by the list of selectors in its source | 0.696 | 0.982 |
 | Mozilla Readability | 0.914 | 0.982 |
 | trafilatura | 0.938 | 0.978 |
