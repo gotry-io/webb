@@ -21,11 +21,13 @@ import (
 
 // The proxies that requests go out through (docs/design/reading.md, Proxies).
 
-// Proxies are those that the environment holds, by name.
+// Proxies are those that the environment holds, by name. One that is nil is no proxy.
 type Proxies map[string]*url.URL
 
-// byName begins the names of the variables that hold them.
-const byName = "WEBB_PROXY_"
+const (
+	byName  = "WEBB_PROXY_" // begins the names of the variables that hold them
+	noProxy = "direct"      // stands in one in the place of an address
+)
 
 var (
 	variableName = regexp.MustCompile(`^[A-Z0-9_]+$`)
@@ -33,7 +35,7 @@ var (
 )
 
 // ProxiesFrom reads the proxies of an environment, given as os.Environ gives it:
-// WEBB_PROXY_BERLIN holds the address of the one named berlin.
+// WEBB_PROXY_BERLIN holds the address of the one named berlin, or that it is none.
 func ProxiesFrom(environ []string) (Proxies, error) {
 	all := Proxies{}
 	for _, entry := range environ {
@@ -45,9 +47,13 @@ func ProxiesFrom(environ []string) (Proxies, error) {
 		if !variableName.MatchString(name) {
 			return nil, failure.New(failure.InvalidRequest, "%s: a proxy's name has capital letters, digits and _ there, as in %sBERLIN", variable, byName)
 		}
+		if text == noProxy {
+			all[strings.ToLower(name)] = nil
+			continue
+		}
 		at, err := ParseProxy(text)
 		if err != nil {
-			return nil, failure.New(failure.InvalidRequest, "%s: %w", variable, err)
+			return nil, failure.New(failure.InvalidRequest, "%s: %w, and %s is for no proxy", variable, err, noProxy)
 		}
 		all[strings.ToLower(name)] = at
 	}
@@ -66,7 +72,7 @@ func ParseProxy(text string) (*url.URL, error) {
 // IsProxyName reports whether a text can be a proxy's name, and is no address.
 func IsProxyName(text string) bool { return proxyName.MatchString(text) }
 
-// Named is the proxy of a name.
+// Named is the proxy of a name, nil where that is for none.
 func (p Proxies) Named(name string) (*url.URL, error) {
 	if at, ok := p[name]; ok {
 		return at, nil
@@ -101,11 +107,11 @@ func (c *Client) throughProxy(ctx context.Context, addr string) (net.Conn, error
 	if strings.HasPrefix(via.Scheme, "socks5") {
 		dialer, err := proxy.FromURL(via, direct)
 		if err != nil {
-			return nil, c.noProxy(ctx, addr, err)
+			return nil, c.notBy(ctx, addr, err)
 		}
 		conn, err := dialer.(proxy.ContextDialer).DialContext(ctx, "tcp", addr)
 		if err != nil {
-			return nil, c.noProxy(ctx, addr, err)
+			return nil, c.notBy(ctx, addr, err)
 		}
 		return conn, nil
 	}
@@ -119,7 +125,7 @@ func (c *Client) throughProxy(ctx context.Context, addr string) (net.Conn, error
 	}
 	conn, err := dial(ctx, "tcp", to)
 	if err != nil {
-		return nil, c.noProxy(ctx, addr, err)
+		return nil, c.notBy(ctx, addr, err)
 	}
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
@@ -135,7 +141,7 @@ func (c *Client) throughProxy(ctx context.Context, addr string) (net.Conn, error
 	}
 	if err != nil {
 		conn.Close()
-		return nil, c.noProxy(ctx, addr, err)
+		return nil, c.notBy(ctx, addr, err)
 	}
 	if err := c.connected(addr, resp.StatusCode); err != nil {
 		conn.Close()
@@ -159,8 +165,8 @@ func (c *Client) connected(addr string, status int) error {
 	return failure.New(failure.Network, "%s does not connect to %s: status %d", c.way, host, status)
 }
 
-// noProxy is why a proxy made no connection, in words that hold nothing of its address.
-func (c *Client) noProxy(ctx context.Context, addr string, err error) error {
+// notBy is why a proxy made no connection, in words that hold nothing of its address.
+func (c *Client) notBy(ctx context.Context, addr string, err error) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}

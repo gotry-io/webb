@@ -17,7 +17,7 @@ type proxies struct {
 
 type way struct {
 	name string
-	was  string
+	was  string // which one it was, or empty for none
 }
 
 func newProxies() *proxies { return &proxies{names: map[string]string{}, alike: map[string]int{}} }
@@ -34,9 +34,12 @@ func (p *proxies) add(id string) string {
 		return name
 	}
 	to := way{was: "of " + quoted(numbered.ReplaceAllString(id, "$1"))}
-	if strings.ContainsAny(id, ":/@") {
+	switch {
+	case id == direct:
+		to = way{name: "direct"}
+	case strings.ContainsAny(id, ":/@"):
 		to.was = "that a watch had in the place of a name" // which may hold a password
-	} else {
+	default:
 		to.name = strings.Trim(strange.ReplaceAllString(strings.ToLower(numbered.ReplaceAllString(id, "$1")), "_"), "_")
 	}
 	to.name = cmp.Or(to.name[:min(len(to.name), maxName)], "other")
@@ -60,6 +63,10 @@ func (w way) variable() string { return "WEBB_PROXY_" + strings.ToUpper(w.name) 
 // about says what to put behind each name.
 func (p *proxies) about() (out []string) {
 	for _, one := range p.all {
+		if one.was == "" {
+			out = append(out, one.variable()+": direct, for the pages that changedetection.io reads without a proxy.")
+			continue
+		}
 		out = append(out, one.variable()+": http://…, https://… or socks5://…, the address "+one.was+".")
 	}
 	return out

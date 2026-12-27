@@ -78,7 +78,7 @@ A command that writes to the server at once, as Miniflux takes a list of feeds a
 | `method`, `body` | [`method`, `body`](reading.md#forms-and-search-apis) | `…` for the [body](#secrets). PUT and DELETE, a body with GET or with `{{ }}`, and either beside a browser: not watched |
 | `headers`, also those of the settings and in `headers.txt` | `headers` | Names, and `…` for the [values](#secrets) |
 | `fetch_backend` | `browser: always` for a browser, `never` for a plain request where the settings have a browser, and else webb's own choice | Which browser: said. webb has one for all |
-| `proxy` | [`proxy`](reading.md#proxies) | By a [name](#proxies). A page that goes without the proxy of the others: said |
+| `proxy` | [`proxy`](reading.md#proxies) | By a [name](#proxies). A page that goes without the proxy of the others has `direct` |
 | `webdriver_delay` | `wait` | At most 50 seconds with the waits of the steps: a page has a minute for everything |
 | `webdriver_js_execute_code` | not watched | webb runs no scripts of its user |
 | `browser_steps` | [`actions`](#browser-steps) | |
@@ -242,7 +242,11 @@ The proxies of changedetection.io have names, and a [proxy of webb's](reading.md
 # WEBB_PROXY_USA_1: http://…, https://… or socks5://…, the address of “usa-1”.
 ```
 
-The one of its settings is for all pages that choose none, as `WEBB_PROXY` is.
+The one of its settings is for all pages that choose none, as `WEBB_PROXY` is. Where a watch goes without it, the server gets a name for [no proxy](reading.md#proxies):
+
+```yaml
+# WEBB_PROXY_DIRECT: direct, for the pages that changedetection.io reads without a proxy.
+```
 
 ### A language model
 

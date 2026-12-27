@@ -172,7 +172,7 @@ func (c *Client) transport(insecure bool) *http.Transport {
 		t.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 			conn, err := direct.DialContext(ctx, network, addr)
 			if err != nil {
-				return nil, c.noProxy(ctx, addr, err)
+				return nil, c.notBy(ctx, addr, err)
 			}
 			return conn, nil
 		}

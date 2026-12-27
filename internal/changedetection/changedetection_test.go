@@ -157,6 +157,23 @@ func TestDestinations(t *testing.T) {
 	}
 }
 
+func TestProxies(t *testing.T) {
+	by := newProxies()
+	for id, want := range map[string]string{"usa-1": "usa_1", "no-proxy": "direct", "http://a:hush@proxy.example.com": "other"} {
+		if got := by.add(id); got != want || by.add(id) != want {
+			t.Errorf("%s: %s, want %s", id, got, want)
+		}
+	}
+	want := []string{
+		"WEBB_PROXY_DIRECT: direct, for the pages that changedetection.io reads without a proxy.",
+		"WEBB_PROXY_OTHER: http://…, https://… or socks5://…, the address that a watch had in the place of a name.",
+		"WEBB_PROXY_USA_1: http://…, https://… or socks5://…, the address of “usa-1”.",
+	}
+	if got := slices.Sorted(slices.Values(by.about())); !slices.Equal(got, want) {
+		t.Errorf("%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
 func TestADirectoryIsReadAsItsBackupIs(t *testing.T) {
 	dir := t.TempDir()
 	for name, text := range everything() {
@@ -311,7 +328,7 @@ func TestWhatBecomesOfAnOption(t *testing.T) {
 		"a proxy of the settings":       {`"proxy": "ui-2Berlin (home)"`, ``, ``, []string{"\n      proxy: berlin_home\n"}, "left out"},
 		"a proxy as an address":         {`"proxy": "http://a:hush@proxy.example.com"`, ``, ``, []string{"\n      proxy: other\n"}, "hush"},
 		"no proxy":                      {`"proxy": "no-proxy"`, ``, ``, nil, "proxy"},
-		"no proxy, but the others":      {`"proxy": "no-proxy"`, ``, `"proxy": "all"`, []string{"proxy is left out: changedetection.io reads this page without the proxy of the others"}, "proxy: "},
+		"no proxy, but the others":      {`"proxy": "no-proxy"`, ``, `"proxy": "all"`, []string{"\n      proxy: direct\n"}, "left out"},
 		"a form that is sent":           {`"method": "post", "body": "q=hush", "headers": {"Content-Type": "text/plain"}`, ``, ``, []string{"\n      body: …\n      headers:\n        Content-Type: text/plain\n", "# body: fill in what"}, "hush"},
 		"a POST of nothing":             {`"method": "POST"`, ``, ``, []string{"\n      method: POST\n"}, "fill in"},
 		"a form in a browser":           {`"method": "POST", "body": "hush", "fetch_backend": "html_webdriver"`, ``, ``, []string{"# NOT WATCHED. webb would refuse it: body: a POST is sent without the browser"}, "hush"},

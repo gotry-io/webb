@@ -267,7 +267,7 @@ webb monitor add lamp-berlin https://example.com/lamp --proxy berlin --fields 'p
 webb monitor add lamp-home https://example.com/lamp --fields 'price=.price'
 ```
 
-- `WEBB_PROXY`, or `webb serve --proxy`, is the way out for all pages that name none.
+- `WEBB_PROXY`, or `webb serve --proxy`, is the way out for all pages that name none. With `WEBB_PROXY_HERE=direct` beside it, `--proxy here` reads a page without a proxy.
 - `socks5://` addresses work, too.
 - A proxy that is down fails as `network`, and the monitor says so. It does not read the page another way, by which the price could be another one.
 

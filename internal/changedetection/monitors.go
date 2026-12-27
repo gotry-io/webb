@@ -448,10 +448,8 @@ func (d *draft) fetch() {
 	proxied := func(o options) bool { return o.set("proxy") }
 	switch by := d.decided("proxy_group_mode", proxied(d.options), proxied); {
 	case by == nil:
-	case by.text("proxy") != direct:
+	case by.text("proxy") != direct || d.backup.proxied():
 		d.Page.Proxy = d.by.add(by.text("proxy"))
-	case d.backup.proxied():
-		d.leave("proxy", "changedetection.io reads this page without the proxy of the others, and WEBB_PROXY is for each page that names none. Leave it unset for this one, and give the others page.proxy")
 	}
 	if seconds, _ := d.backup.requests.number("timeout"); seconds > 60 {
 		d.Page.Timeout = time.Duration(min(seconds, 300)) * time.Second

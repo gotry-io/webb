@@ -17,12 +17,15 @@ import (
 )
 
 func TestProxiesOfTheEnvironment(t *testing.T) {
-	all, err := ProxiesFrom([]string{"WEBB_PROXY=http://all.example", "WEBB_PROXY_BERLIN=http://user:hush@proxy.example:3128", "WEBB_PROXY_HOME_2=socks5://192.168.1.20:1080", "PATH=/bin"})
-	if err != nil || len(all) != 2 || all["berlin"].Host != "proxy.example:3128" || all["home_2"].Scheme != "socks5" {
+	all, err := ProxiesFrom([]string{"WEBB_PROXY=http://all.example", "WEBB_PROXY_BERLIN=http://user:hush@proxy.example:3128", "WEBB_PROXY_HOME_2=socks5://192.168.1.20:1080", "WEBB_PROXY_HERE=direct", "PATH=/bin"})
+	if err != nil || len(all) != 3 || all["berlin"].Host != "proxy.example:3128" || all["home_2"].Scheme != "socks5" {
 		t.Errorf("%v, %v", all, err)
 	}
-	if _, err := all.Named("http://user:hush@other.example"); !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), "it has berlin, home_2") || strings.Contains(err.Error(), "hush") {
+	if _, err := all.Named("http://user:hush@other.example"); !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), "it has berlin, here, home_2") || strings.Contains(err.Error(), "hush") {
 		t.Errorf("one that is not there: %v", err)
+	}
+	if none, err := all.Named("here"); none != nil || err != nil {
+		t.Errorf("one that is none: %v, %v", none, err)
 	}
 	for _, entry := range []string{"WEBB_PROXY_a=http://hush.example", "WEBB_PROXY_=http://hush.example", "WEBB_PROXY_A=ftp://hush.example", "WEBB_PROXY_A=hush", "WEBB_PROXY_A="} {
 		if _, err := ProxiesFrom([]string{entry}); !failure.Is(err, failure.InvalidRequest) || strings.Contains(err.Error(), "hush") {
@@ -70,6 +73,22 @@ func TestByAProxyWithAName(t *testing.T) {
 	}
 	if err := b.Wait(t.Context(), "limited.example"); !failure.Is(err, failure.RateLimited) {
 		t.Errorf("by another proxy: %v", err)
+	}
+}
+
+func TestANameForNoProxy(t *testing.T) {
+	page := serve(t, func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "straight") })
+	all := serve(t, func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "by the proxy") })
+	c := New(Options{Guard: &address.Guard{Private: true}, Proxy: at(t, all.URL), Proxies: Proxies{"here": nil}, Spacing: time.Nanosecond})
+	defer c.Close()
+	for name, want := range map[string]string{"": "by the proxy", "here": "straight"} {
+		by, err := c.By(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp, err := by.Get(t.Context(), Request{URL: at(t, page.URL)}); err != nil || string(resp.Body) != want {
+			t.Errorf("%q: %v, %v", name, resp, err)
+		}
 	}
 }
 
@@ -138,7 +157,7 @@ func TestAProxyThatFails(t *testing.T) {
 	}
 
 	lost := &net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "no such host", Name: "hush.example", IsNotFound: true}}
-	if err := c.ways["shut"].noProxy(t.Context(), "site.example:443", lost); err.Error() != "network: the proxy shut cannot be found" {
+	if err := c.ways["shut"].notBy(t.Context(), "site.example:443", lost); err.Error() != "network: the proxy shut cannot be found" {
 		t.Errorf("a proxy whose name leads nowhere: %v", err)
 	}
 
