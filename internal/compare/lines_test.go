@@ -31,7 +31,9 @@ func TestWords(t *testing.T) {
 		"每月 20元":               "每|月| |20|元",
 		"at 16:42:21: 3":       "at| |16:42:21|:| |3",
 		"naïve café":           "naïve| |café",
-		"":                     "",
+		"[A](https://e.org/a-b?x=A1.b-2&y[]=%203#c-d)": "[|A|]|(|https|:|/|/|e|.|org|/|a|-|b|?|x|=|A1.b-2|&|y|[|]|=|%203|#|c|-|d|)",
+		"1+1=2.5 or-so? a=b-c":                         "1|+|1|=|2.5| |or|-|so|?| |a|=|b|-|c",
+		"":                                             "",
 	} {
 		if got := strings.Join(words(text), "|"); got != want {
 			t.Errorf("words(%q) = %s, want %s", text, got, want)

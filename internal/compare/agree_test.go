@@ -29,6 +29,8 @@ func TestAgree(t *testing.T) {
 		{"a price below a counter", "Pro\n1,203 readers\n$20\nTeam", "Pro\n1,204 readers\n$25\nTeam", "Pro\n1,207 readers\n$25\nTeam", "Pro\n1,203 readers\n$25\nTeam"},
 		{"a new line beside a counter", "Pro\n1,203 readers", "Pro\n1,204 readers\nSold out", "Pro\n1,207 readers\nSold out", "Pro\n1,203 readers\nSold out"},
 		{"a new design around a counter", "a\nb\n1,203 readers", "x\ny\n1,204 readers\nz", "x\ny\n1,207 readers\nz", "x\ny\n1,203 readers\nz"},
+		{"an experiment in an address", "[Post](https://example.com/post?at_exp=DO117.B)", "[Post](https://example.com/post?at_exp=DO116.A)", "[Post](https://example.com/post?at_exp=DO116.C)", "[Post](https://example.com/post?at_exp=DO117.B)"},
+		{"another file beside a signature", "[Get](https://example.com/v2.zip?sig=a-1)", "[Get](https://example.com/v3.zip?sig=b-2)", "[Get](https://example.com/v3.zip?sig=b-3)", "[Get](https://example.com/v3.zip?sig=b-2)"},
 		{"a list in random order", "1\n2\n3\n4\n5", "3\n1\n5\n2\n4", "2\n5\n4\n1\n3", "1\n2\n3\n4\n5"},
 		{"an entry more in random order", "1\n2\n3\n4", "3\nnew\n1\n4\n2", "2\n4\n1\n3\nnew", "new\n1\n2\n3\n4"},
 		{"an entry less in random order", "1\n2\n3\n4", "3\n1\n4", "4\n1\n3", "1\n3\n4"},

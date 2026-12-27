@@ -260,6 +260,31 @@ func TestAddressesThatChangeAgainAndAgain(t *testing.T) {
 	}
 }
 
+// What a site draws for each visitor and hangs on its links says nothing, also when two
+// readings have some of it together.
+func TestAnExperimentInTheAddresses(t *testing.T) {
+	blog := func(variant string) Content {
+		return page(fmt.Sprintf("# Blog\n\n## [One](https://example.com/one?at_exp=%[1]s)\n\nRead now\n\n## [Two](https://example.com/two?at_exp=%[1]s)\n\nRead now", variant))
+	}
+	w := watching(t, blog("DO117.B"))
+	for _, now := range [][2]string{{"DO116.A", "DO116.C"}, {"DO117.C", "DO116.C"}, {"DO116.A", "DO116.A"}} {
+		w.tells(w.check(time.Hour, blog(now[0]), blog(now[1])), "")
+	}
+}
+
+// Whoever is told that a line is gone is told what stands there now, though the page has
+// said that before.
+func TestAHeadingThatWasThereBefore(t *testing.T) {
+	names := []string{"Early access", "Early access for teams", "Early access for all"}
+	at := func(n int) Content { return page("# Plans\n\n## " + names[n] + "\n\nOne\n\nTwo\n\nThree") }
+	w := watching(t, at(0))
+	was := 0
+	for _, n := range []int{1, 0, 1, 2, 1} {
+		w.tells(w.check(time.Hour, at(n)), fmt.Sprintf("Plans\n- ## %s\n+ ## %s\n  One\n  Two", names[was], names[n]))
+		was = n
+	}
+}
+
 // A link with other words is another one, and so is a picture without any.
 func TestAddressesThatSaySomething(t *testing.T) {
 	for _, line := range []string{"[Post %d](https://example.com/%[1]d)", "![](https://example.com/%d.png)", "[Read it](https://example.com/ \"Post %d\")", "https://example.com/%d"} {

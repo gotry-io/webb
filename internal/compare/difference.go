@@ -219,7 +219,9 @@ func shownOf(held, now []line, c *change) (out []shown) {
 			came(to)
 			next++
 			s.other = &now[c.b0+to]
-			out = append(out, s, shown{Added, s.other, s.line, c.came[to] == news})
+			// One says little without the other.
+			s.news = s.news || c.came[to] == news
+			out = append(out, s, shown{Added, s.other, s.line, s.news})
 			continue
 		}
 		out = append(out, s)

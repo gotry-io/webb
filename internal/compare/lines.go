@@ -143,13 +143,28 @@ func untracked(query string) string {
 }
 
 // words takes a line apart into words, figures, white space and signs, which together
-// are the line. A character of a script that sets no spaces between words is a word.
+// are the line. A character of a script that sets no spaces between words is a word, and so
+// is a value in the query of an address: what two of them have in common says nothing.
 func words(text string) []string {
 	var out []string
+	name := false // in a query, before its value
 	for text != "" && len(out) < maxWords {
 		n := wordEnd(text)
-		out = append(out, text[:n])
+		w := text[:n]
+		out = append(out, w)
 		text = text[n:]
+		switch {
+		case w == "?" || w == "&":
+			name = true
+		case name && w == "=":
+			name = false
+			if n := valueEnd(text); n > 0 && len(out) < maxWords {
+				out = append(out, text[:n])
+				text = text[n:]
+			}
+		case strings.TrimSpace(w) == "" || strings.ContainsAny(w, `"()<>#/`):
+			name = false
+		}
 	}
 	if text != "" {
 		out = append(out, text)
@@ -184,6 +199,15 @@ func wordEnd(text string) int {
 		last = r
 	}
 	return len(text)
+}
+
+// valueEnd is where a value ends that begins the text.
+func valueEnd(text string) int {
+	end := strings.IndexFunc(text, func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune(`&#"()<>]`, r) })
+	if end < 0 {
+		return len(text)
+	}
+	return end
 }
 
 // inFigure says whether text, which follows a digit, goes on with the same figure after a
