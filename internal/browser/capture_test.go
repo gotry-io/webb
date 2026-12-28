@@ -158,6 +158,7 @@ func TestTextsThatStandApart(t *testing.T) {
 	const style = `<style>.row{display:flex;gap:1em}.pad>*{padding:0 1em}.block>*{display:block}.badge{display:inline-block;padding:0 .5em;margin-left:.5em}
 		.tight{display:flex}.none{display:none}.sr{position:absolute;width:1px;height:1px;overflow:hidden}code{padding:.2em .4em}.narrow{width:4em;line-height:2}.over{display:grid}.over>*{grid-area:1/1}
 		.laid{position:relative;height:1em;font-family:monospace}.laid>*{position:absolute}</style>`
+	b := local(t, &address.Guard{Private: true})
 	for html, want := range map[string]string{
 		`<p class=row><span>Free Endpoint</span><span>28</span></p>`:                                      "Free Endpoint 28",
 		`<p class=row><a href=/docs>Docs</a><a href=/blog>Blog</a></p>`:                                   "[Docs](AT/docs) [Blog](AT/blog)",
@@ -178,7 +179,7 @@ func TestTextsThatStandApart(t *testing.T) {
 		`<iframe srcdoc="<p style=&quot;display:flex;gap:9px&quot;><b>8K</b><i>2M</i>"></iframe>`:         "**8K** *2M*",
 	} {
 		t.Run(want, func(t *testing.T) {
-			b, at := local(t, &address.Guard{Private: true}), served(t, map[string]string{"/": style + "<h1>Page</h1>" + html})
+			at := served(t, map[string]string{"/": style + "<h1>Page</h1>" + html})
 			got, err := b.Show(t.Context(), view(t, at+"/", scrape.Defaults()))
 			if err != nil {
 				t.Fatal(err)
@@ -200,6 +201,7 @@ func TestAPartForAnotherWindow(t *testing.T) {
 	t.Parallel()
 	const long = "Fast and extensible web server with automatic HTTPS and a home page"
 	const style = `<style>.narrow{display:none}</style>`
+	b := local(t, &address.Guard{Private: true})
 	for name, test := range map[string]struct{ html, want string }{
 		"a column that is elsewhere on a phone": {
 			`<div class=narrow><h2>About</h2><p>` + long + ` <a href=/home>caddy.example</a></div><p>Files<aside><h2>About</h2><p>` + long + ` <a href=/home>caddy.example</a></aside>`,
@@ -230,7 +232,7 @@ func TestAPartForAnotherWindow(t *testing.T) {
 			"| Name | Name | Changed |\n|---|---|---|\n| cmd, a folder | cmd | May |"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			b, at := local(t, &address.Guard{Private: true}), served(t, map[string]string{"/": style + "<main><h1>Page</h1>" + test.html + "</main>"})
+			at := served(t, map[string]string{"/": style + "<main><h1>Page</h1>" + test.html + "</main>"})
 			got, err := b.Show(t.Context(), view(t, at+"/", scrape.Defaults()))
 			if err != nil {
 				t.Fatal(err)
