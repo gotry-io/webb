@@ -17,10 +17,10 @@ import (
 )
 
 // A page may lead to an address that is for another program, as mailto: is for the mail. None
-// is started on the user's machine. A page that leaves for the mail itself is gone, and every
-// other is read as it stands. On Linux the browser
-// asks xdg-open for one, in whose place the test puts its own. Elsewhere the program itself
-// would come up on the screen of whoever runs the tests, so no test there has such an address.
+// is started on the user's machine. A page that leaves for the mail itself is gone, but not in a
+// headless shell, and every other is read as it stands. On Linux the browser asks xdg-open for
+// one, in whose place the test puts its own. Elsewhere the program itself would come up on the
+// screen of whoever runs the tests, so no test there has such an address.
 func TestAPageStartsNoOtherProgram(t *testing.T) {
 	bin := t.TempDir()
 	started := filepath.Join(bin, "started")
@@ -34,7 +34,7 @@ func TestAPageStartsNoOtherProgram(t *testing.T) {
 	}))
 	defer s.Close()
 	guard := &address.Guard{Hosts: []string{"127.0.0.1"}}
-	clicked := local(t, guard)
+	clicked, shell := local(t, guard), strings.Contains(installed(t), "headless-shell")
 	for name, test := range map[string]struct {
 		then  string
 		click string
@@ -57,12 +57,13 @@ func TestAPageStartsNoOtherProgram(t *testing.T) {
 				b = local(t, guard) // a browser starts one program, and others when somebody clicked
 			}
 			got, err := b.Show(t.Context(), view(t, s.URL+"/?then="+url.QueryEscape(test.then), o))
+			gone := test.gone && !shell
 			switch {
-			case test.gone && !(failure.Is(err, failure.Browser) && strings.Contains(err.Error(), "left for mailto:")):
+			case gone && !(failure.Is(err, failure.Browser) && strings.Contains(err.Error(), "left for mailto:")):
 				t.Errorf("read %v: %v", got, err)
-			case !test.gone && err != nil:
+			case !gone && err != nil:
 				t.Error(err)
-			case !test.gone && !strings.Contains(string(got.Body), "Its own text."):
+			case !gone && !strings.Contains(string(got.Body), "Its own text."):
 				t.Errorf("read %s: %.300s", got.URL, got.Body)
 			}
 			time.Sleep(time.Second) // the program may be started when the page is read already

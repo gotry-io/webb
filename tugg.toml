@@ -5,10 +5,11 @@ image = "golang:1.27-trixie"
 caches = ["/root/.cache/go-build"]
 shared-caches = ["/go/pkg/mod"]
 
-# The container keeps the pages of the tests from the machine. Chromium may not make a sandbox of its
-# own in there.
+# The browser is the one of the image; CI has the whole Chrome. The container keeps the pages of the
+# tests from the machine, and the browser may not make a sandbox of its own in there.
 [[environment.install]]
 run = """
-apt-get update -q && apt-get install -qy --no-install-recommends chromium fonts-liberation fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core
-echo 'export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox"' > /etc/chromium.d/no-sandbox
+apt-get update -q && apt-get install -qy --no-install-recommends chromium-headless-shell fonts-liberation fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core
+printf '#!/bin/sh\\nexec /usr/lib/chromium/chromium-headless-shell --no-sandbox "$@"\\n' > /usr/local/bin/headless-shell
+chmod +x /usr/local/bin/headless-shell
 """
