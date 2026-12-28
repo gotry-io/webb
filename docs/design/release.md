@@ -25,7 +25,7 @@ File names hold no version, so that `releases/latest/download/<name>` always wor
   3. the image, on a machine of each kind. `packaging/check-image.sh` runs it from `compose.yaml` and checks that it refuses to start without a token, reads a page its scripts write, keeps Chromium in its sandbox, keeps its data over a restart and stops cleanly. What was checked is what is published;
   4. the image's names, the attestations, and last the release itself.
 - A job has the permissions it needs and no other. There are no secrets beside the token GitHub gives a run. The actions used are GitHub's own, pinned to commits.
-- [image.yml](../../.github/workflows/image.yml) builds and checks the image on changes that affect it, and publishes nothing.
+- Between releases, [ci.yml](../../.github/workflows/ci.yml) checks each push on Linux and once a day on macOS, whose runners are few. [image.yml](../../.github/workflows/image.yml) builds and checks the image once a day and on changes to how it is packaged, and publishes nothing.
 
 ## Versions and names
 

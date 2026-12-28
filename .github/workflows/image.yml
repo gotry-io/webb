@@ -1,5 +1,6 @@
-# Builds the image on changes that affect it, checks it on both of its platforms, and
-# publishes nothing. release.yml publishes (docs/design/release.md).
+# Builds the image once a day, for the code and the Debian of the day, and on changes to how it
+# is packaged. It is checked on both of its platforms and published nowhere. release.yml
+# publishes (docs/design/release.md).
 
 name: Image
 
@@ -10,19 +11,18 @@ on:
       - .dockerignore
       - .github/workflows/image.yml
       - Dockerfile
-      - Makefile
-      - cmd/webb/serve.go
-      - go.mod
-      - internal/browser/**
       - packaging/**
   pull_request:
     paths: *paths
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: image-${{ github.ref }}
+  group: image-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

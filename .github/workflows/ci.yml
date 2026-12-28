@@ -1,5 +1,6 @@
-# Runs on pushes to main, on every pull request and before a release: what `make check`
-# checks, on both platforms webb is built for. Third-party actions are pinned to commit hashes.
+# What `make check` checks: on Linux with every push to main and every pull request, on macOS
+# once a day, since its runners are few and are waited for, and on both before a release and by
+# hand. Third-party actions are pinned to commit hashes.
 
 name: CI
 
@@ -7,13 +8,16 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "47 5 * * *"
   workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   # A run on main ends, so that its result is known. Of those that wait, the newest is next.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -22,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false # what fails on one says nothing of the other
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        os: ${{ fromJSON(github.event_name == 'schedule' && '["macos-15"]' || (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && '["ubuntu-24.04", "macos-15"]' || '["ubuntu-24.04"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30 # half of it on most days, and more on a slow machine without a cache
     env:
