@@ -14,6 +14,8 @@ const (
 	atMost = time.Hour
 	// aPause is before what could not be stored is tried again.
 	aPause = time.Minute
+	// kept are the places that jobs which give way leave to others.
+	kept = 2
 )
 
 // A job is something that is due at a time. No two of one name run at a time.
@@ -21,6 +23,9 @@ type job struct {
 	name string
 	due  time.Time
 	run  func(ctx context.Context)
+	// givesWay is one of many that can come at once and take long. They leave a few places
+	// to the others, which would wait for the last of them otherwise.
+	givesWay bool
 }
 
 // A queue runs jobs when they are due, a number of them at a time. Its jobs are in the
@@ -41,8 +46,9 @@ type queue struct {
 }
 
 type running struct {
-	cancel context.CancelFunc
-	done   chan struct{}
+	cancel   context.CancelFunc
+	done     chan struct{}
+	givesWay bool
 }
 
 func newQueue(ctx context.Context, c clock.Clock, log *slog.Logger, most int, first func(context.Context, int) ([]job, error)) *queue {
@@ -84,14 +90,27 @@ func (q *queue) next() time.Duration {
 		if len(q.running) >= q.most {
 			break
 		}
+		if j.givesWay && q.givingWay() >= q.most-kept {
+			continue
+		}
 		q.start(j)
 	}
 	return atMost
 }
 
+// givingWay are the jobs that run and leave places to others.
+func (q *queue) givingWay() (n int) {
+	for _, r := range q.running {
+		if r.givesWay {
+			n++
+		}
+	}
+	return n
+}
+
 func (q *queue) start(j job) {
 	ctx, cancel := context.WithCancel(q.ctx)
-	r := &running{cancel, make(chan struct{})}
+	r := &running{cancel, make(chan struct{}), j.givesWay}
 	q.running[j.name] = r
 	q.busy.Go(func() {
 		j.run(ctx)

@@ -210,6 +210,9 @@ CREATE TABLE tokens (
 ALTER TABLE pages ADD COLUMN sent TEXT NOT NULL DEFAULT '';      -- a digest of what the server sent, of a page that is as_sent
 ALTER TABLE pages ADD COLUMN looked INTEGER NOT NULL DEFAULT 0;  -- when Chromium last showed it, 0 for never
 ALTER TABLE pages ADD COLUMN unseen INTEGER NOT NULL DEFAULT 0;  -- how often it was read without Chromium since
+`, `
+ALTER TABLE monitors ADD COLUMN written INTEGER NOT NULL DEFAULT 0; -- 1 from when it was written until its next check has ended
+UPDATE monitors SET written = 1 WHERE settled = 0;
 `}
 
 // A Store is an open data directory. It is safe for concurrent use.

@@ -50,6 +50,33 @@ func TestAMonitorIsWrittenAgain(t *testing.T) {
 	}
 }
 
+// Those that were written many at a time stand apart from those on their schedule, so that
+// one of these is found behind them.
+func TestWhatIsDueIsOfBothKinds(t *testing.T) {
+	s, _ := open(t, t.TempDir())
+	for _, name := range []string{"a", "b", "c"} {
+		put(t, s, name, start)
+	}
+	put(t, s, "news", start)
+	m, err := s.Monitor(t.Context(), "news")
+	check(t, err)
+	m.Due = start.Add(time.Hour)
+	check(t, s.EndCheck(t.Context(), m, &Check{Started: start, Ended: start}))
+	due, err := s.Scheduled(t.Context(), 2)
+	check(t, err)
+	var got []string
+	for _, m := range due {
+		got = append(got, fmt.Sprintf("%s %v", m.Name, m.Written))
+	}
+	if want := "a true, b true, news false"; strings.Join(got, ", ") != want {
+		t.Errorf("due: %s, want %s", strings.Join(got, ", "), want)
+	}
+	put(t, s, "news", start)
+	if m, err := s.Monitor(t.Context(), "news"); err != nil || !m.Written {
+		t.Errorf("written again: %+v, %v", m, err)
+	}
+}
+
 func TestWhatAMonitorHoldsOfAPage(t *testing.T) {
 	s, _ := open(t, t.TempDir())
 	put(t, s, "a", start)

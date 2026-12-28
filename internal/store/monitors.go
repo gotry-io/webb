@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,6 +21,7 @@ type Monitor struct {
 	Due        time.Time // when it is to be checked next
 	All        time.Time // when all it reads is due, where only what failed is due at Due; zero otherwise
 	Settled    bool      // its last check has seen all of its pages
+	Written    bool      // it is due since it was written, and not by its schedule
 	Failures   int       // checks in a row in which its site could not be read
 	Tries      int       // how often its site was read again since, before its time
 	Found      int64     // the last change its checks have found that ended
@@ -178,7 +180,7 @@ func (s *Store) PutMonitor(ctx context.Context, name string, definition json.Raw
 		return false, err
 	}
 	err = s.change(ctx, func(tx *sql.Tx) error {
-		done, err := tx.Exec("UPDATE monitors SET definition = ?, due = ?, all_due = 0, settled = settled AND NOT ? WHERE name = ?", string(definition), millis(due), anew, name)
+		done, err := tx.Exec("UPDATE monitors SET definition = ?, due = ?, all_due = 0, settled = settled AND NOT ?, written = 1 WHERE name = ?", string(definition), millis(due), anew, name)
 		if err != nil {
 			return err
 		}
@@ -187,7 +189,7 @@ func (s *Store) PutMonitor(ctx context.Context, name string, definition json.Raw
 			return err
 		}
 		if created = there == 0; created {
-			_, err = tx.Exec("INSERT INTO monitors (name, definition, created, due) VALUES (?, ?, ?, ?)", name, string(definition), s.clock.Now().UnixMilli(), millis(due))
+			_, err = tx.Exec("INSERT INTO monitors (name, definition, created, due, written) VALUES (?, ?, ?, ?, 1)", name, string(definition), s.clock.Now().UnixMilli(), millis(due))
 		} else if anew {
 			_, err = tx.Exec("UPDATE pages SET due = 0 WHERE monitor = ?", name)
 		}
@@ -205,7 +207,7 @@ func (s *Store) PutMonitor(ctx context.Context, name string, definition json.Raw
 	return created, err
 }
 
-const monitorColumns = `SELECT name, definition, paused, created, due, all_due, settled, failures, tries, found,
+const monitorColumns = `SELECT name, definition, paused, created, due, all_due, settled, written, failures, tries, found,
 	(SELECT count(*) FROM pages WHERE monitor = name AND state <> 'removed'),
 	(SELECT count(*) FROM pages WHERE monitor = name AND state = 'failed'),
 	coalesce((SELECT ended FROM checks WHERE monitor = name ORDER BY id DESC LIMIT 1), 0),
@@ -217,7 +219,7 @@ func scanMonitor(row interface{ Scan(...any) error }) (*Monitor, error) {
 	var definition string
 	var created, due, all, checked int64
 	var why sql.NullString
-	if err := row.Scan(&m.Name, &definition, &m.Paused, &created, &due, &all, &m.Settled, &m.Failures, &m.Tries, &m.Found, &m.Pages, &m.Failing, &checked, &why); err != nil {
+	if err := row.Scan(&m.Name, &definition, &m.Paused, &created, &due, &all, &m.Settled, &m.Written, &m.Failures, &m.Tries, &m.Found, &m.Pages, &m.Failing, &checked, &why); err != nil {
 		return nil, err
 	}
 	m.Definition, m.Created, m.Due, m.All, m.Checked = json.RawMessage(definition), timeOf(created), timeOf(due), timeOf(all), timeOf(checked)
@@ -258,9 +260,19 @@ func (s *Store) Monitors(ctx context.Context, after string, most int) ([]*Monito
 }
 
 // Scheduled are the monitors that are not paused, the one that is due first at the
-// front, at most so many.
+// front: at most so many of those that were written since their last check, and as many of
+// the others.
 func (s *Store) Scheduled(ctx context.Context, most int) ([]*Monitor, error) {
-	return s.monitors(ctx, "WHERE paused = 0 ORDER BY due LIMIT ?", most)
+	var out []*Monitor
+	for _, written := range []bool{false, true} {
+		some, err := s.monitors(ctx, "WHERE paused = 0 AND written = ? ORDER BY due LIMIT ?", written, most)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, some...)
+	}
+	slices.SortStableFunc(out, func(a, b *Monitor) int { return a.Due.Compare(b.Due) })
+	return out, nil
 }
 
 // Pause has a monitor paused, or no more.
@@ -472,7 +484,7 @@ func (s *Store) EndCheck(ctx context.Context, m *Monitor, c *Check, changes ...*
 		return err
 	}
 	return s.change(ctx, func(tx *sql.Tx) error {
-		done, err := tx.Exec("UPDATE monitors SET due = ?, all_due = ?, settled = ?, failures = ?, tries = ? WHERE name = ?", millis(m.Due), millis(m.All), m.Settled, m.Failures, m.Tries, m.Name)
+		done, err := tx.Exec("UPDATE monitors SET due = ?, all_due = ?, settled = ?, written = 0, failures = ?, tries = ? WHERE name = ?", millis(m.Due), millis(m.All), m.Settled, m.Failures, m.Tries, m.Name)
 		if err != nil {
 			return err
 		}

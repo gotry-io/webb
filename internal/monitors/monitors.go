@@ -138,12 +138,13 @@ func (r *Runner) Close() {
 // News rings with each change that is found.
 func (r *Runner) News() *clock.Bell { return &r.found }
 
-// due are the monitors that are not paused, the one that is due first at the front.
+// due are the monitors that are not paused, the one that is due first at the front. Those
+// that were written, a thousand from a file perhaps, give way to those on their schedule.
 func (r *Runner) due(ctx context.Context, most int) ([]job, error) {
 	monitors, err := r.store.Scheduled(ctx, most)
 	var jobs []job
 	for _, m := range monitors {
-		jobs = append(jobs, job{m.Name, m.Due, func(ctx context.Context) { r.check(ctx, m) }})
+		jobs = append(jobs, job{m.Name, m.Due, func(ctx context.Context) { r.check(ctx, m) }, m.Written})
 	}
 	return jobs, err
 }

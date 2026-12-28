@@ -41,7 +41,7 @@ func (r *Runner) untold(ctx context.Context, most int) ([]job, error) {
 	to, err := r.store.Untold(ctx, most)
 	var jobs []job
 	for _, d := range to {
-		jobs = append(jobs, job{jobOf(d), d.Due, func(ctx context.Context) { r.tell(ctx, d) }})
+		jobs = append(jobs, job{jobOf(d), d.Due, func(ctx context.Context) { r.tell(ctx, d) }, false})
 	}
 	return jobs, err
 }
