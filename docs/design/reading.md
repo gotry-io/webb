@@ -80,7 +80,7 @@ Of 109 pages of documentation, prices and news, read plainly in December 2026, 1
 - **Retries:** a connection that failed before an answer came is tried once more, but for [a POST](#forms-and-search-apis), which the site may have acted on. An answer is never asked for again.
 - **Limits:** 10 redirects, 32 MB of body, 60 seconds for the whole page unless `timeout` says otherwise, and [what is made of the page](#limits). In a crawl or a monitor, waiting for Chromium while it shows other pages is not part of it: a page is not slow because webb is busy. Whoever asks for one page over the API waits for the answer, so there it is. A `robots.txt` or a sitemap has 60 seconds too.
 - **Addresses:** [ADR 0006](../adr/0006-addresses-it-may-reach.md).
-- **Language:** `languages` sets `Accept-Language`.
+- **Language:** `languages` sets `Accept-Language`, and in Chromium also the languages that a page's scripts are told. An `Accept-Language` among the `headers` changes the request alone, and a page that chooses by script goes by the browser's own.
 - **Form:** HTML is asked for before anything else, as a browser does, and [Markdown that a site has beside it](#markdown-that-a-site-offers) only where `headers` say so.
 
 ### Proxies
