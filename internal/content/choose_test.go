@@ -1,11 +1,9 @@
 package content
 
 import (
-	"context"
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/gotry-io/webb/internal/failure"
 )
@@ -88,21 +86,5 @@ func TestLinesThatCannotBeChosen(t *testing.T) {
 	}
 	if _, err := ChooseLines(many, many); !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), "at most 100") {
 		t.Errorf("too many: %v", err)
-	}
-}
-
-func TestChoosingLinesEndsWithItsTime(t *testing.T) {
-	c, err := ChooseLines(nil, []string{"/(a?){1000}b/"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, text := range map[string]string{"one line": strings.Repeat("a", 5<<20), "many lines": strings.Repeat(strings.Repeat("a", 1000)+"\n", 5<<10)} {
-		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
-		start := time.Now()
-		_, _, err := c.Of(ctx, text)
-		cancel()
-		if took := time.Since(start); !failure.Is(err, failure.Timeout) || took > 30*time.Second {
-			t.Errorf("%s: %v after %v, want a timeout", name, err, took)
-		}
 	}
 }

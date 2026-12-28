@@ -5,7 +5,6 @@ import (
 	"math/rand/v2"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/andybalholm/cascadia"
 	"golang.org/x/net/html"
@@ -202,36 +201,6 @@ func TestWhatAnElementHas(t *testing.T) {
 	}
 	if matched < 50 {
 		t.Errorf("only %d elements have what was asked for, which proves little", matched)
-	}
-}
-
-// A page can be made so that a selector takes long: here every step but the first finds
-// what it looks for, everywhere.
-func TestSelectorsOnPagesMadeForThem(t *testing.T) {
-	deep, wide := strings.Repeat("<div>", 500)+"<b>", strings.Repeat("<div></div>", 40_000)+"<b>"
-	for name, c := range map[string]struct{ page, selector string }{
-		"six steps down":          {deep, "z div div div div div b"},
-		"twenty steps down":       {deep, "z" + strings.Repeat(" div", 19) + " b"},
-		"six steps down, partly":  {deep, "z > div div > div div > div b"},
-		"six steps beside":        {wide, "z ~ div ~ div ~ div ~ div ~ b"},
-		"steps beside, then down": {wide, "z div ~ div div ~ div ~ b"},
-		"in a condition":          {deep, "b:not(z div div div div div b)"},
-		"in what an element has":  {deep, "body:has(z div div div div div b)"},
-	} {
-		doc := parsed(t, c.page)
-		s, err := ParseSelector(c.selector)
-		if err != nil {
-			t.Fatal(err)
-		}
-		started := time.Now()
-		for n := range doc.Descendants() {
-			if n.Data == "b" || n.Data == "body" {
-				s.Match(t.Context(), n)
-			}
-		}
-		if took := time.Since(started); took > time.Second {
-			t.Errorf("%s: %s took %s", name, c.selector, took)
-		}
 	}
 }
 

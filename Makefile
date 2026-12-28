@@ -26,7 +26,7 @@ lint:
 # works. The packages that only compute are tested without it, and so are the tests in files
 # with "//go:build !race": what a page or a document may take at most, and large pictures.
 # These run one package after another, or they would measure each other.
-COMPUTE = $(addprefix ./internal/,changedetection compare diff extract picture)
+COMPUTE = $(addprefix ./internal/,changedetection compare condition diff extract number pattern picture)
 WITHOUT = $(filter-out $(COMPUTE:=/%),$(shell grep -rl '^//go:build !race' --include='*_test.go' ./cmd ./internal))
 empty :=
 space := $(empty) $(empty)
