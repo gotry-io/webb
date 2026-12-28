@@ -188,7 +188,7 @@ func (c *call) meant(name string) string {
 // the names of several.
 var variables = []string{
 	"WEBB_TOKEN", "WEBB_FEED_TOKEN", "WEBB_SERVER", "WEBB_PROXY", "WEBB_BROWSER_PATH", "WEBB_BROWSER_URL",
-	"WEBB_MODEL_URL", "WEBB_MODEL", "WEBB_MODEL_KEY", "WEBB_MODEL_INPUT", "WEBB_PROXY_", "WEBB_NOTIFY_",
+	"WEBB_MODEL_URL", "WEBB_MODEL", "WEBB_MODEL_KEY", "WEBB_MODEL_INPUT", "WEBB_PROXY_", "WEBB_BLOCK_", "WEBB_NOTIFY_",
 }
 
 func isVariable(name string) bool {

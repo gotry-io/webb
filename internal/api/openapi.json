@@ -1768,6 +1768,13 @@
             "default": false,
             "description": "Take the [screenshot](https://github.com/gotry-io/webb/blob/main/docs/design/screenshots.md#taking-one) of the whole page, up to 20,000 pixels high, and not of the window"
           },
+          "block": {
+            "type": "array",
+            "items": {"type": "string"},
+            "maxItems": 100,
+            "description": "In Chromium, keep these [hosts](https://github.com/gotry-io/webb/blob/main/docs/design/reading.md#keeping-hosts-out) out of the page, each with those below it, or those of a list: `\"trackers\"`, which webb brings, or one that the server's environment names",
+            "examples": [["trackers", "ads.example.com"]]
+          },
           "consent_banners": {
             "type": "boolean",
             "default": false,
@@ -2061,6 +2068,7 @@
           },
           "model": {"$ref": "#/components/schemas/Answered", "description": "What a language model made of the page. It may be wrong, and nothing else in the answer is its"},
           "consent_banner": {"type": "string", "description": "The [consent banner](https://github.com/gotry-io/webb/blob/main/docs/design/consent.md) that was left out, as a CSS selector", "examples": ["#onetrust-consent-sdk"]},
+          "blocked": {"type": "array", "items": {"type": "string"}, "maxItems": 100, "description": "The hosts that the page asked for and `block` [kept out](https://github.com/gotry-io/webb/blob/main/docs/design/reading.md#keeping-hosts-out), in alphabetical order", "examples": [["www.googletagmanager.com"]]},
           "warnings": {"$ref": "#/components/schemas/Warnings"}
         },
         "required": ["url", "final_url", "status", "read_at"]

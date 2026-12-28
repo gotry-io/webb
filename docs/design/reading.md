@@ -175,6 +175,28 @@ webb scrape https://docs.example.com/install --headers "Accept: text/markdown"
 - Images, fonts and media are loaded only for a screenshot, for which the page is also made to [hold still](screenshots.md#a-picture-that-holds-still).
 - Two pages are open at a time, or as many as `--browser-pages` says.
 
+### Keeping hosts out
+
+Part of what a page's scripts do is not for who reads it: they measure visits, show advertisements, record errors, offer a chat. `block` keeps the hosts that this comes from out of the page:
+
+```json
+{"url": "https://example.com/pricing", "block": ["trackers", "widgets.example.net"]}
+```
+
+- **A host** is kept out with those below it: `example.net` with `cdn.example.net`.
+- **`trackers`** is a list that webb brings: some 70 hosts of services for measuring, advertisements, error reports and chats. Nothing that a page says comes from them.
+- **A list of your own** has a name in the environment, as a [proxy](#proxies) has: with `WEBB_BLOCK_ADS=/etc/webb/ads.txt`, `"block": ["ads"]` keeps out what the file names. It is a list for advertisement blockers, a hosts file, or one with a host in each line. webb reads it when a page first asks for it, and again once it has changed.
+- **From a list for advertisement blockers** webb takes the rules about whole hosts (`||ads.example.com^`, also with `$third-party`) and the exceptions to them (`@@||…^`). Others are passed over: those for a part of an address, for one kind of file, for one site, and those that hide elements.
+- **The page's own site is not kept out by a list,** which is about what a page has from others. A host named by itself is, unless it is the page's own, or above it: that is an `invalid_request`.
+- **Nothing in the page gets around it.** The page's only way out is webb's own proxy, which does not connect to such a host: not for a script or a frame, nor for a worker or a WebSocket.
+- **What was kept out is said.** `blocked` in the answer lists the hosts that the page asked for, up to 100. An address that leads to one is a failure that names the option.
+- **It is for Chromium.** A plain request asks for the page alone.
+- **For a [monitor](monitoring.md)** it is another way to ask for the page, as another proxy is: when it is set or taken away, the page is read as if for the first time.
+
+It is off unless somebody asks for it. In December 2026, 118 public pages were read without `trackers`, with it, and again without. 76 of them asked for a host in it, and took a tenth less time with it. None lost anything of its content: what differed was a clock, a choice made at random, and on two pages the notice about cookies, which came with a tag manager or in its place. So it spares something and not much, since most of a page's work is that of the site's own scripts, which also write its text. And no list can promise that a site will not bring a part of its text by one of these hosts one day.
+
+What comparable tools do, by their documentation in December 2026: Firecrawl's `blockAds` keeps out advertisements and cookie popups, and is on. Crawl4AI's `avoid_ads` keeps out some well-known hosts, and Lightpanda reads lists for advertisement blockers that its user names; both are off. The best-known lists are not in webb: they are long, need somebody who keeps them, and have licenses of their own ([EasyList](https://easylist.to/pages/licence.html) GPL 3 or CC BY-SA 3).
+
 ### When a page is ready
 
 A page is ready when its document is complete, its requests have been quiet for 500 ms and its scripts are at rest, for at most 10 seconds. Scripts that came last can be at work for seconds without a request, while they build the page.

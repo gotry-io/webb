@@ -161,7 +161,7 @@ func TestAProxyThatFails(t *testing.T) {
 		t.Errorf("a proxy whose name leads nowhere: %v", err)
 	}
 
-	g, err := c.ways["shut"].Gate(t.Context(), netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("127.0.0.1"), nil)
+	g, err := c.ways["shut"].Gate(t.Context(), netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("127.0.0.1"), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

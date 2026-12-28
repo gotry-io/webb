@@ -53,6 +53,8 @@ type Document struct {
 
 	ConsentBanner string `json:"consent_banner,omitempty"` // that was left out, as a selector
 
+	Blocked []string `json:"blocked,omitempty"` // hosts that it asked for in Chromium and was kept from
+
 	Session  string           `json:"session,omitempty"` // that it was read with
 	Warnings failure.Warnings `json:"warnings,omitzero"`
 }
@@ -146,7 +148,8 @@ type Rendering struct {
 	// name, so that it was a stranger there, and those that let no stranger in.
 	Unnamed, Denied []string
 
-	Banner string // the consent banner that is left out of it, as a selector
+	Banner  string   // the consent banner that is left out of it, as a selector
+	Blocked []string // the hosts that it asked for and was kept from
 
 	// Unfinished are the actions that ended at their number where the page went on, each
 	// with what that means.
@@ -295,6 +298,9 @@ func (r *Reader) read(all context.Context, u *url.URL, o Options) (page *Page, e
 	if err != nil {
 		return nil, err
 	}
+	if _, err := client.Out(o.Block, u); err != nil {
+		return nil, err
+	}
 	if o.visit, err = r.visits(all, u, o); err != nil {
 		return nil, err
 	}
@@ -427,6 +433,7 @@ func (r *Reader) fuller(ctx context.Context, shows *showing, page *Page, plain h
 		shown.Sent = page.sent(plain)
 	}
 	if useful && plain.over(seen) {
+		page.Blocked = shown.Blocked
 		return page, nil
 	}
 	return shown, nil
@@ -549,7 +556,7 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 	}
 	h := held{Scripts: c.Scripts && kind == "", Shell: c.Shell, Frames: c.Unfinished && kind == "", Letters: c.Letters, Traits: c.Traits}
 	page := &Page{Anchors: c.Anchors, Original: resp.Body, Whole: c.Whole, Document: Document{
-		FinalURL: resp.URL, Status: resp.Status, ContentType: resp.Type, Metadata: c.Metadata, PageCount: pages, ConsentBanner: shown.Banner, Warnings: warnings,
+		FinalURL: resp.URL, Status: resp.Status, ContentType: resp.Type, Metadata: c.Metadata, PageCount: pages, ConsentBanner: shown.Banner, Blocked: shown.Blocked, Warnings: warnings,
 	}}
 	if c.Empty && (o.wants(Markdown) || o.wants(HTML) || o.wants(Links)) {
 		what := "the page holds no content"

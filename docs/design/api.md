@@ -143,6 +143,7 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
 | `mobile` | `false` | In Chromium, show the page as a phone does |
 | `viewport` | | The size of Chromium's window, as in `{"width": 1280, "height": 800}` |
 | `full_page` | `false` | Take the [screenshot](screenshots.md#taking-one) of the whole page, up to 20,000 pixels high, and not of the window |
+| `block` | | In Chromium, keep these [hosts](reading.md#keeping-hosts-out) out of the page, each with those below it, or those of a list: `"trackers"`, which webb brings, or one that the server's environment names |
 | `consent_banners` | `false` | Read the page with its [consent banner](consent.md), which is left out of it otherwise |
 | `addresses` | `"all"` | Which [addresses the Markdown has](reading.md#addresses-in-the-markdown): `"all"`, `"links"` for those of links and none of images, or `"none"`. What links and images say stays |
 | `inline_images` | `false` | Keep in the Markdown the images whose data the page itself holds |
@@ -171,6 +172,7 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
 | `entries` | The list asked for, in the page's order, each entry with its fields |
 | `model` | What a language model made of the page: its `name`, the `answer` to `ask`, the `summary`, `cut` when it was given the beginning of the page only, and the `input_tokens` and `output_tokens` it used |
 | `consent_banner` | The [consent banner](consent.md) that was left out, as a CSS selector |
+| `blocked` | The hosts that the page asked for and `block` [kept out](reading.md#keeping-hosts-out), in alphabetical order |
 | `warnings` | [What a reader should know](reading.md#warnings), such as that a part may be missing: each with a `code` for programs and a `message` for people |
 
 ## Listing a site's addresses

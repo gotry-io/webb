@@ -30,6 +30,7 @@ type Gate struct {
 	client  *Client
 	browser netip.Addr
 	bars    func(host *url.URL) error
+	out     func(host string) bool
 	plain   *httputil.ReverseProxy
 	server  *http.Server
 	ctx     context.Context
@@ -40,6 +41,7 @@ type Gate struct {
 	barred  []string         // those among them that the page was not to ask, with their schemes
 	bare    []stranger       // by the number in their made-up name
 	denied  []string         // hosts asked without cookies that then answered 401 or 403
+	kept    []string         // the hosts that the user had kept out, as far as the page asked for them
 }
 
 // A stranger is a host that is asked without cookies.
@@ -55,18 +57,22 @@ const bareName = ".webb.invalid"
 // its own there, whose scripts neither see nor set the cookies of the host's domain.
 const apart = "sandbox allow-scripts allow-forms"
 
+// mostKept is how many of the hosts that were kept out are told.
+const mostKept = 100
+
 // asBare marks a request that came under such a name, and whether its answer matters.
 type asBare struct{}
 
 // Gate opens a gate at an address of this machine that the browser, at its own, can
 // reach. It is open until it is closed or ctx ends. bars says which hosts the page is not
-// to ask, beside those that no request may go to, and why; it is nil when there are none.
-func (c *Client) Gate(ctx context.Context, here, browser netip.Addr, bars func(host *url.URL) error) (*Gate, error) {
+// to ask, beside those that no request may go to, and why; it is nil when there are none. out
+// says which its user keeps it from (Out).
+func (c *Client) Gate(ctx context.Context, here, browser netip.Addr, bars func(host *url.URL) error, out func(host string) bool) (*Gate, error) {
 	l, err := net.Listen("tcp", netip.AddrPortFrom(here, 0).String())
 	if err != nil {
 		return nil, fmt.Errorf("opening the browser's way out: %w", err)
 	}
-	g := &Gate{Address: "http://" + l.Addr().String(), client: c, browser: browser.Unmap(), bars: bars, refused: map[string]error{}}
+	g := &Gate{Address: "http://" + l.Addr().String(), client: c, browser: browser.Unmap(), bars: bars, out: out, refused: map[string]error{}}
 	g.ctx, g.cancel = context.WithCancel(ctx)
 	g.plain = &httputil.ReverseProxy{
 		Rewrite:   func(r *httputil.ProxyRequest) { r.Out.Host = r.In.Host },
@@ -165,6 +171,26 @@ func (g *Gate) Denied() []string {
 	return slices.Clone(g.denied)
 }
 
+// Out are the hosts that the page asked for and its user has kept out, in alphabetical order.
+func (g *Gate) Out() []string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return slices.Sorted(slices.Values(g.kept))
+}
+
+// keeps refuses a host that the page's user keeps out.
+func (g *Gate) keeps(host string) error {
+	if g.out == nil || !g.out(host) {
+		return nil
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if len(g.kept) < mostKept && !slices.Contains(g.kept, host) {
+		g.kept = append(g.kept, host)
+	}
+	return failure.New(failure.InvalidRequest, "the option block keeps %s out of the page", host)
+}
+
 // note keeps a host's name once.
 func (g *Gate) note(in *[]string, u *url.URL) {
 	g.mu.Lock()
@@ -201,6 +227,9 @@ func (g *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	r, bare := g.real(r)
 	to, err := address.Parse(r.URL.String())
+	if err == nil {
+		err = g.keeps(to.Hostname())
+	}
 	switch {
 	case err != nil:
 	case bare:
@@ -218,6 +247,9 @@ func (g *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // tunnel connects the browser to addr: every https request and every WebSocket.
 func (g *Gate) tunnel(w http.ResponseWriter, addr string) {
 	host, port, err := net.SplitHostPort(addr)
+	if err == nil {
+		err = g.keeps(host)
+	}
 	if err == nil {
 		// The page's WebSockets come this way too, those by http as well.
 		schemes := []string{"https", "http"}

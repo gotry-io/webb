@@ -308,6 +308,26 @@ webb monitor add lamp-home https://example.com/lamp --fields 'price=.price'
 
 [What goes through a proxy](../design/reading.md#proxies).
 
+## A page without its trackers
+
+Some pages take long because of what they load beside their text: measuring, advertisements, a chat. `--block` keeps that out when a page is read in Chromium:
+
+```bash
+webb scrape https://example.com/pricing --block trackers
+webb scrape https://example.com/pricing --block trackers,widgets.example.net
+```
+
+`trackers` is webb's own short list, and a host stands for itself and those below it. For a longer list, name the file of one that is made for advertisement blockers, or a hosts file, and give its name:
+
+```bash
+export WEBB_BLOCK_ADS=/etc/webb/ads.txt
+webb scrape https://example.com/news --block ads
+```
+
+With `--json`, `blocked` says which hosts the page had asked for. When something is missing from a page, look there first.
+
+[What is kept out and what is not](../design/reading.md#keeping-hosts-out).
+
 ## When a site refuses
 
 ```text

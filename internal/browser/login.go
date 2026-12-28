@@ -48,7 +48,7 @@ func (b *Browser) login(ctx context.Context, pages []*url.URL, wait func(context
 		defer mu.Unlock()
 		asked[session.Host(to)] = to
 		return nil
-	})
+	}, nil)
 	if err != nil {
 		return nil, failure.New(failure.Browser, "%w", err)
 	}

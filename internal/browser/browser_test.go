@@ -673,6 +673,36 @@ func TestAPageThatNamesAProxy(t *testing.T) {
 	}
 }
 
+// A host that is kept out of a page is asked by nothing in it: no script, frame, worker or
+// WebSocket.
+func TestAHostThatIsKeptOut(t *testing.T) {
+	t.Parallel()
+	b, asked := proxied(t, installed(t), `<p>Pro costs $20.</p><script src="http://ads.example/a.js"></script><iframe src="http://eu.ads.example/"></iframe>
+		<script>
+			new WebSocket("ws://live.ads.example/");
+			new Worker(URL.createObjectURL(new Blob(["fetch('http://count.ads.example/')"])));
+			fetch("http://www.google-analytics.com/collect").catch(() => {});
+		</script>`, public)
+	o := scrape.Defaults()
+	o.Block = []string{"ads.example", "trackers"}
+	got, err := b.Show(t.Context(), view(t, "http://example.net/", o))
+	if err != nil || !strings.Contains(string(got.Body), "Pro costs $20.") {
+		t.Fatalf("%v, %v", got, err)
+	}
+	if hosts := asked(); len(hosts) == 0 || slices.ContainsFunc(hosts, func(h string) bool { return h != "CONNECT example.net:80" }) {
+		t.Errorf("asked for %v", hosts)
+	}
+	for _, host := range []string{"ads.example", "eu.ads.example", "live.ads.example", "www.google-analytics.com"} {
+		if !slices.Contains(got.Blocked, host) {
+			t.Errorf("%s is not among those kept out, %v", host, got.Blocked)
+		}
+	}
+	o.Block = nil
+	if _, err := b.Show(t.Context(), view(t, "http://example.net/", o)); err != nil || !slices.Contains(asked(), "CONNECT ads.example:80") {
+		t.Errorf("without the option, asked for %v, %v", asked(), err)
+	}
+}
+
 // An address is read as it was given. Chrome would rather have public sites speak https,
 // which it asks for first, and warns of those that do not in place of their page.
 func TestASiteThatOnlySpeaksHTTP(t *testing.T) {

@@ -444,7 +444,11 @@ func (b *Browser) show(ctx context.Context, v scrape.View) (out *scrape.Renderin
 	if err != nil {
 		return nil, true, err
 	}
-	gate, err := client.Gate(ctx, here, there, bars(v.Session, v.URL))
+	kept, err := client.Out(v.Options.Block, v.URL)
+	if err != nil {
+		return nil, true, err
+	}
+	gate, err := client.Gate(ctx, here, there, bars(v.Session, v.URL), kept)
 	if err != nil {
 		return nil, true, failure.New(failure.Browser, "%w", err)
 	}
@@ -482,7 +486,7 @@ func (b *Browser) show(ctx context.Context, v scrape.View) (out *scrape.Renderin
 		leave(tab, v.Session, given)
 	}
 	if err == nil {
-		out.Unnamed, out.Denied = p.wanted(), gate.Denied()
+		out.Unnamed, out.Denied, out.Blocked = p.wanted(), gate.Denied(), gate.Out()
 		return out, true, nil
 	}
 	if unnamed := p.wanted(); failure.Of(err) != nil && len(unnamed) > 0 {

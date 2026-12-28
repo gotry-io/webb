@@ -154,7 +154,11 @@ func (c *call) reach() func(g *address.Guard, pages int) (*tools, error) {
 		if err != nil {
 			return nil, err
 		}
-		o := fetch.Options{Version: release(), Guard: g, Proxies: named}
+		lists, err := fetch.ListsFrom(c.environ)
+		if err != nil {
+			return nil, err
+		}
+		o := fetch.Options{Version: release(), Guard: g, Proxies: named, Lists: lists}
 		switch text := cmp.Or(*proxy, c.env("WEBB_PROXY")); {
 		case text == "":
 		case fetch.IsProxyName(text):
@@ -345,7 +349,7 @@ func actions(given []string) ([]scrape.Action, error) {
 // page adds the options of a page, and returns what makes them of what was parsed, with
 // what more adds to them.
 func (c *call) page(more ...func(*scrape.Options) error) func() (scrape.Options, error) {
-	var formats, languages list
+	var formats, languages, block list
 	var headers, acts secret
 	var product bool
 	var fields repeated
@@ -377,6 +381,7 @@ func (c *call) page(more ...func(*scrape.Options) error) func() (scrape.Options,
 	f.DurationVar(&o.Wait, "wait", 0, "wait this `time` once the page is ready")
 	f.BoolVar(&o.Mobile, "mobile", false, "show the page as a phone does")
 	f.Var(window{&o.Viewport}, "viewport", "the `size` of the browser's window, such as 1280x800")
+	f.Var(&block, "block", "keep this `host`, with those below it, out of the page, or those of a list: trackers, or one whose file WEBB_BLOCK_<NAME> holds; several with commas")
 	f.BoolVar(&o.FullPage, "full-page", false, "take the screenshot of the whole page, not of the window")
 	end()
 	end = c.section(ofRequest)
@@ -392,7 +397,7 @@ func (c *call) page(more ...func(*scrape.Options) error) func() (scrape.Options,
 		if len(formats) > 0 {
 			o.Formats = formats
 		}
-		o.Languages = languages
+		o.Languages, o.Block = languages, block
 		for _, h := range headers {
 			name, value, ok := strings.Cut(h, ":")
 			if !ok {

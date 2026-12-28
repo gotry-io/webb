@@ -69,6 +69,7 @@ const (
 	maxWait        = time.Minute
 	maxSelectors   = 100
 	maxBody        = 64 << 10
+	maxBlock       = 100
 )
 
 // A Viewport is the size of the browser's window, in CSS pixels.
@@ -93,6 +94,7 @@ type Options struct {
 	Mobile       bool              `json:"mobile"`
 	Viewport     *Viewport         `json:"viewport"`
 	FullPage     bool              `json:"full_page"`
+	Block        []string          `json:"block,omitzero"` // the hosts that the page is kept from in Chromium, and lists of them
 	Addresses    string            `json:"addresses"`
 	InlineImages bool              `json:"inline_images"`
 	Banners      bool              `json:"consent_banners"` // they belong to the page
@@ -140,6 +142,7 @@ func Defaults() Options {
 func (o Options) Asking() Options {
 	a := Defaults()
 	a.Browser, a.Actions, a.WaitFor, a.Wait, a.Mobile, a.Viewport = o.Browser, o.Actions, o.WaitFor, o.Wait, o.Mobile, o.Viewport
+	a.Block = o.Block
 	a.Method, a.Body = o.Method, o.Body
 	a.Headers, a.Session, a.Proxy, a.Languages, a.Insecure = o.Headers, o.Session, o.Proxy, o.Languages, o.Insecure
 	if o.wants(Screenshot) {
@@ -264,6 +267,14 @@ func (o *Options) Compile() error {
 	}
 	if o.Proxy != "" && !fetch.IsProxyName(o.Proxy) {
 		return invalid("proxy: this takes the name of one, in small letters, digits and _, and no address")
+	}
+	if len(o.Block) > maxBlock {
+		return invalid("block: at most %d hosts and lists", maxBlock)
+	}
+	for _, name := range o.Block {
+		if !fetch.IsListName(name) && !fetch.IsHostName(strings.ToLower(name)) {
+			return invalid("block: %q is neither a host, such as ads.example.com, nor the name of a list, such as trackers", name)
+		}
 	}
 	if o.Session != "" && o.Insecure {
 		return invalid("session: this does not work with insecure, which would send the login to whoever answers")

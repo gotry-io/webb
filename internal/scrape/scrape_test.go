@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,17 +26,18 @@ import (
 
 // A stub is a browser that shows one page, or fails.
 type stub struct {
-	page  string
-	err   error
-	busy  time.Duration // how long it shows other pages first
-	slow  time.Duration // how long it takes for one
-	short []string      // what it says was left undone
-	adds  string        // what its scripts write behind the address
-	asks  chan struct{} // receives from a page that waits for a place
-	ahead bool          // whether a tab was opened before the page was asked for
-	turns int
-	shown int
-	open  int
+	page    string
+	err     error
+	busy    time.Duration // how long it shows other pages first
+	slow    time.Duration // how long it takes for one
+	short   []string      // what it says was left undone
+	adds    string        // what its scripts write behind the address
+	blocked []string      // the hosts that the page was kept from
+	asks    chan struct{} // receives from a page that waits for a place
+	ahead   bool          // whether a tab was opened before the page was asked for
+	turns   int
+	shown   int
+	open    int
 }
 
 func (s *stub) Turn(ctx context.Context) (func(), error) {
@@ -77,7 +79,7 @@ func (s *stub) Show(ctx context.Context, v View) (*Rendering, error) {
 	if s.err != nil {
 		return nil, s.err
 	}
-	out := &Rendering{Response: fetch.Response{URL: v.URL.String() + s.adds, Status: 200, Type: "text/html; charset=utf-8", Body: []byte(s.page)}, Unfinished: s.short}
+	out := &Rendering{Response: fetch.Response{URL: v.URL.String() + s.adds, Status: 200, Type: "text/html; charset=utf-8", Body: []byte(s.page)}, Unfinished: s.short, Blocked: s.blocked}
 	if v.Image {
 		out.Picture = &Picture{PNG: []byte("png"), Lacks: []string{"the screenshot is cut"}}
 	}
@@ -796,6 +798,25 @@ func TestAVariantThatNobodyAskedFor(t *testing.T) {
 	}
 }
 
+// What a page was kept from is said, and a list that there is none of is no missing browser.
+func TestHostsThatAPageIsKeptFrom(t *testing.T) {
+	s := origin(t)
+	b := &stub{page: part, blocked: []string{"ads.example"}}
+	page, err := read(t, b, s.URL+"/part", func(o *Options) { o.Block = []string{"trackers", "ads.example"} })
+	if err != nil || !slices.Equal(page.Blocked, []string{"ads.example"}) {
+		t.Errorf("%+v, %v", page, err)
+	}
+	b.page = "<p>Little.</p>"
+	if page, err = read(t, b, s.URL+"/part", func(o *Options) { o.Block = []string{"ads.example"} }); err != nil || !strings.Contains(page.Text(), "What a plan costs.") || len(page.Blocked) != 1 {
+		t.Errorf("where the plain reading holds more: %+v, %v", page, err)
+	}
+	for _, at := range []string{"/part", "/page"} {
+		if _, err := read(t, b, s.URL+at, func(o *Options) { o.Block = []string{"easy"} }); !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), "there is no list easy") {
+			t.Errorf("%s: %v", at, err)
+		}
+	}
+}
+
 func TestWithoutABrowser(t *testing.T) {
 	s := origin(t)
 	page, err := read(t, nil, s.URL+"/half", nil)
@@ -1013,12 +1034,12 @@ func options(text string) (Options, error) {
 func TestOptions(t *testing.T) {
 	o, err := options(`{"formats": ["markdown", "screenshot"], "full_page": true, "viewport": {"width": 800, "height": 600}, "content": "all",
 		"include": ["main"], "exclude": [".ad"], "include_lines": ["a"], "exclude_lines": ["/b/i"], "wait_for": "#content", "wait": "1.5s", "mobile": true, "headers": {"X-A": "1"}, "timeout": "30s",
-		"languages": ["de"], "insecure": true, "inline_images": true, "addresses": "all", "pdf_pages": "3-7", "browser": "always"}`)
+		"languages": ["de"], "insecure": true, "inline_images": true, "addresses": "all", "pdf_pages": "3-7", "browser": "always", "block": ["trackers", "Ads.example.com"]}`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Join(o.Formats, " ") != "markdown screenshot" || !o.FullPage || o.Viewport.Width != 800 || o.Content != All || o.IncludeLines[0] != "a" || o.ExcludeLines[0] != "/b/i" || o.WaitFor != "#content" || o.Wait != 1500*time.Millisecond ||
-		!o.Mobile || o.Headers["X-A"] != "1" || o.Timeout != 30*time.Second || o.Languages[0] != "de" || !o.Insecure || !o.InlineImages || o.PDFPages != "3-7" || o.Browser != Always {
+		!o.Mobile || o.Headers["X-A"] != "1" || o.Timeout != 30*time.Second || o.Languages[0] != "de" || !o.Insecure || !o.InlineImages || o.PDFPages != "3-7" || o.Browser != Always || len(o.Block) != 2 {
 		t.Errorf("%+v", o)
 	}
 	if o, err := options(`{}`); err != nil || o.Formats[0] != Markdown || o.Content != Main || o.Addresses != AllAddresses || o.Timeout != time.Minute || o.Browser != Auto {
@@ -1080,6 +1101,10 @@ func TestOptions(t *testing.T) {
 		`{"pdf_pages": "-1"}`:                                         "pdf_pages",
 		`{"browser": "sometimes"}`:                                    "browser",
 		`{"browser": "never", "mobile": true}`:                        "browser",
+		`{"block": ["https://ads.example.com/"]}`:                     `block: "https://ads.example.com/" is neither a host`,
+		`{"block": ["*.example.com"]}`:                                "block",
+		`{"block": ["10.0.0.1"]}`:                                     "block",
+		`{"block": ["a"` + strings.Repeat(`,"a"`, 100) + `]}`:         "block: at most 100",
 
 		`{"method": "PUT", "body": "secret-value"}`:                "method: \"PUT\" is not GET or POST",
 		`{"method": "GET", "body": "secret-value"}`:                "body",

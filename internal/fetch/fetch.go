@@ -83,6 +83,7 @@ type Options struct {
 	Guard   *address.Guard
 	Proxy   *url.URL      // the way out, nil for none
 	Proxies Proxies       // others, which requests name (By)
+	Lists   Lists         // of hosts that a page can be kept from (Out)
 	Spacing time.Duration // DefaultSpacing when 0
 	Clock   clock.Clock   // the system's when nil
 }
@@ -96,6 +97,7 @@ type Client struct {
 	way      string // what the proxy is called
 	proxies  Proxies
 	ways     map[string]*Client // by the names of their proxies
+	lists    Lists
 	clock    clock.Clock
 	turns    *turns
 	most     time.Duration // for a request whose caller names no time
@@ -123,13 +125,14 @@ func New(o Options) *Client {
 		way:     "the proxy",
 		proxies: o.Proxies,
 		ways:    map[string]*Client{},
+		lists:   o.Lists,
 		clock:   o.Clock,
 		turns:   &turns{clock: o.Clock, spacing: o.Spacing, hosts: map[string]*turn{}},
 		most:    MaxTime,
 	}
 	c.strict, c.insecure = c.transport(false), c.transport(true)
 	for name, at := range o.Proxies {
-		by := &Client{product: c.product, agent: c.agent, guard: c.guard, proxy: at, way: "the proxy " + name, proxies: c.proxies, ways: c.ways, clock: c.clock, turns: c.turns, most: c.most}
+		by := &Client{product: c.product, agent: c.agent, guard: c.guard, proxy: at, way: "the proxy " + name, proxies: c.proxies, ways: c.ways, lists: c.lists, clock: c.clock, turns: c.turns, most: c.most}
 		by.strict, by.insecure = by.transport(false), by.transport(true)
 		c.ways[name] = by
 	}

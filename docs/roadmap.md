@@ -69,6 +69,7 @@ Done when a new user has a page's Markdown a minute after finding the project, a
 - [x] [Consent banners](design/consent.md) left out of texts and pictures, and not answered
 - [x] Markdown [without the addresses](design/reading.md#addresses-in-the-markdown) of links or of images
 - [x] Requests with [a method and a body](design/reading.md#forms-and-search-apis)
+- [x] [Hosts kept out](design/reading.md#keeping-hosts-out) of a page: trackers, advertisements, and what else its reader does not need
 
 ## M5 Language models
 
