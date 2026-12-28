@@ -342,12 +342,19 @@ func TestAModelThatIsSlow(t *testing.T) {
 func TestAFewAtATime(t *testing.T) {
 	var mu sync.Mutex
 	now, most := 0, 0
+	full := make(chan struct{}) // closed once as many are asked as may be
 	s := serve(t, func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
-		now++
+		if now++; now == maxAtOnce && most < maxAtOnce {
+			close(full)
+		}
 		most = max(most, now)
 		mu.Unlock()
-		<-time.After(20 * time.Millisecond)
+		select {
+		case <-full:
+		case <-time.After(20 * time.Second):
+		}
+		time.Sleep(20 * time.Millisecond) // for one too many
 		mu.Lock()
 		now--
 		mu.Unlock()
