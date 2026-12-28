@@ -596,6 +596,57 @@ func TestReadingAgainKeepsToTheSchedule(t *testing.T) {
 	}
 }
 
+// Pages fail one after the other, as each takes its time. None is forgotten because another one
+// is read again before it.
+func TestPagesThatFailOneAfterTheOther(t *testing.T) {
+	b := newBench(t, map[string]string{"/a": "one", "/b": "one", "/c": "one"})
+	b.put("m", `{"urls": ["@/a", "@/b", "@/c"], "schedule": "every 24h"}`)
+	b.comes("m")
+	b.show(map[string]string{"/a": "500", "/b": "500"})
+	b.once("m")
+	due := b.monitor("m").All
+	p, err := b.store.WatchedPage(t.Context(), "m", b.site+"/b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Due = p.Due.Add(3 * time.Minute)
+	if err := b.store.Watch(t.Context(), "m", p); err != nil {
+		t.Fatal(err)
+	}
+	b.show(map[string]string{"/a": "two", "/b": "two"})
+	b.want("the first one", b.asks("m"), "5m0s /a")
+	b.want("the second one", b.asks("m"), "3m0s /b")
+	b.want("both are well", b.found("m"), "changed /a, changed /b")
+	if m := b.monitor("m"); m.Due.Sub(due).Abs() > time.Minute || !m.All.IsZero() {
+		t.Errorf("then all are due %s, not %s", m.Due, due)
+	}
+}
+
+func TestWhenPagesAreReadAgain(t *testing.T) {
+	for _, c := range []struct {
+		retries []time.Duration
+		at      time.Duration
+	}{
+		{nil, 0},
+		{[]time.Duration{5 * time.Minute}, 5 * time.Minute},
+		{[]time.Duration{340 * time.Second, 5 * time.Minute, 361 * time.Second}, 340 * time.Second}, // those of one minute
+		{[]time.Duration{time.Hour, 5 * time.Minute}, 5 * time.Minute},
+		{[]time.Duration{24 * time.Hour}, 0}, // with all
+		{[]time.Duration{24*time.Hour - 30*time.Second, 24 * time.Hour}, 24*time.Hour - 30*time.Second},
+	} {
+		ch, want := &check{}, time.Time{}
+		for _, r := range c.retries {
+			ch.retries = append(ch.retries, start.Add(r))
+		}
+		if c.at > 0 {
+			want = start.Add(c.at)
+		}
+		if at := ch.retry(start.Add(24 * time.Hour)); !at.Equal(want) {
+			t.Errorf("%v: at %s, not %s", c.retries, at, want)
+		}
+	}
+}
+
 func TestReadingASiteAgain(t *testing.T) {
 	b := newBench(t, map[string]string{"/": `<p>Start</p><a href="/a">a</a>`, "/a": "one"})
 	b.put("m", `{"site": "@/", "schedule": "every 24h"}`)

@@ -388,7 +388,7 @@ A connection that breaks says little of a page, and a page that is read once a d
 - Chromium did not load the page (`browser`).
 
 - **Only what comes sooner than the schedule** is added: a page that is read every 30 minutes is read again once, and one that is read every 5 minutes not at all. [Hours](#hours) hold for it too.
-- **Only the pages that failed are read,** and a site from its start page when that one could not be read. The others wait for their time.
+- **Only the pages that failed are read,** and a site from its start page when that one could not be read. The others wait for their time. Pages that failed within a minute are read together, 5 minutes after the last of them.
 - **Nobody is told sooner.** Of the three failures in a row that are told, each is at a time of the schedule. A site that is down for an afternoon is no news to somebody who has it read once a day. Once a failure was told, the page is read at the times of the schedule only.
 
 Compared in December 2026, from their documentation: Uptime Kuma has a number of retries, at an interval of their own, before it says that a service is down. That of changedetection.io and of Firecrawl's monitors names no reading before the next check.

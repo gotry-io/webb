@@ -56,10 +56,10 @@ type check struct {
 	between bool // it comes before its time, for what could not be read
 	counts  map[store.PageState]int
 
-	pages   int       // that were read, or failed
-	left    int       // that the limit left out
-	soonest time.Time // when the first of its pages may be read again
-	retry   time.Time // when the first of those that failed is to be read before its time, zero for none
+	pages   int         // that were read, or failed
+	left    int         // that the limit left out
+	soonest time.Time   // when the first of its pages may be read again
+	retries []time.Time // when those that failed are to be read before their time
 	start   *site.Result
 	begun   bool // the site's start page, which was not there, is there now
 
@@ -151,6 +151,9 @@ func (c *check) ready(pages []site.Target) ([]site.Target, error) {
 		}
 		if !reads[p.Key] {
 			c.await(p.Due)
+			if c.between && !p.Due.IsZero() {
+				c.retries = append(c.retries, p.Due) // one that failed a little later, or waits for longer
+			}
 		}
 	})
 	return slices.DeleteFunc(pages, func(t site.Target) bool { return !reads[t.URL] }), err
@@ -632,9 +635,7 @@ func (c *check) failed(p *store.Watched, err error) error {
 			p.Due = c.def.next(c.monitor.Name, now, p.Failures, why)
 		} else if p.Due = c.sooner(p.Tries, why); !p.Due.IsZero() {
 			p.Tries++
-			if c.retry.IsZero() || p.Due.Before(c.retry) {
-				c.retry = p.Due
-			}
+			c.retries = append(c.retries, p.Due)
 		}
 	}
 	c.counts[p.State]++
@@ -656,6 +657,19 @@ func (c *check) sooner(tries int, why *failure.Error) time.Time {
 	at := now.Add(pauses[tries])
 	if !at.Before(all) || !c.def.times.Open(at) {
 		return time.Time{}
+	}
+	return at
+}
+
+// retry is when the first of those that failed are read again before all are, or the zero time
+// for never. Pages fail one after the other, and those of one minute are read together, none
+// before its time.
+func (c *check) retry(all time.Time) (at time.Time) {
+	slices.SortFunc(c.retries, time.Time.Compare)
+	for _, r := range c.retries {
+		if r.Before(all) && r.Sub(c.retries[0]) <= time.Minute {
+			at = r
+		}
 	}
 	return at
 }
@@ -715,12 +729,14 @@ func (c *check) end(why *failure.Error) error {
 		m.Due = m.All // which came while this one ran, and is still to be made
 	}
 	if why != nil && m.Failures < patience && why.RetryAt.IsZero() {
-		if c.retry = c.sooner(m.Tries, why); !c.retry.IsZero() {
+		if at := c.sooner(m.Tries, why); !at.IsZero() {
 			m.Tries++
+			c.retries = append(c.retries, at)
 		}
 	}
-	if m.All = (time.Time{}); !c.retry.IsZero() && c.retry.Before(m.Due) {
-		m.All, m.Due = m.Due, c.retry
+	m.All = time.Time{}
+	if retry := c.retry(m.Due); !retry.IsZero() {
+		m.All, m.Due = m.Due, retry
 	}
 	if err := c.store.EndCheck(c.ctx, m, came, changes...); err != nil {
 		return err
