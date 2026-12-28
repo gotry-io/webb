@@ -396,6 +396,7 @@ func (c *call) page(more ...func(*scrape.Options) error) func() (scrape.Options,
 	end()
 	end = c.section(ofBrowser)
 	f.StringVar((*string)(&o.Browser), "browser", string(o.Browser), "use the browser `when` a page needs it (auto), always or never")
+	f.StringVar((*string)(&o.Identity), "identity", string(o.Identity), "ask under this `name`: webb, the browser's own (browser), or that one when webb is refused (auto)")
 	f.Var(&acts, "actions", "do something first, `name=value`: click=.more, press=Enter, scroll=10, or the API's JSON; may be repeated, and @file gives one a line")
 	f.StringVar(&o.WaitFor, "wait-for", "", "wait for an element that matches this `selector`")
 	f.DurationVar(&o.Wait, "wait", 0, "wait this `time` once the page is ready")

@@ -1736,6 +1736,12 @@
             "default": "auto",
             "description": "Whether to read [in Chromium](https://github.com/gotry-io/webb/blob/main/docs/design/reading.md#two-ways-to-read): as the page needs it, `\"always\"` or `\"never\"`"
           },
+          "identity": {
+            "type": "string",
+            "enum": ["webb", "browser", "auto"],
+            "default": "webb",
+            "description": "Under which name to ask: webb's, [the browser's own](https://github.com/gotry-io/webb/blob/main/docs/design/refusals.md#the-browsers-own-name), or with `\"auto\"` that one when webb is refused"
+          },
           "actions": {
             "type": "array",
             "items": {"$ref": "#/components/schemas/Action"},
@@ -2069,6 +2075,7 @@
           },
           "model": {"$ref": "#/components/schemas/Answered", "description": "What a language model made of the page. It may be wrong, and nothing else in the answer is its"},
           "ways": {"type": "array", "items": {"$ref": "#/components/schemas/Way"}, "description": "Of a list in `proxy`, [those that were tried](https://github.com/gotry-io/webb/blob/main/docs/design/refusals.md#several-ways-out). By the last the page was read"},
+          "identity": {"type": "string", "description": "`browser` when the page was read under [the browser's own name](https://github.com/gotry-io/webb/blob/main/docs/design/refusals.md#the-browsers-own-name)"},
           "consent_banner": {"type": "string", "description": "The [consent banner](https://github.com/gotry-io/webb/blob/main/docs/design/consent.md) that was left out, as a CSS selector", "examples": ["#onetrust-consent-sdk"]},
           "blocked": {"type": "array", "items": {"type": "string"}, "maxItems": 100, "description": "The hosts that the page asked for and `block` [kept out](https://github.com/gotry-io/webb/blob/main/docs/design/reading.md#keeping-hosts-out), in alphabetical order", "examples": [["www.googletagmanager.com"]]},
           "warnings": {"$ref": "#/components/schemas/Warnings"}

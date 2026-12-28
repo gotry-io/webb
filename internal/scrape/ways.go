@@ -134,8 +134,8 @@ func (t *try) waited() time.Duration {
 func (r *Reader) byWays(ctx context.Context, u *url.URL, o Options) (page *Page, err error) {
 	left := o.Timeout
 	tried, err := r.client.Through(ctx, u.Hostname(), o.Proxy, func(name string, others int) (err error) {
-		if o.way = name; len(o.Proxy) < 2 {
-			page, err = r.read(ctx, u, o)
+		if o.way = name; len(o.Proxy) < 2 && o.Identity != AsEither {
+			page, err = r.named(ctx, u, o)
 			return err
 		}
 		if o.Timeout = left; left < minTimeout {
@@ -150,7 +150,7 @@ func (r *Reader) byWays(ctx context.Context, u *url.URL, o Options) (page *Page,
 		o.try.begin()
 		defer o.try.answers()
 		began := o.try.since
-		page, err = r.read(by, u, o)
+		page, err = r.named(by, u, o)
 		left -= r.client.Clock().Now().Sub(began) - o.try.waited()
 		if err != nil && errors.Is(context.Cause(by), errSilent) {
 			return failure.New(failure.Timeout, "%s began no answer in its share of the time", u.Hostname())
@@ -162,4 +162,40 @@ func (r *Reader) byWays(ctx context.Context, u *url.URL, o Options) (page *Page,
 	}
 	page.Ways = tried
 	return page, nil
+}
+
+// named reads a page by one way out, under the name that its options say or, for either, under
+// the next when a site refuses the first.
+func (r *Reader) named(ctx context.Context, u *url.URL, o Options) (page *Page, err error) {
+	names := []string{string(o.Identity)}
+	if o.Identity == AsEither {
+		if names = []string{string(AsWebb), string(AsBrowser)}; r.browser == nil {
+			names = names[:1]
+		}
+	}
+	now, of := r.client.Clock().Now, u.Hostname()+" "+o.way
+	order, left, began := r.names.First(of, names, now()), o.Timeout, now()
+	for i, name := range order {
+		if i > 0 {
+			if o.Timeout = left - (now().Sub(began) - o.try.waited()); o.Timeout < minTimeout {
+				failure.Of(err).Add("; no time was left to ask under the name of %s", name)
+				break
+			}
+		}
+		before := failure.Of(err)
+		o.own = Identity(name) == AsBrowser
+		page, err = r.read(ctx, u, o)
+		refused := failure.Is(err, failure.Refused, failure.Challenge)
+		r.names.Let(of, name, len(names) > 1 && !refused && ctx.Err() == nil, now())
+		if f := failure.Of(err); f != nil && before != nil {
+			f.Add("; that was under the name of %s, after %s under the other", name, before.Code)
+		}
+		if !refused {
+			break
+		}
+	}
+	if err == nil && o.own {
+		page.Identity = AsBrowser
+	}
+	return page, err
 }

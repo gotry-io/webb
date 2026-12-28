@@ -31,6 +31,16 @@ const (
 	Never  Mode = "never"
 )
 
+// An Identity is the name under which a page is asked for.
+type Identity string
+
+// The identities.
+const (
+	AsWebb    Identity = "webb"
+	AsBrowser Identity = "browser"
+	AsEither  Identity = "auto" // webb's, and the browser's when that is refused
+)
+
 // The methods a page is asked for with.
 const (
 	Get  = "GET"
@@ -88,6 +98,7 @@ type Options struct {
 	IncludeLines []string          `json:"include_lines"`
 	ExcludeLines []string          `json:"exclude_lines"`
 	Browser      Mode              `json:"browser"`
+	Identity     Identity          `json:"identity"`
 	Actions      []Action          `json:"actions,omitzero"` // done before the page is read
 	WaitFor      string            `json:"wait_for"`
 	Wait         time.Duration     `json:"wait"`
@@ -127,6 +138,7 @@ type Options struct {
 	way        string         // of those in Proxy, the one that it is read through now
 	try        *try           // of several of those, nil for one
 	client     *fetch.Client  // whose way out that is
+	own        bool           // it is read under the browser's own name now
 	visit      *session.Visit // the session as the page uses it, nil when it uses none
 	selection  content.Selection
 	pages      document.Pages
@@ -136,7 +148,7 @@ type Options struct {
 
 // Defaults are the options of a request that names none.
 func Defaults() Options {
-	return Options{Content: Main, Addresses: AllAddresses, Browser: Auto, Timeout: defaultTimeout}
+	return Options{Content: Main, Addresses: AllAddresses, Browser: Auto, Identity: AsWebb, Timeout: defaultTimeout}
 }
 
 // Asking are the options that say how a site is asked for a page, and what a picture of it
@@ -146,7 +158,7 @@ func (o Options) Asking() Options {
 	a := Defaults()
 	a.Browser, a.Actions, a.WaitFor, a.Wait, a.Mobile, a.Viewport = o.Browser, o.Actions, o.WaitFor, o.Wait, o.Mobile, o.Viewport
 	a.Block = o.Block
-	a.Method, a.Body = o.Method, o.Body
+	a.Identity, a.Method, a.Body = o.Identity, o.Method, o.Body
 	a.Headers, a.Session, a.Proxy, a.Languages, a.Insecure = o.Headers, o.Session, o.Proxy, o.Languages, o.Insecure
 	if o.wants(Screenshot) {
 		a.Formats, a.FullPage, a.Include, a.Exclude, a.Banners = []string{Screenshot}, o.FullPage, o.Include, o.Exclude, o.Banners
@@ -246,6 +258,15 @@ func (o *Options) Compile() error {
 	}
 	if o.Browser == Never && o.needsBrowser() {
 		return invalid("browser: a screenshot, actions, wait_for, wait, mobile and viewport need the browser")
+	}
+	if o.Identity != AsWebb && o.Identity != AsBrowser && o.Identity != AsEither {
+		return invalid("identity: %q is not webb, browser or auto", o.Identity)
+	}
+	if o.Identity != AsWebb && o.Browser == Never {
+		return invalid("identity: under the browser's own name a page is read in the browser, which browser says is never to be")
+	}
+	if o.Identity != AsWebb && o.Posted() != "" {
+		return invalid("identity: under the browser's own name a page is read in the browser, and a POST (%s) is sent without it", o.Posted())
 	}
 	switch {
 	case o.Method != "" && o.Method != Get && o.Method != Post:

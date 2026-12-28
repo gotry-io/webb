@@ -48,9 +48,6 @@ var (
 // or because nobody is left to take the answer.
 const aborted = "net::ERR_ABORTED"
 
-// phoneAgent replaces the machine's name in the User-Agent of a phone's page.
-const phoneAgent = "Linux; Android 10; K"
-
 // skipped are the resources only a picture of the page needs.
 var skipped = []network.ResourceType{network.ResourceTypeImage, network.ResourceTypeMedia, network.ResourceTypeFont}
 
@@ -79,6 +76,7 @@ type page struct {
 	known    map[cdp.LoaderID]*document        // that the page showed, or meant to
 	frames   map[cdp.FrameID]bool              // those within it that show a page of its own host, or are to
 	others   map[cdp.FrameID]bool              // those within it that hold a page of another host than the user named, or once did
+	file     *file                             // that came in the place of a page
 	shown    *document                         // what the browser shows
 	coming   *document                         // what is to take its place, nil when nothing is
 	acted    time.Time                         // when the last action was done, zero when none was
@@ -115,8 +113,16 @@ func (b *Browser) page(tab context.Context, end context.CancelFunc, v scrape.Vie
 	return p
 }
 
-func (p *page) show(agent string) (*scrape.Rendering, error) {
-	if err := p.prepare(agent); err != nil {
+func (p *page) show(is name) (*scrape.Rendering, error) {
+	out, err := p.open(is)
+	if file, wrong := p.taken(); file != nil || wrong != nil {
+		return file, wrong
+	}
+	return out, err
+}
+
+func (p *page) open(is name) (*scrape.Rendering, error) {
+	if err := p.prepare(is); err != nil {
 		return nil, err
 	}
 	if err := p.may(); err != nil {
@@ -138,6 +144,11 @@ func (p *page) show(agent string) (*scrape.Rendering, error) {
 	}
 	if err := p.settle(quiet); err != nil {
 		return nil, err
+	}
+	if p.Own {
+		if err := p.admitted(); err != nil {
+			return nil, err
+		}
 	}
 	if err := p.act(); err != nil {
 		return nil, err
@@ -235,7 +246,7 @@ func answer(r *network.Response) *fetch.Response {
 }
 
 // prepare sets the page's window, name and requests before it loads.
-func (p *page) prepare(agent string) error {
+func (p *page) prepare(is name) error {
 	if err := chromedp.Listen(p.ctx, p.listen); err != nil {
 		return err
 	}
@@ -248,9 +259,7 @@ func (p *page) prepare(agent string) error {
 	if p.Options.Mobile {
 		window = phone
 		emulate = append(emulate, chromedp.EmulateMobile, chromedp.EmulateTouch, chromedp.EmulatePortrait)
-		if open, end := strings.IndexByte(agent, '('), strings.IndexByte(agent, ')'); open >= 0 && end > open {
-			agent = strings.Replace(agent[:open+1]+phoneAgent+agent[end:], " Safari/", " Mobile Safari/", 1)
-		}
+		is = is.ofPhone()
 	}
 	if p.Options.Viewport != nil {
 		window = *p.Options.Viewport
@@ -259,7 +268,7 @@ func (p *page) prepare(agent string) error {
 		return err
 	}
 	if _, err := chromedp.Call(p.ctx, emulation.SetUserAgentOverride, emulation.SetUserAgentOverrideParams{
-		UserAgent: agent, AcceptLanguage: strings.Join(p.Languages, ","),
+		UserAgent: is.agent, UserAgentMetadata: is.hints, AcceptLanguage: strings.Join(p.Languages, ","),
 	}); err != nil {
 		return err
 	}
@@ -288,6 +297,9 @@ func (p *page) prepare(agent string) error {
 	if p.Session != nil {
 		patterns = []*devfetch.RequestPattern{{URLPattern: "*"}}
 	}
+	if p.takesFiles() {
+		patterns = append(patterns, &devfetch.RequestPattern{URLPattern: "*", ResourceType: network.ResourceTypeDocument, RequestStage: devfetch.RequestStageResponse})
+	}
 	if len(patterns) == 0 {
 		return nil
 	}
@@ -302,6 +314,10 @@ func (p *page) listen(ev any) {
 	p.heard.Add(1)
 	switch e := ev.(type) {
 	case *devfetch.EventRequestPaused:
+		if e.ResponseStatusCode != 0 || e.ResponseErrorReason != "" {
+			go p.answered(e)
+			return
+		}
 		go p.passed(e, len(p.Options.Headers) > 0 && p.mine(e))
 		return
 	case *inspector.EventTargetCrashed:
@@ -650,6 +666,35 @@ func (p *page) showing() *document {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.shown
+}
+
+// looking is how long a page may be a challenge before that is the answer.
+const looking = 30 * time.Second
+
+// admitted waits while the page is a challenge. Some let a browser in by themselves, once
+// they have looked at it for some seconds.
+func (p *page) admitted() error {
+	for until := p.clock.Now().Add(looking); ; {
+		before := p.showing()
+		now, err := p.look("")
+		if err != nil || now.response == nil {
+			return err
+		}
+		r := answer(now.response)
+		r.URL, r.Type, r.Body = now.URL, now.Type, []byte(now.HTML)
+		refusal := p.check(r)
+		if !failure.Is(refusal, failure.Challenge) {
+			return nil
+		}
+		if p.clock.Now().After(until) || p.clock.Sleep(p.ctx, time.Second) != nil {
+			return refusal
+		}
+		if p.showing() != before {
+			if err := p.settle(quiet); err != nil {
+				return err
+			}
+		}
+	}
 }
 
 // capture reads the page as it is now.

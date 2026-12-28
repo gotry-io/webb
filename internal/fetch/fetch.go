@@ -109,7 +109,7 @@ type Client struct {
 	strict   *http.Transport
 	insecure *http.Transport
 	line     line
-	let      let
+	order    Order // of the ways out
 }
 
 // New returns a Client.

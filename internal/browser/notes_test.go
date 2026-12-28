@@ -36,7 +36,7 @@ func TestTheNameIsNoted(t *testing.T) {
 	if learned.Agent != real || !strings.HasPrefix(learned.Version, "Chrome/") && !strings.HasPrefix(learned.Version, "HeadlessChrome/") {
 		t.Errorf("%+v is noted of %q", learned, real)
 	}
-	noted, _ := json.Marshal(note{"Mozilla/5.0 Chrome/noted webb/0.9", learned.Version})
+	noted, _ := json.Marshal(note{Agent: "Mozilla/5.0 Chrome/noted webb/0.9", Version: learned.Version})
 	write(string(noted))
 	if got, _ := shown(); got != "Mozilla/5.0 Chrome/noted webb/1.0" {
 		t.Errorf("with a note the browser is named %q", got)

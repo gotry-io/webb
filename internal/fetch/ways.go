@@ -39,7 +39,7 @@ func (c *Client) Through(ctx context.Context, host string, names []string, ask f
 		return nil, err
 	}
 	of := host + " " + strings.Join(names, ",")
-	order := c.let.first(of, names, c.clock.Now())
+	order := c.order.First(of, names, c.clock.Now())
 	for i, name := range order {
 		asked := ask(name, len(order)-1-i)
 		if errors.Is(asked, ErrNoTime) && i > 0 {
@@ -54,7 +54,7 @@ func (c *Client) Through(ctx context.Context, host string, names []string, ask f
 	}
 	last := tried[len(tried)-1]
 	f := failure.Of(err)
-	c.let.in(of, last.Proxy, err == nil || f != nil && f.Status != 0 && !failure.Is(err, refused...), c.clock.Now())
+	c.order.Let(of, last.Proxy, err == nil || f != nil && f.Status != 0 && !failure.Is(err, refused...), c.clock.Now())
 	if f != nil {
 		f.Ways = tried
 	}
@@ -85,8 +85,9 @@ const (
 	mostLet = 10_000
 )
 
-// let is which way of a list a host let in last.
-type let struct {
+// An Order is that in which several ways to ask a host are tried: the one that it let in last
+// goes first.
+type Order struct {
 	mu  sync.Mutex
 	way map[string]entrance
 }
@@ -96,8 +97,8 @@ type entrance struct {
 	until time.Time
 }
 
-// first are the names of a list in the order they are tried.
-func (l *let) first(of string, names []string, now time.Time) []string {
+// First are the names of a list in the order they are tried.
+func (l *Order) First(of string, names []string, now time.Time) []string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	known, ok := l.way[of]
@@ -113,8 +114,8 @@ func (l *let) first(of string, names []string, now time.Time) []string {
 	return order
 }
 
-// in takes note of the way that was tried last, and whether the host let it in.
-func (l *let) in(of, name string, in bool, now time.Time) {
+// Let takes note of the way that was tried last, and whether the host let it in.
+func (l *Order) Let(of, name string, in bool, now time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if !in {

@@ -51,7 +51,8 @@ type Document struct {
 
 	Model *model.Said `json:"model,omitzero"` // what a language model made of the page
 
-	Ways []failure.Way `json:"ways,omitzero"` // that were tried, of a list of proxies; by the last it was read
+	Ways     []failure.Way `json:"ways,omitzero"`     // that were tried, of a list of proxies; by the last it was read
+	Identity Identity      `json:"identity,omitzero"` // under which it was read, when that is not webb's
 
 	ConsentBanner string `json:"consent_banner,omitempty"` // that was left out, as a selector
 
@@ -128,6 +129,7 @@ type View struct {
 	Image     bool           // a screenshot is wanted
 	Session   *session.Visit // nil for none
 	Client    *fetch.Client  // whose way out it takes, the browser's own when nil
+	Own       bool           // it is asked for under the browser's own name, and not webb's
 
 	// Answers is called when the site begins to answer, if it is not nil.
 	Answers func()
@@ -202,6 +204,7 @@ type Reader struct {
 	large     *content.Large
 	silence   time.Duration // silence, and less in tests
 	plains    plains
+	names     fetch.Order    // which hosts let in the browser under its own name, and not webb
 	showings  sync.WaitGroup // those that end after their page was given
 }
 
@@ -328,7 +331,7 @@ func (r *Reader) read(all context.Context, u *url.URL, o Options) (page *Page, e
 	case o.Posted() != "":
 		without = posted
 	}
-	if o.Browser == Always || o.needsBrowser() || stores && without == "" {
+	if o.own || o.Browser == Always || o.needsBrowser() || stores && without == "" {
 		if r.browser == nil {
 			return nil, failure.New(failure.Browser, "this needs a browser, and %s", noBrowser)
 		}
@@ -473,7 +476,7 @@ func (r *Reader) look(ctx context.Context, u *url.URL, o Options, left func() ti
 func (r *Reader) open(ctx context.Context, u *url.URL, o Options, within time.Duration, wanted func(context.Context) error) (*Page, held, error) {
 	ctx, cancel := context.WithTimeout(ctx, within)
 	defer cancel()
-	shown, err := r.browser.Show(ctx, View{URL: u, Options: &o, Languages: o.Languages, Image: o.wants(Screenshot), Session: o.visit, Client: o.client, Answers: o.try.answers, Go: wanted})
+	shown, err := r.browser.Show(ctx, View{URL: u, Options: &o, Languages: o.Languages, Image: o.wants(Screenshot), Session: o.visit, Client: o.client, Own: o.own, Answers: o.try.answers, Go: wanted})
 	if o.visit != nil {
 		var resp *fetch.Response
 		if shown != nil {

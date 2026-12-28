@@ -43,23 +43,28 @@ A shop shows each country its own prices, so a list can bring a change that is n
 
 ## The browser's own name
 
-*Designed, and not built yet.*
-
 `identity` says under which name the page is asked for.
 
 | Value | |
 |---|---|
 | `webb` | webb's own, in everything. The default |
 | `browser` | The browser's, as it would be without webb |
-| `auto` | webb's own first, and the browser's when that is refused, by each way out before the next |
+| `auto` | webb's own first, and the browser's when that is `refused` or a `challenge`, by each way out before the next |
 
 As `browser`:
 
-- **All of it is asked for by Chromium,** the page and what belongs to it, files too. A plain request that calls itself a browser is not one to a site that looks at how the connection is made, and gets a refusal that Chromium would not. So it costs what a page in Chromium costs, and `"browser": "never"` cannot be had with it.
-- **Chromium says what it is:** the browser of this version on this system, in the languages of `languages`. webb leaves out its own name and the marks of a browser that a program holds (`HeadlessChrome`, `navigator.webdriver`).
+- **All of it is asked for by Chromium,** the page and what belongs to it, files too. A plain request that calls itself a browser is not one to a site that looks at how the connection is made, and gets a refusal that Chromium would not. So it costs what a page in Chromium costs, and `"browser": "never"` and a [`body`](reading.md#forms-and-search-apis) cannot be had with it.
+- **Chromium says what it is:** the browser of this version on this system, in the languages of `languages`. webb asks it for that when it first starts it so, and leaves out its own name and the marks of a browser that a program holds: `HeadlessChrome` in the `User-Agent` and among the brands, and `navigator.webdriver`.
 - **It makes nothing up:** no other system, screen, fonts or graphics than those of the machine, and no movements of a mouse. What is made up has to agree in hundreds of places and is found out by the one where it does not. This holds until the next version of either side, and would be work without end.
+- **A challenge has 30 seconds,** within the page's `timeout`, to let the browser in by itself, as some do once they have looked at it. Then it is the answer.
+- **It is a second Chromium,** since a window that a page opens and a worker that several share have the name that the browser was started with. It runs while such pages are read and a minute longer, and both together open as many pages at a time as [one](reading.md#chromium).
+- **A browser that runs elsewhere** (`--browser-url`) keeps the marks that it was started with. Whoever starts it leaves out `--enable-automation`.
 - **A crawl goes by `robots.txt`** as ever, by what it says to webb.
-- **The answer has `identity`,** so that nobody takes it for what webb is given under its own name.
+- **The answer has `"identity": "browser"`,** so that nobody takes it for what webb is given under its own name.
+
+With `auto`, the name that a host let in goes first for a week, by each way out, as [the ways themselves](#several-ways-out) do.
+
+It opens some pages and not all. Of twenty that are known to refuse programs, read from a connection at home in December 2026, webb was let in by nine under its own name. Of the other eleven, the browser's own name was let in by four, and an hour later by three. The rest wanted a person, or somebody else's address.
 
 ## A solver of the user's own
 
@@ -99,7 +104,7 @@ webb takes from Crawl4AI that the list is the user's and in order, and that the 
 ## In what order it is built
 
 1. A list of ways out, with `{session}`, `ways` in the answer and what is remembered. It is there.
-2. `identity`.
+2. `identity`. It is there.
 3. `challenge`.
 
 Each is measured first on pages that refuse: how many more are read, and what one more costs.

@@ -299,6 +299,7 @@ var sets = map[string][][2]string{
 	"PageOptions.content":   {{"../scrape", "Main"}},
 	"PageOptions.addresses": {{"../scrape", "AllAddresses"}},
 	"PageOptions.browser":   {{"../scrape", "Auto"}},
+	"PageOptions.identity":  {{"../scrape", "AsWebb"}},
 	"PageOptions.method":    {{"../scrape", "Get"}},
 	"SiteOptions.scope":     {{"../site", "ScopePath"}},
 	"SiteOptions.sitemap":   {{"../site", "Include"}},
@@ -885,7 +886,7 @@ func TestTheDocumentsAreRepeated(t *testing.T) {
 	for _, m := range link.FindAllStringSubmatch(string(openAPI), -1) {
 		if path, ok := strings.CutPrefix(m[1], home); ok {
 			path, part, _ := strings.Cut(path, "#")
-			if text := strings.ToLower(read(t, "../../"+path)); part != "" && !strings.Contains(strings.NewReplacer("`", "", ".", "", ",", "", "[", "", "]", "").Replace(text), "# "+strings.ReplaceAll(part, "-", " ")+"\n") {
+			if text := strings.ToLower(read(t, "../../"+path)); part != "" && !strings.Contains(strings.NewReplacer("`", "", "'", "", ".", "", ",", "", "[", "", "]", "").Replace(text), "# "+strings.ReplaceAll(part, "-", " ")+"\n") {
 				t.Errorf("%s has no part %s", path, part)
 			}
 		}

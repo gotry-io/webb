@@ -289,7 +289,7 @@ A mistake is said as it was typed, with what was probably meant when that is pla
 
 Options have the API's names, defaults and [meaning](api.md), in the form of the command line: `include_paths` is `--include-paths`. Lists are given by repeating the option, and lists of plain words with commas too: `--formats markdown,links`.
 
-- of a page: `--formats`, `--content main|all`, `--include`, `--exclude`, `--include-lines`, `--exclude-lines`, `--browser auto|always|never`, [`--actions`](actions.md), `--wait-for`, `--wait`, `--mobile`, `--viewport 1280x800`, `--full-page`, `--consent-banners`, `--addresses all|links|none`, `--inline-images`, `--pdf-pages`, [`--body`, `--method`](reading.md#forms-and-search-apis), [`--headers "Name: value"`](#secrets), `--session`, `--languages`, `--insecure`, `--timeout`.
+- of a page: `--formats`, `--content main|all`, `--include`, `--exclude`, `--include-lines`, `--exclude-lines`, `--browser auto|always|never`, `--identity webb|browser|auto`, [`--actions`](actions.md), `--wait-for`, `--wait`, `--mobile`, `--viewport 1280x800`, `--full-page`, `--consent-banners`, `--addresses all|links|none`, `--inline-images`, `--pdf-pages`, [`--body`, `--method`](reading.md#forms-and-search-apis), [`--headers "Name: value"`](#secrets), `--session`, `--languages`, `--insecure`, `--timeout`.
 - of a page's [product](products.md), and its [values and entries](extraction.md): `--product`, `--fields`, `--entries`.
 - of what a [language model](language-models.md) makes of a page: `--ask`, `--summary`.
 - which addresses belong: `--scope path|host|domain`, `--external-links`, `--include-paths`, `--exclude-paths`, `--match-full-url`, `--sitemap include|only|skip`, `--ignore-query`.

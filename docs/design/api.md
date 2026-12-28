@@ -137,6 +137,7 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
 | `include`, `exclude` | | CSS selectors of the elements to take, and of those to leave out, also of a [screenshot](screenshots.md#taking-one) |
 | `include_lines`, `exclude_lines` | | The only [lines](reading.md#lines) of the Markdown to take, and those to leave out: a text, or a [pattern](extraction.md#texts-and-patterns) between slashes, as in `["Last updated", "/\\d+ people/"]` |
 | `browser` | `"auto"` | Whether to read [in Chromium](reading.md#two-ways-to-read): as the page needs it, `"always"` or `"never"` |
+| `identity` | `"webb"` | Under which name to ask: webb's, [the browser's own](refusals.md#the-browsers-own-name), or with `"auto"` that one when webb is refused |
 | `actions` | | In Chromium, what to do before the page is read: [click, go through tabs, fill, select, press, scroll and wait](actions.md), one after the other |
 | `wait_for` | | In Chromium, wait for an element that matches this selector |
 | `wait` | `"0s"` | In Chromium, wait this long once the page is ready, up to `"1m"` and less than `timeout` |
@@ -172,6 +173,7 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
 | `entries` | The list asked for, in the page's order, each entry with its fields |
 | `model` | What a language model made of the page: its `name`, the `answer` to `ask`, the `summary`, `cut` when it was given the beginning of the page only, and the `input_tokens` and `output_tokens` it used |
 | `ways` | Of a list in `proxy`, [those that were tried](refusals.md#several-ways-out), each with its name as `proxy`, and what went wrong as `code`, `message`, `status` and `retry_at`. By the last the page was read, and it has none of these |
+| `identity` | `browser` when the page was read under [the browser's own name](refusals.md#the-browsers-own-name) |
 | `consent_banner` | The [consent banner](consent.md) that was left out, as a CSS selector |
 | `blocked` | The hosts that the page asked for and `block` [kept out](reading.md#keeping-hosts-out), in alphabetical order |
 | `warnings` | [What a reader should know](reading.md#warnings), such as that a part may be missing: each with a `code` for programs and a `message` for people |

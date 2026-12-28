@@ -177,7 +177,7 @@ It is asked only where you say so, and never decides whether a page changed. Wha
 webb: https://example.com/members: refused: example.com refused the request: status 403
 ```
 
-The word after the address is one of a [short list](docs/design/reading.md#failures), and the exit status is 1, so that a program can rely on both. webb does not disguise itself or solve CAPTCHAs, so some sites stay closed to it ([why](docs/adr/0005-honest-client.md)).
+The word after the address is one of a [short list](docs/design/reading.md#failures), and the exit status is 1, so that a program can rely on both. webb says who it is, and some sites are closed to it. [What you can have it do about that](docs/recipes/reading.md#when-a-site-refuses).
 
 ## Documentation
 

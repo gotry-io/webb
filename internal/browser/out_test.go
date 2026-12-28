@@ -221,7 +221,7 @@ func TestEveryRequestIsMadeInWebbsName(t *testing.T) {
 	defer s.Close()
 	for name, mobile := range map[string]bool{"at a desk": false, "a phone": true} {
 		b := local(t, &address.Guard{Private: true})
-		b.agent, b.version = "Mozilla/5.0 Chrome/1.0.0.0 webb/1.0", "Chrome/1.0.0.0" // before it was updated
+		b.name.agent, b.version = "Mozilla/5.0 Chrome/1.0.0.0 webb/1.0", "Chrome/1.0.0.0" // before it was updated
 		o := scrape.Defaults()
 		o.Mobile = mobile
 		o.Actions = []scrape.Action{{Click: "button"}}

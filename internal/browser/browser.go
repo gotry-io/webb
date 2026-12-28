@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -52,6 +53,7 @@ const (
 // nothing to show.
 type Browser struct {
 	o     Options
+	own   *Browser // the one that goes by its own name, nil in that one
 	pages *places
 	first chan struct{} // held by the page that takes the browser, and starts it when none runs
 	large chan struct{} // held while a large picture is taken
@@ -61,7 +63,7 @@ type Browser struct {
 	mu      sync.Mutex
 	ctx     context.Context // the browser, nil when none runs
 	stop    context.CancelFunc
-	agent   string // the browser's own User-Agent, with webb's name
+	name    name
 	version string // of the browser whose it is
 	open    int
 	unused  context.CancelFunc // ends the wait to stop it
@@ -75,11 +77,19 @@ func New(o Options) *Browser {
 	if o.Clock == nil {
 		o.Clock = clock.System{}
 	}
-	return &Browser{o: o, pages: newPlaces(o.Pages), first: make(chan struct{}, 1), large: make(chan struct{}, 1), most: starting}
+	b := &Browser{o: o, pages: newPlaces(o.Pages), first: make(chan struct{}, 1), large: make(chan struct{}, 1), most: starting}
+	if o.Notes != "" {
+		o.Notes = filepath.Join(filepath.Dir(o.Notes), "own-"+filepath.Base(o.Notes))
+	}
+	b.own = &Browser{o: o, pages: b.pages, first: make(chan struct{}, 1), large: b.large, most: starting}
+	return b
 }
 
 // Close stops the browser and the pages it shows.
 func (b *Browser) Close() {
+	if b.own != nil {
+		b.own.Close()
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.halt()
@@ -115,12 +125,12 @@ func (b *Browser) check(ctx context.Context) {
 }
 
 // take is the running browser, started when there is none, until give.
-func (b *Browser) take(ctx context.Context) (context.Context, string, error) {
+func (b *Browser) take(ctx context.Context) (context.Context, name, error) {
 	select {
 	case b.first <- struct{}{}:
 		defer func() { <-b.first }()
 	case <-ctx.Done():
-		return nil, "", notStarted(ctx, ctx.Err())
+		return nil, name{}, notStarted(ctx, ctx.Err())
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -133,11 +143,11 @@ func (b *Browser) take(ctx context.Context) (context.Context, string, error) {
 	}
 	if b.ctx == nil {
 		if err := b.start(ctx); err != nil {
-			return nil, "", notStarted(ctx, err)
+			return nil, name{}, notStarted(ctx, err)
 		}
 	}
 	b.open++
-	return b.ctx, b.agent, nil
+	return b.ctx, b.name, nil
 }
 
 // notStarted says in one line why the browser did not start: its own words run over many.
@@ -207,25 +217,28 @@ var unwanted = []string{
 // of it, and again after an update.
 func (b *Browser) start(ctx context.Context) error {
 	if b.o.URL != "" {
-		agent, _, err := b.run(ctx, func() (context.Context, context.CancelFunc) {
+		var err error
+		b.name, _, err = b.run(ctx, func() (context.Context, context.CancelFunc) {
 			root, end := remote.NewAllocator(context.Background(), b.o.URL)
 			first, shut := chromedp.NewContext(root)
 			return first, func() { shut(); end() }
 		})
-		b.agent = b.named(agent)
 		return err
 	}
-	if b.agent == "" {
+	if b.name.agent == "" {
 		b.recall()
 	}
 	for {
 		options := append(chromedp.DefaultExecAllocatorOptions[:], b.options()...)
 		options = append(options, chromedp.Flag("hide-scrollbars", true), chromedp.Flag("mute-audio", true))
-		if b.agent != "" {
-			options = append(options, chromedp.UserAgent(b.agent))
+		if b.own == nil {
+			options = append(options, unmarked...)
+		}
+		if b.name.agent != "" {
+			options = append(options, chromedp.UserAgent(b.name.agent))
 		}
 		var ended func() string
-		agent, version, err := b.run(ctx, func() (first context.Context, stop context.CancelFunc) {
+		is, version, err := b.run(ctx, func() (first context.Context, stop context.CancelFunc) {
 			first, stop, ended = launch(context.Background(), false, options...)
 			return first, stop
 		})
@@ -234,25 +247,16 @@ func (b *Browser) start(ctx context.Context) error {
 			return fmt.Errorf("%w\n%s", err, ended()) // it may have said nothing itself
 		case err != nil:
 			return err
-		case b.agent == "":
-			b.agent, b.version = b.named(agent), version
+		case b.name.agent == "":
+			b.name, b.version = is, version
 			b.note()
 		case b.version == version:
 			return nil
 		default:
-			b.agent = ""
+			b.name = name{}
 		}
 		b.halt()
 	}
-}
-
-// named is the browser's own User-Agent with webb's name behind it, also when it was started
-// with that.
-func (b *Browser) named(agent string) string {
-	product := b.o.Client.Product()
-	name, _, _ := strings.Cut(product, "/")
-	agent, _, _ = strings.Cut(agent, " "+name+"/")
-	return strings.Replace(agent, "HeadlessChrome/", "Chrome/", 1) + " " + product
 }
 
 // by gives a page a browser context of its own, whose way out is a gate. What the page logs
@@ -336,30 +340,34 @@ func (b *Browser) options() []chromedp.ExecAllocatorOption {
 	return options
 }
 
-// run opens a browser and asks for its User-Agent and version.
-func (b *Browser) run(ctx context.Context, open func() (context.Context, context.CancelFunc)) (agent, version string, err error) {
+// run opens a browser and asks for its name and version.
+func (b *Browser) run(ctx context.Context, open func() (context.Context, context.CancelFunc)) (is name, version string, err error) {
 	limited, cancel := context.WithTimeout(ctx, b.most)
 	defer cancel()
 	running, end := open()
 	stop := sync.OnceFunc(end) // chromedp waits forever in a second call when no process ran
 	started := context.AfterFunc(limited, stop)
-	agent, err = chromedp.Run(running, chromedp.Evaluate[string]("navigator.userAgent"))
+	agent, err := chromedp.Run(running, chromedp.Evaluate[string]("navigator.userAgent"))
+	is.agent = b.named(agent)
+	if err == nil && b.own == nil && (b.name.agent == "" || b.o.URL != "") {
+		is.hints, err = hintsOf(running)
+	}
 	if err == nil {
-		var is devbrowser.GetVersionResult
-		if is, err = chromedp.CallBrowser(running, devbrowser.GetVersion, cdp.Empty{}); err == nil {
-			version = is.Product
+		var says devbrowser.GetVersionResult
+		if says, err = chromedp.CallBrowser(running, devbrowser.GetVersion, cdp.Empty{}); err == nil {
+			version = says.Product
 		}
 	}
 	switch {
 	case !started():
 		stop()
-		return "", "", fmt.Errorf("it did not answer within %v", b.most)
+		return name{}, "", fmt.Errorf("it did not answer within %v", b.most)
 	case err != nil:
 		stop()
-		return "", "", err
+		return name{}, "", err
 	}
 	b.ctx, b.stop = running, stop
-	return agent, version, nil
+	return is, version, nil
 }
 
 // place is where webb and the browser reach each other: the two ends of a connection to
@@ -409,6 +417,9 @@ func (b *Browser) Spare() (done func(), asked <-chan struct{}) {
 
 // Show loads a page and returns it as its scripts made it. The caller has a turn.
 func (b *Browser) Show(ctx context.Context, v scrape.View) (*scrape.Rendering, error) {
+	if v.Own {
+		b = b.own
+	}
 	out, asked, err := b.show(ctx, v)
 	if err != nil && !asked && ctx.Err() == nil {
 		// The browser ended before it was told of the page, which is not to blame for that.
@@ -421,7 +432,7 @@ func (b *Browser) Show(ctx context.Context, v scrape.View) (*scrape.Rendering, e
 // page, and false when it ended before it knew of it.
 func (b *Browser) show(ctx context.Context, v scrape.View) (out *scrape.Rendering, asked bool, err error) {
 	host := v.URL.Hostname()
-	root, agent, err := b.take(ctx)
+	root, is, err := b.take(ctx)
 	if err != nil {
 		return nil, true, err
 	}
@@ -461,7 +472,7 @@ func (b *Browser) show(ctx context.Context, v scrape.View) (out *scrape.Renderin
 	}
 	entered := err == nil
 	if entered {
-		out, err = p.show(agent)
+		out, err = p.show(is)
 	}
 	// The caller did not end it, so the tab or the browser did, whatever became of what was
 	// being done.

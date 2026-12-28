@@ -335,7 +335,7 @@ webb: https://example.com/members: refused: example.com refused the request: sta
 webb: https://example.com/tickets: challenge: example.com answers with a challenge of Cloudflare
 ```
 
-webb [says who it is](../adr/0005-honest-client.md) and does not get around a refusal. What you can do:
+webb [says who it is](../adr/0005-honest-client.md) unless you have it do otherwise, and takes a refusal for the answer. What you can do:
 
 1. **See what it refuses.** Open the page in a private window of your browser. If it does not open there either, it needs a [login](#a-page-behind-a-login). If it does, the site is closed to programs (`refused`, `challenge`) or was asked too often (`rate_limited`). `robots` comes only in a crawl: a page you name yourself is read all the same.
 2. **Look for what the site offers to programs:** a feed, a sitemap, an API, a download. Its form changes less often than that of a page, too.
@@ -348,5 +348,6 @@ webb [says who it is](../adr/0005-honest-client.md) and does not get around a re
    ```
 
    `direct` is no proxy. [How the ways are tried](../design/refusals.md#several-ways-out).
+6. **Ask under the browser's own name.** With `--identity auto`, a page that refuses webb is asked for by Chromium as itself, without webb's name. [Some sites let that in](../design/refusals.md#the-browsers-own-name), and the answer says `"identity": "browser"`. Whether you may read the page so is yours to judge.
 
 A monitor whose page is refused three times in a row tells you once. It goes on trying, less and less often down to once a day, and tells you when the page can be read again.
