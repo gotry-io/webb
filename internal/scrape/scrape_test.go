@@ -33,6 +33,8 @@ type stub struct {
 	short   []string      // what it says was left undone
 	adds    string        // what its scripts write behind the address
 	blocked []string      // the hosts that the page was kept from
+	lost    []string      // the parts that did not come
+	working bool          // whether its scripts were still at work
 	asks    chan struct{} // receives from a page that waits for a place
 	ahead   bool          // whether a tab was opened before the page was asked for
 	turns   int
@@ -79,7 +81,7 @@ func (s *stub) Show(ctx context.Context, v View) (*Rendering, error) {
 	if s.err != nil {
 		return nil, s.err
 	}
-	out := &Rendering{Response: fetch.Response{URL: v.URL.String() + s.adds, Status: 200, Type: "text/html; charset=utf-8", Body: []byte(s.page)}, Unfinished: s.short, Blocked: s.blocked}
+	out := &Rendering{Response: fetch.Response{URL: v.URL.String() + s.adds, Status: 200, Type: "text/html; charset=utf-8", Body: []byte(s.page)}, Unfinished: s.short, Blocked: s.blocked, Lost: s.lost, Busy: s.working}
 	if v.Image {
 		out.Picture = &Picture{PNG: []byte("png"), Lacks: []string{"the screenshot is cut"}}
 	}
@@ -264,6 +266,10 @@ func TestWhenTheBrowserIsUsed(t *testing.T) {
 		"a shell the browser cannot show":     {"/shell", nil, &stub{err: no}, 1, "", "", failure.Browser},
 		"half a shell it cannot show":         {"/half", nil, &stub{err: no}, 1, "", "", failure.Browser},
 		"a shell that stays empty when shown": {"/shell", nil, &stub{page: shell}, 1, "", "", failure.Empty},
+		"a shell without its script":          {"/shell", nil, &stub{page: shell, lost: []string{"example.com (status 503)"}}, 1, "", "", failure.Network},
+		"a shell that is not built yet":       {"/shell", nil, &stub{page: shell, working: true}, 1, "", "", failure.Timeout},
+		"half a shell without its script":     {"/half", nil, &stub{page: "<p>Loading</p>" + shell, lost: []string{"example.com (no answer)"}}, 1, "Loading", "did not come", ""},
+		"a page without a part of it":         {"/shell", nil, &stub{page: full, lost: []string{"example.com (no answer)"}, working: true}, 1, "Rendered", "", ""},
 		"a page, always":                      {"/page", func(o *Options) { o.Browser = Always }, &stub{page: rendered}, 1, "Rendered", "", ""},
 		"a page with a frame of its own":      {"/frame", nil, &stub{page: full}, 1, "Rendered", "", ""},
 		"a frame the browser cannot fill":     {"/frame", nil, &stub{err: no}, 1, "# Prices\n\n[What it costs](", "frames hold", ""},

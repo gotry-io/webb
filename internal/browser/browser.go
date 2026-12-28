@@ -451,6 +451,10 @@ func (b *Browser) show(ctx context.Context, v scrape.View) (out *scrape.Renderin
 		return nil, true, failure.New(failure.Browser, "%w", err)
 	}
 	defer gate.Close()
+	measures, err := client.Out([]string{"trackers"}, v.URL)
+	if err != nil {
+		return nil, true, err
+	}
 
 	tab, closeTab := chromedp.NewContext(root, by(gate, b.o.URL == ""))
 	opened := begin(tab)
@@ -460,7 +464,12 @@ func (b *Browser) show(ctx context.Context, v scrape.View) (out *scrape.Renderin
 	stop := context.AfterFunc(ctx, end)
 	defer stop()
 	p := b.page(alive, end, v)
-	p.client, p.gate, p.may = client, gate, func() error {
+	p.client, p.gate = client, gate
+	p.apart = func(host string) bool {
+		no := gate.Refused(host)
+		return measures(host) || no != nil && !failure.Is(no, failure.Network, failure.Timeout)
+	}
+	p.may = func() error {
 		if err := v.Wait(ctx); err != nil {
 			return err
 		}
@@ -485,8 +494,11 @@ func (b *Browser) show(ctx context.Context, v scrape.View) (out *scrape.Renderin
 	}
 	if err == nil {
 		out.Unnamed, out.Denied, out.Blocked = p.wanted(), gate.Denied(), gate.Out()
+		out.Lost, out.Busy = p.lacks()
 		return out, true, nil
 	}
+	lost, busy := p.lacks()
+	scrape.Unfilled(err, lost, busy)
 	if unnamed := p.wanted(); failure.Of(err) != nil && len(unnamed) > 0 {
 		failure.Of(err).Add("; " + scrape.Unnamed(unnamed))
 	}

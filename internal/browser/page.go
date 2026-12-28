@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -31,11 +32,13 @@ import (
 )
 
 const (
-	quiet    = 500 * time.Millisecond // without a request, a page has settled
-	stuck    = 4 * time.Second        // a request that brought nothing for this long is not waited for
-	settling = 10 * time.Second       // the longest a page is given to
-	poll     = 100 * time.Millisecond
-	few      = 200 // letters, under which a page shows next to nothing
+	quiet     = 500 * time.Millisecond // without a request, a page has settled
+	stuck     = 4 * time.Second        // a request that brought nothing for this long is not waited for
+	settling  = 10 * time.Second       // the longest a page is given to
+	poll      = 100 * time.Millisecond
+	few       = 200 // letters, under which a page shows next to nothing
+	mostNamed = 5   // hosts that are named of those that did not bring their part
+	mostLost  = 100 // losses that are kept, among which are hosts that are not named
 )
 
 // The windows a page is shown in unless its options say otherwise.
@@ -67,6 +70,7 @@ type page struct {
 	kept   int       // of how many tabs
 	held   int       // its letters
 	gate   *fetch.Gate
+	apart  func(host string) bool                       // whether a host is none that a page lacks: it only measures, or is not to be asked
 	may    func() error                                 // waits until the site may be asked
 	idle   func(within time.Duration) (rest, bare bool) // waits for the page's scripts: whether they rest, and leave it next to nothing
 
@@ -85,13 +89,20 @@ type page struct {
 	asking   map[network.RequestID]cdp.FrameID // the frames within it that ask for some of them
 	quietAt  time.Time                         // when the last of those ended that the page is not ready without
 	asideAt  time.Time                         // and when the last of the others did
+	lost     []loss                            // what did not come of what could have brought the page's text
+	late     []loss                            // and what was not there yet when the page was ready
+	busy     bool                              // its scripts were at work when it was taken as ready
 }
 
 // A request is one that the page or a frame of its own has sent.
 type request struct {
 	heard time.Time // when it last brought something
 	aside bool      // the page is ready without it
+	host  string    // that is asked for what can bring the page's text, empty for anything else
 }
+
+// A loss is a part of a page that did not come.
+type loss struct{ host, why string }
 
 // A document is what the main frame shows, or is about to.
 type document struct {
@@ -363,7 +374,7 @@ func (p *page) listen(ev any) {
 			if e.Initiator != nil && e.Initiator.Type == network.InitiatorTypeParser && e.Type != network.ResourceTypeDocument {
 				p.sites[siteOf(e.Request.URL)] = true
 			}
-			p.underWay[e.RequestID] = request{heard: p.clock.Now(), aside: p.aside(e)}
+			p.underWay[e.RequestID] = request{heard: p.clock.Now(), aside: p.aside(e), host: p.brings(e)}
 			if p.frames[e.FrameID] {
 				p.asking[e.RequestID] = e.FrameID
 			}
@@ -387,7 +398,10 @@ func (p *page) listen(ev any) {
 				p.Answers()
 			}
 		}
-		if e.Response.Status >= 400 {
+		if status := e.Response.Status; status >= 400 {
+			if status == 429 || status >= 500 {
+				p.loses(e.RequestID, fmt.Sprintf("status %d", status))
+			}
 			// A script that has seen this often leaves the rest unread, and it never ends.
 			p.done(e.RequestID)
 		}
@@ -406,6 +420,9 @@ func (p *page) listen(ev any) {
 		case d == p.coming:
 			p.coming = nil // what is downloaded, or holds nothing, takes no page's place
 		}
+		if !e.Canceled && e.ErrorText != aborted && e.BlockedReason == "" && e.CorsErrorStatus == nil {
+			p.loses(e.RequestID, e.ErrorText)
+		}
 		p.done(e.RequestID)
 	}
 }
@@ -420,6 +437,7 @@ func (p *page) shows(f *cdp.Frame, how devpage.NavigationType) {
 	if d == p.coming {
 		p.coming = nil
 	}
+	p.lost = nil
 	if p.frame, p.shown = f.ID, d; how == devpage.NavigationTypeBackForwardCacheRestore {
 		d.complete = p.clock.Now() // it is as it was left
 	}
@@ -482,6 +500,53 @@ func siteOf(at string) string {
 		return ""
 	}
 	return address.Site(u.Hostname())
+}
+
+// brings is the host that is asked for something that can bring the page's text: a script, data
+// or a frame's page, which the page is not ready without. It is empty for anything else.
+func (p *page) brings(e *network.EventRequestWillBeSent) string {
+	switch e.Type {
+	case network.ResourceTypeScript, network.ResourceTypeXHR, network.ResourceTypeFetch:
+	case network.ResourceTypeDocument:
+		if e.FrameID == p.frame {
+			return ""
+		}
+	default:
+		return ""
+	}
+	to, err := url.Parse(e.Request.URL)
+	if err != nil || p.aside(e) {
+		return ""
+	}
+	return to.Hostname()
+}
+
+// loses takes note of why something did not come that could have brought the page's text.
+func (p *page) loses(id network.RequestID, why string) {
+	l := loss{p.underWay[id].host, why}
+	if l.host != "" && len(p.lost) < mostLost && !slices.Contains(p.lost, l) {
+		p.lost = append(p.lost, l)
+	}
+}
+
+// lacks says what became of the parts that could have brought the page's text and did not
+// come, each host once, and whether the page's scripts were still at work when it was read.
+// A host that only measures, advertises or chats is left out, and one that webb does not ask:
+// it is kept out, stands in a private network, or is a stranger to the session.
+func (p *page) lacks() (lost []string, busy bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	told := map[string]bool{}
+	for _, l := range slices.Concat(p.lost, p.late) {
+		if told[l.host] || p.apart != nil && p.apart(l.host) {
+			continue
+		}
+		told[l.host] = true
+		if lost = append(lost, l.host+" ("+l.why+")"); len(lost) == mostNamed {
+			break
+		}
+	}
+	return lost, p.busy
 }
 
 func (p *page) done(id network.RequestID) {
@@ -554,7 +619,7 @@ func (p *page) passed(e *devfetch.EventRequestPaused, mine bool) {
 // request that brings nothing, as those do that a page keeps open to be told news, does not
 // hold it up. A page that shows next to nothing waits for every request that can add to it.
 func (p *page) settle(still time.Duration) error {
-	for rest, bare := false, false; ; {
+	for rest, bare, busy := false, false, false; ; {
 		if err := p.failed(); err != nil {
 			return err
 		}
@@ -573,8 +638,18 @@ func (p *page) settle(still time.Duration) error {
 		}
 		quietFor := min(now.Sub(quietAt), since)
 		settled := complete && !waits && quietFor >= still
+		ready := settled && rest || complete && since >= settling
+		if ready {
+			p.late, p.busy = nil, busy
+			for _, r := range p.underWay {
+				if r.host != "" {
+					p.late = append(p.late, loss{r.host, "no answer"})
+				}
+			}
+			slices.SortFunc(p.late, func(a, b loss) int { return strings.Compare(a.host, b.host) })
+		}
 		p.mu.Unlock()
-		if settled && rest || complete && since >= settling {
+		if ready {
 			return nil
 		}
 		if !settled {
@@ -590,7 +665,8 @@ func (p *page) settle(still time.Duration) error {
 		}
 		// They may ask for something as they end, which is seen above.
 		was := bare
-		if rest, bare = p.idle(settling - since); bare && !was {
+		rest, bare = p.idle(settling - since)
+		if busy = !rest; bare && !was {
 			rest = false
 			continue
 		}

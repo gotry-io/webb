@@ -159,6 +159,12 @@ type Rendering struct {
 	Banner  string   // the consent banner that is left out of it, as a selector
 	Blocked []string // the hosts that it asked for and was kept from
 
+	// Lost are parts that could have brought the page's text and did not come, each as its host
+	// and what became of it. Busy is whether the page's scripts were still at work when it was
+	// read, after all the time that they have.
+	Lost []string
+	Busy bool
+
 	// Unfinished are the actions that ended at their number where the page went on, each
 	// with what that means.
 	Unfinished []string
@@ -491,12 +497,32 @@ func (r *Reader) open(ctx context.Context, u *url.URL, o Options, within time.Du
 		return nil, held{}, err
 	}
 	page, h, err := r.document(ctx, u.String(), &shown.Response, shown, o)
+	Unfilled(err, shown.Lost, shown.Busy)
 	if page != nil {
+		if h.Shell && len(shown.Lost) > 0 {
+			page.warn(failure.WarnBrowser, "the page shows hardly any text, and parts of it did not come, which may hold more")
+		}
 		for _, text := range shown.Unfinished {
 			page.warn(failure.WarnAction, text)
 		}
 	}
 	return incomplete(shown, page, h, err)
+}
+
+// Unfilled makes a failure of a page that lacks something say what the page itself lacked, when
+// it did: one that shows nothing because its script did not come is not an empty one, and one
+// more reading may well find it whole. Lost and busy are as in a [Rendering].
+func Unfilled(err error, lost []string, busy bool) {
+	f := failure.Of(err)
+	switch {
+	case f == nil || f.Code != failure.Empty && f.Code != failure.Action:
+	case len(lost) > 0:
+		f.Code = failure.Network
+		f.Add("; parts of the page did not come, which may hold what is missing: %s", failure.Said(strings.Join(lost, ", ")))
+	case busy:
+		f.Code = failure.Timeout
+		f.Add("; the page's scripts were still at work when it was read, and may bring it")
+	}
 }
 
 // held is what a response turned out to hold, whichever formats are asked for.

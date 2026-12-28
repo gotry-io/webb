@@ -214,6 +214,8 @@ Only requests count that can add to what is read:
 
 There are two exceptions. A page that shows under 200 letters without what does not count waits for that too, since a script of somebody else's may write it: a shop's catalog, a status page. And for a screenshot, or after an [action](actions.md), everything counts, images and fonts and the frames of other sites included in a screenshot.
 
+**A page whose parts did not come is not an empty one.** A script, data or a frame's page may fail: the connection breaks, no answer comes, or the server says 429 or a status from 500 on. When the page then holds nothing of what was asked for, or an action does not find its element, the failure is `network` and names the hosts, each with what became of it. The page is then [read again soon](monitoring.md#after-a-failure-that-may-pass) in a monitor, and by the [next way out](refusals.md#several-ways-out) where there is one. When all came and the scripts were still at work after the 10 seconds, it is `timeout`. A page that shows hardly any text has a [warning](#warnings). Hosts that only measure, advertise or chat, those of [`trackers`](#keeping-hosts-out), are not named, and neither is what the page itself forbids.
+
 This was chosen by a recording of 115 pages of documentation, prices, shops and news in December 2026, each watched for 5 seconds longer than it was waited for. Their text was there 2.8 seconds (median) before every request had ended.
 
 | What is waited for | Median | Mean | One in ten takes over | Pages that lose text |
@@ -616,7 +618,7 @@ The parser and the Markdown converter know no limits of their own but for the de
 |---|---|---|
 | `invalid_request` | The request asks for something webb cannot do | no |
 | `address_not_allowed` | The address is one this process may not reach | no |
-| `network` | No answer, or only part of one: the name, the connection or TLS failed | yes |
+| `network` | No answer, or only part of one: the name, the connection or TLS failed, or [parts of the page did not come](#when-a-page-is-ready) without which it holds nothing | yes |
 | `timeout` | The page took longer than allowed | yes |
 | `rate_limited` | 429, or 503 with `Retry-After`; says when to come back | after that time |
 | `refused` | 401, 403 or 451, a page known to be a denial, or one that asks for [consent](consent.md#when-nothing-is-left) in the place of the page | rarely |
@@ -642,7 +644,7 @@ A page that was read can come with `warnings`: what its reader should know, such
 | Code | Meaning |
 |---|---|
 | `action` | An [action](actions.md) ended at its number where the page goes on, so it may hold more, or a [tab](actions.md#tabs-one-after-the-other) could not be read by itself |
-| `browser` | The page was read without Chromium, or Chromium failed on it, and what its scripts and frames show may be missing |
+| `browser` | The page was read without Chromium, Chromium failed on it, or parts of it did not come, and what its scripts and frames show may be missing |
 | `consent` | Hardly any text stands beside the [consent banner](consent.md), and the page may wait for the answer |
 | `empty` | No line has what `include_lines` names, so the Markdown is empty |
 | `entries` | Several entries have the same [key](extraction.md#entries), which may be the wrong one |

@@ -2,6 +2,8 @@ package browser
 
 import (
 	"net/url"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -208,5 +210,81 @@ func TestScriptsHoldAPageUp(t *testing.T) {
 		if took := at.Now().Sub(began); took < c.ready || took > c.ready+2*poll {
 			t.Errorf("%s: ready after %v, not %v", c.name, took, c.ready)
 		}
+		if _, busy := p.lacks(); busy != (c.ready == settling) {
+			t.Errorf("%s: still at work: %v", c.name, busy)
+		}
+	}
+}
+
+// Of what does not come, only that is told which could have brought the page's text.
+func TestWhatAPageLost(t *testing.T) {
+	t.Parallel()
+	failed := func(e network.EventLoadingFailed) []any {
+		e.RequestID = "2"
+		return []any{&e}
+	}
+	status := func(code int64) []any {
+		return []any{
+			&network.EventResponseReceived{RequestID: "2", Response: &network.Response{Status: code}},
+			&network.EventLoadingFailed{RequestID: "2", ErrorText: "net::ERR_ABORTED"},
+		}
+	}
+	reset := network.EventLoadingFailed{ErrorText: "net::ERR_CONNECTION_RESET"}
+	for _, c := range []struct {
+		name string
+		kind network.ResourceType
+		by   []any
+		lost string
+	}{
+		{"a script", network.ResourceTypeScript, failed(reset), "static.example.com (net::ERR_CONNECTION_RESET)"},
+		{"data", network.ResourceTypeFetch, failed(reset), "static.example.com (net::ERR_CONNECTION_RESET)"},
+		{"data without an answer", network.ResourceTypeXHR, nil, "static.example.com (no answer)"},
+		{"data that a server could not give", network.ResourceTypeXHR, status(502), "static.example.com (status 502)"},
+		{"data that was asked for too often", network.ResourceTypeXHR, status(429), "static.example.com (status 429)"},
+		{"data that is not there", network.ResourceTypeXHR, status(404), ""},
+		{"data that came", network.ResourceTypeXHR, []any{&network.EventLoadingFinished{RequestID: "2"}}, ""},
+		{"a style", network.ResourceTypeStylesheet, failed(reset), ""},
+		{"what the page gave up", network.ResourceTypeFetch, failed(network.EventLoadingFailed{ErrorText: "net::ERR_ABORTED", Canceled: true}), ""},
+		{"what the page may not have", network.ResourceTypeFetch, failed(network.EventLoadingFailed{ErrorText: "net::ERR_FAILED", CorsErrorStatus: &network.CorsErrorStatus{}}), ""},
+		{"what the page itself keeps out", network.ResourceTypeScript, failed(network.EventLoadingFailed{BlockedReason: network.BlockedReasonCsp}), ""},
+	} {
+		at := clock.NewFake(time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC))
+		p := &page{
+			View: scrape.View{URL: aPage}, ctx: t.Context(), heard: &atomic.Uint64{}, clock: at,
+			known: map[cdp.LoaderID]*document{}, shown: &document{}, underWay: map[network.RequestID]request{},
+			frames: map[cdp.FrameID]bool{}, others: map[cdp.FrameID]bool{}, asking: map[network.RequestID]cdp.FrameID{}, sites: map[string]bool{},
+			idle: func(time.Duration) (rest, bare bool) { return true, true },
+		}
+		ask := func(id network.RequestID, kind network.ResourceType, at string) {
+			p.listen(&network.EventRequestWillBeSent{RequestID: id, LoaderID: "1", FrameID: "main", Type: kind, Request: &network.Request{URL: at}})
+		}
+		ask("1", network.ResourceTypeDocument, "https://example.com/")
+		p.listen(&devpage.EventFrameNavigated{Frame: &cdp.Frame{ID: "main", LoaderID: "1"}})
+		p.listen(&network.EventLoadingFinished{RequestID: "1"})
+		ask("2", c.kind, "https://static.example.com/2")
+		for _, e := range c.by {
+			p.listen(e)
+		}
+		p.listen(&devpage.EventDomContentEventFired{})
+		if err := p.settle(quiet); err != nil {
+			t.Fatal(err)
+		}
+		if lost, busy := p.lacks(); strings.Join(lost, ", ") != c.lost || busy {
+			t.Errorf("%s: lost %q, busy %v; want %q", c.name, lost, busy, c.lost)
+		}
+	}
+}
+
+// A page can ask for as much as it likes, all of which fails.
+func TestAPageThatLosesMuch(t *testing.T) {
+	t.Parallel()
+	p := &page{underWay: map[network.RequestID]request{}}
+	for i := range 10 * mostLost {
+		id := network.RequestID(strconv.Itoa(i))
+		p.underWay[id] = request{host: string(id) + ".example.com"}
+		p.loses(id, "no answer")
+	}
+	if named, _ := p.lacks(); len(p.lost) != mostLost || len(named) != mostNamed {
+		t.Errorf("%d losses are kept and %d named, not %d and %d", len(p.lost), len(named), mostLost, mostNamed)
 	}
 }

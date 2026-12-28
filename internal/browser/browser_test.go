@@ -106,6 +106,16 @@ func newSite(t *testing.T) *site {
 			fmt.Fprint(w, `<p>Text</p><script async src="/never.js"></script>`)
 		case "/never.js":
 			<-r.Context().Done()
+		case "/lost", "/waits", "/failing", "/works":
+			fmt.Fprintf(w, `<div id="root"></div><script src="%s.js"></script>`, r.URL.Path)
+		case "/lost.js":
+			panic(http.ErrAbortHandler) // the connection breaks
+		case "/waits.js":
+			fmt.Fprint(w, `fetch("/never.js").then(() => root.textContent = "It is built")`)
+		case "/failing.js":
+			w.WriteHeader(http.StatusServiceUnavailable)
+		case "/works.js":
+			fmt.Fprint(w, `for (const began = Date.now(); Date.now() < began + 11000;); root.textContent = "It is built"`)
 		case "/busy":
 			// As frameworks do it: in short pieces, one after another, for longer than a page is
 			// quiet before it is ready.
@@ -509,6 +519,35 @@ func TestAPageThatNeverSettles(t *testing.T) {
 	got, err := b.Show(t.Context(), v)
 	if err != nil || !strings.Contains(string(got.Body), "<p>Text</p>") {
 		t.Errorf("given time: %v", err)
+	}
+}
+
+// A page that shows nothing because a part of it did not come is not an empty one, and what
+// became of the part is said with it.
+func TestAPartThatDoesNotCome(t *testing.T) {
+	t.Parallel()
+	b, s := local(t, &address.Guard{Private: true}), newSite(t)
+	t.Cleanup(s.CloseClientConnections)
+	for path, lost := range map[string]string{"/lost": "127.0.0.1 (net::ERR_", "/waits": "127.0.0.1 (no answer)", "/failing": "127.0.0.1 (status 503)", "/app": "", "/bare/again": ""} {
+		got, err := b.Show(t.Context(), view(t, s.URL+path, scrape.Defaults()))
+		if err != nil {
+			t.Errorf("%s: %v", path, err)
+			continue
+		}
+		if all := strings.Join(got.Lost, ", "); !strings.HasPrefix(all, lost) || lost == "" && all != "" {
+			t.Errorf("%s: lost %q, not %q", path, all, lost)
+		}
+	}
+	kept, _ := proxied(t, installed(t), `<div id="root"></div><script src="http://parts.example/a.js"></script><script src="http://www.googletagmanager.com/gtm.js"></script>`, public)
+	o := scrape.Defaults()
+	o.Block = []string{"parts.example", "trackers"}
+	if got, err := kept.Show(t.Context(), view(t, "http://example.net/", o)); err != nil || len(got.Lost) > 0 || len(got.Blocked) != 2 {
+		t.Errorf("parts that the user keeps out: %+v, %v", got, err)
+	}
+	o = scrape.Defaults()
+	o.Actions = []scrape.Action{{Click: "#buy"}}
+	if _, err := b.Show(t.Context(), view(t, s.URL+"/failing", o)); !failure.Is(err, failure.Network) || !strings.Contains(err.Error(), "#buy") || !strings.Contains(err.Error(), "status 503") {
+		t.Errorf("an element that a part was to bring: %v", err)
 	}
 }
 
