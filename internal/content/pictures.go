@@ -254,17 +254,12 @@ func draw(n *html.Node, name string) {
 	n.FirstChild, n.LastChild, n.Namespace = nil, nil, ""
 }
 
-// drawnValue is what a page calls a drawing that is all a cell holds, such as the hook that
-// says yes. The names of others in a text are those of icons, and mostly say what is beside them.
-func drawnValue(n *html.Node) string {
-	if n.DataAtom != atom.Svg || attribute(n, "aria-hidden") == "true" {
-		return ""
-	}
-	cell := n.Parent
-	for cell != nil && !isCell(cell) && cell.DataAtom != atom.Dd {
-		cell = cell.Parent
-	}
-	if cell == nil || shows(cell) {
+// drawnName is what a page calls a drawing whose name says something: one that is all a cell
+// holds, such as the hook that says yes, and a chart, known by the words in it, whose name
+// says what is drawn. The names of others are those of icons, and mostly say what is beside
+// them.
+func drawnName(n *html.Node) string {
+	if n.DataAtom != atom.Svg || attribute(n, "aria-hidden") == "true" || !isChart(n) && !fillsCell(n) {
 		return ""
 	}
 	name := attribute(n, "aria-label")
@@ -274,4 +269,23 @@ func drawnValue(n *html.Node) string {
 		}
 	}
 	return strings.TrimSpace(name)
+}
+
+// isChart reports whether a drawing has words of its own, as no icon does.
+func isChart(n *html.Node) bool {
+	for e := range n.Descendants() {
+		if e.Type == html.ElementNode && e.Data == "text" && strings.TrimSpace(textIn(e)) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// fillsCell reports whether a drawing is all that a cell holds.
+func fillsCell(n *html.Node) bool {
+	cell := n.Parent
+	for cell != nil && !isCell(cell) && cell.DataAtom != atom.Dd {
+		cell = cell.Parent
+	}
+	return cell != nil && !shows(cell)
 }

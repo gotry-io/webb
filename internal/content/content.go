@@ -285,7 +285,7 @@ func (s Selection) of(ctx context.Context, doc *html.Node, page string, about Me
 	var out []*html.Node
 	drawings := map[*html.Node]string{}
 	for n := range doc.Descendants() {
-		if name := drawnValue(n); name != "" {
+		if name := drawnName(n); name != "" {
 			drawings[n] = name
 		} else if n.Type == html.CommentNode || unseen[n.DataAtom] && n.DataAtom != atom.Textarea {
 			out = append(out, n)
