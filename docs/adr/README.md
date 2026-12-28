@@ -10,7 +10,7 @@ One record per decision with a lasting effect on the design: context, decision, 
 | [0002](0002-go-sqlite-one-binary.md) | Go, SQLite, one executable | Accepted |
 | [0003](0003-no-web-console.md) | No web console: command line, API and MCP | Accepted |
 | [0004](0004-one-api-of-its-own.md) | One API of webb's own | Accepted |
-| [0005](0005-honest-client.md) | webb says who it is and evades nothing | Accepted |
+| [0005](0005-honest-client.md) | webb says who it is, unless its user has it do otherwise | Accepted |
 | [0006](0006-addresses-it-may-reach.md) | A server reaches the public internet only | Accepted |
 | [0007](0007-optional-language-models.md) | Language models are optional and the user's own | Accepted |
 | [0008](0008-a-change-is-confirmed.md) | A change is what two reads agree on | Accepted |

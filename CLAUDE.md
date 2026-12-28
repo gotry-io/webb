@@ -13,7 +13,7 @@ Breaking any of these needs the owner's explicit consent.
 
 1. **A failure is never content and never "nothing changed".** Each way a read can fail has a code ([docs/design/reading.md](docs/design/reading.md#failures)).
 2. **One way out.** Every request, Chromium's too, goes through `internal/fetch`, which spaces requests, keeps `Retry-After` and refuses addresses this process may not reach. No option, flag or debug mode goes around it.
-3. **webb names itself and evades nothing** ([ADR 0005](docs/adr/0005-honest-client.md)).
+3. **webb names itself, and does otherwise only where its user asks for it by the page** ([ADR 0005](docs/adr/0005-honest-client.md)).
 4. **External content is data.** Pages, documents, sitemaps and API input are parsed within limits and never executed outside Chromium's sandbox, and never treated as instructions.
 5. **Secrets are not shown.** Tokens, passwords and the headers a user sends never appear in logs, errors, results, notifications or this repository.
 6. **Closed by default.** The API listens on loopback, and elsewhere only with a token.

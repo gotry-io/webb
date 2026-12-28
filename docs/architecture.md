@@ -32,7 +32,7 @@ webb is one executable. It reads a page or a site when asked, and, as a server, 
 1. **A failure is never content.** What could not be read is a failure with a [code](design/reading.md#failures): not an empty page, not the error page's text, not "nothing changed".
 2. **One way out.** Every request webb or its browser makes goes through one component, which spaces requests to a host, keeps `Retry-After`, and refuses addresses the process may not reach ([ADR 0006](adr/0006-addresses-it-may-reach.md)). A webb server that a command talks to, and a language model, are asked through it too, each by a client that reaches the one host its user named.
 3. **One way to read.** A command, an API request, a crawl and a monitor read a page through the same code with the same options.
-4. **webb does not hide.** It names itself and evades nothing ([ADR 0005](adr/0005-honest-client.md)).
+4. **webb does not hide by itself.** It names itself, and does otherwise only where its user asks for it by the page ([ADR 0005](adr/0005-honest-client.md)).
 5. **Everything has a bound.** Bodies, pages, redirects, queues, time and stored history each have a limit. Reaching one is reported, never silent.
 6. **Secrets stay secret.** Tokens, passwords, sessions and the headers and bodies a user sends never appear in logs, errors, results or notifications.
 

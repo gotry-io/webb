@@ -19,7 +19,7 @@ Tools that read pages for others get rid of it in one of two ways: they press a 
 ## Rationale
 
 - To accept is a statement in law, and it is the user's to make. To refuse is one as well, and some sites take it for the choice to pay.
-- webb evades nothing ([ADR 0005](0005-honest-client.md)). The site sees a visitor who has not answered, which is true, and serves what it serves such a one.
+- webb hides nothing by itself ([ADR 0005](0005-honest-client.md)). The site sees a visitor who has not answered, which is true, and serves what it serves such a one.
 - Whoever asks for a page wants the page. The banner is about the visit.
 
 ## Alternatives considered

@@ -37,7 +37,7 @@ What can be read once can be monitored with the same options, and both give the 
 | In | Out |
 |---|---|
 | Pages, sites, feeds, documents and e-books | An index of the web, or web search of its own |
-| Pages rendered in Chromium, screenshots, page actions, your own login | Solving CAPTCHAs and disguising the browser ([ADR 0005](adr/0005-honest-client.md)) |
+| Pages rendered in Chromium, screenshots, page actions, your own login, your own ways past a refusal ([ADR 0005](adr/0005-honest-client.md)) | Proxies and solvers that come with webb, a browser changed to deceive |
 | Monitors, conditions, notifications to programs and people | A web console ([ADR 0003](adr/0003-no-web-console.md)) |
 | Language models as an option, with your own key ([ADR 0007](adr/0007-optional-language-models.md)) | Features that work only with a language model |
 | One user or team per server | Accounts, tenants and billing |
