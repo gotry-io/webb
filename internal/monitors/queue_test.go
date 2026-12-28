@@ -71,11 +71,11 @@ func TestWhatWasWrittenLeavesRoom(t *testing.T) {
 			return jobs, nil
 		})
 		go q.run()
-		want("at first", 8)
+		want("at first", 5)
 		time.Sleep(3 * time.Minute)
-		want("what came due behind the written", 10, "news-1", "news-2")
+		want("what came due behind the written", 7, "news-1", "news-2")
 		end <- struct{}{}
-		want("one of the written has ended", 11)
+		want("one of the written has ended", 8)
 		stop()
 		q.busy.Wait()
 	})

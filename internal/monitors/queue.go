@@ -14,8 +14,6 @@ const (
 	atMost = time.Hour
 	// aPause is before what could not be stored is tried again.
 	aPause = time.Minute
-	// kept are the places that jobs which give way leave to others.
-	kept = 2
 )
 
 // A job is something that is due at a time. No two of one name run at a time.
@@ -23,8 +21,8 @@ type job struct {
 	name string
 	due  time.Time
 	run  func(ctx context.Context)
-	// givesWay is one of many that can come at once and take long. They leave a few places
-	// to the others, which would wait for the last of them otherwise.
+	// givesWay is one of many that can come at once and take long. They leave half of the
+	// places to the others, which would wait for the last of them otherwise.
 	givesWay bool
 }
 
@@ -90,7 +88,7 @@ func (q *queue) next() time.Duration {
 		if len(q.running) >= q.most {
 			break
 		}
-		if j.givesWay && q.givingWay() >= q.most-kept {
+		if j.givesWay && q.givingWay() >= q.most/2 {
 			continue
 		}
 		q.start(j)
