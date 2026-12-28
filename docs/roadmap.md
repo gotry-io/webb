@@ -66,6 +66,9 @@ Done when a new user has a page's Markdown a minute after finding the project, a
 - [x] [Import from changedetection.io](design/import.md)
 - [x] [Products](design/products.md): name, price, currency and availability without a rule for each shop
 - [x] A [proxy](design/reading.md#proxies) for a page or a monitor, by name
+- [x] [Several ways out](design/refusals.md#several-ways-out) for a page that refuses
+- [ ] [The browser's own name](design/refusals.md#the-browsers-own-name) for one, where its user asks for it
+- [ ] [A solver](design/refusals.md#a-solver-of-the-users-own) of the user's for its challenges
 - [x] [Consent banners](design/consent.md) left out of texts and pictures, and not answered
 - [x] Markdown [without the addresses](design/reading.md#addresses-in-the-markdown) of links or of images
 - [x] Requests with [a method and a body](design/reading.md#forms-and-search-apis)

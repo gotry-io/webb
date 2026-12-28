@@ -24,10 +24,7 @@ import (
 // Proxies are those that the environment holds, by name. One that is nil is no proxy.
 type Proxies map[string]*url.URL
 
-const (
-	byName  = "WEBB_PROXY_" // begins the names of the variables that hold them
-	noProxy = "direct"      // stands in one in the place of an address
-)
+const byName = "WEBB_PROXY_" // begins the names of the variables that hold them
 
 var (
 	variableName = regexp.MustCompile(`^[A-Z0-9_]+$`)
@@ -47,22 +44,23 @@ func ProxiesFrom(environ []string) (Proxies, error) {
 		if !variableName.MatchString(name) {
 			return nil, failure.New(failure.InvalidRequest, "%s: a proxy's name has capital letters, digits and _ there, as in %sBERLIN", variable, byName)
 		}
-		if text == noProxy {
+		if text == Direct {
 			all[strings.ToLower(name)] = nil
 			continue
 		}
 		at, err := ParseProxy(text)
 		if err != nil {
-			return nil, failure.New(failure.InvalidRequest, "%s: %w, and %s is for no proxy", variable, err, noProxy)
+			return nil, failure.New(failure.InvalidRequest, "%s: %w, and %s is for no proxy", variable, err, Direct)
 		}
 		all[strings.ToLower(name)] = at
 	}
 	return all, nil
 }
 
-// ParseProxy reads the address of a proxy. Its mistake shows nothing of it.
+// ParseProxy reads the address of a proxy, which may have {session} in its login. Its mistake
+// shows nothing of it.
 func ParseProxy(text string) (*url.URL, error) {
-	u, err := url.Parse(text)
+	u, err := url.Parse(strings.ReplaceAll(text, oneOf, url.PathEscape(oneOf)))
 	if err != nil || u.Host == "" || !slices.Contains([]string{"http", "https", "socks5", "socks5h"}, u.Scheme) {
 		return nil, errors.New("a proxy is given by its http, https or socks5 address")
 	}
@@ -83,18 +81,6 @@ func (p Proxies) Named(name string) (*url.URL, error) {
 	}
 	// What was given may be an address, which can be a secret.
 	return nil, failure.New(failure.InvalidRequest, "proxy: there is none of this name, which would stand as %s<NAME> in the environment; it has %s", byName, known)
-}
-
-// By is the client whose requests go out through the proxy of a name, c itself when that is
-// empty. It takes turns with c: a host is asked no faster by two ways than by one.
-func (c *Client) By(proxy string) (*Client, error) {
-	if proxy == "" {
-		return c, nil
-	}
-	if _, err := c.proxies.Named(proxy); err != nil {
-		return nil, err
-	}
-	return c.ways[proxy], nil
 }
 
 // direct dials what is the user's own, wherever it is.

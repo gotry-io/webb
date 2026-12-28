@@ -49,7 +49,7 @@ func TestByAProxyWithAName(t *testing.T) {
 	c := New(Options{Guard: &address.Guard{Lookup: nobody}, Proxy: by("all"), Proxies: Proxies{"a": by("a"), "b": by("b")}, Clock: clock.NewFake(start)})
 	defer c.Close()
 	for name, want := range map[string]string{"": "by all", "a": "by a", "b": "by b"} {
-		one, err := c.By(name)
+		one, err := c.By(name, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -61,17 +61,20 @@ func TestByAProxyWithAName(t *testing.T) {
 			t.Errorf("%q: a private address: %v", name, err)
 		}
 	}
-	if _, err := c.By("c"); !failure.Is(err, failure.InvalidRequest) {
+	if _, err := c.By("c", ""); !failure.Is(err, failure.InvalidRequest) {
 		t.Errorf("a proxy that is not there: %v", err)
 	}
-	// A host that wants to be left alone is, whichever way it is asked.
-	a, _ := c.By("a")
-	b, _ := c.By("b")
+	// A host asks to be left alone by the way that it was asked, and is spaced by each.
+	a, _ := c.By("a", "")
+	b, _ := c.By("b", "")
 	limited := Request{URL: at(t, "http://limited.example/")}
 	if _, err := a.Get(t.Context(), limited); !failure.Is(err, failure.RateLimited) {
 		t.Errorf("%v", err)
 	}
-	if err := b.Wait(t.Context(), "limited.example"); !failure.Is(err, failure.RateLimited) {
+	if err := a.Wait(t.Context(), "limited.example"); !failure.Is(err, failure.RateLimited) {
+		t.Errorf("by the same proxy: %v", err)
+	}
+	if err := b.Wait(t.Context(), "limited.example"); err != nil {
 		t.Errorf("by another proxy: %v", err)
 	}
 }
@@ -82,7 +85,7 @@ func TestANameForNoProxy(t *testing.T) {
 	c := New(Options{Guard: &address.Guard{Private: true}, Proxy: at(t, all.URL), Proxies: Proxies{"here": nil}, Spacing: time.Nanosecond})
 	defer c.Close()
 	for name, want := range map[string]string{"": "by the proxy", "here": "straight"} {
-		by, err := c.By(name)
+		by, err := c.By(name, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -138,7 +141,7 @@ func TestAProxyThatFails(t *testing.T) {
 		"socks":      "network: the proxy socks does not connect to site.example: ",
 		"socks_shut": "network: the proxy socks_shut does not answer",
 	} {
-		by, err := c.By(name)
+		by, err := c.By(name, "")
 		if err != nil {
 			t.Fatal(err)
 		}

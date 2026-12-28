@@ -700,3 +700,38 @@ func TestAMistypedVariable(t *testing.T) {
 		}
 	}
 }
+
+// With several names, a page is read through the next when it is refused by one.
+func TestSeveralProxies(t *testing.T) {
+	by := func(status int, page string) string {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/html")
+			w.WriteHeader(status)
+			fmt.Fprint(w, page)
+		}))
+		t.Cleanup(s.Close)
+		return s.URL
+	}
+	environ := []string{"WEBB_PROXY_SHUT=" + by(http.StatusForbidden, ""), "WEBB_PROXY_BERLIN=" + by(http.StatusOK, "<p>from Berlin")}
+	does := func(args ...string) (string, string, int) {
+		var out, errs bytes.Buffer
+		status := run(t.Context(), append(args, "--browser", "never"), &out, &errs, environ)
+		return out.String(), errs.String(), status
+	}
+	for _, command := range []string{"scrape", "crawl"} {
+		if out, errs, status := does(command, "http://public.invalid/", "--proxy", "shut, berlin"); !strings.Contains(out, "from Berlin") || status != done {
+			t.Errorf("%s: %q, %q, %d", command, out, errs, status)
+		}
+	}
+	for _, test := range []struct{ proxy, want string }{
+		{"shut,paris", "it has berlin, shut"},
+		{"shut,http://hush.example", "and no address"},
+	} {
+		if _, errs, status := does("scrape", "http://public.invalid/", "--proxy", test.proxy); !strings.Contains(errs, test.want) || strings.Contains(errs, "hush") || status == done {
+			t.Errorf("%s: %q, %d", test.proxy, errs, status)
+		}
+	}
+	if _, errs, status := webb(t, "map", "http://public.invalid/", "--proxy", "shut,berlin"); !strings.Contains(errs, "--proxy") || status == done {
+		t.Errorf("a command that takes one: %q, %d", errs, status)
+	}
+}

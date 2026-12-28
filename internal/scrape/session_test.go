@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -200,10 +201,10 @@ func TestAProxyByName(t *testing.T) {
 	s := origin(t)
 	with := func(proxy string) Options {
 		o := Defaults()
-		o.Proxy = proxy
+		o.Proxy = Ways{proxy}
 		return o
 	}
-	page, err := readWith(t, r, s.URL+"/page", func(o *Options) { o.Proxy = "berlin" })
+	page, err := readWith(t, r, s.URL+"/page", func(o *Options) { o.Proxy = Ways{"berlin"} })
 	if err != nil || page.Text() != "from Berlin" {
 		t.Errorf("%+v, %v", page, err)
 	}
@@ -213,7 +214,7 @@ func TestAProxyByName(t *testing.T) {
 	if err := r.Allows(t.Context(), with("paris"), s.URL); !failure.Is(err, failure.InvalidRequest) || !strings.Contains(err.Error(), "it has berlin") {
 		t.Errorf("one that is not there: %v", err)
 	}
-	if page, err := readWith(t, r, s.URL+"/page", func(o *Options) { o.Proxy = "paris" }); !failure.Is(err, failure.InvalidRequest) {
+	if page, err := readWith(t, r, s.URL+"/page", func(o *Options) { o.Proxy = Ways{"paris"} }); !failure.Is(err, failure.InvalidRequest) {
 		t.Errorf("one that is gone: %+v, %v", page, err)
 	}
 	for _, text := range []string{"http://user:hush@proxy.example:3128", "proxy.example", "Berlin"} {
@@ -223,7 +224,7 @@ func TestAProxyByName(t *testing.T) {
 		}
 	}
 	a := with("berlin")
-	if a.Asking().Proxy != "berlin" || a.ForFile() == nil {
+	if !slices.Equal(a.Asking().Proxy, a.Proxy) || a.ForFile() == nil {
 		t.Error("a proxy says how a site is asked")
 	}
 }

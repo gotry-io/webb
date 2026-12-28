@@ -104,7 +104,7 @@ func TestACrawlThroughAProxy(t *testing.T) {
 	defer reader.Close()
 	start, _ := url.Parse("http://site.example/")
 	o := Defaults()
-	o.Page.Proxy = "berlin"
+	o.Page.Proxy = scrape.Ways{"berlin"}
 	if err := o.Compile(); err != nil {
 		t.Fatal(err)
 	}
@@ -116,9 +116,54 @@ func TestACrawlThroughAProxy(t *testing.T) {
 	if want := []string{"/", "/a", "/robots.txt", "/sitemap.xml"}; !slices.Equal(slices.Compact(asked), want) {
 		t.Errorf("the proxy was asked for %v, want %v", asked, want)
 	}
-	o.Page.Proxy = "paris"
+	o.Page.Proxy = scrape.Ways{"paris"}
 	if err := (Crawler{Client: c, Reader: reader}).Crawl(t.Context(), start, o, nil, &m); !failure.Is(err, failure.InvalidRequest) {
 		t.Errorf("a proxy that is not there: %v", err)
+	}
+}
+
+// A crawl goes by the next of several ways for all that it asks a site for.
+func TestACrawlByTheNextWay(t *testing.T) {
+	served := map[string]string{"/robots.txt": "User-agent: *\nDisallow: /b\n", "/sitemap.xml": "<urlset><url><loc>http://site.example/c</loc></url></urlset>", "/": links("/a", "/b"), "/a": "<p>A", "/c": "<p>C"}
+	by := func(open bool) *url.URL {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			page, ok := served[r.URL.Path]
+			switch {
+			case !open:
+				w.WriteHeader(http.StatusForbidden)
+			case !ok:
+				http.NotFound(w, r)
+			default:
+				w.Header().Set("Content-Type", map[bool]string{true: "text/plain", false: "text/html"}[r.URL.Path == "/robots.txt"])
+				fmt.Fprint(w, page)
+			}
+		}))
+		t.Cleanup(s.Close)
+		u, _ := url.Parse(s.URL)
+		return u
+	}
+	nobody := func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no such host") }
+	c := fetch.New(fetch.Options{Guard: &address.Guard{Lookup: nobody}, Spacing: time.Nanosecond, Proxies: fetch.Proxies{"shut": by(false), "open": by(true)}})
+	defer c.Close()
+	reader := scrape.NewReader(c, nil)
+	defer reader.Close()
+	start, _ := url.Parse("http://site.example/")
+	o := Defaults()
+	o.Page.Proxy = scrape.Ways{"shut", "open"}
+	if err := o.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	var m memory
+	if err := (Crawler{Client: c, Reader: reader}).Crawl(t.Context(), start, o, nil, &m); err != nil {
+		t.Fatal(err)
+	}
+	var read []string
+	for _, r := range m.results {
+		read = append(read, r.URL+" "+r.Way())
+	}
+	slices.Sort(read)
+	if want := []string{"http://site.example/ open", "http://site.example/a open", "http://site.example/b ", "http://site.example/c open"}; !slices.Equal(read, want) {
+		t.Errorf("read %q, want %q", read, want)
 	}
 }
 

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/gotry-io/webb/internal/failure"
+	"github.com/gotry-io/webb/internal/scrape"
 )
 
 // version is set by a release's build.
@@ -79,6 +80,8 @@ type call struct {
 	args     []string
 	out, err io.Writer
 	environ  []string // as os.Environ gives it
+
+	ways func(*scrape.Options) error // takes the names of several proxies, nil where one is for all pages
 }
 
 // env is a variable of the environment, empty when it is not set.

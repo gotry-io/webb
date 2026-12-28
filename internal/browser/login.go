@@ -43,7 +43,15 @@ func (b *Browser) login(ctx context.Context, pages []*url.URL, wait func(context
 	var mu sync.Mutex
 	asked := map[string]*url.URL{}
 	loopback := netip.MustParseAddr("127.0.0.1")
-	gate, err := b.o.Client.Gate(ctx, loopback, loopback, func(to *url.URL) error {
+	out := &Login{State: &session.State{}}
+	for _, u := range pages {
+		out.Hosts = append(out.Hosts, session.Host(u))
+	}
+	client, err := b.o.Client.By("", session.Place(out.Hosts))
+	if err != nil {
+		return nil, err
+	}
+	gate, err := client.Gate(ctx, loopback, loopback, func(to *url.URL) error {
 		mu.Lock()
 		defer mu.Unlock()
 		asked[session.Host(to)] = to
@@ -92,11 +100,7 @@ func (b *Browser) login(ctx context.Context, pages []*url.URL, wait func(context
 	if err := begin(tab).wait(ctx); err != nil {
 		return nil, err
 	}
-	out := &Login{State: &session.State{}}
 	named := func() *session.Visit { return out.Visit("", 0, b.o.Clock) }
-	for _, u := range pages {
-		out.Hosts = append(out.Hosts, session.Host(u))
-	}
 	standing, err := chromedp.Targets(tab)
 	if err != nil {
 		return nil, err

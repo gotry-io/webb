@@ -29,6 +29,8 @@ type Content struct {
 	Entries  []Entry   `json:"entries,omitzero"`
 	// Screenshot is what it looked like.
 	Screenshot *Screenshot `json:"screenshot,omitzero"`
+	// Proxy is the one of several that it was read through.
+	Proxy string `json:"proxy,omitzero"`
 }
 
 // Values are values by name, each as JSON.
@@ -58,10 +60,19 @@ func Hold(c Content) Held {
 	return h
 }
 
+// By takes note of the proxy, of several, that the last reading came through, and has the
+// difference say so when what it is compared with came through another.
+func (r *Result) By(proxy, before string) {
+	r.Held.Proxy = proxy
+	if r.Difference != nil && proxy != before && proxy != "" && before != "" {
+		r.Difference.Proxy = &Proxies{before, proxy}
+	}
+}
+
 // Remade is what is held when something else is made of the response it came from. What was
 // learned about the page stays, and so does what it looked like, which no response shows.
 func (h Held) Remade(c Content) Held {
-	c.Screenshot = h.Screenshot
+	c.Screenshot, c.Proxy = h.Screenshot, h.Proxy
 	h.Content = c
 	h.Memory.list(c.Entries, c.At)
 	return h

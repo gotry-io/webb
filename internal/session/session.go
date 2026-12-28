@@ -66,6 +66,10 @@ func OriginOf(host string, entries map[string]string) Origin {
 	return o
 }
 
+// Place is what a session's login is tied to: the hosts it is made for. A proxy that leads out
+// in many places keeps to the same one for it, when the login is made and with each page after.
+func Place(hosts []string) string { return strings.Join(slices.Sorted(slices.Values(hosts)), " ") }
+
 func invalid(format string, args ...any) error {
 	return failure.New(failure.InvalidRequest, format, args...)
 }

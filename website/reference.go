@@ -413,6 +413,9 @@ func limits(s schema) string {
 		return ""
 	}
 	all := []string{between(s.Minimum, s.Maximum, ""), between(nil, s.MaxLength, " characters"), between(s.MinItems, s.MaxItems, ""), between(s.MinProperties, s.MaxProperties, "")}
+	if s.UniqueItems {
+		all = append(all, "each once")
+	}
 	if s.Items != nil {
 		if of := limits(*s.Items); of != "" {
 			all = append(all, "each "+of)

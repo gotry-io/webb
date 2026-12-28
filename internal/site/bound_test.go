@@ -91,7 +91,8 @@ func TestACrawlTakesSoManyAddresses(t *testing.T) {
 	}
 	f := newFake(t, sitemaps)
 	c, _ := crawler()
-	listed, err := sitemapped(t.Context(), []string{f.URL + "/1.xml", f.URL + "/2.xml"}, c.get)
+	asks := &crawl{Crawler: c}
+	listed, err := sitemapped(t.Context(), []string{f.URL + "/1.xml", f.URL + "/2.xml"}, asks.get)
 	if err != nil || len(listed) != 31 {
 		t.Errorf("%d addresses of 1 MB were taken of a sitemap, %v; want 31", len(listed), err)
 	}

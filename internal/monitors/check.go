@@ -312,7 +312,7 @@ func (c *check) took(r site.Result) error {
 	default:
 		p.Sent = "" // what the page's scripts make of what the server sends now is not known
 	}
-	now, result, err := c.compared(p, before, r.Page)
+	now, result, err := c.compared(p, before, r.Page, r.Way())
 	if failure.Of(err) != nil {
 		return c.failed(p, err)
 	}
@@ -332,6 +332,7 @@ func (c *check) took(r site.Result) error {
 		return err
 	}
 	c.second[p.Key] = true
+	r.By = r.Way() // by which the first reading came
 	c.again = append(c.again, r.Target)
 	return c.store.Watch(c.ctx, c.monitor.Name, p)
 }

@@ -15,18 +15,19 @@ Each of it is off until the user asks for it, by the page: another way out, the 
 
 ## Several ways out
 
-`proxy` takes a list of [names](reading.md#proxies) in place of one. The page is read by the first, and by the next when that one was refused.
+`proxy` takes a list of up to ten [names](reading.md#proxies) in place of one. The page is read by the first, and by the next when that one was refused.
 
-- **What leads on to the next** is `refused`, `challenge`, `rate_limited`, a `network` failure of the proxy itself, and a `timeout` before any answer. A page that is not there, is empty or shows an error is the same everywhere, and its failure is the answer at once.
-- **`direct`** in the list is no proxy at all, also where the environment names none so. A server whose environment holds a proxy for everything refuses it, unless [a name stands for it](reading.md#proxies).
-- **Each way is tried once,** and all of them within the page's `timeout`. When no time is left for the next, the failure says which were not tried.
-- **The failure is that of the last way,** and `ways` in the answer lists all that were tried, each with its failure. A page that was read has `ways` too when it took more than one.
-- **What worked is tried first** the next time, for this host and list, for a week. A monitor would otherwise be refused before each of its reads, and a site that is asked again and again by somebody it refuses closes for longer. After the week the list is begun from the front, which is usually the cheapest.
+- **What leads on to the next** is `refused`, `challenge`, `rate_limited`, `network` and `timeout`: whoever is not let in, or gets no answer, may be elsewhere. A page that is not there, is empty or shows an error is the same everywhere, and its failure is the answer at once.
+- **`direct`** is no proxy at all, also where the environment has no such name. A server with a proxy for everything refuses it, unless the environment has [`WEBB_PROXY_DIRECT=direct`](reading.md#proxies).
+- **Each way is tried once,** and all of them within the page's `timeout`. Each has an equal share of what is left to begin its answer. Once the site answers, that way has all the time there is. When none is left for the next, the failure says which were not tried.
+- **`ways` in the answer** lists those that were tried, each with its name and with the code and the message of its failure. The page was read by the last. When none was let in, the failure is that of the last, and has `ways` too.
+- **What worked is tried first** the next time, for this host and list, for a week or until the server ends. A monitor would otherwise be refused before each of its reads, and a site that is asked again and again by somebody it refuses closes for longer. After the week the list is begun from the front, which is usually the cheapest.
 - **Requests are spaced by host and way.** To the site they come from different places, and a `Retry-After` is said to the one that asked. The number of pages at a time is bound as before.
+- **A crawl** goes by the list for each of its pages, and for `robots.txt` and the sitemaps.
 
 ### One address that leads out in many places
 
-Services that sell addresses give one proxy, behind which each connection leaves by another. A page has some thirty connections, and a site that sees them come from thirty places refuses the page. They keep to one place when the proxy's user name holds a word that stays the same. `{session}` in a proxy's address is that word: another for each page read, the same for all of a page's requests, and always the same with a [session](sessions.md), whose login is tied to its place.
+Services that sell addresses give one proxy, behind which each connection leaves by another. A page has some thirty connections, and a site that sees them come from thirty places refuses the page. They keep to one place when the proxy's user name holds a word that stays the same. `{session}` in a proxy's address is that word: another for each page read, the same for all of a page's requests, and with a [session](sessions.md) always the same, from `webb session login` on, since a login is tied to its place.
 
 ```bash
 WEBB_PROXY_HOMES='http://customer-7-session-{session}:password@gate.example.net:7777'
@@ -36,11 +37,13 @@ WEBB_PROXY_HOMES='http://customer-7-session-{session}:password@gate.example.net:
 
 A shop shows each country its own prices, so a list can bring a change that is none of the page's.
 
-- The [second read](monitoring.md) that confirms a change goes the way of the first.
-- A change that is found when the way has changed too says so, with the warning `proxy`, and names both.
+- The [second read](monitoring.md#a-check) that confirms a change goes the way of the first, and no other. The picture beside a change is taken by that way, too.
+- When the page came another way than what it is compared with, the difference has `proxy` with both names, `before` and `after`, and a message says so in its first line.
 - Whoever wants one country's prices names proxies of one country.
 
 ## The browser's own name
+
+*Designed, and not built yet.*
 
 `identity` says under which name the page is asked for.
 
@@ -59,6 +62,8 @@ As `browser`:
 - **The answer has `identity`,** so that nobody takes it for what webb is given under its own name.
 
 ## A solver of the user's own
+
+*Designed, and not built yet.*
 
 A challenge that needs a person is answered by services with an API, which the user pays by the piece. `"challenge": "solve"` hands it to the one that the environment names:
 
@@ -93,7 +98,7 @@ webb takes from Crawl4AI that the list is the user's and in order, and that the 
 
 ## In what order it is built
 
-1. A list of ways out, with `{session}`, `ways` in the answer and what is remembered.
+1. A list of ways out, with `{session}`, `ways` in the answer and what is remembered. It is there.
 2. `identity`.
 3. `challenge`.
 

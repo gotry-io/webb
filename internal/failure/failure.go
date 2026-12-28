@@ -43,9 +43,22 @@ type Error struct {
 	Message string    `json:"message"`
 	Status  int       `json:"status,omitzero"`   // the page's HTTP status, 0 when it gave none
 	RetryAt time.Time `json:"retry_at,omitzero"` // when the site asks to be asked again, zero when it does not say
+	Ways    []Way     `json:"ways,omitzero"`     // by which the page was asked for, when it was by more than one
 	Err     error     `json:"-"`                 // the cause, nil when the message says it all
 
 	own string // the message in webb's words alone
+}
+
+// A Way is one by which a page was asked for, and what came of it (docs/design/refusals.md,
+// Several ways out).
+type Way struct {
+	Proxy string `json:"proxy"` // its name
+
+	// What the failure was, as in an Error. The way that the page was read by has none.
+	Code    Code      `json:"code,omitzero"`
+	Message string    `json:"message,omitzero"`
+	Status  int       `json:"status,omitzero"`
+	RetryAt time.Time `json:"retry_at,omitzero"`
 }
 
 // maxSaid is how much a message holds of what came from outside, in characters.
@@ -106,6 +119,14 @@ func line(text string) string {
 func (e *Error) Add(format string, args ...any) {
 	more := New(e.Code, format, args...)
 	e.Message, e.own = e.Message+more.Message, e.own+more.own
+}
+
+// By is the way out by which a failure came about, or by which there was none when e is nil.
+func (e *Error) By(proxy string) Way {
+	if e == nil {
+		return Way{Proxy: proxy}
+	}
+	return Way{proxy, e.Code, e.Message, e.Status, e.RetryAt}
 }
 
 // WithStatus returns the failure with the page's HTTP status.

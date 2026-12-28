@@ -23,7 +23,7 @@ func TestLargePagesAreComparedInTurn(t *testing.T) {
 			t.Fatal(err)
 		}
 		c := &check{Runner: r, ctx: ctx, def: &Definition{}}
-		_, _, err = c.compared(&store.Watched{Held: held}, nil, &scrape.Page{Document: scrape.Document{Markdown: &text}, Picture: picture})
+		_, _, err = c.compared(&store.Watched{Held: held}, nil, &scrape.Page{Document: scrape.Document{Markdown: &text}, Picture: picture}, "")
 		return err
 	}
 	large := strings.Repeat("a", content.LargeBytes)

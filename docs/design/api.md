@@ -152,7 +152,7 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
 | `method` | | `"POST"` without a `body`. A request with one is a POST, and one that names neither a GET |
 | `headers` | | Headers to send with the page's request |
 | `session` | | Read the page as the user of this [session](sessions.md) |
-| `proxy` | | Read the page through the [proxy](reading.md#proxies) that the server's environment holds under this name |
+| `proxy` | | Read the page through the [proxy](reading.md#proxies) that the server's environment holds under this name, or through [the first of a list](refusals.md#several-ways-out) that is let in, as in `["direct", "berlin"]` |
 | `languages` | | The languages to ask for, the best first, as in `["de-DE", "en"]` |
 | `insecure` | `false` | Take the site's certificate as it is |
 | `timeout` | `"1m"` | Give up after this time: `"1s"` to `"5m"`. A language model has [its own time](language-models.md#bounds) |
@@ -171,6 +171,7 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://example.com/pricing", 
 | `fields` | The values asked for, by name. One that the page does not have is `null` |
 | `entries` | The list asked for, in the page's order, each entry with its fields |
 | `model` | What a language model made of the page: its `name`, the `answer` to `ask`, the `summary`, `cut` when it was given the beginning of the page only, and the `input_tokens` and `output_tokens` it used |
+| `ways` | Of a list in `proxy`, [those that were tried](refusals.md#several-ways-out), each with its name as `proxy`, and what went wrong as `code`, `message`, `status` and `retry_at`. By the last the page was read, and it has none of these |
 | `consent_banner` | The [consent banner](consent.md) that was left out, as a CSS selector |
 | `blocked` | The hosts that the page asked for and `block` [kept out](reading.md#keeping-hosts-out), in alphabetical order |
 | `warnings` | [What a reader should know](reading.md#warnings), such as that a part may be missing: each with a `code` for programs and a `message` for people |
@@ -423,7 +424,7 @@ Writing a name again puts another login in its place, and monitors that name it 
 {"error": {"code": "refused", "message": "example.com refused the request: status 403", "status": 403}}
 ```
 
-`code` is for programs and `message` for people. `status` is the page's own, when it gave one, and `retry_at` the time the site asks to be left alone until. An `error` within an answer has the same form: that of a page of a crawl, of a page or a change of a monitor, of a destination that [could not be told](#monitoring), or of a [language model](language-models.md#a-change-is-never-lost-to-a-model).
+`code` is for programs and `message` for people. `status` is the page's own, when it gave one, and `retry_at` the time the site asks to be left alone until. `ways` lists [the ways out](refusals.md#several-ways-out) that were tried, where `proxy` is a list. An `error` within an answer has the same form: that of a page of a crawl, of a page or a change of a monitor, of a destination that [could not be told](#monitoring), or of a [language model](language-models.md#a-change-is-never-lost-to-a-model).
 
 | Status | `code` | When |
 |---|---|---|

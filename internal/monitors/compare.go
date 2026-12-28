@@ -26,8 +26,9 @@ func said(page *scrape.Page) compare.Content {
 
 // compared compares what a page says, and looks like, with what is held of it. before is
 // what it said when it was read for the first time in this check, nil when it was not. What
-// nothing is held of has changed. An error that is a failure is the page's.
-func (c *check) compared(p *store.Watched, before jsontext.Value, page *scrape.Page) (now compare.Content, r compare.Result, err error) {
+// nothing is held of has changed. proxy is the one of several that the page was read through,
+// empty for none. An error that is a failure is the page's.
+func (c *check) compared(p *store.Watched, before jsontext.Value, page *scrape.Page, proxy string) (now compare.Content, r compare.Result, err error) {
 	if page.Picture != nil || len(p.Held)+len(before)+len(page.Text()) > content.LargeBytes {
 		done, err := c.turn(c.ctx)
 		if err != nil {
@@ -35,8 +36,10 @@ func (c *check) compared(p *store.Watched, before jsontext.Value, page *scrape.P
 		}
 		defer done()
 	}
+	var held compare.Held
 	now = said(page)
 	defer func() {
+		r.By(proxy, held.Proxy)
 		if s := r.Held.Screenshot; s != nil {
 			s.ConsentBanner = page.ConsentBanner // it is compared with one that lacks this
 		}
@@ -47,7 +50,6 @@ func (c *check) compared(p *store.Watched, before jsontext.Value, page *scrape.P
 	if p.Held == nil || p.Asked != c.asked {
 		return now, compare.Result{Verdict: compare.Changed, Held: compare.Hold(now)}, nil
 	}
-	var held compare.Held
 	if err := json.Unmarshal(p.Held, &held); err != nil {
 		return now, r, err
 	}

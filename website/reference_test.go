@@ -46,7 +46,7 @@ const shop = `{
 			{"$ref": "#/components/schemas/Options"}]},
 		"Options": {"type": "object", "properties": {
 			"size": {"$ref": "#/components/schemas/Size", "description": "How big it is"},
-			"colors": {"type": "array", "maxItems": 3, "items": {"type": "string", "maxLength": 20}, "default": ["white"], "examples": [["red", "blue"]]},
+			"colors": {"type": "array", "maxItems": 3, "uniqueItems": true, "items": {"type": "string", "maxLength": 20}, "default": ["white"], "examples": [["red", "blue"]]},
 			"parts": {"type": "array", "items": {"type": "object", "properties": {"weight": {"type": "integer"}}, "required": ["weight"]}},
 			"rules": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/Rule"}},
 			"dimmed": {"type": "string", "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$"}}},
@@ -71,7 +71,7 @@ func TestTheReference(t *testing.T) {
 		"options of all the parts": {"<p>A lamp to add.</p>",
 			`<tr id="addLamp.name"><td><code>name</code>`, `<td>string, at most 100 characters, required</td>`,
 			`<tr id="addLamp.size"><td><code>size</code>`, `<td><a href="#Size">Size</a></td><td>How big it is</td>`,
-			`<td>list of strings, at most 3, each at most 20 characters, default <code>["white"]</code></td><td>Example: <code>["red", "blue"]</code></td>`,
+			`<td>list of strings, at most 3, each once, each at most 20 characters, default <code>["white"]</code></td><td>Example: <code>["red", "blue"]</code></td>`,
 			`<td>object of <a href="#Rule">Rule</a></td>`, `<td>duration</td>`},
 		"members of a member": {`<tr id="addLamp.parts.weight"><td><code>parts.weight</code>`},
 		"options once":        {`<p>The options are those of <a href="#addLamp">Add a lamp</a>.</p>`},

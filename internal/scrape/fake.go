@@ -2,6 +2,7 @@ package scrape
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"hash/fnv"
 	"image"
@@ -30,7 +31,7 @@ func (f *Fake) Show(ctx context.Context, v View) (*Rendering, error) {
 	if err := v.Wait(ctx); err != nil {
 		return nil, err
 	}
-	sent, err := f.Client.Get(ctx, fetch.Request{URL: v.URL})
+	sent, err := cmp.Or(v.Client, f.Client).Get(ctx, fetch.Request{URL: v.URL, Answers: v.Answers})
 	if err != nil {
 		return nil, err
 	}

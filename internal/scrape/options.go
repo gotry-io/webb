@@ -103,7 +103,7 @@ type Options struct {
 	Body         string            `json:"body,omitzero"`
 	Headers      map[string]string `json:"headers"`
 	Session      string            `json:"session,omitzero"` // the login the page is read with
-	Proxy        string            `json:"proxy,omitzero"`   // the name of the one it is read through
+	Proxy        Ways              `json:"proxy,omitzero"`   // those it is read through
 	Languages    []string          `json:"languages"`
 	Insecure     bool              `json:"insecure"`
 	Timeout      time.Duration     `json:"timeout"`
@@ -124,6 +124,9 @@ type Options struct {
 
 	Banner string `json:"-"` // the consent banner that another reading of the page had, as a selector
 
+	way        string         // of those in Proxy, the one that it is read through now
+	try        *try           // of several of those, nil for one
+	client     *fetch.Client  // whose way out that is
 	visit      *session.Visit // the session as the page uses it, nil when it uses none
 	selection  content.Selection
 	pages      document.Pages
@@ -265,8 +268,8 @@ func (o *Options) Compile() error {
 			return invalid("session: the headers have a Cookie too, and a page is read with one of the two")
 		}
 	}
-	if o.Proxy != "" && !fetch.IsProxyName(o.Proxy) {
-		return invalid("proxy: this takes the name of one, in small letters, digits and _, and no address")
+	if err := o.Proxy.check(); err != nil {
+		return err
 	}
 	if len(o.Block) > maxBlock {
 		return invalid("block: at most %d hosts and lists", maxBlock)
@@ -325,7 +328,7 @@ func (o *Options) Posted() string {
 
 // request is how the page is asked for, without a browser.
 func (o *Options) request(u *url.URL) fetch.Request {
-	r := fetch.Request{URL: u, Header: http.Header{}, Languages: o.Languages, Insecure: o.Insecure}
+	r := fetch.Request{URL: u, Header: http.Header{}, Languages: o.Languages, Insecure: o.Insecure, Answers: o.try.answers}
 	if o.Posted() != "" {
 		r.Method, r.Body = Post, o.Body
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")

@@ -14,13 +14,17 @@ import (
 	"github.com/gotry-io/webb/internal/failure"
 )
 
-// turns space the requests to each host.
+// turns space the requests to each host by one way out.
 type turns struct {
 	clock   clock.Clock
 	spacing time.Duration
 
 	mu    sync.Mutex
 	hosts map[string]*turn
+}
+
+func newTurns(c clock.Clock, spacing time.Duration) *turns {
+	return &turns{clock: c, spacing: spacing, hosts: map[string]*turn{}}
 }
 
 // A turn is a host's: when it may be asked next, until when it asked to be left alone, and

@@ -52,6 +52,10 @@ type Request struct {
 	Silent  func()
 	Silence time.Duration
 
+	// Answers is called when a host begins to answer, for each that a redirect leads to. nil
+	// when nobody wants to know.
+	Answers func()
+
 	// Arrives is told each part of the answer's body as it comes. nil when nobody wants to
 	// know.
 	Arrives func(r *Response, part []byte)
@@ -94,7 +98,8 @@ type Client struct {
 	product  string
 	guard    *address.Guard
 	proxy    *url.URL
-	way      string // what the proxy is called
+	many     *url.URL // the proxy's address when it leads out in many places, else nil
+	way      string   // what the proxy is called
 	proxies  Proxies
 	ways     map[string]*Client // by the names of their proxies
 	lists    Lists
@@ -104,6 +109,7 @@ type Client struct {
 	strict   *http.Transport
 	insecure *http.Transport
 	line     line
+	let      let
 }
 
 // New returns a Client.
@@ -121,22 +127,30 @@ func New(o Options) *Client {
 		product: "webb/" + o.Version,
 		agent:   "Mozilla/5.0 (compatible; webb/" + o.Version + "; +https://github.com/gotry-io/webb)",
 		guard:   o.Guard,
-		proxy:   o.Proxy,
 		way:     "the proxy",
 		proxies: o.Proxies,
 		ways:    map[string]*Client{},
 		lists:   o.Lists,
 		clock:   o.Clock,
-		turns:   &turns{clock: o.Clock, spacing: o.Spacing, hosts: map[string]*turn{}},
+		turns:   newTurns(o.Clock, o.Spacing),
 		most:    MaxTime,
 	}
-	c.strict, c.insecure = c.transport(false), c.transport(true)
-	for name, at := range o.Proxies {
-		by := &Client{product: c.product, agent: c.agent, guard: c.guard, proxy: at, way: "the proxy " + name, proxies: c.proxies, ways: c.ways, lists: c.lists, clock: c.clock, turns: c.turns, most: c.most}
-		by.strict, by.insecure = by.transport(false), by.transport(true)
+	c.leaves(o.Proxy)
+	for name, proxy := range o.Proxies {
+		by := &Client{product: c.product, agent: c.agent, guard: c.guard, way: "the proxy " + name, proxies: c.proxies, ways: c.ways, lists: c.lists, clock: c.clock, turns: newTurns(o.Clock, o.Spacing), most: c.most}
+		by.leaves(proxy)
 		c.ways[name] = by
 	}
 	return c
+}
+
+// leaves has the client's requests go out by a proxy, nil for none.
+func (c *Client) leaves(proxy *url.URL) {
+	c.proxy, c.many = proxy, many(proxy)
+	if c.many != nil {
+		c.proxy = inOne(c.many, "")
+	}
+	c.strict, c.insecure = c.transport(false), c.transport(true)
 }
 
 // Own returns a client that also asks the host of an address that the user of this machine
@@ -346,6 +360,9 @@ func (c *Client) send(ctx context.Context, u *url.URL, r Request, jar *cookiejar
 	defer resp.Body.Close()
 	if c.proxy != nil && resp.StatusCode == http.StatusProxyAuthRequired {
 		return nil, c.connected(u.Host, resp.StatusCode)
+	}
+	if r.Answers != nil {
+		r.Answers()
 	}
 	if known {
 		r.Session.Answered(u, resp.Header)

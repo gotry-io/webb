@@ -367,7 +367,9 @@ func (p *page) listen(ev any) {
 		delete(p.frames, e.FrameID)
 	case *network.EventResponseReceived:
 		if d := p.known[e.LoaderID]; d != nil && e.Type == network.ResourceTypeDocument && e.FrameID == p.frame {
-			d.response = e.Response
+			if d.response = e.Response; p.Answers != nil {
+				p.Answers()
+			}
 		}
 		if e.Response.Status >= 400 {
 			// A script that has seen this often leaves the rest unread, and it never ends.

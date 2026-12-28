@@ -210,6 +210,7 @@ To see less of something without losing it, there are [conditions](#conditions):
 - **`fields`** are the values that changed, with `name`, `before` and `after`, and `currency` where one is the price of a [product](products.md#in-a-monitor).
 - **`entries`** are those of a list of which something is told, with `key`, `fields` and `op`: `added`, `changed` or `removed`. One that changed has under `before` the values that are others now, of those the [conditions](#conditions) are about. Those that meet no condition come last, with `held_back`.
 - **`areas`** are the places of a screenshot that [look different](screenshots.md#the-difference).
+- **`proxy`** is there when the page came through [another way out](refusals.md#in-a-monitor) than what it is compared with, with their names as `before` and `after`.
 - **`added` and `removed`** count the lines, all of them. A difference holds at most 300 lines and about 60 KB, and `cut_count` says how many changes it leaves out. A long line or value is shortened around what changed, with `…` and `"cut": true`. The whole is in the page's content before and after.
 
 People get the same as text, and `… and 12 more changes` at its end where it is shortened:

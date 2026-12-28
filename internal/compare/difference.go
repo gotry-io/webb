@@ -18,6 +18,8 @@ type Difference struct {
 	Fields  []Field `json:"fields,omitzero"`  // by name
 	Entries []Entry `json:"entries,omitzero"` // of which something is told, those held back last
 	Areas   []Area  `json:"areas,omitzero"`   // of the page's picture, from the top down
+	// Proxy is there when the page was read through another of several than before, nil else.
+	Proxy *Proxies `json:"proxy,omitzero"`
 
 	Added    int `json:"added,omitzero"`     // lines of the Markdown that came
 	Removed  int `json:"removed,omitzero"`   // and that went
@@ -27,6 +29,13 @@ type Difference struct {
 	lost bool // a line or a value is shortened in what changed, and not only around it
 	// before are size and CutCount without the entries, nil until these are listed.
 	before *[2]int
+}
+
+// Proxies are those that two readings came through. A site may show each country a page of
+// its own.
+type Proxies struct {
+	Before string `json:"before"`
+	After  string `json:"after"`
 }
 
 // A Part is a stretch of a page in which lines changed, with some that did not around
@@ -653,6 +662,9 @@ func (d *Difference) Marked() string { return d.text(math.MaxInt, Unchanged) }
 // text has kept before the lines that stand around what changed.
 func (d *Difference) text(limit int, kept string) string {
 	var t text
+	if p := d.Proxy; p != nil {
+		t.add(0, "Read through "+p.After+", and through "+p.Before+" before: the site may show each something else.")
+	}
 	for _, f := range d.Fields {
 		t.add(1, f.Name+": "+ValueText(f.Before)+" → "+Priced(f.After, f.Currency))
 	}

@@ -51,6 +51,8 @@ type Document struct {
 
 	Model *model.Said `json:"model,omitzero"` // what a language model made of the page
 
+	Ways []failure.Way `json:"ways,omitzero"` // that were tried, of a list of proxies; by the last it was read
+
 	ConsentBanner string `json:"consent_banner,omitempty"` // that was left out, as a selector
 
 	Blocked []string `json:"blocked,omitempty"` // hosts that it asked for in Chromium and was kept from
@@ -125,6 +127,10 @@ type View struct {
 	Languages []string
 	Image     bool           // a screenshot is wanted
 	Session   *session.Visit // nil for none
+	Client    *fetch.Client  // whose way out it takes, the browser's own when nil
+
+	// Answers is called when the site begins to answer, if it is not nil.
+	Answers func()
 
 	// Go waits until the page is known to be wanted, nil when it is.
 	Go func(context.Context) error
@@ -234,7 +240,7 @@ func (r *Reader) Read(ctx context.Context, at string, o Options) (*Page, error) 
 	if err != nil {
 		return nil, err
 	}
-	page, err := r.read(ctx, u, o)
+	page, err := r.byWays(ctx, u, o)
 	if err != nil {
 		return nil, err
 	}
@@ -295,16 +301,21 @@ func (r *Reader) read(all context.Context, u *url.URL, o Options) (page *Page, e
 	ctx, cancel := context.WithTimeout(all, o.Timeout)
 	defer cancel()
 	defer broken(&page, &err)
-	client, err := r.client.By(o.Proxy)
+	if o.visit, err = r.visits(all, u, o); err != nil {
+		return nil, err
+	}
+	stays := "" // what a proxy that leads out in many places goes by to keep to one
+	if o.visit != nil {
+		stays = session.Place(o.visit.Hosts())
+	}
+	client, err := r.client.By(o.way, stays)
 	if err != nil {
 		return nil, err
 	}
 	if _, err := client.Out(o.Block, u); err != nil {
 		return nil, err
 	}
-	if o.visit, err = r.visits(all, u, o); err != nil {
-		return nil, err
-	}
+	o.client = client
 	stores := false // what only a browser can hand over
 	if o.visit != nil {
 		defer func() { r.leaves(all, o.visit, page, err) }()
@@ -447,7 +458,9 @@ func (r *Reader) show(ctx context.Context, u *url.URL, o Options) (*Page, error)
 
 // look reads a page in Chromium when it is its turn. left is the time it has from then on.
 func (r *Reader) look(ctx context.Context, u *url.URL, o Options, left func() time.Duration) (*Page, held, error) {
+	waited := o.try.waits()
 	done, err := r.browser.Turn(ctx, o.Batch)
+	waited()
 	if err != nil {
 		return nil, held{}, err
 	}
@@ -460,7 +473,7 @@ func (r *Reader) look(ctx context.Context, u *url.URL, o Options, left func() ti
 func (r *Reader) open(ctx context.Context, u *url.URL, o Options, within time.Duration, wanted func(context.Context) error) (*Page, held, error) {
 	ctx, cancel := context.WithTimeout(ctx, within)
 	defer cancel()
-	shown, err := r.browser.Show(ctx, View{URL: u, Options: &o, Languages: o.Languages, Image: o.wants(Screenshot), Session: o.visit, Go: wanted})
+	shown, err := r.browser.Show(ctx, View{URL: u, Options: &o, Languages: o.Languages, Image: o.wants(Screenshot), Session: o.visit, Client: o.client, Answers: o.try.answers, Go: wanted})
 	if o.visit != nil {
 		var resp *fetch.Response
 		if shown != nil {

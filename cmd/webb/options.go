@@ -148,7 +148,11 @@ func (c *call) reach() func(g *address.Guard, pages int) (*tools, error) {
 	path := c.flags.String("browser-path", c.env("WEBB_BROWSER_PATH"), "the `file` of Chrome or Chromium")
 	at := c.flags.String("browser-url", c.env("WEBB_BROWSER_URL"), "the DevTools `address` of a browser that runs elsewhere")
 	noSandbox := c.flags.Bool("no-sandbox", false, "start the browser without its sandbox, inside a container")
-	proxy := c.flags.String("proxy", "", "go out through this http, https or socks5 `proxy`: its address, or the name of one that WEBB_PROXY_<NAME> holds")
+	usage := "go out through this http, https or socks5 `proxy`: its address, or the name of one that WEBB_PROXY_<NAME> holds"
+	if c.ways != nil {
+		usage += "; of several names with commas, read a page through the next when it is refused by one"
+	}
+	proxy := c.flags.String("proxy", "", usage)
 	return func(g *address.Guard, pages int) (*tools, error) {
 		named, err := fetch.ProxiesFrom(c.environ)
 		if err != nil {
@@ -159,8 +163,12 @@ func (c *call) reach() func(g *address.Guard, pages int) (*tools, error) {
 			return nil, err
 		}
 		o := fetch.Options{Version: release(), Guard: g, Proxies: named, Lists: lists}
-		switch text := cmp.Or(*proxy, c.env("WEBB_PROXY")); {
-		case text == "":
+		all := *proxy
+		if c.ways != nil && strings.Contains(all, ",") {
+			all = "" // the page's options have them
+		}
+		switch text := cmp.Or(all, c.env("WEBB_PROXY")); {
+		case text == "", all == fetch.Direct:
 		case fetch.IsProxyName(text):
 			if o.Proxy, err = named.Named(text); err != nil {
 				return nil, err
@@ -229,6 +237,18 @@ func (c *call) naming() func(t *tools, limit func(*model.Options)) error {
 		t.model, err = model.New(o)
 		return err
 	}
+}
+
+// reading adds the options of the pages of a command that reads them itself, and returns what
+// gives them once they are parsed. It comes before reach, whose --proxy may name several.
+func (c *call) reading() func() (scrape.Options, error) {
+	c.ways = func(o *scrape.Options) error {
+		if text := c.flags.Lookup("proxy").Value.String(); strings.Contains(text, ",") {
+			(*list)(&o.Proxy).Set(text)
+		}
+		return nil
+	}
+	return c.page(c.asking(), c.ways)
 }
 
 // asking adds the options of what a language model is to say of a page, and returns what

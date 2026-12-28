@@ -4,6 +4,7 @@
 package browser
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -429,10 +430,7 @@ func (b *Browser) show(ctx context.Context, v scrape.View) (out *scrape.Renderin
 	if err != nil {
 		return nil, true, failure.New(failure.Browser, "the browser cannot be reached: %w", err)
 	}
-	client, err := b.o.Client.By(v.Options.Proxy)
-	if err != nil {
-		return nil, true, err
-	}
+	client := cmp.Or(v.Client, b.o.Client)
 	kept, err := client.Out(v.Options.Block, v.URL)
 	if err != nil {
 		return nil, true, err
@@ -451,11 +449,11 @@ func (b *Browser) show(ctx context.Context, v scrape.View) (out *scrape.Renderin
 	stop := context.AfterFunc(ctx, end)
 	defer stop()
 	p := b.page(alive, end, v)
-	p.gate, p.may = gate, func() error {
+	p.client, p.gate, p.may = client, gate, func() error {
 		if err := v.Wait(ctx); err != nil {
 			return err
 		}
-		return b.o.Client.Wait(ctx, host)
+		return client.Wait(ctx, host)
 	}
 	var given []session.Cookie
 	if err = opened.wait(alive); err == nil && v.Session != nil {

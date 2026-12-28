@@ -593,7 +593,15 @@ func edges(t *testing.T, at string, s *schema) (taken, refused []any) {
 		for _, v := range b {
 			refused = append(refused, []any{v})
 		}
-		one := func(int) any { return least(s.Items) }
+		one := func(i int) any {
+			if s.UniqueItems {
+				return "a" + strconv.Itoa(i)
+			}
+			return least(s.Items)
+		}
+		if s.UniqueItems {
+			refused = append(refused, []any{one(0), one(0)})
+		}
 		if s.MinItems != nil {
 			taken = append(taken, times(*s.MinItems, one))
 			refused = append(refused, times(*s.MinItems-1, one))

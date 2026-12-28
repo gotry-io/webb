@@ -102,7 +102,8 @@ WEBB_PROXY_HOME='socks5://192.168.1.20:1080'
 - **The time between two requests to a host** is kept for each way it is asked by.
 - **Sites tie a login to where it was made.** Log in by the proxy that the page is read by: `webb session login https://example.com/orders --proxy berlin`.
 - **A proxy that does not answer, or does not let webb through,** is a failure `network` that names it.
-- **On the command line,** `--proxy` takes an address or a name. With `webb monitor add`, it is a name that the server knows.
+- **A proxy that leads out in many places** keeps to one for each page where its login has [`{session}`](refusals.md#one-address-that-leads-out-in-many-places).
+- **On the command line,** `--proxy` takes an address, a name, or several names with commas. With `webb monitor add`, they are names that the server knows.
 
 What comparable tools do, by their documentation in December 2026: changedetection.io keeps its proxies in a file or its settings, and a watch or a group chooses one by name, or none. Crawl4AI and Zyte take an address in each request, and Crawl4AI also a list of them to rotate through when a page is refused. Firecrawl chooses among its own.
 

@@ -304,7 +304,7 @@ webb monitor add lamp-home https://example.com/lamp --fields 'price=.price'
 
 - `WEBB_PROXY`, or `webb serve --proxy`, is the way out for all pages that name none. With `WEBB_PROXY_HERE=direct` beside it, `--proxy here` reads a page without a proxy.
 - `socks5://` addresses work, too.
-- A proxy that is down fails as `network`, and the monitor says so. It does not read the page another way, by which the price could be another one.
+- A proxy that is down fails as `network`, and the monitor says so. It does not read the page another way, by which the price could be another one, unless you name [several](#when-a-site-refuses).
 
 [What goes through a proxy](../design/reading.md#proxies).
 
@@ -341,6 +341,12 @@ webb [says who it is](../adr/0005-honest-client.md) and does not get around a re
 2. **Look for what the site offers to programs:** a feed, a sitemap, an API, a download. Its form changes less often than that of a page, too.
 3. **Ask the site** to let webb in. Every request says `webb/<version>` in its `User-Agent`, by which the site can allow it.
 4. **Ask less often.** `--delay 5s` in a crawl, and a longer `--schedule` in a monitor.
-5. **Read from another place.** Some sites are closed to data centers and open to homes. Run webb at home, or name a [proxy](#a-page-as-another-country-sees-it) you have there.
+5. **Read from another place.** Some sites are closed to data centers and open to homes. Run webb at home, or name a [proxy](#a-page-as-another-country-sees-it) you have there. With several, the page is read through the next when one is refused, and what worked goes first from then on:
+
+   ```bash
+   webb monitor add tickets https://example.com/tickets --proxy direct,berlin,homes
+   ```
+
+   `direct` is no proxy. [How the ways are tried](../design/refusals.md#several-ways-out).
 
 A monitor whose page is refused three times in a row tells you once. It goes on trying, less and less often down to once a day, and tells you when the page can be read again.

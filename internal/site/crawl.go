@@ -21,6 +21,7 @@ import (
 type Target struct {
 	URL   string
 	Depth int
+	By    string // the way out that it is read by, empty for those of the options
 }
 
 // A Result is what came of reading a target: its page, or why there is none.
@@ -41,6 +42,22 @@ type Result struct {
 	// the crawl asks for pages of its host, and within a time that the wait for that is part
 	// of. It is nil where there is no page.
 	Reread func(ctx context.Context, o scrape.Options, within time.Duration) (*scrape.Page, error)
+}
+
+// by are options with the way out that a target is read by.
+func (t Target) by(o scrape.Options) scrape.Options {
+	if t.By != "" {
+		o.Proxy = scrape.Ways{t.By}
+	}
+	return o
+}
+
+// Way is the way out that the page was read by, of several that it could be, and else empty.
+func (r *Result) Way() string {
+	if r.By == "" && r.Page != nil && len(r.Page.Ways) > 0 {
+		return r.Page.Ways[len(r.Page.Ways)-1].Proxy
+	}
+	return r.By
 }
 
 // A Log keeps a crawl's progress, so that a crawl can go on after it was interrupted.
@@ -225,9 +242,9 @@ const (
 // Crawl reads a site from its start address with options that were compiled. from is nil
 // for a new crawl. It returns an error when the site could not be read at all, or the
 // log failed; what happened to each page is in the log.
-func (c Crawler) Crawl(ctx context.Context, start *url.URL, o Options, from *Progress, log Log) (err error) {
-	if c.Client, err = c.Client.By(o.Page.Proxy); err != nil {
-		return err // its robots.txt and its sitemaps are asked for as its pages are
+func (c Crawler) Crawl(ctx context.Context, start *url.URL, o Options, from *Progress, log Log) error {
+	if err := c.Client.Knows(o.Page.Proxy); err != nil {
+		return err
 	}
 	r := &crawl{Crawler: c, Options: o, start: start, hosts: []string{bare(start.Host)}, log: log, robots: map[string]*Robots{}, seen: map[string]bool{}, pauses: map[string]*pause{}, begun: map[string]time.Time{}}
 	if !o.IgnoreRobots {
@@ -396,7 +413,7 @@ func (r *crawl) run(ctx context.Context) error {
 			} else if refused {
 				continue
 			}
-			o := r.Page
+			o := t.by(r.Page)
 			o.Found = r.start != nil && t.URL != r.start.String()
 			var ask *url.URL // whose host has not been asked yet what may be read
 			if u, err := address.Parse(t.URL); err == nil && r.start != nil {
@@ -648,7 +665,7 @@ func (r *crawl) keep(result Result) error {
 		result.Page = nil
 	} else {
 		result.Reread = func(ctx context.Context, o scrape.Options, within time.Duration) (*scrape.Page, error) {
-			return r.reread(ctx, result.URL, o, within)
+			return r.reread(ctx, result.URL, Target{By: result.Way()}.by(o), within)
 		}
 	}
 	return r.log.Read(result)
@@ -802,9 +819,17 @@ func (r *crawl) below(u *url.URL) bool {
 // A get makes a request of a crawl's own.
 type get func(ctx context.Context, u *url.URL) (*fetch.Response, error)
 
-// get asks once.
-func (c Crawler) get(ctx context.Context, u *url.URL) (*fetch.Response, error) {
-	return c.Client.Get(ctx, fetch.Request{URL: u})
+// get asks once, by the ways out of the crawl's pages.
+func (r *crawl) get(ctx context.Context, u *url.URL) (resp *fetch.Response, err error) {
+	_, err = r.Client.Through(ctx, u.Hostname(), r.Page.Proxy, func(way string, _ int) error {
+		by, err := r.Client.By(way, "")
+		if err != nil {
+			return err
+		}
+		resp, err = by.Get(ctx, fetch.Request{URL: u})
+		return err
+	})
+	return resp, err
 }
 
 // patiently asks as often as the crawl would for a page.

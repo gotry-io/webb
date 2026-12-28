@@ -25,7 +25,7 @@ import (
 
 // scrapePages reads each address or file in turn.
 func scrapePages(ctx context.Context, c *call) error {
-	page, reach, naming := c.page(c.asking()), c.reach(), c.naming()
+	page, reach, naming := c.reading(), c.reach(), c.naming()
 	asJSON := c.flags.Bool("json", false, "print the API's JSON")
 	output := c.flags.String("output", "", "write to this `file`")
 	args, err := c.parse(1, 1000)
@@ -244,7 +244,7 @@ func write(w io.Writer, d scrape.Document, parts []string) error {
 
 // crawlSite reads a site and prints each page as it is read.
 func crawlSite(ctx context.Context, c *call) error {
-	page, reach, naming := c.page(c.asking()), c.reach(), c.naming()
+	page, reach, naming := c.reading(), c.reach(), c.naming()
 	o := site.Defaults()
 	c.crawling(&o)
 	output := c.flags.String("output", "", "write a file for each page to this `directory`, and print its name")

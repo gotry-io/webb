@@ -109,6 +109,7 @@ type (
 		Items         *schema            `json:"items,omitzero"`
 		MinItems      *int               `json:"minItems,omitzero"`
 		MaxItems      *int               `json:"maxItems,omitzero"`
+		UniqueItems   bool               `json:"uniqueItems,omitzero"`
 		AllOf         []*schema          `json:"allOf,omitzero"`
 		OneOf         []*schema          `json:"oneOf,omitzero"`
 		Enum          []string           `json:"enum,omitzero"`

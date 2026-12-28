@@ -660,13 +660,24 @@ func TestAPageThatNamesAProxy(t *testing.T) {
 	}
 	shut := by("nobody")
 	shut.Host = "127.0.0.1:1"
-	b := New(Options{Path: path, NoSandbox: os.Getenv("CI") != "", Client: fetch.New(fetch.Options{Version: "1.0", Proxy: by("all"), Guard: &address.Guard{Lookup: public}, Spacing: time.Millisecond,
-		Proxies: fetch.Proxies{"berlin": by("berlin"), "shut": shut}})})
+	all := fetch.New(fetch.Options{Version: "1.0", Proxy: by("all"), Guard: &address.Guard{Lookup: public}, Spacing: time.Millisecond,
+		Proxies: fetch.Proxies{"berlin": by("berlin"), "shut": shut}})
+	b := New(Options{Path: path, NoSandbox: os.Getenv("CI") != "", Client: all})
 	t.Cleanup(b.Close)
-	for proxy, want := range map[string]string{"": "by all", "berlin": "by berlin", "shut": "network: the proxy shut does not answer", "none": "it has berlin, shut"} {
-		o := scrape.Defaults()
-		o.Proxy = proxy
-		got, err := b.Show(t.Context(), view(t, "http://example.net/", o))
+	for proxy, want := range map[string]string{"": "by all", "berlin": "by berlin", "shut": "network: the proxy shut does not answer"} {
+		v := view(t, "http://example.net/", scrape.Defaults())
+		answers := 0
+		v.Answers = func() { answers++ }
+		if proxy != "" {
+			var err error
+			if v.Client, err = all.By(proxy, ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got, err := b.Show(t.Context(), v)
+		if (answers == 1) != (err == nil) {
+			t.Errorf("%q: the site was said to answer %d times", proxy, answers)
+		}
 		if err == nil && !strings.Contains(string(got.Body), want) || err != nil && !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %v, %v; want %q", proxy, got, err, want)
 		}
