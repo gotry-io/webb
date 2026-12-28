@@ -172,22 +172,35 @@ func signs(from, to string) map[rune]rune {
 }
 
 // raiseNumbers writes the numbers that are raised or lowered with the characters for
-// them: 10⁶ is no 106.
+// them: 10⁶ is no 106, and a figure with a note, whose mark is mostly a link, no longer one.
 func raiseNumbers(doc *html.Node) {
 	for _, n := range matching(doc, func(n *html.Node) bool { return n.DataAtom == atom.Sup || n.DataAtom == atom.Sub }) {
-		text := n.FirstChild
-		if text == nil || text.Type != html.TextNode || text.NextSibling != nil || within(n, atom.Code, atom.Kbd, atom.Samp) {
-			continue
-		}
 		as := raised
 		if n.DataAtom == atom.Sub {
 			as = lowered
 		}
-		said := strings.TrimSpace(text.Data)
-		if strings.ContainsFunc(said, func(r rune) bool { return as[r] == 0 }) || !strings.ContainsFunc(said, says) {
+		var texts []*html.Node
+		for t := range n.Descendants() {
+			if t.Type == html.TextNode {
+				texts = append(texts, t)
+			}
+		}
+		said := strings.TrimSpace(textIn(n))
+		if !strings.ContainsFunc(said, says) || strings.ContainsFunc(said, func(r rune) bool { return as[r] == 0 && !unicode.IsSpace(r) }) ||
+			slices.ContainsFunc(texts, func(t *html.Node) bool { return within(t, atom.Code, atom.Kbd, atom.Samp) }) {
 			continue
 		}
-		text.Data = strings.Map(func(r rune) rune { return as[r] }, said)
+		texts[0].Data = strings.TrimLeftFunc(texts[0].Data, unicode.IsSpace)
+		last := texts[len(texts)-1]
+		last.Data = strings.TrimRightFunc(last.Data, unicode.IsSpace)
+		for _, t := range texts {
+			t.Data = strings.Map(func(r rune) rune {
+				if to := as[r]; to != 0 {
+					return to
+				}
+				return r
+			}, t.Data)
+		}
 	}
 }
 

@@ -37,7 +37,13 @@ func TestWhatATextHasOtherwise(t *testing.T) {
 		"numbers that are raised or lowered": {
 			`<p>10<sup>-6</sup> m<sup>2</sup>, H<sub>2</sub>O, x<sub>i+1</sub>, 2<sup>n</sup>, said<sup>1, 3–4</sup></p>`, "10⁻⁶ m², H₂O, xᵢ₊₁, 2ⁿ, said¹, ³–⁴"},
 		"others that are": {
-			`<p>4<sup>th</sup> a<sup><a href="/n">1</a></sup> <code>2<sup>8</sup></code> b<sup>, </sup></p>`, "4th a[1](" + at + "n) `28` b,"},
+			`<p>4<sup>th</sup> a<sup><a href="/n">1</a></sup> <code>2<sup>8</sup></code> b<sup>, </sup></p>`, "4th a[¹](" + at + "n) `28` b,"},
+		"numbers raised in elements": {
+			`<p>40.5<sup><a href="/n">1</a></sup>, 40.5<sup><span>2</span></sup>, 5<sup>
+<a href="/n">1</a>,
+<a href="/m">2</a>
+</sup>, 7<sup><code>8</code></sup>, 9<sup>[<a href="/n">1</a>]</sup></p>`,
+			"40.5[¹](" + at + "n), 40.5², 5[¹](" + at + "n), [²](" + at + "m), 7`8`, 9[[1](" + at + "n)]"},
 
 		"links and buttons that touch": {
 			`<p><a href="/a">One</a><a href="/b">Two</a><button>Save</button><button>Share</button></p>`, "[One](" + at + "a) [Two](" + at + "b) Save Share"},
