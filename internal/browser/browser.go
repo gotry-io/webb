@@ -51,8 +51,7 @@ const (
 // nothing to show.
 type Browser struct {
 	o     Options
-	pages chan struct{}
-	asks  chan struct{} // by a page that waits for its turn, to one that has a place to spare
+	pages *places
 	first chan struct{} // held by the page that takes the browser, and starts it when none runs
 	large chan struct{} // held while a large picture is taken
 	heard atomic.Uint64 // how often it told of a page
@@ -75,7 +74,7 @@ func New(o Options) *Browser {
 	if o.Clock == nil {
 		o.Clock = clock.System{}
 	}
-	return &Browser{o: o, pages: make(chan struct{}, o.Pages), asks: make(chan struct{}), first: make(chan struct{}, 1), large: make(chan struct{}, 1), most: starting}
+	return &Browser{o: o, pages: newPlaces(o.Pages), first: make(chan struct{}, 1), large: make(chan struct{}, 1), most: starting}
 }
 
 // Close stops the browser and the pages it shows.
@@ -386,36 +385,26 @@ func (b *Browser) place(ctx context.Context) (here, browser netip.Addr, err erro
 	return at(conn.LocalAddr()), at(conn.RemoteAddr()), nil
 }
 
-// Turn waits until one more page may be open.
-func (b *Browser) Turn(ctx context.Context) (done func(), err error) {
-	for {
-		if done, _ := b.Spare(); done != nil {
-			return done, nil
-		}
-		select {
-		case b.pages <- struct{}{}:
-			return b.leave, nil
-		case b.asks <- struct{}{}: // one that has a place to spare gives it back
-		case <-ctx.Done():
-			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				return nil, failure.New(failure.Timeout, "the browser is busy with other pages")
-			}
-			return nil, ctx.Err()
-		}
+// Turn waits until one more page may be open. batch is one of a crawl or a monitor, and takes
+// turns with those that somebody waits for.
+func (b *Browser) Turn(ctx context.Context, batch bool) (done func(), err error) {
+	line := awaited
+	if batch {
+		line = others
 	}
+	if err := b.pages.take(ctx, line); err != nil {
+		return nil, err
+	}
+	return b.pages.leave, nil
 }
 
 // Spare is a turn when a place is free at once, which is asked back when another page waits.
 func (b *Browser) Spare() (done func(), asked <-chan struct{}) {
-	select {
-	case b.pages <- struct{}{}:
-		return b.leave, b.asks
-	default:
+	if !b.pages.spare() {
 		return nil, nil
 	}
+	return b.pages.leave, b.pages.asks
 }
-
-func (b *Browser) leave() { <-b.pages }
 
 // Show loads a page and returns it as its scripts made it. The caller has a turn.
 func (b *Browser) Show(ctx context.Context, v scrape.View) (*scrape.Rendering, error) {

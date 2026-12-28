@@ -445,7 +445,7 @@ func TestAPlaceToSpare(t *testing.T) {
 		t.Error("a third place of two")
 	}
 	one()
-	last, err := b.Turn(t.Context()) // without asking for the other
+	last, err := b.Turn(t.Context(), false) // without asking for the other
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -455,7 +455,7 @@ func TestAPlaceToSpare(t *testing.T) {
 		two()
 		close(given)
 	}()
-	next, err := b.Turn(t.Context())
+	next, err := b.Turn(t.Context(), false)
 	if err != nil {
 		t.Fatal(err)
 	}

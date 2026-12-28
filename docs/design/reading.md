@@ -173,7 +173,7 @@ webb scrape https://docs.example.com/install --headers "Accept: text/markdown"
 - A page that fails on the way is the failure it is at once, whatever was being done. One whose scripts take everything out of it has 3 seconds to put something in its place; then it is `empty`.
 - When the browser gives a page up, as it does when the machine is short of memory, the page fails with `browser` at once. A browser that has ended, or answers nothing when a page's time is over, is replaced: the next page is shown in a new one.
 - Images, fonts and media are loaded only for a screenshot, for which the page is also made to [hold still](screenshots.md#a-picture-that-holds-still).
-- Two pages are open at a time, or as many as `--browser-pages` says.
+- Two pages are open at a time, or as many as `--browser-pages` says. On a server others wait in two lines: the pages that somebody waits for (`POST /v1/scrape`, and an assistant's), and those of crawls and monitors. While both wait, every other place goes to each, so that neither waits for the whole of the other.
 
 ### Keeping hosts out
 

@@ -20,7 +20,7 @@ type Fake struct {
 	Client *fetch.Client
 }
 
-func (*Fake) Turn(context.Context) (func(), error) { return func() {}, nil }
+func (*Fake) Turn(context.Context, bool) (func(), error) { return func() {}, nil }
 
 func (*Fake) Spare() (func(), <-chan struct{}) { return nil, nil }
 

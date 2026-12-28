@@ -212,7 +212,7 @@ func TestScrape(t *testing.T) {
 // A crowded browser never gets to the page.
 type crowded struct{ scrape.Browser }
 
-func (crowded) Turn(ctx context.Context) (func(), error) {
+func (crowded) Turn(ctx context.Context, _ bool) (func(), error) {
 	<-ctx.Done()
 	return nil, failure.New(failure.Timeout, "the browser is busy with other pages")
 }

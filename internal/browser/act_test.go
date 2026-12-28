@@ -146,7 +146,7 @@ func acted(t *testing.T, b *Browser, url, actions string) (*scrape.Rendering, er
 		t.Fatal(err)
 	}
 	v := view(t, url, o)
-	done, err := b.Turn(t.Context())
+	done, err := b.Turn(t.Context(), false)
 	if err != nil {
 		t.Fatal(err)
 	}

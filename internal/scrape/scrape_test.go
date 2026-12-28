@@ -40,7 +40,7 @@ type stub struct {
 	open    int
 }
 
-func (s *stub) Turn(ctx context.Context) (func(), error) {
+func (s *stub) Turn(ctx context.Context, _ bool) (func(), error) {
 	select {
 	case <-time.After(s.busy):
 		return s.took(), nil

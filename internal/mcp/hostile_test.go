@@ -130,7 +130,7 @@ func TestACertificateDoesNotSpeakAsWebb(t *testing.T) {
 // A failing browser repeats what the page threw.
 type failing struct{ why error }
 
-func (f failing) Turn(context.Context) (func(), error) { return func() {}, nil }
+func (f failing) Turn(context.Context, bool) (func(), error) { return func() {}, nil }
 
 func (f failing) Spare() (func(), <-chan struct{}) { return nil, nil }
 

@@ -105,7 +105,7 @@ func TestAPageThatLeavesByItself(t *testing.T) {
 			}
 			t.Run(name+" "+when, func(t *testing.T) {
 				t.Parallel()
-				done, err := b.Turn(t.Context())
+				done, err := b.Turn(t.Context(), false)
 				if err != nil {
 					t.Fatal(err)
 				}

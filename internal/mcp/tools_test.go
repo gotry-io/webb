@@ -162,7 +162,7 @@ func TestAPageCannotEndItsOwnWords(t *testing.T) {
 // A screen is a browser that shows one picture.
 type screen []byte
 
-func (s screen) Turn(context.Context) (func(), error) { return func() {}, nil }
+func (s screen) Turn(context.Context, bool) (func(), error) { return func() {}, nil }
 
 func (s screen) Spare() (func(), <-chan struct{}) { return nil, nil }
 

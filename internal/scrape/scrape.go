@@ -175,8 +175,9 @@ type Line struct {
 
 // A Browser shows pages in Chromium. A page that could not be shown is a failure.
 type Browser interface {
-	// Turn waits until one more page may be open. done is called when it is closed.
-	Turn(ctx context.Context) (done func(), err error)
+	// Turn waits until one more page may be open. batch is one of the pages of a crawl or a
+	// monitor, which nobody waits for alone. done is called when it is closed.
+	Turn(ctx context.Context, batch bool) (done func(), err error)
 	// Spare is a turn for a page that may not need one: only when a place is free at once, and
 	// done is nil when none is. asked receives when another page waits for a place, which this
 	// one is to give back then.
@@ -446,7 +447,7 @@ func (r *Reader) show(ctx context.Context, u *url.URL, o Options) (*Page, error)
 
 // look reads a page in Chromium when it is its turn. left is the time it has from then on.
 func (r *Reader) look(ctx context.Context, u *url.URL, o Options, left func() time.Duration) (*Page, held, error) {
-	done, err := r.browser.Turn(ctx)
+	done, err := r.browser.Turn(ctx, o.Batch)
 	if err != nil {
 		return nil, held{}, err
 	}
