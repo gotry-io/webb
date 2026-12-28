@@ -158,7 +158,7 @@ func TestPicturesBesideTextsAndValues(t *testing.T) {
 	}
 	put(`"formats": ["markdown", "screenshot"], "exclude": [".x"]`)
 	b.show(map[string]string{"/a": "<p>three<p class=x>$20"})
-	b.want("another picture is asked for", b.comes("m"), "")
+	b.want("another picture is asked for", b.comes("m"), "initial /a")
 	b.show(map[string]string{"/a": "<p>four<p class=x>$20"})
 	b.want("it is compared from then on", b.comes("m"), "changed /a")
 

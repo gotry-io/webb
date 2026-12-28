@@ -92,7 +92,7 @@ plans: 1 page: 1 changed
 `, "", done, "monitor", "check", "plans")
 	p.Write("$19")
 	webb("monitor", "check", "plans")
-	is("the changes", `<then>  plans  1 page of its first check
+	is("the changes", `<then>  plans  begins with 1 page
 <then>  plans  changed  Plans
   http://site/pro
   met: price falls by 5%: $20 a month → $18 a month[2J (read as 18)
@@ -209,7 +209,7 @@ func TestChangesOfWhatAPageLooksLike(t *testing.T) {
 	second := strings.TrimSuffix(third, "3.png") + "2.png"
 	directory := filepath.Join(t.TempDir(), "pictures")
 	out, errs, status := webb("changes", "plans", "--screenshots", directory)
-	want := "<then>  plans  1 page of its first check\n" +
+	want := "<then>  plans  begins with 1 page\n" +
 		"<then>  plans  changed  Plans\n  " + p.URL + "\n  The page looks different in one place:\n  ~ 100 × 20, 20 pixels down, 20 across\n  " + directory + "/" + second + "\n\n" +
 		"<then>  plans  changed  Plans\n  " + p.URL + "\n  The page looks different in one place:\n  + "
 	if out = moments(out); !strings.HasPrefix(out, want) || !strings.HasSuffix(out, "\n  "+directory+"/"+third+"\n\n") || errs != "" || status != done {

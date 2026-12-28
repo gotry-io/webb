@@ -2574,7 +2574,7 @@
           "kind": {
             "type": "string",
             "enum": ["initial", "new", "changed", "removed", "failed", "recovered", "unclear"],
-            "description": "`initial` for what the monitor begins with, as the pages of its first check: nothing has happened on them, and it is not sent anywhere. `failed` when a page cannot be read, `recovered` when it can again, and `unclear` when a condition [cannot be judged](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#numbers) on it"
+            "description": "`initial` for what the monitor begins with, as the pages of its first check, or a page once its [options ask for it in another way](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#on-a-server): nothing has happened on them, and it is not sent anywhere. `failed` when a page cannot be read, `recovered` when it can again, and `unclear` when a condition [cannot be judged](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#numbers) on it"
           },
           "held_back": {"type": "boolean", "description": "It meets none of the monitor's conditions, or does not matter by what a language model says. It is not sent anywhere"},
           "expired": {"type": "boolean", "description": "Its monitor [holds too much that is newer](https://github.com/gotry-io/webb/blob/main/docs/design/monitoring.md#history), so that `difference`, `conditions`, `model`, `screenshot`, `before`, `after`, the response and the pictures of this one are gone"},

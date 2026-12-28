@@ -434,19 +434,22 @@ func (c *check) holds(p *store.Watched, read site.Result, r compare.Result) erro
 		changes = append(changes, &store.Change{URL: p.URL, At: page.ReadAt, Kind: store.PageRecovered, Title: page.Title})
 	}
 	p.State = store.Same
-	if p.Held == nil || p.Asked != c.asked || r.Difference != nil {
+	anew := p.Held != nil && p.Asked != c.asked // the site was asked in another way than before
+	if p.Held == nil || anew || r.Difference != nil {
 		p.Whole = page.Whole
-	}
-	if p.Held == nil || r.Difference != nil {
+		// What is held is kept with the response it came from, to be made again from that one.
 		change := &store.Change{URL: p.URL, At: page.ReadAt, Kind: store.PageNew, Title: page.Title, Original: page.Original, Type: page.ContentType, Final: page.FinalURL, Shows: shows}
-		p.State = store.New
 		if change.After, err = written(r.Held.Content); err != nil {
 			return err
 		}
 		switch {
-		case p.Held == nil && p.First:
+		case anew:
 			change.Kind = store.PageInitial
-		case p.Held != nil:
+		case p.Held == nil:
+			if p.State = store.New; p.First {
+				change.Kind = store.PageInitial
+			}
+		default:
 			p.State, p.Changed, change.Kind = store.Changed, page.ReadAt, store.PageChanged
 			change.Was = p.Picture
 			if change.Before, err = written(before); err != nil {

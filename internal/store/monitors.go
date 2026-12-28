@@ -48,7 +48,7 @@ type Kind string
 
 // The kinds of changes.
 const (
-	PageInitial   Kind = "initial" // it is watched from now on, and this is what it says
+	PageInitial   Kind = "initial" // the monitor begins with it, or begins anew, and this is what it says
 	PageNew       Kind = "new"
 	PageChanged   Kind = "changed"
 	PageRemoved   Kind = "removed"

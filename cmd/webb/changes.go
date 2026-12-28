@@ -180,7 +180,7 @@ func (c *call) follow(ctx context.Context, clock clock.Clock, s *client.Client, 
 	}
 }
 
-// showAll shows changes to a person, the pages of a monitor's first check as one, and the
+// showAll shows changes to a person, the pages a monitor begins with as one, and the
 // files with pictures of them by their numbers.
 func (c *call) showAll(changes []client.Change, files map[string]string) {
 	for i := 0; i < len(changes); {
@@ -193,7 +193,7 @@ func (c *call) showAll(changes []client.Change, files map[string]string) {
 		}
 		i += n
 		if k.Kind == "initial" {
-			fmt.Fprintf(c.out, "%s  %s  %s of its first check\n", at(changes[i-1].At), k.Monitor, count(n, "page"))
+			fmt.Fprintf(c.out, "%s  %s  begins with %s\n", at(changes[i-1].At), k.Monitor, count(n, "page"))
 			continue
 		}
 		c.show(k, files[k.ID])

@@ -360,7 +360,7 @@ func TestABrowserThatIsNew(t *testing.T) {
 	b.comes("m")
 	s := &screen{client: b.crawler.Client, adds: "Seen"}
 	b.crawler.Reader = scrape.NewReader(s.client, s)
-	b.want("the page is held anew", b.comes("m"), "")
+	b.want("the page is held anew", b.comes("m"), "initial /a")
 	s.adds = "Seen by two"
 	b.want("it is compared from then on", b.comes("m"), "changed /a")
 }
@@ -900,7 +900,7 @@ func TestWhatIsHeldIsMadeAgain(t *testing.T) {
 	put("")
 	b.comes("m")
 	b.seen, _ = b.store.Newest(t.Context())
-	written := func(why string, change func(*store.Watched)) {
+	written := func(why, want string, change func(*store.Watched)) {
 		t.Helper()
 		pages, _, err := b.store.Watched(t.Context(), "m", 0, 1)
 		if err != nil {
@@ -915,14 +915,39 @@ func TestWhatIsHeldIsMadeAgain(t *testing.T) {
 		if err := b.store.Watch(t.Context(), "m", p); err != nil {
 			t.Fatal(err)
 		}
-		b.want(why, b.comes("m"), "")
+		b.want(why, b.comes("m"), want)
 	}
-	written("webb was updated", func(*store.Watched) {})
-	written("the response is not there", func(p *store.Watched) { p.Known = 0 })
+	written("webb was updated", "", func(*store.Watched) {})
+	written("the response is not there", "initial /a", func(p *store.Watched) { p.Known = 0 })
+}
 
-	put(`"headers": {"Cookie": "a=b"}`)
-	b.show(map[string]string{"/a": "for members"})
-	b.want("the site was asked in another way", b.comes("m"), "")
+// To another request a site may answer something else: that is no change, and it is what the
+// history has of the page from then on.
+func TestAskingInAnotherWay(t *testing.T) {
+	const members = `"headers": {"Cookie": "a=b"}`
+	b := newBench(t, map[string]string{"/a": "for all"})
+	put := func(options string) {
+		b.put("m", `{"urls": ["@/a"], "schedule": "every 1h", "notify": ["`+chat+`"], "page": {`+options+`}}`)
+	}
+	put("")
+	b.comes("m")
+
+	put(members)
+	b.show(map[string]string{"/a": "for members<p class=ad>Buy now</p>"})
+	b.want("the site was asked in another way", b.comes("m"), "initial /a")
+	b.want("the page is what it was", b.stands("m"), "/a same")
+	b.want("nobody is told", b.tells(), "")
+	c, err := b.store.Change(t.Context(), b.seen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(c.After), "for members") || !strings.Contains(string(c.Original), "for members") || c.Before != nil || c.Difference != nil {
+		t.Errorf("the history has %s, made of %q, want what the site answers now and nothing it is compared with", c.After, c.Original)
+	}
+	b.want("asked the same way again", b.comes("m"), "")
+
+	put(members + `, "exclude": [".ad"]`)
+	b.want("other options make something else of the same answer", b.comes("m"), "")
 	b.show(map[string]string{"/a": "for all members"})
 	b.want("it is compared from then on", b.comes("m"), "changed /a")
 }

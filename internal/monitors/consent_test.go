@@ -28,10 +28,10 @@ func (c *clearer) Show(ctx context.Context, v scrape.View) (*scrape.Rendering, e
 func TestAnUpdateThatKnowsABanner(t *testing.T) {
 	const asks = `<div class="ask"><p>We use cookies.</div>`
 	for name, test := range map[string]struct {
-		page, updated string // and what the first check after the update finds when the page changed too
+		page, same, changed string // and what the first check after the update finds, of the same page and of one that changed
 	}{
-		"text":     {`{"browser": "always"}`, "changed /a"},
-		"pictures": {`{"formats": ["screenshot"], "full_page": true}`, ""},
+		"text":     {`{"browser": "always"}`, "", "changed /a"},
+		"pictures": {`{"formats": ["screenshot"], "full_page": true}`, "initial /a", "initial /a"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, also := range []bool{false, true} {
@@ -56,11 +56,11 @@ func TestAnUpdateThatKnowsABanner(t *testing.T) {
 				browser.banner = "div.ask"
 				if !also {
 					b.show(map[string]string{"/a": "<p>one<p>two"})
-					b.want("the banner is left out from now on", b.comes("m"), "")
+					b.want("the banner is left out from now on", b.comes("m"), test.same)
 				} else {
 					b.show(map[string]string{"/a": "<p>one<p>2"})
-					b.want("the page changed too", b.comes("m"), test.updated)
-					if c := b.change(); test.updated != "" && strings.Contains(string(c.Difference), "cookies") {
+					b.want("the page changed too", b.comes("m"), test.changed)
+					if c := b.change(); strings.Contains(string(c.Difference), "cookies") {
 						t.Errorf("the difference speaks of the banner: %s", c.Difference)
 					}
 				}

@@ -353,7 +353,7 @@ The answer to a `PUT` also says its `outcome`: `created`, `changed`, or `unchang
 ```
 
 - `id` is the change's own: it holds the name webb gave its data directory, and so is never that of another server's.
-- `kind` is `new`, `changed`, `removed`, `failed` when a page cannot be read, `recovered` when it can again, or `unclear` when a condition [cannot be judged](monitoring.md#numbers) on it. It is `initial` for what the monitor [begins with](monitoring.md#a-check), as the pages of its first check: nothing has happened on them, and nobody is told.
+- `kind` is `new`, `changed`, `removed`, `failed` when a page cannot be read, `recovered` when it can again, or `unclear` when a condition [cannot be judged](monitoring.md#numbers) on it. It is `initial` for what the monitor [begins with](monitoring.md#a-check), as the pages of its first check, or a page once its [options ask for it in another way](monitoring.md#on-a-server): nothing has happened on them, and nobody is told.
 - `final_url` is where the page was read from after redirects, so that a page that moved is known, and `content_type` the type of what was read. There is neither where nothing was read.
 - `conditions` says what became of each of the monitor's [conditions](monitoring.md#what-is-held-back). A change that meets none has `"held_back": true`, and is not sent anywhere either.
 - `model` is what a [language model](language-models.md#a-monitor) said of the change, when the monitor asks one: its `name`, whether the change `matters` with the `reason`, the `summary`, the [`error`](#errors) that kept it from judging, and the tokens it used. A change that does not matter has `"held_back": true` too.

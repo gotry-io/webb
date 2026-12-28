@@ -335,7 +335,7 @@ func (r *reading) changes(all []client.Change) {
 			for i < len(all) && all[i].Kind == "initial" && all[i].Monitor == k.Monitor {
 				i, n = i+1, n+1
 			}
-			r.say(fmt.Sprintf("%s, %s: %s of its first check.", when(all[i-1].At), k.Monitor, count(n, "page", "pages")))
+			r.say(fmt.Sprintf("%s, %s: begins with %s.", when(all[i-1].At), k.Monitor, count(n, "page", "pages")))
 			continue
 		}
 		r.change(k)
