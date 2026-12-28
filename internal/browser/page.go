@@ -90,7 +90,7 @@ type page struct {
 	quietAt  time.Time                         // when the last of those ended that the page is not ready without
 	asideAt  time.Time                         // and when the last of the others did
 	lost     []loss                            // what did not come of what could have brought the page's text
-	late     []loss                            // and what was not there yet when the page was ready
+	late     []string                          // and the hosts of what was not there yet when the page was ready
 	busy     bool                              // its scripts were at work when it was taken as ready
 }
 
@@ -529,24 +529,31 @@ func (p *page) loses(id network.RequestID, why string) {
 	}
 }
 
-// lacks says what became of the parts that could have brought the page's text and did not
-// come, each host once, and whether the page's scripts were still at work when it was read.
-// A host that only measures, advertises or chats is left out, and one that webb does not ask:
-// it is kept out, stands in a private network, or is a stranger to the session.
-func (p *page) lacks() (lost []string, busy bool) {
+// lacks is what was not there when the page was read, each host once and few of them. A host
+// that only measures, advertises or chats is left out, and one that webb does not ask: it is
+// kept out, stands in a private network, or is a stranger to the session.
+func (p *page) lacks() scrape.Lack {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	told := map[string]bool{}
-	for _, l := range slices.Concat(p.lost, p.late) {
-		if told[l.host] || p.apart != nil && p.apart(l.host) {
-			continue
+	out, told := scrape.Lack{Busy: p.busy}, map[string]bool{}
+	names := func(host string) bool {
+		if told[host] || len(told) == mostNamed || p.apart != nil && p.apart(host) {
+			return false
 		}
-		told[l.host] = true
-		if lost = append(lost, l.host+" ("+l.why+")"); len(lost) == mostNamed {
-			break
+		told[host] = true
+		return true
+	}
+	for _, l := range p.lost {
+		if names(l.host) {
+			out.Lost = append(out.Lost, l.host+" ("+l.why+")")
 		}
 	}
-	return lost, p.busy
+	for _, host := range p.late {
+		if names(host) {
+			out.Late = append(out.Late, host)
+		}
+	}
+	return out
 }
 
 func (p *page) done(id network.RequestID) {
@@ -643,10 +650,10 @@ func (p *page) settle(still time.Duration) error {
 			p.late, p.busy = nil, busy
 			for _, r := range p.underWay {
 				if r.host != "" {
-					p.late = append(p.late, loss{r.host, "no answer"})
+					p.late = append(p.late, r.host)
 				}
 			}
-			slices.SortFunc(p.late, func(a, b loss) int { return strings.Compare(a.host, b.host) })
+			slices.Sort(p.late)
 		}
 		p.mu.Unlock()
 		if ready {

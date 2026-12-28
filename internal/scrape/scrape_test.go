@@ -33,8 +33,7 @@ type stub struct {
 	short   []string      // what it says was left undone
 	adds    string        // what its scripts write behind the address
 	blocked []string      // the hosts that the page was kept from
-	lost    []string      // the parts that did not come
-	working bool          // whether its scripts were still at work
+	lack    Lack          // what was not there of the page
 	asks    chan struct{} // receives from a page that waits for a place
 	ahead   bool          // whether a tab was opened before the page was asked for
 	turns   int
@@ -81,7 +80,7 @@ func (s *stub) Show(ctx context.Context, v View) (*Rendering, error) {
 	if s.err != nil {
 		return nil, s.err
 	}
-	out := &Rendering{Response: fetch.Response{URL: v.URL.String() + s.adds, Status: 200, Type: "text/html; charset=utf-8", Body: []byte(s.page)}, Unfinished: s.short, Blocked: s.blocked, Lost: s.lost, Busy: s.working}
+	out := &Rendering{Response: fetch.Response{URL: v.URL.String() + s.adds, Status: 200, Type: "text/html; charset=utf-8", Body: []byte(s.page)}, Unfinished: s.short, Blocked: s.blocked, Lack: s.lack}
 	if v.Image {
 		out.Picture = &Picture{PNG: []byte("png"), Lacks: []string{"the screenshot is cut"}}
 	}
@@ -266,10 +265,10 @@ func TestWhenTheBrowserIsUsed(t *testing.T) {
 		"a shell the browser cannot show":     {"/shell", nil, &stub{err: no}, 1, "", "", failure.Browser},
 		"half a shell it cannot show":         {"/half", nil, &stub{err: no}, 1, "", "", failure.Browser},
 		"a shell that stays empty when shown": {"/shell", nil, &stub{page: shell}, 1, "", "", failure.Empty},
-		"a shell without its script":          {"/shell", nil, &stub{page: shell, lost: []string{"example.com (status 503)"}}, 1, "", "", failure.Network},
-		"a shell that is not built yet":       {"/shell", nil, &stub{page: shell, working: true}, 1, "", "", failure.Timeout},
-		"half a shell without its script":     {"/half", nil, &stub{page: "<p>Loading</p>" + shell, lost: []string{"example.com (no answer)"}}, 1, "Loading", "did not come", ""},
-		"a page without a part of it":         {"/shell", nil, &stub{page: full, lost: []string{"example.com (no answer)"}, working: true}, 1, "Rendered", "", ""},
+		"a shell without its script":          {"/shell", nil, &stub{page: shell, lack: Lack{Lost: []string{"example.com (status 503)"}}}, 1, "", "", failure.Network},
+		"a shell that is not built yet":       {"/shell", nil, &stub{page: shell, lack: Lack{Busy: true}}, 1, "", "", failure.Timeout},
+		"half a shell without its script":     {"/half", nil, &stub{page: "<p>Loading</p>" + shell, lack: Lack{Late: []string{"example.com"}}}, 1, "Loading", "did not come", ""},
+		"a page without a part of it":         {"/shell", nil, &stub{page: full, lack: Lack{Late: []string{"example.com"}, Busy: true}}, 1, "Rendered", "", ""},
 		"a page, always":                      {"/page", func(o *Options) { o.Browser = Always }, &stub{page: rendered}, 1, "Rendered", "", ""},
 		"a page with a frame of its own":      {"/frame", nil, &stub{page: full}, 1, "Rendered", "", ""},
 		"a frame the browser cannot fill":     {"/frame", nil, &stub{err: no}, 1, "# Prices\n\n[What it costs](", "frames hold", ""},
@@ -1158,4 +1157,31 @@ func TestActionsThatWereCutShort(t *testing.T) {
 	if err != nil || page.Warnings.String() != "actions.0, scroll 2: more; actions.1, click: more" || about(page) != "action action" {
 		t.Errorf("%+v, %v", page, err)
 	}
+}
+
+// What a page lacked explains a failure to find something on it, and no other failure. An
+// action waits for its element by itself, so what may still come is no reason for its failure.
+func TestWhatAPageLackedExplainsAFailure(t *testing.T) {
+	const parts = "nothing there; parts of the page did not come, which may hold what is missing: "
+	lost, late := Lack{Lost: []string{"a.example (status 503)"}, Late: []string{"b.example"}, Busy: true}, Lack{Late: []string{"b.example"}, Busy: true}
+	for _, c := range []struct {
+		code failure.Code
+		lack Lack
+		want failure.Code
+		says string
+	}{
+		{failure.Empty, Lack{}, failure.Empty, "nothing there"},
+		{failure.Empty, lost, failure.Network, parts + "a.example (status 503), b.example (still awaited)"},
+		{failure.Empty, late, failure.Network, parts + "b.example (still awaited)"},
+		{failure.Empty, Lack{Busy: true}, failure.Timeout, "nothing there; the page's scripts were still at work when it was read, and may bring it"},
+		{failure.Action, lost, failure.Network, parts + "a.example (status 503), b.example (still awaited)"},
+		{failure.Action, late, failure.Action, "nothing there"},
+		{failure.Refused, lost, failure.Refused, "nothing there"},
+	} {
+		f := failure.New(c.code, "nothing there")
+		if c.lack.Explain(f); f.Code != c.want || f.Message != c.says {
+			t.Errorf("%s, %+v: %v, want %s: %s", c.code, c.lack, f, c.want, c.says)
+		}
+	}
+	lost.Explain(nil)
 }

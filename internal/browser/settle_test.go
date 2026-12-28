@@ -210,8 +210,8 @@ func TestScriptsHoldAPageUp(t *testing.T) {
 		if took := at.Now().Sub(began); took < c.ready || took > c.ready+2*poll {
 			t.Errorf("%s: ready after %v, not %v", c.name, took, c.ready)
 		}
-		if _, busy := p.lacks(); busy != (c.ready == settling) {
-			t.Errorf("%s: still at work: %v", c.name, busy)
+		if lack := p.lacks(); lack.Busy != (c.ready == settling) {
+			t.Errorf("%s: %+v", c.name, lack)
 		}
 	}
 }
@@ -238,7 +238,7 @@ func TestWhatAPageLost(t *testing.T) {
 	}{
 		{"a script", network.ResourceTypeScript, failed(reset), "static.example.com (net::ERR_CONNECTION_RESET)"},
 		{"data", network.ResourceTypeFetch, failed(reset), "static.example.com (net::ERR_CONNECTION_RESET)"},
-		{"data without an answer", network.ResourceTypeXHR, nil, "static.example.com (no answer)"},
+		{"data without an answer", network.ResourceTypeXHR, nil, "static.example.com, late"},
 		{"data that a server could not give", network.ResourceTypeXHR, status(502), "static.example.com (status 502)"},
 		{"data that was asked for too often", network.ResourceTypeXHR, status(429), "static.example.com (status 429)"},
 		{"data that is not there", network.ResourceTypeXHR, status(404), ""},
@@ -269,8 +269,13 @@ func TestWhatAPageLost(t *testing.T) {
 		if err := p.settle(quiet); err != nil {
 			t.Fatal(err)
 		}
-		if lost, busy := p.lacks(); strings.Join(lost, ", ") != c.lost || busy {
-			t.Errorf("%s: lost %q, busy %v; want %q", c.name, lost, busy, c.lost)
+		lack := p.lacks()
+		lost := strings.Join(lack.Lost, ", ")
+		for _, host := range lack.Late {
+			lost += host + ", late"
+		}
+		if lost != c.lost || lack.Busy {
+			t.Errorf("%s: %+v, want %q", c.name, lack, c.lost)
 		}
 	}
 }
@@ -284,7 +289,7 @@ func TestAPageThatLosesMuch(t *testing.T) {
 		p.underWay[id] = request{host: string(id) + ".example.com"}
 		p.loses(id, "no answer")
 	}
-	if named, _ := p.lacks(); len(p.lost) != mostLost || len(named) != mostNamed {
+	if named := p.lacks().Lost; len(p.lost) != mostLost || len(named) != mostNamed {
 		t.Errorf("%d losses are kept and %d named, not %d and %d", len(p.lost), len(named), mostLost, mostNamed)
 	}
 }

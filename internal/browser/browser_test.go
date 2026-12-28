@@ -528,20 +528,20 @@ func TestAPartThatDoesNotCome(t *testing.T) {
 	t.Parallel()
 	b, s := local(t, &address.Guard{Private: true}), newSite(t)
 	t.Cleanup(s.CloseClientConnections)
-	for path, lost := range map[string]string{"/lost": "127.0.0.1 (net::ERR_", "/waits": "127.0.0.1 (no answer)", "/failing": "127.0.0.1 (status 503)", "/app": "", "/bare/again": ""} {
+	for path, lost := range map[string]string{"/lost": "127.0.0.1 (net::ERR_", "/waits": "127.0.0.1", "/failing": "127.0.0.1 (status 503)", "/app": "", "/bare/again": ""} {
 		got, err := b.Show(t.Context(), view(t, s.URL+path, scrape.Defaults()))
 		if err != nil {
 			t.Errorf("%s: %v", path, err)
 			continue
 		}
-		if all := strings.Join(got.Lost, ", "); !strings.HasPrefix(all, lost) || lost == "" && all != "" {
+		if all := strings.Join(append(got.Lack.Lost, got.Lack.Late...), ", "); !strings.HasPrefix(all, lost) || lost == "" && all != "" {
 			t.Errorf("%s: lost %q, not %q", path, all, lost)
 		}
 	}
 	kept, _ := proxied(t, installed(t), `<div id="root"></div><script src="http://parts.example/a.js"></script><script src="http://www.googletagmanager.com/gtm.js"></script>`, public)
 	o := scrape.Defaults()
 	o.Block = []string{"parts.example", "trackers"}
-	if got, err := kept.Show(t.Context(), view(t, "http://example.net/", o)); err != nil || len(got.Lost) > 0 || len(got.Blocked) != 2 {
+	if got, err := kept.Show(t.Context(), view(t, "http://example.net/", o)); err != nil || len(got.Lack.Lost)+len(got.Lack.Late) > 0 || len(got.Blocked) != 2 {
 		t.Errorf("parts that the user keeps out: %+v, %v", got, err)
 	}
 	o = scrape.Defaults()

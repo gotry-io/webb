@@ -494,11 +494,10 @@ func (b *Browser) show(ctx context.Context, v scrape.View) (out *scrape.Renderin
 	}
 	if err == nil {
 		out.Unnamed, out.Denied, out.Blocked = p.wanted(), gate.Denied(), gate.Out()
-		out.Lost, out.Busy = p.lacks()
+		out.Lack = p.lacks()
 		return out, true, nil
 	}
-	lost, busy := p.lacks()
-	scrape.Unfilled(err, lost, busy)
+	p.lacks().Explain(err)
 	if unnamed := p.wanted(); failure.Of(err) != nil && len(unnamed) > 0 {
 		failure.Of(err).Add("; " + scrape.Unnamed(unnamed))
 	}
