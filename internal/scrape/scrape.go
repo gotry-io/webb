@@ -5,7 +5,10 @@ package scrape
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/url"
@@ -107,6 +110,10 @@ type Page struct {
 	// AsSent is whether Chromium showed what the server had sent already, as far as it was
 	// asked for.
 	AsSent bool
+	// Sent is, of a page for a comparison that is AsSent, a digest of what the server sent.
+	Sent string
+	// Unseen is whether that was known by Options.Sent, and Chromium not asked.
+	Unseen bool
 }
 
 // A View is a page asked of Chromium.
@@ -317,10 +324,11 @@ func (r *Reader) read(all context.Context, u *url.URL, o Options) (page *Page, e
 	if may {
 		// The answer to a session may renew it, and Chromium begins with it.
 		early := !o.Batch && !filed(u) && !r.plains.has(host) && o.visit == nil
+		known := o.Sent != "" || o.Sites.proven(host)
 		shows = r.beside(all, u, o, began, early, answered)
 		defer shows.end()
 		q.Silence, q.Silent = min(r.silence, o.Timeout/3), func() { shows.ask(true) }
-		if !o.Sites.proven(host) { // else the page is asked for once it is seen to be of another kind
+		if !known { // else the page is asked for once it is seen to be another one
 			q.Arrives = shows.arrives(&content.Scout{})
 		}
 	}
@@ -376,8 +384,22 @@ func (r *Reader) read(all context.Context, u *url.URL, o Options) (page *Page, e
 	if page != nil && !plain.Shell && !plain.Frames && !shows.isAsked() && o.Sites.whole(host, plain.Traits) {
 		return page, nil
 	}
+	if page != nil && o.Sent != "" && !plain.Shell && !shows.isAsked() && page.sent(plain) == o.Sent {
+		page.AsSent, page.Sent, page.Unseen = true, o.Sent, true
+		return page, nil
+	}
 	shows.ask(false)
 	return r.fuller(all, shows, page, plain, o)
+}
+
+// sent is a digest of what a plain reading holds of what was asked for, and of what the page is
+// built of: another script can add what the one before did not.
+func (p *Page) sent(plain held) string {
+	h := sha256.New()
+	if err := json.MarshalWrite(h, []any{p.Text(), p.Product, p.Fields, p.Entries, plain.Traits}, json.Deterministic(true)); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // fuller waits for Chromium to show a page that was read plainly and holds scripts, and
@@ -401,7 +423,9 @@ func (r *Reader) fuller(ctx context.Context, shows *showing, page *Page, plain h
 	}
 	values := page != nil && reflect.DeepEqual(page.Product, shown.Product) && reflect.DeepEqual(page.Fields, shown.Fields) && reflect.DeepEqual(page.Entries, shown.Entries)
 	o.Sites.compared(shows.u.Hostname(), plain.Traits, values && alike(plain.Letters, seen.Letters))
-	shown.AsSent = values && page.Text() == shown.Text()
+	if shown.AsSent = values && page.Text() == shown.Text(); shown.AsSent && o.Lines {
+		shown.Sent = page.sent(plain)
+	}
 	if useful && plain.over(seen) {
 		return page, nil
 	}
@@ -510,7 +534,7 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 	c, err := &content.Content{}, unmade
 	if unmade == nil {
 		o.selection.Whole, o.selection.Lines, o.selection.Files = o.Whole, o.Lines || o.choice != nil, o.Files && o.wants(Markdown)
-		o.selection.Banners, o.selection.Traits = o.Banners, o.Sites != nil
+		o.selection.Banners, o.selection.Traits = o.Banners, o.Sites != nil || o.Lines
 		if o.Banner != "" {
 			o.selection.Banner, _ = content.ParseSelector(o.Banner) // nil for one that only a browser knows
 		}

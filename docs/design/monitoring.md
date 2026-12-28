@@ -59,9 +59,26 @@ A rule that finds nothing is a failure, not a change.
 
 A page is compared with what it said when it was last told of, or read for the first time, and not with the last read. So a change that comes in small steps is not lost.
 
-A page is read the same way on every check. One with scripts or [frames of its own](reading.md#frames) is read [both ways](reading.md#two-ways-to-read) each time, where a crawl would learn to leave Chromium out: what the scripts add would seem to go and to come back. When Chromium fails, the plain answer can still show that the page says the same. If it differs, the page is `failed`, unless Chromium had last shown just what the server sent: then the plain answer is the page, and what differs is told once it is [confirmed](../adr/0008-a-change-is-confirmed.md). Some sites answer every plain request and turn Chromium away for minutes or hours, and those are often pages whose scripts add nothing. For pages known to be whole without their scripts, `"browser": "never"` is faster.
+A page is read the same way on every check. One with scripts or [frames of its own](reading.md#frames) is read [both ways](reading.md#two-ways-to-read), or what the scripts add would seem to go and to come back, and Chromium is left out only where [it would show the same](#without-chromium). When Chromium fails, the plain answer can still show that the page says the same. If it differs, the page is `failed`, unless Chromium had last shown just what the server sent: then the plain answer is the page, and what differs is told once it is [confirmed](../adr/0008-a-change-is-confirmed.md). Some sites answer every plain request and turn Chromium away for minutes or hours, and those are often pages whose scripts add nothing. For pages known to be whole without their scripts, `"browser": "never"` is faster.
 
 A page whose [main content](reading.md#main-content) was once taken to be all of it but its frame is read like that from then on, also when its `main` would count now. One that stands near the bound would seem to lose its menus and to get them back, and all of the page holds its `main`, so nothing is missed. The other way is a change: what holds most of the page has moved out of its `main`.
+
+### Without Chromium
+
+Chromium takes nine tenths of what a server needs to watch pages with scripts, and on most of these the scripts add nothing. So a monitor notes what the server sent of a page when Chromium showed just that: the text and the values that are compared, and what the page is [built of](reading.md#what-a-crawl-learns), its scripts among it. Where the server sends the same again, the page says the same, and Chromium is not asked.
+
+| Read both ways | Why |
+|---|---|
+| a page that Chromium has not shown yet, or that said more in it | what the scripts add is part of the page |
+| one of which the server sends anything else than the last time, another script included | the scripts may add to it now |
+| each second reading | a change is what two whole readings say |
+| one reading in ten, and one a day of a page that is read less often | a script can begin to add something by itself, such as a notice it asks another server for |
+
+- **A change is not told later for it.** What the server sends is looked at each time, and anything new in it has the page read both ways at once.
+- **What a script begins to add by itself** is found by the tenth reading at the latest. For a page where that is what one waits for, `"browser": "always"` has Chromium show it each time.
+- **It needs no setting.** `"browser": "never"` is still faster to begin with, for pages known to be whole without their scripts, and fails where they are not.
+
+Compared in December 2026, from their documentation: changedetection.io reads a page the one way that its user chose, plainly unless said otherwise. Firecrawl chooses for each page and does not say how. Neither tells of a page that is no longer whole the way it is read.
 
 ### JSON
 

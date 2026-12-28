@@ -354,6 +354,56 @@ func TestWithoutTheBrowser(t *testing.T) {
 	b.want("so the page is not", b.stands("m"), "/a failed")
 }
 
+// A page whose scripts added nothing is known by what the server sends, for a while.
+func TestAPageThatNeedsNoBrowser(t *testing.T) {
+	page := func(price, script string) map[string]string {
+		return map[string]string{"/a": "<p>" + strings.Repeat("What a plan costs. ", 60) + "</p><p>" + price + "</p><script src=" + script + "></script>"}
+	}
+	b := newBench(t, page("10", "/s.js"))
+	s := &screen{client: b.crawler.Client}
+	b.crawler.Reader = scrape.NewReader(s.client, s)
+	shown := func(what string, checks, want int, found string) {
+		t.Helper()
+		before := s.shown
+		var all []string
+		for range checks {
+			if got := b.comes("m"); got != "" {
+				all = append(all, got)
+			}
+		}
+		b.want(what, strings.Join(all, ", "), found)
+		if got := s.shown - before; got != want {
+			t.Errorf("%s: shown in the browser %d times in %d checks, want %d", what, got, checks, want)
+		}
+	}
+	b.put("m", `{"urls": ["@/a"], "schedule": "every 1h"}`)
+	shown("the first reading", 1, 1, "initial /a")
+	shown("the server sends the same", 9, 0, "")
+	shown("one in ten is looked at all the same", 10, 1, "")
+	b.show(page("9", "/s.js"))
+	shown("it says something else", 1, 2, "changed /a")
+	shown("which is known then", 9, 0, "")
+	b.comes("m")
+	b.show(page("9", "/other.js"))
+	shown("it has another script", 1, 1, "")
+	shown("which adds nothing either", 9, 0, "")
+	s.adds = "Seen"
+	shown("a script that begins to add something is found out", 1, 2, "changed /a")
+	shown("and the page is shown each time from then on", 5, 5, "")
+
+	b.put("daily", `{"urls": ["@/a"], "schedule": "every 24h"}`)
+	s.adds = ""
+	b.comes("daily")
+	b.comes("daily") // which comes at a time of the schedule
+	before := s.shown
+	for range 4 {
+		b.comes("daily")
+	}
+	if got := s.shown - before; got != 4 {
+		t.Errorf("shown %d times in 4 checks a day apart, want 4", got)
+	}
+}
+
 func TestABrowserThatIsNew(t *testing.T) {
 	b := newBench(t, map[string]string{"/a": "<p>What a plan costs</p><script src=/s.js></script>"})
 	b.put("m", `{"urls": ["@/a"], "schedule": "every 1h"}`)

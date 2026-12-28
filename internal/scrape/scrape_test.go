@@ -396,6 +396,51 @@ func TestWhatACrawlLearns(t *testing.T) {
 	}
 }
 
+// A page that Chromium showed as the server sent it is known by that where the server sends it
+// again, and is read both ways where it sends anything else.
+func TestAPageThatIsKnownByWhatTheServerSends(t *testing.T) {
+	sent := part
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, sent)
+	}))
+	defer s.Close()
+	b := &stub{page: part}
+	r := reader(b)
+	defer r.Close()
+	known := func(by string) func(*Options) {
+		return func(o *Options) { o.Lines, o.Batch, o.Sent = true, true, by }
+	}
+	first, err := readWith(t, r, s.URL, known(""))
+	if err != nil || !first.AsSent || first.Sent == "" || first.Unseen || b.shown != 1 {
+		t.Fatalf("the first reading: %+v, %v, shown %d times", first, err, b.shown)
+	}
+	for name, c := range map[string]struct {
+		sent   string
+		unseen bool
+	}{
+		"the same":             {part, true},
+		"another text":         {strings.Replace(part, "What a plan", "What each plan", 1), false},
+		"another script":       {part + "<script src=/notice.js></script>", false},
+		"nothing but a script": {shell, false},
+	} {
+		sent, b.page, b.shown = c.sent, c.sent, 0
+		if c.sent == shell {
+			b.page = part
+		}
+		page, err := readWith(t, r, s.URL, known(first.Sent))
+		if err != nil || page.Unseen != c.unseen || (b.shown == 0) != c.unseen {
+			t.Errorf("%s: %+v, %v, shown %d times", name, page, err, b.shown)
+		} else if c.unseen && (!page.AsSent || page.Sent != first.Sent || page.Text() != first.Text()) {
+			t.Errorf("%s: %+v, want what the first reading gave", name, page)
+		}
+	}
+	sent, b.page = part, strings.Replace(part, "</p>", "</p><p>Sold out until May.</p>", 1)
+	if more, err := readWith(t, r, s.URL, known("")); err != nil || more.AsSent || more.Sent != "" {
+		t.Errorf("a page that its scripts add to: %+v, %v", more, err)
+	}
+}
+
 // What holds for one kind of a site's pages does not hold for another, though both load the
 // same scripts.
 func TestWhatACrawlLearnsOfEachKindOfPage(t *testing.T) {

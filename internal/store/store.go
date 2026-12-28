@@ -206,6 +206,10 @@ CREATE TABLE tokens (
 	day  TEXT PRIMARY KEY, -- in UTC, as in 2026-12-01
 	used INTEGER NOT NULL
 ) STRICT;
+`, `
+ALTER TABLE pages ADD COLUMN sent TEXT NOT NULL DEFAULT '';      -- a digest of what the server sent, of a page that is as_sent
+ALTER TABLE pages ADD COLUMN looked INTEGER NOT NULL DEFAULT 0;  -- when Chromium last showed it, 0 for never
+ALTER TABLE pages ADD COLUMN unseen INTEGER NOT NULL DEFAULT 0;  -- how often it was read without Chromium since
 `}
 
 // A Store is an open data directory. It is safe for concurrent use.

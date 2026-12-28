@@ -61,6 +61,9 @@ type Rereader interface {
 	// Again returns those pages, or none. It is asked until it returns none. left is how
 	// many pages were found and left out for the limit.
 	Again(left int) ([]Target, error)
+	// Sent is what is known of a page that Chromium has shown just as the server sent it
+	// (scrape.Options.Sent), empty where it is to be read both ways.
+	Sent(t Target) (string, error)
 }
 
 // Progress is where an interrupted crawl stands, as its log kept it.
@@ -402,6 +405,12 @@ func (r *crawl) run(ctx context.Context) error {
 				}
 			}
 			o.Headers = r.headers(t.URL, o.Headers)
+			if log, compares := r.log.(Rereader); compares {
+				var err error
+				if o.Sent, err = log.Sent(t); err != nil {
+					return err
+				}
+			}
 			r.begun[host(t.URL)] = r.Client.Clock().Now()
 			underWay++
 			readers.Go(func() {

@@ -615,6 +615,8 @@ type comparing struct{ memory }
 
 func (*comparing) Again(int) ([]Target, error) { return nil, nil }
 
+func (*comparing) Sent(Target) (string, error) { return "", nil }
+
 // What a check found is told when it has ended, so one page does not hold up a list.
 func TestHowLongAListWaitsForOneOfItsSites(t *testing.T) {
 	for name, test := range map[string]struct {
@@ -879,6 +881,8 @@ type careful struct {
 	left  []int
 	at    string
 }
+
+func (*careful) Sent(Target) (string, error) { return "", nil }
 
 func (c *careful) Again(left int) ([]Target, error) {
 	c.left = append(c.left, left)

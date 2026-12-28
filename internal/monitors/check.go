@@ -28,6 +28,14 @@ const patience = 3
 // the schedule takes longer.
 var pauses = []time.Duration{5 * time.Minute, time.Hour}
 
+// spot and daily are when a page that needs no Chromium is shown in it all the same: at every
+// tenth reading, and at each of a page that is read once a day, whose checks may begin some
+// minutes apart from their time.
+const (
+	spot  = 10
+	daily = 23 * time.Hour
+)
+
 // untold is how long a change is kept that a destination is still to be told of, when the
 // monitor keeps its history for less.
 const untold = 7 * 24 * time.Hour
@@ -156,6 +164,21 @@ func (c *check) await(due time.Time) {
 	c.pages++
 }
 
+// Sent is what the server sent of a page when Chromium last showed nothing else, so that the
+// page is known by that where the server sends the same (docs/design/monitoring.md, Without
+// Chromium). It is empty for a page that is to be read both ways.
+func (c *check) Sent(t site.Target) (string, error) {
+	key := c.def.of(t.URL)
+	if c.second[key] {
+		return "", nil
+	}
+	p, err := c.watched(key)
+	if p == nil || err != nil || p.Asked != c.asked || p.Unseen >= spot-1 || c.started.Sub(p.Looked) >= daily {
+		return "", err
+	}
+	return p.Sent, nil
+}
+
 // Found is told of the pages to be read.
 func (c *check) Found([]site.Target) error { return nil }
 
@@ -281,8 +304,13 @@ func (c *check) took(r site.Result) error {
 			return err
 		}
 	}
-	if r.Page.Missing == nil {
-		p.AsSent = r.Page.AsSent
+	switch {
+	case r.Page.Unseen:
+		p.Unseen++
+	case r.Page.Missing == nil:
+		p.AsSent, p.Sent, p.Looked, p.Unseen = r.Page.AsSent, r.Page.Sent, c.started, 0
+	default:
+		p.Sent = "" // what the page's scripts make of what the server sends now is not known
 	}
 	now, result, err := c.compared(p, before, r.Page)
 	if failure.Of(err) != nil {

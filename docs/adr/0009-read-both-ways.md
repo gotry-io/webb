@@ -13,7 +13,7 @@ A program or a model that is given a part of a page takes it for the whole. That
 
 In the automatic mode, a page that holds scripts is read twice: with a plain request, and in Chromium, which asks for it as soon as the first script has come. The answer is Chromium's, unless Chromium failed or shows much less than the server sent.
 
-A crawl [learns](../design/reading.md#what-a-crawl-learns) while it runs, for each kind of page a site has. When several pages were the same both ways, others that are built of nothing but what these are built of are read plainly, and one in ten still both ways. A monitor does not learn: it compares two readings of a page, and small as the difference between the ways may be, it would be told as a change.
+A crawl [learns](../design/reading.md#what-a-crawl-learns) while it runs, for each kind of page a site has. When several pages were the same both ways, others that are built of nothing but what these are built of are read plainly, and one in ten still both ways. A monitor does not take one page for another like it: it compares two readings of a page, and small as the difference between the ways may be, it would be told as a change. It knows each page by itself. Where Chromium has shown just what the server sent, and the server sends the same again, the page is [known by that](../design/monitoring.md#without-chromium), and one reading in ten is still made both ways, or one a day.
 
 ## Rationale
 
@@ -29,10 +29,13 @@ A crawl [learns](../design/reading.md#what-a-crawl-learns) while it runs, for ea
 - **A crawl that learns for the site as a whole:** of 454 pages of eight sites, it would have taken 342 plainly, and 21 of these were incomplete, such as the empty form of a reference that a script writes beside the articles of a manual. That form loads the same scripts as the articles do, so the scripts alone do not tell them apart either.
 - **Remembering for each site, between requests, what it needs:** faster, but one site mixes both kinds of page, and the same request would give different answers on different days.
 - **A list of sites:** never complete, and somebody has to keep it.
+- **A monitor that always reads both ways:** nine tenths of what it takes from the machine is Chromium's, and most of that went into lists that are read every half hour and that no script adds to.
+- **A monitor that leaves Chromium out only where a page's scripts ask the site for nothing:** it would need no tenth reading. Two in three of the pages whose scripts add nothing ask for something all the same, to measure or to say which cookies there are, and nothing tells such a question from one whose answer will be on the page one day.
 
 ## Consequences
 
 - A page with scripts takes seconds. `browser: never` reads in milliseconds, for those who know their pages.
 - The site is asked twice for such a page.
+- What a script begins to add to a page, while the server goes on to send the same, is found by a monitor up to ten readings later, or a day. `browser: always` has it found at the next.
 - A crawl of a site whose pages are built of many things reads more of them in Chromium than it would need to.
 - Without Chromium installed, webb reads what the server sends, and the documentation says what that means.

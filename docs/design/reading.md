@@ -22,7 +22,7 @@ One page is read for an address and options, and gives formats, [values and entr
 
 An option that needs Chromium ([`actions`](actions.md), `wait_for`, `wait`, `mobile`, `viewport`, a screenshot) skips the plain request, and so do `always` and a [session](sessions.md#what-a-session-is) that is kept in the browser's local storage. `never` does without Chromium, and so does `auto` where none is found, and for [what is asked for with POST](#forms-and-search-apis); a page that is empty until its scripts ran then carries a warning.
 
-A [crawl](#what-a-crawl-learns) reads some of a site's pages plainly once it knows their kind. A [monitor](monitoring.md#what-is-compared) reads each page both ways every time.
+A [crawl](#what-a-crawl-learns) reads some of a site's pages plainly once it knows their kind. A [monitor](monitoring.md#without-chromium) reads a page both ways unless the server sends again what Chromium has shown to be all of it.
 
 ### The fuller answer
 

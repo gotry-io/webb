@@ -112,6 +112,7 @@ type Options struct {
 	Summary bool       `json:"summary"`
 
 	Sites *Sites `json:"-"` // what a crawl has learned
+	Sent  string `json:"-"` // Page.Sent of an earlier reading: where the server sends the same, that is the page
 	Found bool   `json:"-"` // a crawl came upon the page, and its user did not name it
 	Whole bool   `json:"-"` // its main content is all but its frame, whatever it calls main
 	Batch bool   `json:"-"` // it is one of the pages of a crawl or of a monitor's check, and nobody waits for it alone
