@@ -11,9 +11,11 @@ import (
 var htmlTags = []string{"<!DOCTYPE HTML", "<HTML", "<HEAD", "<SCRIPT", "<IFRAME", "<H1", "<DIV", "<FONT", "<TABLE", "<A",
 	"<STYLE", "<TITLE", "<B", "<BODY", "<BR", "<P", "<!--"}
 
-// sniff is the type a body served without one shows, as a browser identifies it.
+// sniff is the type a body served without one shows, as a browser identifies it, but for the
+// byte order mark that many programs begin a page with when they save it: a browser takes what
+// has one for plain text, unless the file's name says otherwise.
 func sniff(body []byte) string {
-	head := body[:min(len(body), 1445)]
+	head := bytes.TrimPrefix(body[:min(len(body), 1445)], []byte("\ufeff"))
 	rest := bytes.TrimLeft(head, "\t\n\f\r ")
 	for _, tag := range htmlTags {
 		if len(rest) > len(tag) && bytes.EqualFold(rest[:len(tag)], []byte(tag)) && (rest[len(tag)] == ' ' || rest[len(tag)] == '>') {
