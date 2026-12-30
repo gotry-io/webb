@@ -496,7 +496,7 @@ Prose has the least: 10 to 30% in most manuals and articles. Lists have the most
 
 The links are those of the content, whether they are seen or in a menu that is closed, each address once and in full. Those that lead nowhere else are left out: the sign at a heading, the way back from a note, and what only runs a script.
 
-The `text` of a link is what it says, or what its picture says in place of itself (`alt`), or else what the page calls it for those who hear it or point at it (`aria-label`, `title`). Where a page links to an address twice, it is that of the first link that says something. A link that says nothing, as an icon's does, has no `text`, and is not in the Markdown, where it would be an address without a word. A [map](crawling.md#results) gives its addresses in the same form. The word is `text` in both and not `title`: much of what links say is "Read more", which is nobody's title.
+The `text` of a link is what it says, or what its picture says in place of itself (`alt`), or else what the page calls it for those who hear it or point at it (`aria-label`, `title`). Where a page links to an address twice, it is that of the first link that says something. A link in a drawing (`svg`), such as a point of a chart or a box of a diagram, is one of the page's too, by its words in the drawing or its name there. A link that says nothing, as an icon's does, has no `text`. Neither it nor one in a drawing is in the Markdown, where it would be an address without a word. A [map](crawling.md#results) gives its addresses in the same form. The word is `text` in both and not `title`: much of what links say is "Read more", which is nobody's title.
 
 ### Text areas
 

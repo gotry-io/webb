@@ -153,6 +153,20 @@ func TestLinks(t *testing.T) {
 	if want := "# Title\n\nText [A](https://example.com/a)\n\n- [B](https://example.com/e)"; c.Markdown != want || strings.Contains(c.HTML, "Films") {
 		t.Errorf("links without words are in the text: %q, %s", c.Markdown, c.HTML)
 	}
+	// Nor has what is in a drawing, whose words are not read.
+	drawn := `<main><h1>Title</h1><p>Text <a href="/a">A</a></p><svg aria-label="Speed by model"><a aria-label="Model
+		five" href="/five"><circle r="16"/></a><a xlink:href="four"><title>Model four</title><g><svg><a href="/three" xlink:title="Model three"/></svg></g></a>
+		<text>0.5</text><a href="/two" aria-label="A point"><text>Model</text> <text>two</text></a><a href="javascript:up()" aria-label="Up"/><a id="one" aria-label="One"/></svg>
+		<p><a href="/b"><svg><path/></svg> B</a> <svg><a href="/c"/></svg></p></main>`
+	c = of(t, drawn, selection(t, true, nil, nil))
+	want := []Link{{"https://example.com/a", "A"}, {"https://example.com/five", "Model five"}, {"https://example.com/docs/four", "Model four"},
+		{"https://example.com/three", "Model three"}, {"https://example.com/two", "Model two"}, {"https://example.com/b", "B"}, {"https://example.com/c", ""}}
+	if !slices.Equal(c.Links, want) || !slices.Equal(c.Anchors, want) {
+		t.Errorf("links in drawings: %+v and %+v, want %+v", c.Links, c.Anchors, want)
+	}
+	if want := "# Title\n\nText [A](https://example.com/a)\n\nSpeed by model\n\n[B](https://example.com/b)"; c.Markdown != want || strings.Contains(c.HTML, "five") {
+		t.Errorf("links in drawings are in the text: %q, %s", c.Markdown, c.HTML)
+	}
 	c = of(t, `<head><base href="https://cdn.example/root/"></head><a href="x">X</a>`, selection(t, true, nil, nil))
 	if len(c.Links) != 1 || c.Links[0].URL != "https://cdn.example/root/x" {
 		t.Errorf("a page with a base: %v", c.Links)

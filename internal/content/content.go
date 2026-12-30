@@ -303,6 +303,9 @@ func (s Selection) of(ctx context.Context, doc *html.Node, page string, about Me
 	var out []*html.Node
 	drawings := map[*html.Node]string{}
 	for n := range doc.Descendants() {
+		if n.DataAtom == atom.Svg && !within(n, atom.Svg) {
+			linksBefore(n)
+		}
 		if name := drawnName(n); name != "" {
 			drawings[n] = name
 		} else if n.Type == html.CommentNode || unseen[n.DataAtom] && n.DataAtom != atom.Textarea {
@@ -586,6 +589,7 @@ const verbatim = "verbatim"
 func absolute(b *Budget, doc *html.Node, base *url.URL) {
 	for n := range doc.Descendants() {
 		place(n)
+		plainLink(n)
 		for i, a := range n.Attr {
 			if text := asBrowsersRead(a.Val); text != "" && a.Namespace == "" && slices.Contains(addresses, a.Key) {
 				if to, err := base.Parse(text); err == nil {
@@ -660,7 +664,7 @@ func linkText(n *html.Node) string {
 			said = append(said, strings.Fields(attribute(c, "alt"))...)
 		}
 	}
-	return cmp.Or(strings.Join(said, " "), oneLine(attribute(n, "aria-label")), oneLine(attribute(n, "title")))
+	return cmp.Or(strings.Join(said, " "), oneLine(attribute(n, "aria-label")), oneLine(attribute(n, "title")), oneLine(titleIn(n)))
 }
 
 var symbols = regexp.MustCompile(`^[^\p{L}\p{N}]*$`)

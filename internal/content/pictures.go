@@ -1,6 +1,7 @@
 package content
 
 import (
+	"cmp"
 	"net/url"
 	"path"
 	"slices"
@@ -262,13 +263,48 @@ func drawnName(n *html.Node) string {
 	if n.DataAtom != atom.Svg || attribute(n, "aria-hidden") == "true" || !isChart(n) && !fillsCell(n) {
 		return ""
 	}
-	name := attribute(n, "aria-label")
+	return strings.TrimSpace(cmp.Or(attribute(n, "aria-label"), titleIn(n)))
+}
+
+// titleIn is the title that stands in a part of a drawing, where HTML has an attribute.
+func titleIn(n *html.Node) string {
+	if n.Namespace != "svg" {
+		return ""
+	}
 	for c := range n.ChildNodes() {
-		if name == "" && c.Data == "title" {
-			name = textIn(c)
+		if c.Data == "title" {
+			return textIn(c)
 		}
 	}
-	return strings.TrimSpace(name)
+	return ""
+}
+
+// plainLink gives a link in a drawing the attributes that one of a page has: XLink's are the
+// older way to write them, and programs that draw charts and diagrams still do.
+func plainLink(n *html.Node) {
+	if n.Namespace != "svg" || n.DataAtom != atom.A {
+		return
+	}
+	for _, a := range n.Attr {
+		if a.Namespace == "xlink" && (a.Key == "href" || a.Key == "title") && attribute(n, a.Key) == "" {
+			setAttribute(n, a.Key, a.Val)
+		}
+	}
+}
+
+// linksBefore puts the links in a drawing before it, each by its name and with nothing in it,
+// since what is in a drawing is not read.
+func linksBefore(drawing *html.Node) {
+	for n := range drawing.Descendants() {
+		if n.DataAtom != atom.A || attribute(n, "href") == "" {
+			continue
+		}
+		link := &html.Node{Type: html.ElementNode, DataAtom: atom.A, Data: "a", Attr: []html.Attribute{{Key: "href", Val: attribute(n, "href")}}}
+		if name := linkText(n); name != "" {
+			link.Attr = append(link.Attr, html.Attribute{Key: "aria-label", Val: name})
+		}
+		drawing.Parent.InsertBefore(link, drawing)
+	}
 }
 
 // isChart reports whether a drawing has words of its own, as no icon does.
