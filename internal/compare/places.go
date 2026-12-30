@@ -3,8 +3,11 @@ package compare
 import (
 	"crypto/sha256"
 	"encoding/binary"
+	"regexp"
+	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // speaks says whether a line says something by itself, wherever it stands under its
@@ -116,7 +119,7 @@ func places(lines []line) []place {
 
 // unordered finds the lists whose order says nothing, such as the tags of a post. These
 // have no numbers before their items, each item says another thing, and says it in words:
-// where there is a figure, or the same thing twice, an item may speak of the one before
+// where there is an amount, or the same thing twice, an item may speak of the one before
 // it, as "$20" does and "Not supported". It marks their items, and gives those of a list
 // by the last line of it.
 func unordered(lines []line) (loose []bool, ends map[int][]int) {
@@ -158,7 +161,7 @@ func unordered(lines []line) (loose []bool, ends map[int][]int) {
 		}
 		in := &open[len(open)-1]
 		said := tight(l.said)
-		in.orders = in.orders || in.said[said] || figures(said)
+		in.orders = in.orders || in.said[said] || amounts(l)
 		in.said[said] = true
 		in.items = append(in.items, i)
 	}
@@ -166,11 +169,31 @@ func unordered(lines []line) (loose []bool, ends map[int][]int) {
 	return loose, ends
 }
 
-// figures says whether a line has a number or an amount outside of its addresses.
-func figures(said string) bool {
-	return strings.ContainsFunc(target.ReplaceAllString(said, "]"), func(r rune) bool {
-		return unicode.IsDigit(r) || unicode.Is(unicode.Sc, r)
-	})
+// coded begins with a currency's code, or with the sign for "times".
+var coded = regexp.MustCompile(`^(?:x|` + currencies + `)\d`)
+
+// amounts says whether a line has a number outside of its addresses that may be one of
+// something, an amount of money among them. One that goes on from letters is part of a name, as
+// in "Signature v3", "GPT-4o" and "Llama-3.1-8B", unless the line has nothing but a letter
+// beside it: "v3" may be the version of what stands before.
+func amounts(l line) bool {
+	if slices.ContainsFunc(l.moments, func(m moment) bool { return m.alone }) {
+		return true
+	}
+	said, named := target.ReplaceAllString(l.said, "]"), false
+	if strings.ContainsFunc(said, func(r rune) bool { return unicode.Is(unicode.Sc, r) }) {
+		return true
+	}
+	for word := range strings.FieldsFuncSeq(said, func(r rune) bool { return kindOf(r) != 'w' && !strings.ContainsRune(".,-_", r) }) {
+		if !strings.ContainsFunc(word, unicode.IsDigit) {
+			continue
+		}
+		if first, _ := utf8.DecodeRuneInString(word); !unicode.IsLetter(first) || coded.MatchString(word) {
+			return true
+		}
+		named = true
+	}
+	return named && letters(said) < 3
 }
 
 func depthOf(l line) int { return len(l.text) - len(strings.TrimLeft(l.text, " \t")) }

@@ -470,11 +470,28 @@ func TestItemsThatBelongTogether(t *testing.T) {
 		"- Pro\n\nIn stock\n\n- Team\n\nSold out":                          "- Pro\n\nSold out\n\n- Team\n\nIn stock",
 		"1. Install it\n2. Run it\n3. Read this":                           "1. Read this\n2. Install it\n3. Run it",
 		"- Pro\n- Team\n\nIn stock\n\n- Basic\n- Home\n\nSold out":         "- Pro\n- Team\n\nSold out\n\n- Basic\n- Home\n\nIn stock",
+		"- Pro\n- up to 20 seats\n- Team\n- Without a limit":               "- Pro\n- Without a limit\n- Team\n- up to 20 seats",
+		"- Pro\n- x5 usage\n- Team\n- Usage as you like":                   "- Pro\n- Usage as you like\n- Team\n- x5 usage",
+		"- Pro\n- USD20\n- Team\n- Ask us":                                 "- Pro\n- Ask us\n- Team\n- USD20",
+		"- Router\n- v3\n- Switch\n- Unknown":                              "- Router\n- Unknown\n- Switch\n- v3",
+		"- First talk\n- 1h 20m\n- Second talk\n- To be announced":         "- First talk\n- To be announced\n- Second talk\n- 1h 20m",
 	} {
 		w := watching(t, page("# Plans\n\n"+was))
 		if r := w.check(time.Hour, page("# Plans\n\n"+is)); r.Verdict != Changed {
 			t.Errorf("%q after %q is %s: %+v", is, was, r.Verdict, r.Aside)
 		}
+	}
+}
+
+// A number within a name says nothing of the items beside it.
+func TestNamesWithNumbersInAnyOrder(t *testing.T) {
+	for was, is := range map[string]string{
+		"- Overview\n- Signature v3\n- History":             "- Signature v3\n- History\n- Overview",
+		"- 概览\n- 签名方法 v3\n- 更新历史":                           "- 更新历史\n- 签名方法 v3\n- 概览",
+		"- GPT-4o\n- [Llama-3.1-8B](/llama)\n- `mp3` files": "- `mp3` files\n- GPT-4o\n- [Llama-3.1-8B](/llama)",
+	} {
+		w := watching(t, page("# Related\n\n"+was))
+		w.tells(w.check(time.Hour, page("# Related\n\n"+is)), "")
 	}
 }
 

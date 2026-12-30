@@ -17,11 +17,14 @@ import (
 // often is how many times such a line is told at once, within the time that is remembered.
 const often = 3
 
+// currencies are the codes of those that prices on the web are in.
+const currencies = "USD|EUR|GBP|JPY|CNY|RMB|KRW|INR|BRL|CAD|AUD|NZD|CHF|SEK|NOK|DKK|PLN|CZK|HUF|HKD|TWD|SGD|MXN|TRY|ZAR|RUB|UAH|ILS|AED|THB|VND|IDR|MYR|PHP"
+
 var (
 	// wholeNumber is one as counters write it: "1903", "1,903", "1.903" and "45.1k".
 	wholeNumber = regexp.MustCompile(`^(?:(\d+)|(\d{1,3}(?:[.,]\d{3})+)|(\d+(?:[.,]\d+)?)([kKmM]))$`)
 	// money is in a line about it. When it grows, it matters.
-	money = regexp.MustCompile(`\p{Sc}|\d\s*(?:[元円원]|zł|Kč|kr\b)|\b(?:USD|EUR|GBP|JPY|CNY|RMB|KRW|INR|BRL|CAD|AUD|NZD|CHF|SEK|NOK|DKK|PLN|CZK|HUF|HKD|TWD|SGD|MXN|TRY|ZAR|RUB|UAH|ILS|AED|THB|VND|IDR|MYR|PHP)\b`)
+	money = regexp.MustCompile(`\p{Sc}|\d\s*(?:[元円원]|zł|Kč|kr\b)|\b(?:` + currencies + `)\b`)
 	// target is where a link leads to, or an address that is written out.
 	target = regexp.MustCompile(`\]\([^)]*\)|https?://[^\s<>"]+`)
 	// leadsTo is its address alone, without the title that may follow.
