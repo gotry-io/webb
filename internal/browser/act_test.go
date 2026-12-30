@@ -124,6 +124,20 @@ var pages = map[string]string{
 			return all;
 		};
 		tab.onclick = () => { prices.replaceChildren(part("a"), part("z")); };</script>`,
+	"/tabs/works": `<style>p { min-height: 20px }</style><button id="tab">All</button><div id="prices"></div><script>
+		const sight = new IntersectionObserver((seen) => {
+			for (const {target, isIntersecting} of seen) if (target.sees = isIntersecting) works(target, 10);
+		});
+		// In pieces, as a framework builds a part, which it leaves when that is out of sight at the end.
+		const works = (e, pieces) => {
+			for (const until = performance.now() + 15; performance.now() < until; );
+			if (pieces) { const next = new MessageChannel(); next.port1.onmessage = () => works(e, pieces - 1); next.port2.postMessage(0); }
+			else if (e.sees) e.textContent = "seen";
+		};
+		tab.onclick = () => {
+			prices.innerHTML = "<hr style='height:2000px'><p></p>".repeat(3);
+			for (const p of prices.querySelectorAll("p")) sight.observe(p);
+		};</script>`,
 	"/tabs/turns": `<button id="tab">All</button><div id="out"><p>a</p><hr id="turn" style="height:2000px"></div><script>
 		setInterval(() => { turn.style.height = turn.style.height === "2000px" ? "3000px" : "2000px"; }, 300);</script>`,
 	"/tabs/two": `<main><div id="terms"><button>M</button><button>Y</button></div><p id="price">1</p><div id="langs"><button aria-label="Go"></button><button><img alt="C"></button><button><i></i></button></div><pre id="code">go</pre></main><script>
@@ -211,17 +225,18 @@ func TestActions(t *testing.T) {
 			`<section data-kept="Company"><h3>Company</h3><table><tbody id="prices"><tr><td>3 ask us</td></tr></tbody></table></section><script>`, "/tabs/within#all"},
 		"tabs whose parts come once they are seen": {"/tabs/sight", `{"click_each": "#terms button", "keep": "#prices"}`, `</div><section data-kept="M"><h3>M</h3><div id="prices"><b>is</b><p title="M1">M1</p><hr style="height:2000px"><b>is</b><p title="M2">M2</p><hr style="height:2000px"><b>is</b><p title="M3">M3</p><hr style="height:2000px"></div></section>` +
 			`<section data-kept="Y"><h3>Y</h3><div id="prices"><b>is</b><p title="Y1">Y1</p><hr style="height:2000px"><b>is</b><p title="Y2">Y2</p><hr style="height:2000px"><b>is</b><p title="Y3">Y3</p><hr style="height:2000px"></div></section><p id="at">at 0</p>`, ""},
-		"a tab that grows as it is seen":     {"/tabs/grows", `{"click_each": "#tab", "keep": "#prices p"}`, `<section data-kept="All"><h3>All</h3><p title="a">seen</p><p title="b">seen</p><p title="c">seen</p><p title="z">seen</p></section>`, ""},
-		"options as tabs":                    {"/tabs/list", `{"click_each": "#region", "keep": "#out"}`, `</select><section data-kept="Europe"><h3>Europe</h3><p id="out">Europe: 1</p></section><section data-kept="United States"><h3>United States</h3><p id="out">us: 2</p></section><i`, ""},
-		"tabs that are pages":                {"/tabs/pages", `{"click_each": "nav a", "keep": "main"}`, `</nav><section data-kept="Month"><h3>Month</h3><main>prices ?m</main></section><section data-kept="Year"><h3>Year</h3><main>prices ?y</main></section><aside>`, "/tabs/pages?y"},
-		"tabs twice":                         {"/tabs/two", `{"click_each": "#terms button", "keep": "#price"}, {"click_each": "#langs button", "keep": "#code"}`, `</div><section data-kept="M"><h3>M</h3><p id="price">M$1$&amp;</p></section><section data-kept="Y"><h3>Y</h3><p id="price">Y$1$&amp;</p></section><div id="langs"><button aria-label="Go"></button><button><img alt="C"></button><button><i></i></button></div><section data-kept="Go"><h3>Go</h3><pre id="code">code 0</pre></section><section data-kept="C"><h3>C</h3><pre id="code">code 1</pre></section><section data-kept="3"><h3>3</h3><pre id="code">code 2</pre></section></main>`, ""},
-		"tabs of a part of what others keep": {"/tabs/two", `{"click_each": "#terms button", "keep": "#price"}, {"click_each": "#langs button:first-child", "keep": "main"}`, `<body><section data-kept="M"><h3>M</h3><p id="price">M$1$&amp;</p></section><section data-kept="Y"><h3>Y</h3><p id="price">Y$1$&amp;</p></section><section data-kept="Go"><h3>Go</h3><main>`, ""},
-		"tabs that may be missing":           {"/links", `{"click_each": "[role=tab]", "optional": true}`, "the links", ""},
-		"an element within a component":      {"/component", `{"click": ".ok"}`, "open</p>", ""},
-		"a link to another page":             {"/links", `{"click": "#next"}`, "<p>moved</p>", "/results?moved"},
-		"a link to a file":                   {"/links", `{"click": "#file"}`, "the links", ""},
-		"a link to nothing":                  {"/links", `{"click": "#nothing"}`, "the links", ""},
-		"a link to another window":           {"/links", `{"click": "#window"}`, "the links", ""},
+		"a tab whose page works on what is seen": {"/tabs/works", `{"click_each": "#tab", "keep": "#prices p"}`, `<section data-kept="All"><h3>All</h3><p>seen</p><p>seen</p><p>seen</p></section>`, ""},
+		"a tab that grows as it is seen":         {"/tabs/grows", `{"click_each": "#tab", "keep": "#prices p"}`, `<section data-kept="All"><h3>All</h3><p title="a">seen</p><p title="b">seen</p><p title="c">seen</p><p title="z">seen</p></section>`, ""},
+		"options as tabs":                        {"/tabs/list", `{"click_each": "#region", "keep": "#out"}`, `</select><section data-kept="Europe"><h3>Europe</h3><p id="out">Europe: 1</p></section><section data-kept="United States"><h3>United States</h3><p id="out">us: 2</p></section><i`, ""},
+		"tabs that are pages":                    {"/tabs/pages", `{"click_each": "nav a", "keep": "main"}`, `</nav><section data-kept="Month"><h3>Month</h3><main>prices ?m</main></section><section data-kept="Year"><h3>Year</h3><main>prices ?y</main></section><aside>`, "/tabs/pages?y"},
+		"tabs twice":                             {"/tabs/two", `{"click_each": "#terms button", "keep": "#price"}, {"click_each": "#langs button", "keep": "#code"}`, `</div><section data-kept="M"><h3>M</h3><p id="price">M$1$&amp;</p></section><section data-kept="Y"><h3>Y</h3><p id="price">Y$1$&amp;</p></section><div id="langs"><button aria-label="Go"></button><button><img alt="C"></button><button><i></i></button></div><section data-kept="Go"><h3>Go</h3><pre id="code">code 0</pre></section><section data-kept="C"><h3>C</h3><pre id="code">code 1</pre></section><section data-kept="3"><h3>3</h3><pre id="code">code 2</pre></section></main>`, ""},
+		"tabs of a part of what others keep":     {"/tabs/two", `{"click_each": "#terms button", "keep": "#price"}, {"click_each": "#langs button:first-child", "keep": "main"}`, `<body><section data-kept="M"><h3>M</h3><p id="price">M$1$&amp;</p></section><section data-kept="Y"><h3>Y</h3><p id="price">Y$1$&amp;</p></section><section data-kept="Go"><h3>Go</h3><main>`, ""},
+		"tabs that may be missing":               {"/links", `{"click_each": "[role=tab]", "optional": true}`, "the links", ""},
+		"an element within a component":          {"/component", `{"click": ".ok"}`, "open</p>", ""},
+		"a link to another page":                 {"/links", `{"click": "#next"}`, "<p>moved</p>", "/results?moved"},
+		"a link to a file":                       {"/links", `{"click": "#file"}`, "the links", ""},
+		"a link to nothing":                      {"/links", `{"click": "#nothing"}`, "the links", ""},
+		"a link to another window":               {"/links", `{"click": "#window"}`, "the links", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

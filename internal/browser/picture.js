@@ -12,14 +12,16 @@ async (ask) => {
 	const page = document.scrollingElement ?? document.documentElement;
 
 	if (ask.do === "pass") {
-		// Much of a page is loaded, or faded in, once it is scrolled to.
+		// Much of a page is loaded, or faded in, once it is scrolled to. The page learns what is
+		// seen with a frame, and some give up on what is out of sight before they are done.
+		const rested = () => frame().then(frame).then(() => new Promise((done) => requestIdleCallback(done)));
 		const end = Math.min(page.scrollHeight, ask.most);
 		for (const e of matching(["img[loading=lazy], iframe[loading=lazy]"])) {
 			if (e.getBoundingClientRect().top + scrollY < end) e.loading = "eager";
 		}
 		for (let y = innerHeight; y < end; y += innerHeight) {
 			page.scrollTo({top: y, behavior: "instant"});
-			await within(200, frame().then(frame));
+			await within(ask.dwell, rested());
 		}
 		page.scrollTo({top: 0, behavior: "instant"});
 		return {};

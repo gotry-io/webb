@@ -35,7 +35,7 @@ It is for what a text does not say: a chart, a map, a price that is an image, a 
 The same page has to give the same picture, to the pixel. So for each screenshot:
 
 - **The page is asked for less motion** (`prefers-reduced-motion`) before it loads.
-- **It is passed through** for `full_page` and `include`, window by window down to its end and back, since much is loaded or faded in once it is scrolled to. Images that wait for that (`loading="lazy"`) are told to load at once.
+- **It is passed through** for `full_page` and `include`, window by window down to its end and back, since much is loaded or faded in once it is scrolled to. In each window it stays until the page's scripts are done with what they see, a second at most. Images that wait for that (`loading="lazy"`) are told to load at once.
 - **Fonts, images and videos** have up to 3 seconds more to be ready. Videos stand at their beginning. Images and fonts that are missing even then are counted in a warning.
 - **Images are drawn** by the processor, also where there is a graphics chip, which makes large ones smaller in another way each time, and none is left out while it is unpacked.
 - **Animations and transitions** are at their end, and those without an end at their beginning. The text cursor is not shown.

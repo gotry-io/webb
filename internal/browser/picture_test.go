@@ -92,6 +92,14 @@ func TestPictureOfAllThereIs(t *testing.T) {
 		"/lazy": `<div style="height:5000px"></div><img loading="lazy" src="/blue.png?late" width="200" height="100">
 			<div style="height:5000px"></div><div id="later" style="height:100px"></div>
 			<script>new IntersectionObserver((seen) => { if (seen[0].isIntersecting) later.innerHTML = '<img src="/blue.png">' }).observe(later)</script>`,
+		"/works": `<div style="height:5000px"></div><div id="later" style="height:100px"></div><div style="height:5000px"></div><script>
+			let sees;
+			const works = (pieces) => {
+				for (const until = performance.now() + 15; performance.now() < until; );
+				if (pieces) { const next = new MessageChannel(); next.port1.onmessage = () => works(pieces - 1); next.port2.postMessage(0); }
+				else if (sees) later.innerHTML = '<img src="/blue.png">';
+			};
+			new IntersectionObserver((seen) => { if (sees = seen.at(-1).isIntersecting) works(10); }).observe(later);</script>`,
 		"/tall": `<div style="position:fixed;top:0;right:0;width:50px;height:50px;background:red"></div>
 			<script>for (let i = 0; i < 210; i++) document.write('<div style="height:100px;background:rgb(' + i + ',' + (255 - i) + ',0)"></div>')</script>`,
 		"/stuck": `<style>@font-face { font-family: ours; src: url("/tall") } p { font-family: ours }</style><p>A text in it</p>
@@ -103,6 +111,11 @@ func TestPictureOfAllThereIs(t *testing.T) {
 		got, img := shot(t, b, s.URL+"/lazy", whole)
 		if img.Bounds().Dy() != 10200 || !is(img, 100, 5050, blue) || !is(img, 100, 10150, blue) || got.Lacks != nil {
 			t.Errorf("%v, at 5050 %v, at 10150 %v, %q", img.Bounds(), img.At(100, 5050), img.At(100, 10150), got.Lacks)
+		}
+	})
+	t.Run("what the page works on while it is seen", func(t *testing.T) {
+		if _, img := shot(t, b, s.URL+"/works", whole); !is(img, 100, 5050, blue) {
+			t.Errorf("at 5050 %v", img.At(100, 5050))
 		}
 	})
 	t.Run("a page taller than a picture", func(t *testing.T) {

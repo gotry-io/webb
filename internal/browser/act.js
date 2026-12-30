@@ -1,5 +1,5 @@
 // What an action asks of a page (docs/design/actions.md): to find its element, to say what
-// keeps it from being used, and to ready it. ask is {do, selector, text, on, tab, most, passed}. The answer has a
+// keeps it from being used, and to ready it. ask is {do, selector, text, on, tab, most, dwell, passed}. The answer has a
 // `why` when the element cannot be used, and is `idle` when there is nothing to use.
 (ask) => {
 	const matching = (root) => {
@@ -127,7 +127,10 @@
 			}
 			return {top, bottom, size: `${n} in ${Math.round(bottom - top)}`};
 		};
+		// The page learns what is seen with a frame, and some give up on what is out of sight
+		// before they are done.
 		const frame = () => new Promise((done) => requestAnimationFrame(done));
+		const rested = () => frame().then(frame).then(() => new Promise((done) => requestIdleCallback(done)));
 		const from = scrollY, {top, bottom, size} = span();
 		if (ask.passed.includes(size) || top >= from && bottom <= from + innerHeight) return {};
 		let windows = 0;
@@ -136,7 +139,7 @@
 			const before = scrollY;
 			scrollTo({top: y, behavior: "instant"});
 			if (windows > 1 && scrollY <= before) break; // the page ends here
-			await Promise.race([frame().then(frame), new Promise((done) => setTimeout(done, 200))]);
+			await Promise.race([rested(), new Promise((done) => setTimeout(done, ask.dwell))]);
 		}
 		scrollTo({top: from, behavior: "instant"});
 		return {moved: true, windows, size, more: windows > ask.most};

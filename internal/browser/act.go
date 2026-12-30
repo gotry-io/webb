@@ -24,6 +24,7 @@ const (
 	patience = 10 * time.Second       // an element is given to be ready to be used
 	doubt    = 3 * time.Second        // one that may not be needed is given to show
 	glimpse  = 200 * time.Millisecond // without a request, a window that is passed has settled
+	dwelling = time.Second            // scripts are given to be done with a window that a page is passed through by
 
 	mostKept = 50  // tabs of a page
 	mostSeen = 100 // windows of what a tab shows
@@ -48,6 +49,7 @@ type ask struct {
 	On       string   `json:"on"`     // the origin that may have the text
 	Tab      int      `json:"tab"`    // which of the tabs, counted from 1, or 0 for the first element
 	Most     int      `json:"most"`   // windows to pass through
+	Dwell    int64    `json:"dwell"`  // in each at most, in milliseconds
 	Passed   []string `json:"passed"` // the sizes at which that was done before
 }
 
@@ -329,7 +331,7 @@ func (p *page) keep(part, name string) (sight, error) {
 // pass goes through a part of the page when it reaches out of the window, and again when that
 // gave it a size it did not have before: what came late may hold more that has to be seen.
 func (p *page) pass(part, name string) (moved bool, err error) {
-	for q := (ask{Do: "pass", Selector: part, Most: mostSeen, Passed: []string{}}); ; {
+	for q := (ask{Do: "pass", Selector: part, Most: mostSeen, Dwell: dwelling.Milliseconds(), Passed: []string{}}); ; {
 		way, err := p.ask(q)
 		if err != nil || !way.Moved {
 			return moved, err

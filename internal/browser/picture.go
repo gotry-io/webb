@@ -58,6 +58,7 @@ type pose struct {
 	Include  []string `json:"include"`
 	Exclude  []string `json:"exclude"`
 	Most     int      `json:"most"`
+	Dwell    int64    `json:"dwell"`    // in each window that is passed, in milliseconds
 	Patience int64    `json:"patience"` // in milliseconds
 	Each     bool     `json:"each"`     // text of the page is a line of its own
 	Lines    int      `json:"lines"`    // the most
@@ -86,7 +87,7 @@ func (p *page) still() error {
 // picture takes one of the window, of the whole page, or of the elements that include
 // names (docs/design/screenshots.md).
 func (p *page) picture() (*scrape.Picture, error) {
-	q := pose{Whole: p.Options.FullPage || len(p.Options.Include) > 0, Include: p.Options.Include, Exclude: p.Options.Exclude, Most: tallest, Patience: resting.Milliseconds(),
+	q := pose{Whole: p.Options.FullPage || len(p.Options.Include) > 0, Include: p.Options.Include, Exclude: p.Options.Exclude, Most: tallest, Dwell: dwelling.Milliseconds(), Patience: resting.Milliseconds(),
 		Lines: mostLines, Longest: longestLine}
 	if p.Options.Texts {
 		q.Each, q.Lines, q.Longest, q.Letters = true, mostTexts, longestText, mostLetters
