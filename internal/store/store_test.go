@@ -207,6 +207,26 @@ func TestACrawlEndsOnce(t *testing.T) {
 	}
 }
 
+// A page that was being read when its crawl was cancelled comes too late.
+func TestNothingIsAddedToACrawlThatEnded(t *testing.T) {
+	s, _ := open(t, t.TempDir())
+	add(t, s, "1", "https://example.com/", "https://example.com/a")
+	if _, err := s.Finish(t.Context(), "1", Cancelled, nil); err != nil {
+		t.Fatal(err)
+	}
+	late := result("https://example.com/a", "https://example.com/a", "late")
+	late.Found = []site.Target{{URL: "https://example.com/b"}}
+	check(t, s.Log("1").Read(late))
+	check(t, s.Log("1").Found([]site.Target{{URL: "https://example.com/c"}}))
+	for _, table := range []string{"results", "targets"} {
+		var n int
+		check(t, s.reads.QueryRow("SELECT count(*) FROM "+table+" WHERE crawl = '1'").Scan(&n))
+		if n != 0 {
+			t.Errorf("%d %s were added after the end", n, table)
+		}
+	}
+}
+
 func TestCrawlsExpire(t *testing.T) {
 	dir := t.TempDir()
 	s, now := open(t, dir)

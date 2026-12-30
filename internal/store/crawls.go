@@ -274,7 +274,19 @@ func found(tx *sql.Tx, crawl string, targets []site.Target) error {
 
 // Found adds pages to be read that no page led to.
 func (l *Log) Found(targets []site.Target) error {
-	return l.store.change(context.Background(), func(tx *sql.Tx) error { return found(tx, l.crawl, targets) })
+	return l.add(func(tx *sql.Tx) error { return found(tx, l.crawl, targets) })
+}
+
+// add adds something to the crawl unless it has ended: when it is cancelled, a page may still
+// be on its way.
+func (l *Log) add(do func(*sql.Tx) error) error {
+	return l.store.change(context.Background(), func(tx *sql.Tx) error {
+		var runs bool
+		if err := tx.QueryRow("SELECT EXISTS (SELECT 1 FROM crawls WHERE id = ? AND state = ?)", l.crawl, Running).Scan(&runs); err != nil || !runs {
+			return err
+		}
+		return do(tx)
+	})
 }
 
 // Read keeps what came of reading a page, and the pages it led to.
@@ -310,7 +322,7 @@ func (l *Log) Read(r site.Result) error {
 		size = sql.NullInt64{Int64: int64(text.Len()), Valid: true}
 		document = l.store.enc.EncodeAll(text.Bytes(), nil)
 	}
-	return l.store.change(context.Background(), func(tx *sql.Tx) error {
+	return l.add(func(tx *sql.Tx) error {
 		if _, err := tx.Exec("DELETE FROM targets WHERE crawl = ? AND url = ?", l.crawl, r.URL); err != nil {
 			return err
 		}
