@@ -87,7 +87,7 @@ func (t *turns) wait(ctx context.Context, host string) error {
 	// The turn after the last request is no crowd: whose time ends before it is told so then.
 	if until > max(left(ctx), t.spacing) {
 		t.mu.Unlock()
-		return failure.New(failure.Timeout, "%s is asked by too many requests at once", host)
+		return failure.New(failure.Busy, "%s is asked by too many requests at once", host)
 	}
 	h.line = append(h.line, me)
 	t.mu.Unlock()

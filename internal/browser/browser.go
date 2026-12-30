@@ -521,7 +521,7 @@ func (b *Browser) show(ctx context.Context, v scrape.View) (out *scrape.Renderin
 	p.client, p.gate = client, gate
 	p.apart = func(host string) bool {
 		no := gate.Refused(host)
-		return measures(host) || no != nil && !failure.Is(no, failure.Network, failure.Timeout)
+		return measures(host) || no != nil && !failure.Is(no, failure.Network, failure.Timeout, failure.Busy)
 	}
 	p.may = func() error {
 		if err := v.Wait(ctx); err != nil {

@@ -622,6 +622,7 @@ The parser and the Markdown converter know no limits of their own but for the de
 | `address_not_allowed` | The address is one this process may not reach | no |
 | `network` | No answer, or only part of one: the name, the connection or TLS failed, or [parts of the page did not come](#when-a-page-is-ready) without which it holds nothing | yes |
 | `timeout` | The page took longer than allowed | yes |
+| `busy` | webb had too much else to do: the page did not get its turn in the browser, among the large ones or at its host in the time it had. It says nothing of the page | yes |
 | `rate_limited` | 429, or 503 with `Retry-After`; says when to come back | after that time |
 | `refused` | 401, 403 or 451, a page known to be a denial, or one that asks for [consent](consent.md#when-nothing-is-left) in the place of the page | rarely |
 | `challenge` | A page that asks for proof of being human | rarely |

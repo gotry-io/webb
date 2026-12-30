@@ -21,6 +21,7 @@ const (
 	AddressNotAllowed Code = "address_not_allowed"
 	Network           Code = "network"
 	Timeout           Code = "timeout"
+	Busy              Code = "busy"
 	RateLimited       Code = "rate_limited"
 	Refused           Code = "refused"
 	Challenge         Code = "challenge"

@@ -375,7 +375,7 @@ func TestFailures(t *testing.T) {
 			}
 		}
 	}
-	for _, code := range []failure.Code{failure.InvalidRequest, failure.AddressNotAllowed, failure.Network, failure.Timeout, failure.RateLimited, failure.Refused, failure.Challenge, failure.NotFound, failure.HTTPError, failure.TooLarge, failure.UnsupportedType, failure.Empty, failure.Browser, failure.Robots, failure.Internal} {
+	for _, code := range []failure.Code{failure.InvalidRequest, failure.AddressNotAllowed, failure.Network, failure.Timeout, failure.Busy, failure.RateLimited, failure.Refused, failure.Challenge, failure.NotFound, failure.HTTPError, failure.TooLarge, failure.UnsupportedType, failure.Empty, failure.Browser, failure.Robots, failure.Internal} {
 		if advice[code] == "" {
 			t.Errorf("nothing is said about what to do after %s", code)
 		}

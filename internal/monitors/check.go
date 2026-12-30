@@ -646,7 +646,7 @@ func (c *check) failed(p *store.Watched, err error) error {
 // sooner is when what could not be read is read again before its time, after so many times
 // that it was, or the zero time where the schedule comes first or the reason will not pass.
 func (c *check) sooner(tries int, why *failure.Error) time.Time {
-	passes := failure.Is(why, failure.Network, failure.Timeout, failure.Browser) || why.Code == failure.HTTPError && why.Status >= 500
+	passes := failure.Is(why, failure.Network, failure.Timeout, failure.Busy, failure.Browser) || why.Code == failure.HTTPError && why.Status >= 500
 	if !passes || tries >= len(pauses) {
 		return time.Time{}
 	}

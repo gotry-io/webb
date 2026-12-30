@@ -51,6 +51,6 @@ func Turn(ctx context.Context) error {
 		t.has = true
 		return nil
 	case <-ctx.Done():
-		return failure.New(failure.Timeout, "the page is a large one, and those before it took longer than it has time")
+		return failure.New(failure.Busy, "the page is a large one, and those before it took longer than it has time")
 	}
 }

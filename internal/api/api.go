@@ -40,6 +40,9 @@ const (
 	maxWait   = time.Minute // for something new
 )
 
+// again is after how many seconds a busy server may be asked once more.
+const again = "10"
+
 // The codes of what is wrong with a request beside a page's failures.
 const (
 	unauthorized       failure.Code = "unauthorized"
@@ -52,7 +55,6 @@ const (
 	unknownDestination failure.Code = "unknown_destination"
 	ended              failure.Code = "ended"
 	paused             failure.Code = "paused"
-	busy               failure.Code = "busy"
 )
 
 // A Server answers the API.
@@ -294,8 +296,8 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, monitors.ErrPaused):
 		refuse(w, http.StatusConflict, paused, err.Error())
 	case errors.Is(err, crawls.ErrTooMany), errors.Is(err, errBusy):
-		w.Header().Set("Retry-After", "10")
-		refuse(w, http.StatusTooManyRequests, busy, err.Error())
+		w.Header().Set("Retry-After", again)
+		refuse(w, http.StatusTooManyRequests, failure.Busy, err.Error())
 	case f == nil:
 		s.Log.Error("answering a request failed", "route", r.Pattern, "error", err)
 		refuse(w, http.StatusInternalServerError, failure.Internal, "webb failed; its log says why")
@@ -304,6 +306,9 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		switch f.Code {
 		case failure.InvalidRequest, failure.AddressNotAllowed:
 			status = http.StatusBadRequest
+		case failure.Busy:
+			w.Header().Set("Retry-After", again)
+			status = http.StatusTooManyRequests
 		case failure.Internal:
 			s.Log.Error("reading a page failed", "route", r.Pattern, "error", f.Message)
 			status = http.StatusInternalServerError

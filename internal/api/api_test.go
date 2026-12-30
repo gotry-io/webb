@@ -214,7 +214,7 @@ type crowded struct{ scrape.Browser }
 
 func (crowded) Turn(ctx context.Context, _ bool) (func(), error) {
 	<-ctx.Done()
-	return nil, failure.New(failure.Timeout, "the browser is busy with other pages")
+	return nil, failure.New(failure.Busy, "the browser is busy with other pages")
 }
 
 func TestABusyBrowserIsAnsweredInTime(t *testing.T) {
@@ -223,7 +223,7 @@ func TestABusyBrowserIsAnsweredInTime(t *testing.T) {
 	s := httptest.NewServer((&Server{Crawler: crawler, Log: slog.New(slog.DiscardHandler)}).Handler())
 	defer s.Close()
 	status, body := ask(t, "POST", s.URL+"/v1/scrape", `{"url":"http://127.0.0.1/","browser":"always","timeout":"1s"}`)
-	if status != 422 || why(body)["code"] != "timeout" {
+	if status != 429 || why(body)["code"] != "busy" {
 		t.Errorf("%d %v", status, body)
 	}
 }

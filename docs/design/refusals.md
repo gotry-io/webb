@@ -17,7 +17,7 @@ Each of it is off until the user asks for it, by the page: another way out, the 
 
 `proxy` takes a list of up to ten [names](reading.md#proxies) in place of one. The page is read by the first, and by the next when that one was refused.
 
-- **What leads on to the next** is `refused`, `challenge`, `rate_limited`, `network` and `timeout`: whoever is not let in, or gets no answer, may be elsewhere. A page that is not there, is empty or shows an error is the same everywhere, and its failure is the answer at once.
+- **What leads on to the next** is `refused`, `challenge`, `rate_limited`, `network` and `timeout`: whoever is not let in, or gets no answer, may be elsewhere. A page that is not there, is empty or shows an error is the same everywhere, and its failure is the answer at once. So is `busy`: it is webb that had no time for the page, and no site that refused it.
 - **`direct`** is no proxy at all, also where the environment has no such name. A server with a proxy for everything refuses it, unless the environment has [`WEBB_PROXY_DIRECT=direct`](reading.md#proxies).
 - **Each way is tried once,** and all of them within the page's `timeout`. Each has an equal share of what is left to begin its answer. Once the site answers, that way has all the time there is. When none is left for the next, the failure says which were not tried.
 - **`ways` in the answer** lists those that were tried, each with its name and with the code and the message of its failure. The page was read by the last. When none was let in, the failure is that of the last, and has `ways` too.

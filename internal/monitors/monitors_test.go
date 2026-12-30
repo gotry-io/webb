@@ -647,6 +647,24 @@ func TestWhenPagesAreReadAgain(t *testing.T) {
 	}
 }
 
+func TestWhatMayPassIsReadAgain(t *testing.T) {
+	d, err := read([]byte(`{"urls": ["https://example.com/"], "schedule": "every 24h"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := clock.NewFake(start)
+	c := &check{Runner: &Runner{clock: now}, monitor: &store.Monitor{Name: "m"}, def: d}
+	for code, passes := range map[failure.Code]bool{failure.Network: true, failure.Timeout: true, failure.Busy: true, failure.Browser: true, failure.Refused: false, failure.NotFound: false, failure.Empty: false} {
+		want := time.Time{}
+		if passes {
+			want = now.Now().Add(pauses[0])
+		}
+		if got := c.sooner(0, failure.New(code, "why")); !got.Equal(want) {
+			t.Errorf("%s: read again at %s, want %s", code, got, want)
+		}
+	}
+}
+
 func TestReadingASiteAgain(t *testing.T) {
 	b := newBench(t, map[string]string{"/": `<p>Start</p><a href="/a">a</a>`, "/a": "one"})
 	b.put("m", `{"site": "@/", "schedule": "every 24h"}`)

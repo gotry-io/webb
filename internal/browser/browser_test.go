@@ -454,6 +454,11 @@ func TestAPlaceToSpare(t *testing.T) {
 	if none, _ := b.Spare(); none != nil {
 		t.Error("a third place of two")
 	}
+	brief, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+	defer cancel()
+	if _, err := b.Turn(brief, false); !failure.Is(err, failure.Busy) {
+		t.Errorf("a page that gets no place in its time: %v", err)
+	}
 	one()
 	last, err := b.Turn(t.Context(), false) // without asking for the other
 	if err != nil {

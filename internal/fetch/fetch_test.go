@@ -382,7 +382,7 @@ func TestAWaitThatOutlastsTheRequestEndsIt(t *testing.T) {
 			t.Errorf("a held host: %v", err)
 		}
 		ts.of("busy.example").next = time.Now().Add(time.Hour)
-		if err := ts.wait(ctx, "busy.example"); !failure.Is(err, failure.Timeout) {
+		if err := ts.wait(ctx, "busy.example"); !failure.Is(err, failure.Busy) {
 			t.Errorf("a busy host: %v", err)
 		}
 		if time.Since(before) != 0 {

@@ -55,7 +55,7 @@ func (p *places) take(ctx context.Context, line int) error {
 				p.hand()
 			}
 			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				return failure.New(failure.Timeout, "the browser is busy with other pages")
+				return failure.New(failure.Busy, "the browser is busy with other pages")
 			}
 			return ctx.Err()
 		}

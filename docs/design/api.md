@@ -435,8 +435,8 @@ Writing a name again puts another login in its place, and monitors that name it 
 | 403 | `forbidden` | The request came from another site's page, or by a name that is not the server's |
 | 404 | `unknown_route`, `unknown_crawl`, `unknown_monitor`, `unknown_change`, `unknown_session`, `unknown_destination` | There is none; for a route, the message names the one that was probably meant, or [the description](openapi.md) of all |
 | 409 | `ended`, `paused` | The crawl to cancel has ended; the monitor to check is paused |
-| 422 | [the failure's](reading.md#failures), `undelivered` | The page could not be read; the destination did not take the test message |
-| 429 | `busy` | The server has as much to do as it takes: 100 pages, maps and calls of assistants at a time, or 1,000 unfinished crawls. `Retry-After` says when to ask again |
+| 422 | [the failure's](reading.md#failures) in all other cases, `undelivered` | The page could not be read; the destination did not take the test message |
+| 429 | `busy` | The server has as much to do as it takes: 100 pages, maps and calls of assistants at a time, or 1,000 unfinished crawls. Or the page [did not get its turn](reading.md#failures) while there was time for it. `Retry-After` says when to ask again |
 | 500 | `internal` | webb itself failed, and its log says why |
 
-A page that could not be read answers 422 whatever the reason, and not with the page's status or one of the 5xx: those speak of the server, and clients and proxies ask again by themselves when they see one.
+A page that could not be read answers 422 for whatever reason lies with the page, and not with the page's status or one of the 5xx: those speak of the server, and clients and proxies ask again by themselves when they see one. `busy` lies with the server, whether it finds no place for a request or, later, none in the browser for the page: [Firecrawl](https://docs.firecrawl.dev/api-reference/errors) and [browserless](https://docs.browserless.io/enterprise/docker/config) answer 429 to both as well (documentation, December 2026).

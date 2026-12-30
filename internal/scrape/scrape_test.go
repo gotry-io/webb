@@ -676,6 +676,11 @@ func TestLargePagesTakeTurns(t *testing.T) {
 	if err := content.Turn(other); err != nil {
 		t.Fatal(err)
 	}
+	brief, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+	defer cancel()
+	if next, _ := of.large.Begin(brief); !failure.Is(content.Turn(next), failure.Busy) {
+		t.Error("one that does not get its turn in its time is not told so")
+	}
 	plainly := func(o *Options) { o.Browser, o.Timeout = Never, maxTimeout }
 	type outcome struct {
 		name string

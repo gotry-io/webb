@@ -52,7 +52,7 @@ func TestThePagesThatWaitTakeTurns(t *testing.T) {
 		time.Sleep(2 * time.Second)
 		first()
 		all.Wait()
-		if want := []string{"short: timeout", "awaited-0", "batch-0", "awaited-1", "batch-1", "batch-2", "batch-3", "batch-4"}; !slices.Equal(opened, want) {
+		if want := []string{"short: busy", "awaited-0", "batch-0", "awaited-1", "batch-1", "batch-2", "batch-3", "batch-4"}; !slices.Equal(opened, want) {
 			t.Errorf("opened %q, want %q", opened, want)
 		}
 		if done, _ := b.Spare(); done == nil {

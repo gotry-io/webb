@@ -539,6 +539,7 @@ var advice = map[failure.Code]string{
 	failure.AddressNotAllowed: "Only the user can allow a host, as webb is started.",
 	failure.Network:           "Check the address. If it is right, trying once more may help.",
 	failure.Timeout:           "Trying once more may help, and without wait_for if it was given.",
+	failure.Busy:              "webb had too much else to do, and it says nothing of the page. Call again in a minute.",
 	failure.RateLimited:       "Leave the site alone for some minutes.",
 	failure.Refused:           "The site does not give this page to webb, and asking again seldom helps. Look for another source, or ask the user.",
 	failure.Challenge:         "The site wants proof of a human visitor, which webb does not give. Look for another source, or ask the user.",

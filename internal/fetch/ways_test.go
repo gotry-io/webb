@@ -46,6 +46,7 @@ func TestTheNextWayAfterARefusal(t *testing.T) {
 		{"the second is", map[string]failure.Code{"direct": failure.Challenge}, list[:2], ""},
 		{"none is", map[string]failure.Code{"direct": failure.Challenge, "a": failure.Network, "b": failure.Refused}, list, "refused: b failed; that was by b, after direct (challenge), a (network)"},
 		{"each that may pass", map[string]failure.Code{"direct": failure.RateLimited, "a": failure.Timeout}, list, ""},
+		{"webb itself is busy, whatever the way", map[string]failure.Code{"direct": failure.Busy}, list[:1], "busy: direct failed"},
 		{"a page that is not there is so everywhere", map[string]failure.Code{"direct": failure.NotFound}, list[:1], "not_found: direct failed"},
 		{"and by the second way", map[string]failure.Code{"direct": failure.Refused, "a": failure.Empty}, list[:2], "empty: a failed; that was by a, after direct (refused)"},
 	} {

@@ -385,6 +385,7 @@ The forms are few on purpose. When the clocks change, webb does what the `cron` 
 A connection that breaks says little of a page, and a page that is read once a day would not be known for a day because of it. So a page is read again after 5 minutes, and an hour after that, when it could not be read for one of these reasons:
 
 - there was no answer or [parts of the page did not come](reading.md#when-a-page-is-ready) (`network`), or it took too long (`timeout`);
+- webb had [too much else to do](reading.md#failures) (`busy`);
 - the server had an error of its own (`http_error` with a status from 500 on);
 - Chromium did not load the page (`browser`).
 
