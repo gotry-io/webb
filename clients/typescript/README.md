@@ -1,6 +1,6 @@
 # webb for TypeScript
 
-Asks a [webb](https://github.com/gotry-io/webb) server: read a page, a site or a list of pages, watch them, and take what changed. For programs that run on a server, in Node 24 or later. It has no dependencies.
+Asks a [webb](https://github.com/gotry-io/webb) server: read a page, a site or a list of pages, watch them, and take what changed. For programs that run on a server, in Node 24 or later. It has no dependencies. A project in TypeScript needs `@types/node` beside it, since the library's types speak of Node's own, such as the headers of a request.
 
 ```ts
 import { Webb, WebbError } from "@gotry-io/webb";
