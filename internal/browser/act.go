@@ -25,7 +25,8 @@ const (
 	doubt    = 3 * time.Second        // one that may not be needed is given to show
 	glimpse  = 200 * time.Millisecond // without a request, a window that is passed has settled
 
-	mostKept = 50 // tabs of a page
+	mostKept = 50  // tabs of a page
+	mostSeen = 100 // windows of what a tab shows
 )
 
 //go:embed act.js
@@ -44,8 +45,9 @@ type ask struct {
 	Do       string `json:"do"`
 	Selector string `json:"selector"`
 	Text     string `json:"text"`
-	On       string `json:"on"`  // the origin that may have the text
-	Tab      int    `json:"tab"` // which of the tabs, counted from 1, or 0 for the first element
+	On       string `json:"on"`   // the origin that may have the text
+	Tab      int    `json:"tab"`  // which of the tabs, counted from 1, or 0 for the first element
+	Most     int    `json:"most"` // windows to pass through
 }
 
 type element struct {
@@ -55,6 +57,7 @@ type element struct {
 	Y     float64 `json:"y"`
 	Set   bool    `json:"set"`   // the text is in the field already, or the tab is chosen
 	Moved bool    `json:"moved"` // there was more to scroll to, or is
+	More  bool    `json:"more"`  // what was passed through goes on
 	Tabs  []tab   `json:"tabs"`
 	List  bool    `json:"list"` // they are the options of a <select>
 }
@@ -292,15 +295,31 @@ func (p *page) press(e *element) error {
 	return p.did(quiet)
 }
 
-// keep reads a part of the page, once it is there.
+// keep reads a part of the page, once it is there and was passed through: much is loaded only
+// once it is seen.
 func (p *page) keep(part, name string) (sight, error) {
+	passed := false
 	for began := p.clock.Now(); ; {
 		now, err := p.look(part)
 		if err == nil && now.HTML == "" && now.Gone == "" {
 			err = failure.New(failure.TooLarge, "%s: what to keep is larger than %d MB", p.doing, content.MaxHTML>>20)
 		}
-		if err != nil || now.Gone == "" {
+		if err != nil || now.Gone == "" && passed {
 			return now, err
+		}
+		if now.Gone == "" {
+			passed = true
+			way, err := p.ask(ask{Do: "pass", Selector: part, Most: mostSeen})
+			if err != nil || !way.Moved {
+				return now, err
+			}
+			if way.More {
+				p.short = append(p.short, fmt.Sprintf("%s: %q goes on below the %d windows of it that were passed after %q, so it may hold more", p.doing, part, mostSeen, failure.Said(name)))
+			}
+			if err := p.did(quiet); err != nil {
+				return now, err
+			}
+			continue
 		}
 		if p.clock.Now().Sub(began) >= patience {
 			return now, failure.New(failure.Action, "%s: what to keep, %q, is not there after %q", p.doing, part, failure.Said(name))

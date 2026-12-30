@@ -99,9 +99,19 @@ var pages = map[string]string{
 	"/tabs/list": `<select id="region"><option>Europe</option><option disabled>choose</option><option value="us">United States</option></select><p id="out">Europe: 1</p><i id="fixed">same</i><script>
 		region.onchange = () => { out.textContent = region.value + ": 2"; }</script>`,
 	"/tabs/pages": `<nav><a href="?m">Month</a> <a href="?y">Year</a></nav><main></main><aside>beside</aside><script>document.querySelector("main").textContent = "prices " + location.search</script>`,
+	"/tabs/sight": `<div id="terms"><button>M</button><button>Y</button></div><div id="prices"></div><p id="at"></p><script>
+		const sight = new IntersectionObserver(async (seen) => {
+			for (const {target, isIntersecting} of seen) if (isIntersecting && !target.textContent) target.textContent = await (await fetch("/slow?" + target.title)).text();
+		});
+		for (const e of terms.children) e.onclick = () => {
+			prices.innerHTML = [1, 2, 3].map((n) => "<b>is</b><p title=" + e.textContent + n + "></p><hr style='height:2000px'>").join("");
+			for (const p of prices.querySelectorAll("p")) sight.observe(p);
+		};
+		onscrollend = () => at.textContent = "at " + scrollY;</script>`,
 	"/tabs/two": `<main><div id="terms"><button>M</button><button>Y</button></div><p id="price">1</p><div id="langs"><button aria-label="Go"></button><button><img alt="C"></button><button><i></i></button></div><pre id="code">go</pre></main><script>
 		for (const e of terms.children) e.onclick = () => { price.textContent = e.textContent + "$1$&"; };
 		for (const [i, e] of [...langs.children].entries()) e.onclick = () => { code.textContent = "code " + i; };</script>`,
+	"/tabs/long": `<button id="tab">All</button><div id="out"><p>a</p><hr style="height:120000px"></div>`,
 	"/tabs/many": `<div id="all"></div><p id="out">0</p><script>
 		for (let i = 1; i <= 60; i++) all.insertAdjacentHTML("beforeend", "<button aria-label='tab " + i + "' onclick='out.textContent = " + i + "'></button>");</script>`,
 	"/faq": `<button aria-expanded="false">a</button><button aria-expanded="false">b</button><button aria-expanded="false">c</button><p id="out"></p><script>
@@ -181,6 +191,8 @@ func TestActions(t *testing.T) {
 			`<section data-kept="Team / Month"><h3>Team / Month</h3><table><tbody id="prices"><tr><td>2 Month</td></tr></tbody></table></section>` +
 			`<section data-kept="Team / Year"><h3>Team / Year</h3><table><tbody id="prices"><tr><td>2 Year</td></tr></tbody></table></section>` +
 			`<section data-kept="Company"><h3>Company</h3><table><tbody id="prices"><tr><td>3 ask us</td></tr></tbody></table></section><script>`, "/tabs/within#all"},
+		"tabs whose parts come once they are seen": {"/tabs/sight", `{"click_each": "#terms button", "keep": "#prices"}`, `</div><section data-kept="M"><h3>M</h3><div id="prices"><b>is</b><p title="M1">M1</p><hr style="height:2000px"><b>is</b><p title="M2">M2</p><hr style="height:2000px"><b>is</b><p title="M3">M3</p><hr style="height:2000px"></div></section>` +
+			`<section data-kept="Y"><h3>Y</h3><div id="prices"><b>is</b><p title="Y1">Y1</p><hr style="height:2000px"><b>is</b><p title="Y2">Y2</p><hr style="height:2000px"><b>is</b><p title="Y3">Y3</p><hr style="height:2000px"></div></section><p id="at">at 0</p>`, ""},
 		"options as tabs":                    {"/tabs/list", `{"click_each": "#region", "keep": "#out"}`, `</select><section data-kept="Europe"><h3>Europe</h3><p id="out">Europe: 1</p></section><section data-kept="United States"><h3>United States</h3><p id="out">us: 2</p></section><i`, ""},
 		"tabs that are pages":                {"/tabs/pages", `{"click_each": "nav a", "keep": "main"}`, `</nav><section data-kept="Month"><h3>Month</h3><main>prices ?m</main></section><section data-kept="Year"><h3>Year</h3><main>prices ?y</main></section><aside>`, "/tabs/pages?y"},
 		"tabs twice":                         {"/tabs/two", `{"click_each": "#terms button", "keep": "#price"}, {"click_each": "#langs button", "keep": "#code"}`, `</div><section data-kept="M"><h3>M</h3><p id="price">M$1$&amp;</p></section><section data-kept="Y"><h3>Y</h3><p id="price">Y$1$&amp;</p></section><div id="langs"><button aria-label="Go"></button><button><img alt="C"></button><button><i></i></button></div><section data-kept="Go"><h3>Go</h3><pre id="code">code 0</pre></section><section data-kept="C"><h3>C</h3><pre id="code">code 1</pre></section><section data-kept="3"><h3>3</h3><pre id="code">code 2</pre></section></main>`, ""},
@@ -224,6 +236,7 @@ func TestActionsThatEndBeforeThePageDoes(t *testing.T) {
 		"an area that goes on":                {"/area", `{"scroll": 2, "in": "#side"}`, "actions.0, scroll 2: the page goes on below, so it may hold more"},
 		"a tab that is disabled":              {"/tabs", `{"click_each": "#terms button"}`, `actions.0, click_each "#terms button": "Weekly" is disabled and was left out`},
 		"more tabs than are kept":             {"/tabs/many", `{"click_each": "#all button", "keep": "#out"}`, `actions.0, click_each "#all button": the page has more tabs than the 50 that were kept`},
+		"a tab that goes on":                  {"/tabs/long", `{"click_each": "#tab", "keep": "#out"}`, `actions.0, click_each "#tab": "#out" goes on below the 100 windows of it that were passed after "All", so it may hold more`},
 		"tabs that change nothing":            {"/tabs/list", `{"click_each": "#region", "keep": "#fixed"}`, `actions.0, click_each "#region": "#fixed" was the same for each of them, so it may not be the part that they change`},
 		"the area in the middle that goes on": {"/area", `{"scroll": 1}`, "actions.0, scroll 1: the page goes on below, so it may hold more"},
 	} {

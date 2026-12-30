@@ -65,6 +65,7 @@ So everything that webb makes of a page has them: its Markdown, [fields](extract
 - **`then_each` names the tabs within a tab,** as plans for a team have a month and a year of their own: `{"click_each": ".audience button", "then_each": ".billing button", "keep": ".plans"}`. The names are "Team / Monthly", "Team / Yearly" then. A tab that has none within it is kept by itself.
 - **The name of a tab** is what it says, up to 100 characters, or its label (`aria-label`, `title`, the `alt` of its image), or its number when it has neither.
 - **`keep` takes each element that matches and is seen,** but none within the page's components. Of a row, a cell or an item it takes the whole table or list. When none is there after a click, webb waits for it as it does for [an element](#an-element-that-is-ready), and then the page fails.
+- **What is kept is passed through before it is read,** window by window down to its end and back, when it reaches out of the window. Many tables are filled by a script once they are seen, and hold empty cells until then.
 - **Tabs that all show the same** have a warning: `keep` may name another part than the one that changes.
 - **What has no tabs today** is read as it is with `optional`.
 
@@ -104,8 +105,8 @@ A click can load another page, bring more entries, or change nothing. webb does 
 
 - All of it happens within the page's `timeout`, a minute unless it says otherwise. When that ends, the failure is `timeout` and names the action it ended in.
 - The times to `wait`, that beside `actions` among them, are together at most a minute, and less than `timeout`.
-- At most 50 actions, 100 `times`, 100 windows to `scroll`, 50 tabs to keep, and 2,000 characters to type. What is kept counts as part of [the page's HTML](reading.md#limits).
-- **When an action ends at its number and not at the page's end,** the page is given with a [warning](reading.md#warnings) that says so: `scroll` where the page goes on below, `click` with `times` where the element is still there, and `click_each` where there are more tabs. Whether that holds anything new, webb cannot tell. A higher number goes further.
+- At most 50 actions, 100 `times`, 100 windows to `scroll`, 50 tabs to keep, 100 windows of what each shows, and 2,000 characters to type. What is kept counts as part of [the page's HTML](reading.md#limits).
+- **When an action ends at its number and not at the page's end,** the page is given with a [warning](reading.md#warnings) that says so: `scroll` where the page goes on below, `click` with `times` where the element is still there, and `click_each` where there are more tabs, or where what one shows goes on below. Whether that holds anything new, webb cannot tell. A higher number goes further.
 
 ## Where actions are done
 
