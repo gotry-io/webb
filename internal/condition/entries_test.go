@@ -326,3 +326,25 @@ func TestAValueThatChanges(t *testing.T) {
 	w.says(fields("$12; stock=Sold out"), "stock changes: In stock → Sold out")
 	w.says(fields("$12; stock="), "stock changes: Sold out → nothing")
 }
+
+// An entry of a feed has the fields that its author gave it, and may lose one.
+func TestAnEntryThatLosesAField(t *testing.T) {
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	lamp := func(at time.Time, fields compare.Values) compare.Content {
+		return compare.Content{At: at, Entries: []compare.Entry{{Key: "lamp", Fields: fields}}}
+	}
+	name := jsontext.Value(`"lamp"`)
+	first := lamp(at, compare.Values{"name": name, "price": jsontext.Value(`"$10"`), "stock": jsontext.Value("null")})
+	for text, want := range map[string]bool{"price changes": true, "entry changes": true, "stock changes": false} {
+		c := parse(t, shelfNames, text)
+		held := compare.Hold(first)
+		memory := c.Judge(t.Context(), Reading{Now: first, Entries: first.Entries, Named: true}).Memory
+		now := lamp(at.Add(time.Hour), compare.Values{"name": name})
+		held.Awaited = c.Awaited(t.Context(), memory)
+		r := compare.Confirm(held, now, now)
+		j := c.Judge(t.Context(), Reading{Before: &held.Content, Now: r.Held.Content, Entries: r.Entries, Named: true, Memory: memory})
+		if j.Told != want {
+			t.Errorf("%s: told %v, want %v: %+v of %+v", text, j.Told, want, j.Findings, r.Entries)
+		}
+	}
+}

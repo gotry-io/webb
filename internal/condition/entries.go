@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json/jsontext"
+	"iter"
 	"maps"
 	"slices"
 	"strconv"
@@ -89,15 +90,31 @@ func (l *list) before(id uint64, held *compare.Entry, since time.Time) (known, b
 
 // was are the values that are others now.
 func (l *list) was(k known, e *compare.Entry, at time.Time) compare.Values {
-	out := compare.Values{}
-	for name, v := range l.of(e) {
-		if was := k.Fields[name]; !compare.SameValue(was, v, at.Sub(k.At)) {
+	out, now := compare.Values{}, l.of(e)
+	for name := range eithers(now, k.Fields) {
+		if was := k.Fields[name]; !compare.SameValue(was, now[name], at.Sub(k.At)) {
 			if out[name] = was; len(was) == 0 {
 				out[name] = jsontext.Value("null")
 			}
 		}
 	}
 	return out
+}
+
+// eithers are the names of the values that one or the other holds.
+func eithers(a, b compare.Values) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for name := range a {
+			if !yield(name) {
+				return
+			}
+		}
+		for name := range b {
+			if _, both := a[name]; !both && !yield(name) {
+				return
+			}
+		}
+	}
 }
 
 // Look says what became of an entry (compare.Watcher). What turns is what a condition says
@@ -197,8 +214,8 @@ func (c *condition) ofEntry(ctx context.Context, k known, e *compare.Entry, at t
 		case e.Op != compare.Turned && (s.verb == changes || s.moves()):
 			return no, ""
 		case s.verb == changes:
-			for name, v := range e.Fields {
-				if (s.entry || s.name == name) && !compare.SameValue(k.Fields[name], v, at.Sub(k.At)) {
+			for name := range eithers(e.Fields, k.Fields) {
+				if (s.entry || s.name == name) && !compare.SameValue(k.Fields[name], e.Fields[name], at.Sub(k.At)) {
 					return yes, ""
 				}
 			}
