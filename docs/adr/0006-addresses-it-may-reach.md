@@ -42,7 +42,7 @@ A program that fetches any address it is given can be used to reach what its cal
 
 ## Consequences
 
-- A browser named by `--browser-url` takes the same way for what its pages request. That its WebRTC sends no UDP past it is up to [how it was started](../install.md#a-browser-elsewhere), which webb cannot see.
+- A browser named by `--browser-url` takes the same way for what its pages request. A program can speak the DevTools protocol and pass over the proxy that a page is given, without a word, so webb [tries it](../install.md#a-browser-elsewhere) each time it connects, and opens no page in one that fails. That its WebRTC sends no UDP past it is up to [how it was started](../install.md#a-browser-elsewhere), which webb cannot see.
 - Behind a tunnel that makes addresses up, a server and an assistant's webb read nothing until their user has decided with `--allow-private`. The failure says so.
 - A proxy inside a private network lets a server read whatever that proxy lets it: a name that is private only there passes. Such a proxy needs rules of its own when others may use the server.
 - A public address that forwards into a private network is refused, and the message says to name the private one. So is a public page that logs its reader in at a private network's site.

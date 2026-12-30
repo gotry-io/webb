@@ -288,7 +288,9 @@ Pages with scripts run in Chromium, and Chromium keeps each of them in a sandbox
 
 ## A browser elsewhere
 
-`--browser-url` names the DevTools address of a Chrome or Chromium that runs elsewhere, such as in a container of its own. webb opens its pages there, each in a context of its own whose way out is webb's. How the browser itself behaves is settled when it is started. webb starts its own with these options, and cannot check them in another one:
+`--browser-url` names the DevTools address of a Chrome or Chromium that runs elsewhere, such as in a container of its own. webb opens its pages there, each in a context of its own whose way out is webb's. When it connects, webb has the browser ask for an address on the browser's own machine, which leads nowhere, and sees whether the question comes to webb. A browser that asks past webb is given no page, and neither is one that cannot reach the machine webb runs on, at the address from which webb connects to it. The failure is `browser` and says which of the two it is. Other engines that speak the DevTools protocol may not know of a proxy for each page.
+
+How the browser itself behaves is settled when it is started. webb starts its own with these options, and cannot check them in another one:
 
 ```bash
 chromium --headless --remote-debugging-port=9222 --user-data-dir=/tmp/browser \

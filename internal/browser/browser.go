@@ -19,6 +19,7 @@ import (
 
 	devbrowser "github.com/chromedp/cdproto/browser"
 	"github.com/chromedp/cdproto/cdp"
+	devpage "github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/remote"
@@ -158,6 +159,9 @@ func notStarted(ctx context.Context, err error) error {
 	case ctx.Err() != nil:
 		return ctx.Err()
 	}
+	if f := failure.Of(err); f != nil {
+		return f
+	}
 	text := err.Error()
 	if strings.Contains(text, "No usable sandbox") {
 		return failure.New(failure.Browser, "the browser may not set up its sandbox on this machine: https://github.com/gotry-io/webb/blob/main/docs/install.md#the-sandbox says what to do")
@@ -223,6 +227,12 @@ func (b *Browser) start(ctx context.Context) error {
 			first, shut := chromedp.NewContext(root)
 			return first, func() { shut(); end() }
 		})
+		if err != nil {
+			return err
+		}
+		if err = b.heeds(ctx); err != nil {
+			b.halt()
+		}
 		return err
 	}
 	if b.name.agent == "" {
@@ -257,6 +267,50 @@ func (b *Browser) start(ctx context.Context) error {
 		}
 		b.halt()
 	}
+}
+
+// heeds makes sure that a browser which webb did not start takes what its pages ask for to
+// their gates. One that knows of no proxy for a page opens it all the same, and reaches the
+// site, and whatever else the page names, past webb. So a first page asks for a place on the
+// browser's own machine, which even one that has a proxy may go to by itself, and the gate
+// lets nothing through.
+func (b *Browser) heeds(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, b.most)
+	defer cancel()
+	here, there, err := b.place(ctx)
+	if err != nil {
+		return failure.New(failure.Browser, "the browser cannot be reached: %w", err)
+	}
+	closed := func(*url.URL) error { return failure.New(failure.Browser, "nothing is asked for here") }
+	gate, err := b.o.Client.Gate(ctx, here, there, closed, nil)
+	if err != nil {
+		return failure.New(failure.Browser, "%w", err)
+	}
+	defer gate.Close()
+	at, err := url.Parse(gate.Address)
+	if err != nil {
+		return err
+	}
+	tab, closeTab := chromedp.NewContext(b.ctx, by(gate, false))
+	opened := begin(tab)
+	defer opened.close(closeTab)
+	alive, end := context.WithCancel(tab)
+	defer end()
+	defer context.AfterFunc(ctx, end)()
+	if err := opened.wait(alive); err != nil {
+		return err
+	}
+	const itself = "127.0.0.1"
+	to, err := chromedp.Call(alive, devpage.Navigate, devpage.NavigateParams{URL: "http://" + net.JoinHostPort(itself, at.Port()) + "/"})
+	switch {
+	case gate.Refused(itself) != nil:
+		return nil
+	case err != nil:
+		return err
+	case to.ErrorText == "net::ERR_PROXY_CONNECTION_FAILED":
+		return failure.New(failure.Browser, "the browser that --browser-url names cannot reach webb at %s, and what its pages ask for has no other way out", at.Hostname())
+	}
+	return failure.New(failure.Browser, "the browser that --browser-url names would send what its pages ask for past webb, so no page is opened in it: it does not keep to the proxy that each page is given, as Chrome and Chromium do")
 }
 
 // by gives a page a browser context of its own, whose way out is a gate. What the page logs
