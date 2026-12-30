@@ -100,6 +100,24 @@ func TestMoments(t *testing.T) {
 		{"5 days left", "4 days left", day, true},
 		{"还剩 5 天", "还剩 4 天", day, true},
 		{"Ships in 5 days", "Ships in 3 days", 2 * day, false}, // a promise, not a clock
+		{"08 days: 06 hrs: 53 min: 01 sec", "07 days: 08 hrs: 21 min: 47 sec", 22*hour + 31*time.Minute + 30*time.Second, true},
+		{"08 days: 06 hrs: 53 min: 01 sec", "10 days: 08 hrs: 21 min: 47 sec", 22*hour + 31*time.Minute, false}, // it was extended
+		{"Ends in 6 days 13:47:24", "Ends in 5 days 10:47:20", 27 * hour, true},
+		{"Ends in 6 days 13:47:24", "Ends in 13:47:20", 6 * day, true},
+		{"Ends in 6 days 13:47:24", "Ends in 9 days 13:47:24", day, false},
+		{"Ends in 3 days, 12:30 PM", "Ends in 1 day, 12:30 PM", 2*day - 5*hour, true}, // a time of day
+		{"vor 3 Tagen, 12:30:05", "vor 5 Tagen, 12:30:05", 2*day - 5*hour, true},
+		{"**3 天 05:12:09**", "**2 天 23:12:15**", 6 * hour, true},
+		{"- 2d 4h 13m", "- 1d 22h 12m", 6 * hour, true},
+		{"2d 4h 13m", "2d 10h 13m", 6 * hour, true},               // how long something has been up
+		{"4 hours 30 minutes", "3 hours 30 minutes", day, false},  // how long something takes
+		{"4 hours 30 minutes", "5 hours 30 minutes", day, false},  //
+		{"30 days", "23 days", 7 * day, false},                    // of a trial
+		{"2 days 4 hours", "1 day 22 hours", 6 * hour, false},     // too coarse to tell
+		{"5s 10s", "4s 9s", time.Second, false},                   // lengths to choose from
+		{"Runs for 2h 13m", "Runs for 1h 13m", hour, false},       // words of its own say what it is
+		{"vor 13:47:24", "vor 12:47:24", hour, false},             // o'clock
+		{"Open from 13:47:24", "Open from 12:47:24", hour, false}, //
 		{"Fifteen saws ago 3", "Fifteen saws ago 4", hour, false},
 		{"© 2025 Example", "© 2026 Example", day, true},
 		{"© 2020–2025, Example Inc.", "© 2020–2026, Example Inc.", day, true},

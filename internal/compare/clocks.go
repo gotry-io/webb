@@ -4,6 +4,7 @@ import (
 	"encoding/json/jsontext"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -21,14 +22,23 @@ import (
 type moment struct {
 	distance time.Duration // negative for the past
 	unit     time.Duration // the smallest one it is told in
+	alone    bool          // no word says whether it is past or to come
 }
 
 // same says whether later, read so much later, is the moment m was. Pages round down or
 // to the nearest unit, but time only goes one way.
 func (m moment) same(later moment, passed time.Duration) bool {
+	if m.alone && later.alone {
+		m.alone = false
+		since, laterSince := m, later
+		since.distance, laterSince.distance = -m.distance, -later.distance
+		return m.same(later, passed) || since.same(laterSince, passed)
+	}
 	if (m.distance < 0) != (later.distance < 0) || later.distance > m.distance {
 		return false
 	}
+	// A page may have been written some seconds before it is said to be read.
+	m.unit, later.unit = max(m.unit, time.Minute), max(later.unit, time.Minute)
 	from, to := m.about()
 	laterFrom, laterTo := later.about()
 	return from-passed < laterTo && laterFrom < to-passed
@@ -74,8 +84,8 @@ var (
 	afterPast    = []string{"ago", "geleden", "fa", "atrás", "前", "전"}
 	beforeComing = []string{"ends in", "ending in", "expires in", "expiring in", "closes in", "closing in", "starts in", "starting in", "begins in", "endet in", "noch", "剩余", "剩餘", "还剩", "還剩", "あと", "残り"}
 	afterComing  = []string{"left", "remaining"}
-	between      = []string{", and ", ", ", " and ", " und ", " et ", " y ", " e ", " en ", " ", ""}
-	alone        = map[string]moment{"just now": {-1, 5 * time.Minute}, "yesterday": {-day, day}}
+	between      = []string{", and ", ", ", ": ", " : ", ":", " and ", " und ", " et ", " y ", " e ", " en ", " ", ""}
+	inWords      = map[string]moment{"just now": {distance: -1, unit: 5 * time.Minute}, "yesterday": {distance: -day, unit: day}}
 )
 
 // clocked is the length of the longest line that clocks are looked for in.
@@ -114,16 +124,32 @@ func withoutClocks(said string) (string, []moment) {
 		if c := lower[at]; c < '0' || c > '9' && c != 'a' && c != 'o' && c != 'u' && c != 'e' && c != 'j' && c != 'y' || !starts(lower, at) {
 			continue
 		}
-		if m, end, ok := amountAt(lower, at); ok {
-			if from, to, sign := momentAround(lower, at, end, m); sign != 0 && from >= written {
-				m.distance *= sign
-				put(from, to, m)
-				end = to
+		// A clock behind an amount runs down with it. Behind one that is past it is a time of day.
+		if a, end, ok := amountAt(lower, at, true); ok {
+			from, to, sign := momentAround(lower, at, end, a)
+			if sign <= 0 && a.clock {
+				if a, end, ok = amountAt(lower, at, false); ok {
+					from, to, sign = momentAround(lower, at, end, a)
+				} else {
+					sign = 0
+				}
 			}
-			at = end - 1
+			switch {
+			case sign != 0 && from >= written:
+				a.distance *= sign
+				put(from, to, a.moment)
+				end = to
+			case sign == 0 && !strings.ContainsFunc(lower[:at], says):
+				if b, all, _ := amountAt(lower, at, true); b.exact() && !strings.ContainsFunc(lower[all:], says) {
+					b.alone = true
+					put(at, all, b.moment)
+					end = all
+				}
+			}
+			at = max(at, end-1)
 			continue
 		}
-		for name, m := range alone {
+		for name, m := range inWords {
 			if strings.HasPrefix(lower[at:], name) && ends(lower, at+len(name)) {
 				put(at, at+len(name), m)
 				at += len(name) - 1
@@ -150,9 +176,37 @@ func ends(text string, at int) bool {
 	return at == len(text) || !(kindOf(last) == 'w' && kindOf(after) == 'w')
 }
 
-// amountAt reads an amount such as "2 days, 3 hours" at a place in a text.
-func amountAt(text string, at int) (m moment, end int, ok bool) {
+func says(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+
+// An amount is one of time, in one unit or several.
+type amount struct {
+	moment
+	units int  // in how many
+	falls bool // each is smaller than the one before
+	clock bool // it ends in one, such as 05:12:09
+}
+
+// exact says whether an amount is told so exactly that another one can be known for the same
+// moment by itself, whatever it is of: how long something takes does not grow or fall by the
+// minute as time goes by.
+func (a amount) exact() bool { return a.falls && a.units > 1 && a.unit <= time.Minute }
+
+// clock is what is left of the last day, in hours, minutes and seconds.
+var clock = regexp.MustCompile(`^(\d{1,2}):([0-5]\d):([0-5]\d)(?:[^\d:]|$)`)
+
+// amountAt reads an amount such as "2 days, 3 hours" at a place in a text, and with clocks
+// also "2 days 05:12:09" and "05:12:09".
+func amountAt(text string, at int, clocks bool) (m amount, end int, ok bool) {
+	m.falls = true
 	for {
+		if c := clock.FindStringSubmatch(text[at:min(len(text), at+9)]); clocks && c != nil {
+			for i, unit := range []time.Duration{time.Hour, time.Minute, time.Second} {
+				n, _ := strconv.Atoi(c[i+1])
+				m.distance += time.Duration(n) * unit
+			}
+			m.unit, m.units, m.clock = time.Second, m.units+3, true
+			return m, at + len(c[1]) + len(":00:00"), true
+		}
 		n, next := numberAt(text, at)
 		if n < 0 {
 			return m, end, ok
@@ -161,7 +215,9 @@ func amountAt(text string, at int) (m moment, end int, ok bool) {
 		size := 0
 		for try := min(longestUnit, len(text)-next); try > 0 && size == 0; try-- {
 			if unit, is := units[text[next:next+try]]; is && ends(text, next+try) || is && text[next+try-1] >= utf8.RuneSelf {
-				m.unit, size = unit, try
+				size = try
+				m.falls = m.falls && (m.units == 0 || unit < m.unit)
+				m.unit, m.units = unit, m.units+1
 			}
 		}
 		if size == 0 {
@@ -204,7 +260,7 @@ func numberAt(text string, at int) (n, end int) {
 
 // momentAround finds what makes a moment of the amount at a place in a text, and whether
 // it is past (-1) or to come (1). "12月5日前" is none, but means before December 5.
-func momentAround(text string, from, to int, m moment) (int, int, time.Duration) {
+func momentAround(text string, from, to int, m amount) (int, int, time.Duration) {
 	before, after := strings.TrimSuffix(text[:from], " "), strings.TrimPrefix(text[to:], " ")
 	if strings.HasSuffix(before, "月") {
 		return 0, 0, 0
@@ -224,7 +280,7 @@ func momentAround(text string, from, to int, m moment) (int, int, time.Duration)
 			}
 			end := len(text) - len(after) + len(w)
 			// "2 hours ago2h" says it to those who hear the page and to those who see it.
-			if again, short, ok := amountAt(text, end); ok && again == m {
+			if again, short, ok := amountAt(text, end, false); ok && again == m {
 				end = short
 			}
 			if ends(text, end) {
