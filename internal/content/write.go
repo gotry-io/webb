@@ -12,7 +12,7 @@ import (
 )
 
 // own is what webb writes otherwise than the library.
-type own struct{}
+type own struct{ read bool }
 
 // Name makes it a plugin of the library.
 func (own) Name() string { return "own" }
@@ -22,7 +22,7 @@ const ahead = converter.PriorityEarly + 1
 
 // Init registers what is to write all but paragraphs, breaks, code within a line and what is emphasized,
 // and what escapes the signs in a text.
-func (own) Init(conv *converter.Converter) error {
+func (o own) Init(conv *converter.Converter) error {
 	conv.Register.RendererFor("span", converter.TagTypeInline, pageBreak, converter.PriorityEarly)
 	conv.Register.RendererFor("math", converter.TagTypeInline, formula, converter.PriorityStandard)
 	conv.Register.RendererFor("a", converter.TagTypeInline, writeLink, ahead)
@@ -41,7 +41,11 @@ func (own) Init(conv *converter.Converter) error {
 			conv.Register.TagType(block.String(), converter.TagTypeBlock, converter.PriorityStandard)
 		}
 	}
-	conv.Register.TextTransformer(func(_ converter.Context, text string) string { return markText(text) }, converter.PriorityEarly)
+	signs := markText
+	if o.read {
+		signs = markRead
+	}
+	conv.Register.TextTransformer(func(_ converter.Context, text string) string { return signs(text) }, converter.PriorityEarly)
 	conv.Register.PostRenderer(func(_ converter.Context, text []byte) []byte { return withoutBlanks(text) }, converter.PriorityEarly)
 	conv.Register.PostRenderer(escape, converter.PriorityLate)
 	return nil

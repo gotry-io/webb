@@ -30,7 +30,7 @@ type Selection struct {
 	Whole   bool // of the main content, all but the frame, whatever the page calls main
 	Include []*Selector
 	Exclude []*Selector
-	Lines   bool // JSON is given in lines, for a comparison
+	Lines   bool // JSON is given in lines, and a table in HTML that Markdown has in rows, for a comparison
 	Files   bool // a file that is none of a page's types is described
 	Traits  bool // the page's traits are wanted
 
@@ -98,9 +98,10 @@ func Of(ctx context.Context, body []byte, contentType, address string, s Selecti
 	if len(s.Include) > 0 {
 		return nil, failure.New(failure.UnsupportedType, "a response of type %s has no elements to include", failure.Said(kind))
 	}
-	fence, text := "", Decode(body, contentType)
+	fence, text, inMarkdown := "", Decode(body, contentType), false
 	switch {
 	case kind == "text/markdown" || kind == "text/x-markdown" || kind == "text/plain":
+		inMarkdown = true
 	case kind == "application/json" || kind == "text/json" || strings.HasSuffix(kind, "+json"):
 		if fence = "json"; s.Lines {
 			text = inLines(text)
@@ -115,6 +116,12 @@ func Of(ctx context.Context, body []byte, contentType, address string, s Selecti
 		return nil, failure.New(failure.UnsupportedType, "webb cannot read a response of type %s", failure.Said(kind))
 	}
 	said := plain(text)
+	if inMarkdown && s.Lines {
+		var err error
+		if said, err = withRows(NewBudget(ctx, MaxBuilt), said); err != nil {
+			return nil, err
+		}
+	}
 	c := &Content{Markdown: said, Empty: said == ""}
 	if fence != "" && said != "" {
 		c.Markdown = fenced(said, fence)

@@ -100,6 +100,23 @@ To watch one value of it, take it with a [path](extraction.md#json): what change
 
 changedetection.io formats JSON before it compares it, and urlwatch has the filter `format-json` for that, which its user has to know of (December 2026, from their documentation).
 
+### Tables in HTML
+
+Many Markdown files, those of documentation above all, have their tables in HTML, and often a whole table on one line of thousands of characters. A change of that line says neither which row changed nor in what column. So a monitor lays such a table out as it does [that of a page](reading.md#markdown), by its rows:
+
+```text
+  | Model | Resolution | Price |
+  |---|---|---|
+- | small | 720P | $0.09 |
++ | small | 720P | $0.08 |
+```
+
+- **What a cell holds stays as it is written,** since it is Markdown already: `**bold**`, a link, `code`, and what stands behind a backslash. Elements that Markdown has signs for are written with these. One that HTML does not know, such as `<Note title="New">`, stays as text, so that no word in it is lost.
+- **How a table looks is no change:** its widths, colours and classes are left out, as those of a page are.
+- **Only a table that is a block of its own** is laid out, also in a quotation, in a list or within other elements. One in a block of code or in the middle of a sentence is an example.
+- **What cannot be laid out is compared as it was served:** a table without an end, one that holds nothing or has a block of code within it, and all tables of a file when they become [too large](reading.md#limits).
+- The response stays in the [history](#history) as it was served, and `webb scrape` gives the file as it was served too, unless its [lines](reading.md#lines) are chosen.
+
 ### Files
 
 Firmware, an archive or a picture says nothing that webb could read, and yet somebody waits for the next one. Of a file named in `urls` whose type is none that webb [reads](reading.md#formats), a monitor compares what tells one file from another:

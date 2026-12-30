@@ -48,28 +48,42 @@ func markdown(b *Budget, doc *html.Node, roots []*html.Node, s Selection, keepIm
 	return strings.Join(parts, "\n\n"), nil
 }
 
-func plugins() []converter.Plugin {
+func plugins(read bool) []converter.Plugin {
 	return []converter.Plugin{
 		base.NewBasePlugin(),
 		commonmark.NewCommonmarkPlugin(commonmark.WithLinkEmptyHrefBehavior(commonmark.LinkBehaviorSkip), commonmark.WithLinkEmptyContentBehavior(commonmark.LinkBehaviorSkip), commonmark.WithListEndComment(false)),
 		strikethrough.NewStrikethroughPlugin(),
-		own{},
+		own{read},
 	}
 }
 
-// convert is what the library writes for a tree, within a budget.
+// A writer has the library write one tree after the other, within a budget.
 //
 // The library knows no limit and no time: a line in 400 quotations takes 800 characters,
 // and a page of 100 KB minutes and 15 MB. It calls what is registered with it for each
 // element and each text, though, and a meter there ends it. What it does with the tree
 // before that is bounded by the tree.
-func convert(b *Budget, root *html.Node) (out []byte, err error) {
+type writer struct {
+	*meter
+	library *converter.Converter
+}
+
+// newWriter makes one. The texts are Markdown already when they are read as such.
+func newWriter(b *Budget, read bool) *writer {
+	m := &meter{budget: b}
+	return &writer{m, converter.NewConverter(converter.WithPlugins(append([]converter.Plugin{m}, plugins(read)...)...), converter.WithEscapeMode(converter.EscapeModeDisabled))}
+}
+
+// convert is what is written for one tree.
+func convert(b *Budget, root *html.Node) ([]byte, error) { return newWriter(b, false).write(root) }
+
+func (w *writer) write(root *html.Node) (out []byte, err error) {
 	joinTexts(root)
 	if steps(root) > maxSteps {
 		return nil, failure.New(failure.TooLarge, "the page's elements are nested too deep in one another")
 	}
-	m := &meter{budget: b}
-	conv := converter.NewConverter(converter.WithPlugins(append([]converter.Plugin{m}, plugins()...)...), converter.WithEscapeMode(converter.EscapeModeDisabled))
+	b := w.budget
+	w.written, w.within = 0, nil
 	defer func() {
 		switch end := recover().(type) {
 		case nil:
@@ -79,7 +93,7 @@ func convert(b *Budget, root *html.Node) (out []byte, err error) {
 			panic(end)
 		}
 	}()
-	if out, err = conv.ConvertNode(root); err == nil && !b.Take(len(out)) {
+	if out, err = w.library.ConvertNode(root); err == nil && !b.Take(len(out)) {
 		err = b.Err()
 	}
 	return out, err

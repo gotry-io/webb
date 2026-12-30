@@ -218,3 +218,32 @@ func TestChoosingLinesEndsWithItsTime(t *testing.T) {
 		}
 	}
 }
+
+// What a file repeats takes no longer than it is.
+func TestManyTablesInAMarkdownFileTakeNoLongTime(t *testing.T) {
+	r := strings.Repeat
+	for name, file := range map[string]string{
+		"many of them":               r("<table><tr><td>a<td>b</table>\n", 40_000),
+		"many on one line":           r("<table><tr><td>a<td>b</table>", 40_000),
+		"many without a row":         r("<table>", 500_000) + r("</table>", 500_000),
+		"many that do not end":       r("<table>\n", 1_000_000),
+		"many that end":              r("</table>\n", 1_000_000),
+		"many in one another":        r("<table><tr><td>", 300_000) + r("</table>", 300_000),
+		"ticks without an end":       "<table><tr><td>" + r("` ``  ", 1_000_000) + "</table>",
+		"comments without an end":    "<table><tr><td>a<td>" + r("<!--", 2_000_000) + "</table>",
+		"blocks of code":             r("```\n<table>\n", 500_000),
+		"quotations in one another":  r("> ", 100_000) + "<table><tr><td>a<td>b" + r("\n"+r("> ", 100), 10_000) + "</table>",
+		"cells that say they span":   "<table>" + r("<tr><td rowSpan={9999} colSpan={9999}>a<td>b", 50_000) + "</table>",
+		"a table of very many cells": "<table>" + r("<tr>"+r("<td>a", 10), 100_000) + "</table>",
+	} {
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		start := time.Now()
+		c, err := Of(ctx, []byte(file), "text/markdown", "https://example.com/a.md", Selection{Lines: true}, false)
+		if took := time.Since(start); err != nil {
+			t.Errorf("%s: %v after %s", name, err, took)
+		} else if c.Markdown == "" {
+			t.Errorf("%s: nothing is left", name)
+		}
+		cancel()
+	}
+}
