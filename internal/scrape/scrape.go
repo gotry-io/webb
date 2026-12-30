@@ -599,6 +599,7 @@ func (r *Reader) document(ctx context.Context, at string, resp *fetch.Response, 
 	if unmade == nil {
 		o.selection.Whole, o.selection.Lines, o.selection.Files = o.Whole, o.Lines || o.choice != nil, o.Files && o.wants(Markdown)
 		o.selection.Banners, o.selection.Traits = o.Banners, o.Sites != nil || o.Lines
+		o.selection.NoMarkdown, o.selection.NoHTML, o.selection.NoLinks = !o.wants(Markdown), !o.wants(HTML), !o.wants(Links)
 		if o.Banner != "" {
 			o.selection.Banner, _ = content.ParseSelector(o.Banner) // nil for one that only a browser knows
 		}

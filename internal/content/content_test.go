@@ -1,6 +1,7 @@
 package content
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -196,6 +197,29 @@ var withScripts = map[string]string{
 	"in an attribute of an odd name":    "<p o\x01nclick=x()>Text <a \x01href=javascript:x()>link</a></p>",
 	"in what is written as it is":       "<p>Text</p><xmp></x\x01mp><img src=x onerror=x()></xmp>",
 	"in what is as it is until the end": "<p>Text</p><plaintext><img src=x onerror=x()>",
+}
+
+// What nobody asks for is not made, and nothing else is another for it.
+func TestWhatNobodyAsksFor(t *testing.T) {
+	const page = `<title>Lamps</title><main><h1>Lamps</h1><p>From <a href="/a">ten</a> to twenty.</p></main>`
+	all, err := Of(t.Context(), []byte(page), "text/html", "https://example.com/", Selection{Main: true}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	none, err := Of(t.Context(), []byte(page), "text/html", "https://example.com/", Selection{Main: true, NoMarkdown: true, NoHTML: true, NoLinks: true}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if none.Markdown != "" || none.HTML != "" || none.Links != nil {
+		t.Errorf("it was made: %+v", none)
+	}
+	if all.Markdown == "" || all.HTML == "" || all.Links == nil {
+		t.Errorf("not all was made: %+v", all)
+	}
+	all.Markdown, all.HTML, all.Links = "", "", nil
+	if !reflect.DeepEqual(all, none) {
+		t.Errorf("got %+v, want %+v", none, all)
+	}
 }
 
 func TestNoScripts(t *testing.T) {

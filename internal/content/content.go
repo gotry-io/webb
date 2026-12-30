@@ -38,6 +38,8 @@ type Selection struct {
 
 	Banners bool      // a consent banner belongs to the page
 	Banner  *Selector // one that another reading of the page had, nil for none
+
+	NoMarkdown, NoHTML, NoLinks bool // what nobody asks for, and is not made
 }
 
 // Select compiles a selection. It fails on a selector that is none.
@@ -247,12 +249,18 @@ func ofHTML(ctx context.Context, body []byte, contentType, address string, s Sel
 	for _, root := range roots {
 		c.Letters += letters(root) - saidTwice(root)
 	}
-	c.Links = anchors(b, roots...)
-	if c.HTML, err = render(b, roots); err != nil {
-		return nil, err
+	if !s.NoLinks {
+		c.Links = anchors(b, roots...)
 	}
-	if c.Markdown, err = markdown(b, doc, roots, s, keepImages); err != nil {
-		return nil, err
+	if !s.NoHTML {
+		if c.HTML, err = render(b, roots); err != nil {
+			return nil, err
+		}
+	}
+	if !s.NoMarkdown {
+		if c.Markdown, err = markdown(b, doc, roots, s, keepImages); err != nil {
+			return nil, err
+		}
 	}
 	return c, nil
 }
