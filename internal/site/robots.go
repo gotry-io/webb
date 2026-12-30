@@ -73,7 +73,7 @@ func ParseRobots(text, agent string) *Robots {
 		case "allow", "disallow":
 			if value != "" {
 				for _, g := range groups {
-					g.rules = append(g.rules, rule{pattern: decoded(value), allow: strings.EqualFold(strings.TrimSpace(key), "allow")})
+					g.rules = append(g.rules, rule{pattern: patternOf(value), allow: strings.EqualFold(strings.TrimSpace(key), "allow")})
 				}
 			}
 		case "crawl-delay":
@@ -104,11 +104,26 @@ func product(value string) string {
 	return value[:end]
 }
 
-// decoded is a path or pattern with its escapes read, so that two spellings of a
-// character match.
+// decoded is a path with its escapes read, so that two spellings of a character match. Only
+// the characters that mean something in a rule stay escaped (RFC 9309, section 2.2.3).
 func decoded(path string) string {
 	if out, err := url.PathUnescape(path); err == nil {
-		return out
+		path = out
+	}
+	return special.Replace(path)
+}
+
+var special = strings.NewReplacer("*", "%2A", "$", "%24")
+
+// patternOf is the path of a rule, decoded but for each * and a $ at its end.
+func patternOf(path string) string {
+	path, whole := strings.CutSuffix(path, "$")
+	parts := strings.Split(path, "*")
+	for i, part := range parts {
+		parts[i] = decoded(part)
+	}
+	if path = strings.Join(parts, "*"); whole {
+		path += "$"
 	}
 	return path
 }

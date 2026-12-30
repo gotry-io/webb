@@ -51,3 +51,30 @@ Sitemap: https://example.com/sitemap.xml
 		t.Errorf("a delay of years is kept as %v", d)
 	}
 }
+
+// An escaped character stands for itself, also where it would mean something else in a rule.
+func TestRobotsWithEscapes(t *testing.T) {
+	for _, test := range []struct{ rule, path string }{
+		{"/private files/", "/private%20files/a"}, {"/private%20files/", "/private%20files/a"},
+		{"/wiki/Special:", "/wiki/Special%3ASearch"}, {"/wiki/Special%3A", "/wiki/Special:Search"},
+		{"/x(1)", "/x%281%29"}, {"/a|b", "/a%7Cb"}, {"/café", "/caf%C3%A9"}, {"/caf%c3%a9", "/caf%C3%A9"},
+		{"/price-%24", "/price-$100"}, {"/price-%24", "/price-%24100"}, {"/file-%2A.html", "/file-*.html"},
+		{"/100%", "/100%25"}, {"/*%24$", "/a$"}, {"/*.p%64f$", "/a.pdf"},
+	} {
+		u, err := url.Parse("https://example.com" + test.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ParseRobots("User-agent: *\nDisallow: "+test.rule, "webb").Allows(u) {
+			t.Errorf("%s lets %s be read", test.rule, test.path)
+		}
+	}
+	for _, test := range []struct{ rule, path string }{
+		{"/file-%2A.html", "/file-a.html"}, {"/price-%24", "/price-"}, {"/*%24$", "/a$b"},
+	} {
+		u, _ := url.Parse("https://example.com" + test.path)
+		if !ParseRobots("User-agent: *\nDisallow: "+test.rule, "webb").Allows(u) {
+			t.Errorf("%s keeps %s from being read", test.rule, test.path)
+		}
+	}
+}
