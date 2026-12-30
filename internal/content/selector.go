@@ -36,10 +36,10 @@ type link struct {
 	with []condition
 }
 
-// A condition is a pseudo-class that holds selectors: :not(), or :has(), whose chains begin
-// with the element it is asked of.
+// A condition is a pseudo-class that holds selectors: "not", "is", which is "where" too, or
+// "has", whose chains begin with the element it is asked of.
 type condition struct {
-	has    bool
+	name   string
 	chains []chain
 }
 
@@ -188,7 +188,7 @@ func (p *selectorParser) link() (link, error) {
 			switch name {
 			case "haschild": // cascadia has it, and would try every way through what an element holds
 				return l, errors.New(":haschild() is not CSS, which writes it as :has(> a)")
-			case "not", "has":
+			case "not", "is", "where", "has":
 				has, outer := name == "has", p.within
 				if has && outer {
 					return l, errors.New(":has() holds another, which CSS does not allow")
@@ -207,7 +207,7 @@ func (p *selectorParser) link() (link, error) {
 				if p.at < len(p.text) && strings.IndexByte(endOne+".#[:", p.text[p.at]) < 0 {
 					return l, p.wrong() // a name stands in front
 				}
-				l.with = append(l.with, condition{has, chains})
+				l.with = append(l.with, condition{name, chains})
 				from = p.at
 			case "":
 			default:
@@ -382,7 +382,16 @@ func (l link) fits(ctx context.Context, n *html.Node) bool {
 		return false
 	}
 	for _, c := range l.with {
-		if c.has && !c.held(ctx, n) || !c.has && matches(ctx, c.chains, n) {
+		met := false
+		switch c.name {
+		case "has":
+			met = c.held(ctx, n)
+		case "not":
+			met = !matches(ctx, c.chains, n)
+		default:
+			met = matches(ctx, c.chains, n)
+		}
+		if !met {
 			return false
 		}
 	}

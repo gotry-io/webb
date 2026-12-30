@@ -48,7 +48,7 @@ func TestSelectorsInCSS(t *testing.T) {
 		`//div[contains(@class, "a"`:                   ``,
 		"//div[@a=\"b\nc\"]":                           ``,
 		`string(//h1)`:                                 ``,
-		`div:is(.a, .b)`:                               ``,
+		`div:is(.a, .b)`:                               `div:is(.a, .b)`,
 		`//div[` + strings.Repeat("@a and ", 400) + `]`: ``,
 	} {
 		out, ok := selectorOf(filter)

@@ -31,7 +31,25 @@ func matched(t *testing.T, doc *html.Node, text string) (ours, theirs []*html.No
 			ours = append(ours, n)
 		}
 	}
-	return ours, cascadia.QueryAll(doc, mustGroup(text))
+	return ours, cascadia.QueryAll(doc, mustGroup(inCascadia(text)))
+}
+
+// inCascadia says :is(a) as :not(:not(a)), which cascadia knows.
+func inCascadia(text string) string {
+	before, rest, found := strings.Cut(text, ":is(")
+	if !found {
+		return text
+	}
+	end := 0
+	for open := 1; open > 0; end++ {
+		switch rest[end] {
+		case '(':
+			open++
+		case ')':
+			open--
+		}
+	}
+	return before + ":not(:not(" + inCascadia(rest[:end-1]) + "))" + inCascadia(rest[end:])
 }
 
 func mustGroup(text string) cascadia.SelectorGroup {
@@ -61,7 +79,7 @@ func TestSelectorsAreReadAsCascadiaReadsThem(t *testing.T) {
 		`#\31 a`: 1, `#\31 a > p`: 2, `#\000031a p`: 2, `.a\>b p`: 2, `.sm\@lg`: 1, `[class="a>b"] b`: 2, `p[title='x, y ) z'] b`: 1, `[title="\"a\" ]"], i`: 1,
 		`p:contains("two (")`: 1, `p:contains(two)`: 1, `p:matches(\([0-9]\))`: 1, `p:matches(it's), i`: 2, `p:matches([(]2[)])`: 1,
 		`div > :not(p):not(i, b)`: 1, `p:not( div  p )`: 1, `:has(b)`: 4, `div:has( p + p ) > i`: 1, `DIV:NOT(.x):Has(P)`: 1,
-		`p:nth-child( 2n + 1 )`: 1, `p:first-child b`: 1, `p:lang(en)`: 1, `body>*`: 2, `:not(:not(p))`: 3, `:has(:not(:contains("x"))) > input:disabled`: 1,
+		`p:nth-child( 2n + 1 )`: 1, `p:first-child b`: 1, `p:lang(en)`: 1, `body>*`: 2, `:not(:not(p))`: 3, `div > :is(p, b):is( .sm\@lg, :lang(en))`: 2, `:is(div, body) > p`: 3, `:is(p:has(b), i)`: 2, `:has(:not(:contains("x"))) > input:disabled`: 1,
 	} {
 		ours, theirs := matched(t, doc, text)
 		if !equal(ours, theirs) || len(ours) != want {
@@ -70,7 +88,7 @@ func TestSelectorsAreReadAsCascadiaReadsThem(t *testing.T) {
 	}
 	for text, says := range map[string]string{
 		"": "", "a >": "", "> a": "", "a,,b": "", "//a": "XPath", "(//a)[1]": "XPath", "xpath:a": "XPath", ":scope": "", "a@href": "", "a::before": "", ":has(": "", "a)": "",
-		"a:not(b": "ends where", "a:not()": "\")\" is not", ":has(> > a)": "\">\" is not", "a:not(> b)": "\">\" is not", ":has(a:not(> b))": "\">\" is not", "a:has(>)": "\")\" is not", "a:haschild(b)": ":has(> a)",
+		"a:not(b": "ends where", "a:not()": "\")\" is not", ":has(> > a)": "\">\" is not", "a:not(> b)": "\">\" is not", ":has(a:not(> b))": "\">\" is not", "a:has(>)": "\")\" is not", "a:is()": "\")\" is not", ":is(a)b": "\"b\" is not", ":has(:is(:has(b)))": "holds another", "a:haschild(b)": ":has(> a)",
 		":has(a:has(b))": "holds another", ":has(a:not(:has(b)))": "holds another", strings.Repeat("a", 2001): "more than 2000 characters",
 	} {
 		if s, err := ParseSelector(text); err == nil || !strings.Contains(err.Error(), says) {
@@ -83,7 +101,7 @@ func TestSelectorsAreReadAsCascadiaReadsThem(t *testing.T) {
 // one.
 func TestWhatIsASelector(t *testing.T) {
 	r := rand.New(rand.NewPCG(3, 4))
-	parts := []string{"a", "b", ".x", "#i", "*", " ", " ", ",", ">", "+", "~", "(", ")", "[", "]", "[a]", `[a="b"]`, `"`, "'", `\`, `\31 `, "/", "/* c */", "/*", "*/", "|", "=", "@", "1", ":", "::", ":not(", ":has(", ":contains(", ":matches(a", ":first-child", ":nth-child(2n)", "é"}
+	parts := []string{"a", "b", ".x", "#i", "*", " ", " ", ",", ">", "+", "~", "(", ")", "[", "]", "[a]", `[a="b"]`, `"`, "'", `\`, `\31 `, "/", "/* c */", "/*", "*/", "|", "=", "@", "1", ":", "::", ":not(", ":is(", ":has(", ":contains(", ":matches(a", ":first-child", ":nth-child(2n)", "é"}
 	taken := 0
 	for range 200_000 {
 		text := ""
@@ -91,7 +109,7 @@ func TestWhatIsASelector(t *testing.T) {
 			text += parts[r.IntN(len(parts))]
 		}
 		_, ours := ParseSelector(text)
-		_, theirs := cascadia.ParseGroup(text)
+		_, theirs := cascadia.ParseGroup(strings.ReplaceAll(text, ":is(", ":not(")) // which takes the same
 		if ours == nil {
 			taken++
 		}
@@ -105,7 +123,7 @@ func TestWhatIsASelector(t *testing.T) {
 }
 
 func TestWhichSelectorsABrowserKnows(t *testing.T) {
-	for text, own := range map[string]bool{".a:not(b) > c:has(d):nth-child(2)": false, "a:contains('b')": true, "p, :not(a:matches(b))": true, "a:has(> b, + c)": false, "[title=':contains(a)']": false} {
+	for text, own := range map[string]bool{".a:not(b) > c:has(d):nth-child(2)": false, "a:contains('b')": true, "p, :not(a:matches(b))": true, "a:has(> b, + c)": false, "a:is(.b, .c)": false, ":where(a:contains('b'))": true, "[title=':contains(a)']": false} {
 		if s, err := ParseSelector(text); err != nil || s.Own != own {
 			t.Errorf("%s: got %+v, %v, want own %t", text, s, err, own)
 		}
@@ -139,7 +157,7 @@ func TestSelectorsMatchWhatCascadiaFinds(t *testing.T) {
 			b.WriteString(pick("i", "b", "u", "*", ".x", ".y", "i.x"))
 			if depth > 0 && r.IntN(4) == 0 {
 				if has || r.IntN(2) == 0 {
-					b.WriteString(":not(" + selector(5, depth-1, has) + ")")
+					b.WriteString(pick(":not(", ":is(") + selector(5, depth-1, has) + ")")
 				} else { // cascadia lets several steps begin above the element
 					b.WriteString(":has(" + selector(1, depth-1, true) + ")")
 				}
