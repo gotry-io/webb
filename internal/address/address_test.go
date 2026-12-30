@@ -224,3 +224,16 @@ func TestDialChecksTheAddressConnectedTo(t *testing.T) {
 	}
 	conn.Close()
 }
+
+// A host that is allowed may be written as a person writes it.
+func TestHowAnAllowedHostIsWritten(t *testing.T) {
+	g := &Guard{Hosts: []string{"Nas.Local.", "bücher.internal", "[::1]"}}
+	for _, raw := range []string{"http://nas.local/", "http://NAS.local./a", "http://bücher.internal/", "http://xn--bcher-kva.internal/", "http://[::1]:8080/"} {
+		if err := check(g, raw); err != nil {
+			t.Errorf("%s: %v", raw, err)
+		}
+	}
+	if err := check(g, "http://other.local/"); !failure.Is(err, failure.AddressNotAllowed) {
+		t.Errorf("another host: %v, want address_not_allowed", err)
+	}
+}

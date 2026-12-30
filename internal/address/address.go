@@ -283,7 +283,14 @@ func (g *Guard) refuse(host, why string, at ...netip.Addr) error {
 	return failure.New(failure.AddressNotAllowed, "%s %s, and this webb reaches the public internet only, unless it is started with --allow-host %[1]s", host, why)
 }
 
-func (g *Guard) named(host string) bool { return slices.Contains(g.Hosts, host) }
+// named reports whether a host is one of those that may be reached wherever they are, which
+// are written as their user wrote them.
+func (g *Guard) named(host string) bool {
+	return slices.ContainsFunc(g.Hosts, func(allowed string) bool {
+		name, err := ascii(strings.Trim(allowed, "[]"))
+		return err == nil && name == host
+	})
+}
 
 // reaches reports whether an address may be reached for a host.
 func (g *Guard) reaches(host string, a netip.Addr) bool {
