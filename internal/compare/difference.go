@@ -94,6 +94,7 @@ type Field struct {
 const (
 	around     = 2      // lines that did not change, on either side
 	mostLines  = 300    // with those around
+	mostBeside = 20     // lines that change again and again, in the same stretch as something new
 	mostText   = 60_000 // bytes of all lines, fields and entries, about as JSON has them
 	mostWords  = 100    // pieces of a line; one that changed in more places is shown whole
 	bytesEach  = 30     // of JSON around each of them, and around each piece of a line
@@ -172,6 +173,19 @@ func (d *Difference) show(held, now []line, changes []change) (edits []Edit) {
 		}
 		for n := i + 1; n <= min(len(all)-1, i+around) && section[n] == section[i]; n++ {
 			near[n] = true
+		}
+	}
+	// What changes again and again is not told of later once the stretch it stands in is told.
+	// So it is told here, but for a page in another edition, in which it would bury the news.
+	var beside []int
+	for i, s := range all {
+		if s.op != Kept && !near[i] {
+			beside = append(beside, i)
+		}
+	}
+	if len(beside) <= mostBeside {
+		for _, i := range beside {
+			near[i] = true
 		}
 	}
 	var under under

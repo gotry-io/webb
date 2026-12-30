@@ -621,6 +621,35 @@ func TestBackAndForthWithNews(t *testing.T) {
 	w.tells(w.check(time.Hour, with(pricing, "$50", "$60")), "")
 }
 
+// What comes and goes is held as the page says it now when something new beside it is told,
+// so this is the only time to say it.
+func TestBackAndForthBesideNews(t *testing.T) {
+	const lamp = "# Shop\n\n## Lamp of the day\n\nA good lamp\n\nMade of brass\n\nA blue shade\n\nWith a cable\n\nIn stock\n\n## Contact\n\nBy mail"
+	other := with(lamp, "A good lamp", "A fine lamp", "brass", "steel", "blue", "green", "With a cable", "Without one", "In stock", "Sold out")
+	w := watching(t, page(lamp))
+	for range 2 {
+		w.check(time.Hour, other)
+		w.check(time.Hour, page(lamp))
+	}
+	last := with(other.Markdown, "A fine lamp", "The last lamp, half its price")
+	r := w.check(time.Hour, last)
+	w.tells(r, `Shop > Lamp of the day
+- A good lamp
++ The last lamp, half its price
+- Made of brass
++ Made of steel
+- A blue shade
++ A green shade
+- With a cable
+- In stock
++ Without one
++ Sold out`)
+	if !r.Difference.Whole() {
+		t.Errorf("%d lines are left out", r.Difference.CutCount)
+	}
+	w.tells(w.check(30*time.Hour, last), "")
+}
+
 // An edition of the page that shares nothing with the other, served now and then, in
 // which one price changed.
 func TestEditions(t *testing.T) {
