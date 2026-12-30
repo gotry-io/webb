@@ -215,3 +215,17 @@ func TestAServerThatIsNone(t *testing.T) {
 		t.Errorf("nobody waits: %v", err)
 	}
 }
+
+// Half a picture is none.
+func TestAPictureThatIsCutShort(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Content-Length", "100")
+		fmt.Fprint(w, "half")
+	}))
+	t.Cleanup(s.Close)
+	var gone *Unreachable
+	if data, _, err := connect(t, s.URL, "").Picture(t.Context(), "1"); !errors.As(err, &gone) || data != nil {
+		t.Errorf("%q, %v, want that the server is not to be reached", data, err)
+	}
+}

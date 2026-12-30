@@ -48,9 +48,6 @@ func TestPostGivesTheAnswerAsItIs(t *testing.T) {
 		switch r.URL.Path {
 		case "/moved":
 			http.Redirect(w, r, "/elsewhere", http.StatusPermanentRedirect)
-		case "/broken":
-			w.Header().Set("Content-Length", "100")
-			fmt.Fprint(w, "half")
 		case "/long":
 			w.Write(make([]byte, 1<<20))
 		case "/500":
@@ -59,13 +56,36 @@ func TestPostGivesTheAnswerAsItIs(t *testing.T) {
 			t.Errorf("%s was asked for", r.URL.Path)
 		}
 	})
-	for path, want := range map[string]struct{ status, body int }{"/moved": {308, 0}, "/broken": {200, 4}, "/long": {200, maxAnswer}, "/500": {500, 0}} {
+	for path, want := range map[string]struct{ status, body int }{"/moved": {308, 0}, "/long": {200, maxAnswer}, "/500": {500, 0}} {
 		c, _ := client()
 		asked.Store(0)
 		resp, err := c.Post(t.Context(), Post{URL: at(t, s.URL+path)})
 		if err != nil || resp.Status != want.status || len(resp.Body) != want.body || asked.Load() != 1 {
 			t.Errorf("%s: %+v, %v after %d requests", path, resp, err, asked.Load())
 		}
+	}
+}
+
+// What came of an answer that breaks off is there, and it is said that this is not all of it.
+func TestPostWithAnAnswerCutShort(t *testing.T) {
+	s := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "100")
+		if r.URL.Path == "/busy" {
+			w.Header().Set("Retry-After", "3600")
+			w.WriteHeader(http.StatusTooManyRequests)
+		}
+		fmt.Fprint(w, "half")
+	})
+	c, _ := client()
+	resp, err := c.Post(t.Context(), Post{URL: at(t, s.URL+"/broken")})
+	if !failure.Is(err, failure.Network) || resp == nil || resp.Status != http.StatusOK || string(resp.Body) != "half" {
+		t.Errorf("%+v, %v, want the half and a network failure", resp, err)
+	}
+	if resp, err := c.Post(t.Context(), Post{URL: at(t, s.URL+"/busy")}); !failure.Is(err, failure.RateLimited) || resp == nil {
+		t.Errorf("a host that asks to be left alone: %+v, %v", resp, err)
+	}
+	if _, err := c.Post(t.Context(), Post{URL: at(t, s.URL+"/broken")}); !failure.Is(err, failure.RateLimited) {
+		t.Errorf("it is asked again at once: %v", err)
 	}
 }
 

@@ -125,6 +125,9 @@ func (c *Client) send(ctx context.Context, method, path string, query url.Values
 		return nil, err
 	}
 	if resp.Status >= 200 && resp.Status < 300 {
+		if f := failure.Of(err); f != nil {
+			return nil, &Unreachable{c.base.String(), f.Message}
+		}
 		return resp, nil
 	}
 	var refusal struct {

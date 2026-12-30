@@ -29,10 +29,11 @@ type Post struct {
 }
 
 // Post sends something, once, and gives the answer with whatever status and as much as is
-// needed of its body. What the status means is the caller's to say; only a host that asks
-// to be left alone is a failure, beside the answer, as it is for Get. A redirect is an
-// answer too: what was meant for one host does not go to another. A failure names the
-// host and nothing else of the address, which can hold a secret.
+// needed of its body. What the status means is the caller's to say. A host that asks to be
+// left alone is a failure, beside the answer, and so is an answer that breaks off, of which
+// the status and the beginning are there. A redirect is an answer too: what was meant for one
+// host does not go to another. A failure names the host and nothing else of the address, which
+// can hold a secret.
 func (c *Client) Post(ctx context.Context, p Post) (*Response, error) {
 	to := *p.URL
 	to.Fragment, to.RawFragment = "", ""
@@ -62,10 +63,12 @@ func (c *Client) Post(ctx context.Context, p Post) (*Response, error) {
 	}
 	defer resp.Body.Close()
 	out := &Response{URL: to.String(), Status: resp.StatusCode, Type: resp.Header.Get("Content-Type"), Header: resp.Header, At: c.clock.Now()}
-	// The status is the answer. What else there is may end early.
-	out.Body, _ = io.ReadAll(io.LimitReader(resp.Body, cmp.Or(p.Most, maxAnswer)))
+	out.Body, err = io.ReadAll(io.LimitReader(resp.Body, cmp.Or(p.Most, maxAnswer)))
 	if hold := c.turns.hold(host, out); hold != nil {
 		return out, hold
+	}
+	if err != nil {
+		return out, cutShort(ctx, host, out.Status, err)
 	}
 	return out, nil
 }
