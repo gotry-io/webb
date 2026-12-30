@@ -184,3 +184,11 @@ func TestAMonitorThatIsOutStandsInComments(t *testing.T) {
 		t.Errorf("%v, %v, want all three once the marks are gone\n%s", all, wrong, out.String())
 	}
 }
+
+// Whatever a file holds, reading it comes to an end.
+func FuzzRead(f *testing.F) {
+	for _, text := range []string{"", whole, "monitors:\n  a: &a\n    page: *a\n", "monitors:\n  a:\n    limit: .inf\n"} {
+		f.Add([]byte(text))
+	}
+	f.Fuzz(func(_ *testing.T, text []byte) { Read("fuzz.yaml", text) })
+}

@@ -179,3 +179,14 @@ func TestDuration(t *testing.T) {
 		}
 	}
 }
+
+// Whatever a request holds, reading it comes to an end.
+func FuzzRead(f *testing.F) {
+	for _, text := range []string{"null", "[]", `{"limt": 1}`, `{"page": {"formats": null}}`, `{"url": "https://example.com", "limit": 10, "page": {"timeout": "30s", "mobile": true}}`} {
+		f.Add([]byte(text))
+	}
+	f.Fuzz(func(_ *testing.T, text []byte) {
+		into := defaults()
+		Read(text, &into)
+	})
+}
