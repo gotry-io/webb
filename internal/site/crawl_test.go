@@ -308,6 +308,20 @@ func TestCrawlStaysWhereItIsAsked(t *testing.T) {
 	}
 }
 
+func TestTheDirectoryOfAStart(t *testing.T) {
+	f := newFake(t, map[string]string{
+		"/robots.txt": "404", "/docs/index.html": links("/docs/a", "/other"), "/my-index.html": links("/my-a", "/my-index.html/b", "/"),
+		"/docs/a": links(), "/other": links(), "/my-a": links(), "/my-index.html/b": links(), "/": links(),
+	})
+	for start, want := range map[string]string{"/docs/index.html": "/docs/index.html /docs/a", "/my-index.html": "/my-index.html /my-index.html/b"} {
+		read, failed, err := run(t, f, start, nil)
+		if err != nil || len(failed) > 0 {
+			t.Errorf("%s: %v, %v", start, failed, err)
+		}
+		same(t, start, read, want)
+	}
+}
+
 // A noted reader gives a page with the same links for every address, and takes note of
 // the headers it is asked for with.
 type noted struct {

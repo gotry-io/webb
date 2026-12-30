@@ -811,7 +811,7 @@ func (r *crawl) belongs(u *url.URL) bool {
 
 // below reports whether an address is the start's or below it.
 func (r *crawl) below(u *url.URL) bool {
-	top := strings.TrimSuffix(strings.TrimSuffix(r.start.EscapedPath(), "index.html"), "/")
+	top := strings.TrimSuffix(strings.TrimSuffix(r.start.EscapedPath(), "/index.html"), "/")
 	path := u.EscapedPath()
 	return top == "" || path == top || strings.HasPrefix(path, top+"/")
 }
