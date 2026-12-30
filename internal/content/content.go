@@ -680,7 +680,7 @@ func tidy(b *Budget, root *html.Node, page string) {
 	passed := map[string]bool{} // the places that are before what is looked at, or around it
 	pass := func(n *html.Node) {
 		for _, a := range n.Attr {
-			if a.Key == "id" || a.Key == "name" && n.DataAtom == atom.A {
+			if a.Val != "" && (a.Key == "id" || a.Key == "name" && n.DataAtom == atom.A) {
 				passed[a.Val] = true
 			}
 		}

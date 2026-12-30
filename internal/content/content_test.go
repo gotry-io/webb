@@ -101,6 +101,8 @@ func TestMarkdown(t *testing.T) {
 			"# Title\n\nVote ![Map](https://example.com/i.png)"},
 		"links that hold nothing": {
 			`<p>Text<a href="/x"></a><a href="/y"><svg><title>Icon</title></svg></a><a href="/z"><i></i></a></p>`, "Text"},
+		"links behind an element with an empty id": {
+			`<div id=""><p>See <a href="/a">A</a> <a name="" href="/b">→</a></p></div>`, "See [A](https://example.com/a) [→](https://example.com/b)"},
 		"an anchor that leads nowhere": {
 			`<p>Tags: <a class="tag">change</a> <a href="">thinking</a> <a name="top"></a></p>`, "Tags: change thinking"},
 		"code": {
