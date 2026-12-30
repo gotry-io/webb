@@ -37,9 +37,9 @@ func SitemapOf(body []byte) ([]Place, error) {
 		if err != nil {
 			return nil, brokenSitemap(err)
 		}
-		if body, err = io.ReadAll(io.LimitReader(z, maxSitemap)); err != nil {
+		if body, err = io.ReadAll(io.LimitReader(z, maxSitemap+1)); err != nil {
 			failed = brokenSitemap(err)
-		} else if len(body) == maxSitemap {
+		} else if len(body) > maxSitemap {
 			failed = failure.New(failure.TooLarge, "the sitemap unpacks to more than %d MB", maxSitemap>>20)
 		}
 	}

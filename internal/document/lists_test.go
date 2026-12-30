@@ -91,6 +91,11 @@ func TestSitemapsThatCannotBeRead(t *testing.T) {
 	if _, err := SitemapOf(bytes.Repeat(gzipped(t, strings.Repeat(" ", 1<<20)), maxSitemap>>20+1)); !failure.Is(err, failure.TooLarge) {
 		t.Errorf("one that unpacks to more than is allowed: got %v", err)
 	}
+	const only = "https://example.com/a"
+	most := gzipped(t, only+strings.Repeat("\n", maxSitemap-len(only)))
+	if got, err := SitemapOf(most); err != nil || len(got) != 1 || got[0].URL != only {
+		t.Errorf("one that unpacks to as much as is allowed: got %+v, %v", got, err)
+	}
 }
 
 func gzipped(t *testing.T, text string) []byte {
