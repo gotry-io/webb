@@ -71,6 +71,7 @@ Reporting a problem: [SECURITY.md](../SECURITY.md).
 | Monitors in files | YAML through `go.yaml.in/yaml` ([why](design/cli.md#monitors-in-a-file)) |
 | Language models | Two small HTTP APIs over the standard library; `github.com/santhosh-tekuri/jsonschema` for their answers ([why](design/language-models.md#how-it-is-asked)) |
 | Website | A module of its own over the standard library, with goldmark for its Markdown ([why](design/website.md#why-a-program-of-our-own)) |
+| Library for TypeScript | `node:http`, and no package. TypeScript and `@types/node` build and check it ([why](design/typescript.md#the-package)) |
 | Checks | `gofmt`, `go vet`, `staticcheck`, `go test -race`; `github.com/santhosh-tekuri/jsonschema` for the API's description ([why](design/openapi.md#the-validator)) |
 
 A dependency beyond this table needs a reason, a permissive license compatible with Apache-2.0 (MIT, BSD, ISC, Apache-2.0 or MPL-2.0), and a line here.
@@ -112,6 +113,7 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/client` | The API as one who asks it: the server a command or an assistant talks to, or the one it runs in |
 | `internal/apitest` | A server and a page to watch, for the tests of what talks to one |
 | `internal/mcp` | The MCP server, over standard input and output and by address: the protocol, the tools, and long answers in parts |
+| `clients/typescript` | The API for programs in TypeScript, and the generator of the part that its description decides ([design/typescript.md](design/typescript.md)) |
 | `packaging` | What a release is made of beside the program ([design/release.md](design/release.md)) |
 | `website` | The program that writes the website, a module of its own ([design/website.md](design/website.md)) |
 

@@ -192,7 +192,7 @@ This is a test. What the monitors of this server find is sent here.
 
 - `data` of a change is what [`GET /v1/changes`](../design/api.md#changes) gives, with the values before and now in `difference`.
 - A change can come twice, when your answer to the first was lost. Its `webhook-id` is then the same.
-- The libraries of [Standard Webhooks](https://www.standardwebhooks.com) check the signature too, and there is one for most languages. In Python, `pip install standardwebhooks`, and in `do_POST`:
+- In TypeScript, [webb's library](#a-client-in-typescript) checks the signature. The libraries of [Standard Webhooks](https://www.standardwebhooks.com) do it too, and there is one for most languages. In Python, `pip install standardwebhooks`, and in `do_POST`:
 
   ```python
   from standardwebhooks import Webhook
@@ -306,37 +306,55 @@ Desk lamp Arc €64.00
 
 ## A client in TypeScript
 
-[`openapi-typescript`](https://openapi-ts.dev) writes the types, and `openapi-fetch` sends the requests:
+webb has [a library](../design/typescript.md) for programs in TypeScript or JavaScript that run on Node 24 or later. It is not on npm yet. This makes the package:
 
 ```bash
-npm install openapi-fetch
-npm install --save-dev openapi-typescript
-npx openapi-typescript http://127.0.0.1:9322/v1/openapi.json --default-non-nullable=false --output webb.ts
+git clone https://github.com/gotry-io/webb
+cd webb/clients/typescript
+npm ci
+npm pack
 ```
 
-`read.mts`:
+and this, in your program's directory, installs it:
+
+```bash
+npm install ../webb/clients/typescript/gotry-io-webb-0.0.0.tgz
+```
+
+`follow.mts` reads a page, and then follows [what changes](#follow-changes-without-a-webhook), on and on:
 
 ```ts
-import createClient from "openapi-fetch";
-import type { paths } from "./webb.js";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { Webb, WebbError } from "@gotry-io/webb";
 
-const webb = createClient<paths>({ baseUrl: "http://127.0.0.1:9322" });
+const webb = new Webb(); // this machine, or WEBB_URL and WEBB_TOKEN
 
-const { data, error } = await webb.POST("/v1/scrape", {
-  body: { url: "https://shop.example.com/lamp", fields: { price: ".price" } },
-});
-if (error) throw new Error(`${error.error.code}: ${error.error.message}`);
-console.log(data.title, data.fields?.price);
+try {
+  const page = await webb.scrape({ url: "https://shop.example.com/lamp", fields: { price: ".price" } });
+  console.log(page.title, page.fields?.price);
+} catch (error) {
+  if (!(error instanceof WebbError)) throw error;
+  console.log(error.code, error.message);
+}
+
+const cursor = existsSync("cursor") ? readFileSync("cursor", "utf8") : undefined;
+for await (const change of webb.listChanges({ cursor, wait: "1m", retries: Infinity })) {
+  if (change.kind !== "initial" && !change.held_back) console.log(change.at, change.monitor, change.kind, change.url);
+  writeFileSync("cursor", change.id);
+}
 ```
 
 ```bash
-npx tsx read.mts
+node follow.mts
 ```
 
 ```text
 Desk lamp Arc €64.00
+2026-12-26T09:45:28.609Z lamp changed https://shop.example.com/lamp
 ```
 
-Without `--default-non-nullable=false`, every option that has a default would have to be given.
+- Options and answers have [the API's](../design/api.md) names, and an editor shows what each means.
+- The library asks again when webb is busy or does not answer, as often as `retries` says: here for as long as it takes.
+- `readWebhook(secret, headers, body)` checks what a [webhook](#receive-changes) was sent, and gives it with its type.
 
 For other languages, [these generators were tried](../design/openapi.md#tools).

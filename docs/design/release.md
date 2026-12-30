@@ -41,6 +41,7 @@ From the first release on, people build on what a version gives them. That chang
 |---|---|---|
 | [API](api.md) and [webhooks](notifications.md#webhooks) | Routes, options and their defaults, members of answers, error codes and their status, event types, the signature and `webhook-id` | The words of messages and warnings, the form of a cursor |
 | [Command line](cli.md) | Commands, options in their long form, exit codes, environment variables, what goes to standard output and what to standard error, the JSON | What is printed for people: tables, messages, help |
+| [The library for TypeScript](typescript.md) | What it exports, the methods with their arguments, the options, the members and codes of its error, and what it asks for again | How long the pauses are; the types, which follow the API's description |
 | Files | [Monitors](cli.md#monitors-in-a-file), [sessions](sessions.md) and all else that a user writes; the names of the files that `webb crawl --output` writes; a [copy](cli.md#a-copy-of-its-data) of the data, and the data directory, which a newer webb takes over | The tables in the database. An older webb does not open what a newer one wrote |
 | [Messages](notifications.md#messages) and the [feed](notifications.md#a-feed) | The ids of the feed's entries, so that none is new twice | Their words and looks |
 | [For assistants](mcp.md) | Names of tools and arguments | Descriptions and answers, which are for a model to read |
@@ -50,7 +51,7 @@ From the first release on, people build on what a version gives them. That chang
 - **What grows is not a break.** An answer may get members, and a set of values such as `code`, `state` or `kind` may get values. A program passes over those it does not know, and answers a webhook of an unknown type with 2xx.
 - **What webb reads out of a page gets better, and so it changes:** the Markdown, the main content, the title, the values of a product, which banner is left out, and which failure a page is. A monitor [does not take that for a change of the page](monitoring.md#on-a-server). Whoever needs what a page was, whatever webb makes of it later, asks for `raw`.
 - **What cannot be done by addition** waits for the next major version, and stands first in its notes, with what to do. The API has its version in its routes: there it is a `/v2` beside `/v1`. Before 1.0 a minor version may break the rest in the same way, and a patch never does.
-- **webb is a program and no library.** Its Go packages are internal.
+- **webb is a program,** and its Go packages are internal. Other programs ask a server.
 
 ## Keeping current
 

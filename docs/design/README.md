@@ -17,6 +17,7 @@
 | [notifications.md](notifications.md) | Destinations, messages, signed webhooks, attempts |
 | [api.md](api.md) | Operations, options, answers, errors |
 | [openapi.md](openapi.md) | How the description of the API is kept true, what tools make of it |
+| [typescript.md](typescript.md) | The library for programs in TypeScript: what is made from the description, asking again, time limits, errors |
 | [cli.md](cli.md) | The commands and their options, output, exit codes, monitors in a file |
 | [import.md](import.md) | What becomes of each option of a watch in changedetection.io |
 | [mcp.md](mcp.md) | Tools for AI assistants, long answers, what a page may do |

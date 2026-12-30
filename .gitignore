@@ -5,6 +5,10 @@
 /webb
 /dist/
 /website/public/
+/clients/typescript/node_modules/
+/clients/typescript/dist/
+/clients/typescript/LICENSE
+/clients/typescript/*.tgz
 
 # Data a local server writes
 /data/

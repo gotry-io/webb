@@ -48,6 +48,7 @@ Done when a monitor of 100 pages runs for a week without a false alarm on pages 
 - [x] Its [tools for monitors](design/mcp.md#monitors)
 - [x] The same from a server [by its address](design/mcp.md#by-address)
 - [x] A description of the API in OpenAPI, checked against the server
+- [x] A [library for TypeScript](design/typescript.md) made from it, which comes to npm with the first release
 - [x] Install script, Homebrew formula, container image, signed release archives, all made by [one workflow](design/release.md)
 - [ ] [Website](design/website.md) with a guide, the API reference and recipes: made by a program, and not published yet
 - [ ] First public release

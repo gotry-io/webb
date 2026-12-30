@@ -62,7 +62,7 @@ Understand a problem before changing anything: whether it is one, why it happens
 ## Commands
 
 ```bash
-make check  # format, vet, staticcheck, tests with the race detector and of limits without it, links in the documents
+make check  # format, vet, staticcheck, tests with the race detector and of limits without it, links in the documents, the library for TypeScript
 make build  # ./webb
 
 go -C website run . --output public  # the website, to look at

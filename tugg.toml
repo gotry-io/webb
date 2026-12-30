@@ -3,7 +3,7 @@
 [environment]
 image = "golang:1.27-trixie"
 caches = ["/root/.cache/go-build"]
-shared-caches = ["/go/pkg/mod"]
+shared-caches = ["/go/pkg/mod", "/root/.npm"]
 
 # The browser is the one of the image; CI has the whole Chrome. The container keeps the pages of the
 # tests from the machine, and the browser may not make a sandbox of its own in there.
@@ -12,4 +12,11 @@ run = """
 apt-get update -q && apt-get install -qy --no-install-recommends chromium-headless-shell fonts-liberation fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core
 printf '#!/bin/sh\\nexec /usr/lib/chromium/chromium-headless-shell --no-sandbox "$@"\\n' > /usr/local/bin/headless-shell
 chmod +x /usr/local/bin/headless-shell
+"""
+
+# For the library for TypeScript, in the oldest version that it is for.
+[[environment.install]]
+run = """
+machine=$(uname -m | sed 's/aarch64/arm64/; s/x86_64/x64/')
+curl -fsSL "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-$machine.tar.gz" | tar xz -C /usr/local --strip-components 1
 """

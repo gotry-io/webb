@@ -98,7 +98,7 @@ curl http://127.0.0.1:9322/v1/scrape -d '{"url": "https://quotes.toscrape.com"}'
 {"url": "https://quotes.toscrape.com", "status": 200, "title": "Quotes to Scrape", "markdown": "# [Quotes to Scrape](https://quotes.toscrape.com/)\n\n…"}
 ```
 
-[Everything the API has](docs/design/api.md), [programs in Python and JavaScript](docs/recipes/programs.md), and how to [run it as a service](docs/install.md#running-as-a-service). To reach it from other machines, give it a token, which they then send with each request:
+[Everything the API has](docs/design/api.md), [programs in Python, JavaScript and TypeScript](docs/recipes/programs.md), and how to [run it as a service](docs/install.md#running-as-a-service). To reach it from other machines, give it a token, which they then send with each request:
 
 ```bash
 export WEBB_TOKEN=$(openssl rand -hex 32)

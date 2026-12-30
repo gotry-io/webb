@@ -29,7 +29,7 @@ Taking over the format of one of them gives webb its client libraries. It also g
 
 - A program that acts on what a page says has to know that the page was read. The form of an answer is the first place to say so.
 - The same words everywhere mean that what was tried on the command line can be copied into a request or a monitor.
-- The API is small: a handful of routes with JSON, which any HTTP client can use without a library.
+- The API is JSON over HTTP, which any HTTP client can use without a library.
 
 ## Alternatives considered
 
@@ -38,5 +38,6 @@ Taking over the format of one of them gives webb its client libraries. It also g
 
 ## Consequences
 
-- There are no client libraries to begin with. A description in OpenAPI, from which they can be made, is part of the [first release](../roadmap.md#m3-easy-to-start).
+- No client library exists that webb could take over. A [description in OpenAPI](../design/openapi.md) is what clients are made from, for any language.
+- For TypeScript webb has [a library of its own](../design/typescript.md): the operations and their types made from that description, and by hand what each program would have to write again, such as when to ask a second time. For another language there is one when somebody needs it.
 - From the first release on, `/v1` changes [by addition](../design/release.md#what-stays-as-it-is).

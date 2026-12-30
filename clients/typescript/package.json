@@ -1,0 +1,31 @@
+{
+  "name": "@gotry-io/webb",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Asks a webb server: pages, crawls, monitors and what changed",
+  "homepage": "https://github.com/gotry-io/webb/blob/main/docs/design/typescript.md",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gotry-io/webb.git",
+    "directory": "clients/typescript"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.build.json",
+    "test": "tsc && node --test 'test/*.test.ts'",
+    "prepack": "npm run build && cp ../../LICENSE LICENSE"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^7.1.2"
+  }
+}

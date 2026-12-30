@@ -17,3 +17,8 @@ updates:
     schedule: {interval: weekly}
     groups: {modules: {patterns: ["*"]}}
     commit-message: {prefix: build}
+  - package-ecosystem: npm
+    directory: /clients/typescript
+    schedule: {interval: weekly}
+    groups: {packages: {patterns: ["*"]}}
+    commit-message: {prefix: build}

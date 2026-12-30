@@ -10,11 +10,13 @@ Thanks for your interest. People act on what webb tells them a page says, so cha
 
 ## Development
 
-You need Go, in the version `go.mod` names, and Chrome or Chromium for the tests that use a browser.
+You need Go, in the version `go.mod` names, Chrome or Chromium for the tests that use a browser, and Node 24 or later for those of the [library for TypeScript](docs/design/typescript.md).
 
 ```bash
 make build  # ./webb
 make check  # what every change passes
+
+go generate ./clients/typescript/generate  # after a change of the API's description
 ```
 
 [docs/architecture.md](docs/architecture.md#packages) says which package owns what.

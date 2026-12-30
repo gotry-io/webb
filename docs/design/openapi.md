@@ -1,6 +1,6 @@
 # The API's description in OpenAPI
 
-[`internal/api/openapi.json`](../../internal/api/openapi.json) describes the [HTTP API](api.md) for programs: clients are generated from it, tools import it, and the [website's reference](website.md#the-api-reference) is made of it. This says how it is kept true, and what it is made for.
+[`internal/api/openapi.json`](../../internal/api/openapi.json) describes the [HTTP API](api.md) for programs: clients are generated from it, [webb's own for TypeScript](typescript.md) among them, tools import it, and the [website's reference](website.md#the-api-reference) is made of it. This says how it is kept true, and what it is made for.
 
 ## Where it is
 
