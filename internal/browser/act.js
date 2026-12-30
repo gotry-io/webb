@@ -1,5 +1,5 @@
 // What an action asks of a page (docs/design/actions.md): to find its element, to say what
-// keeps it from being used, and to ready it. ask is {do, selector, text, on, tab, most}. The answer has a
+// keeps it from being used, and to ready it. ask is {do, selector, text, on, tab, most, passed}. The answer has a
 // `why` when the element cannot be used, and is `idle` when there is nothing to use.
 (ask) => {
 	const matching = (root) => {
@@ -9,6 +9,7 @@
 	};
 	const above = (e) => e.parentNode ?? e.host;
 	const box = (e) => [...e.getClientRects()].find((r) => r.width > 0 && r.height > 0);
+	const showing = (found) => found.filter((e) => box(e) && getComputedStyle(e).visibility === "visible");
 	// The innermost element at a point of the window, within components too.
 	const at = (x, y) => {
 		let e = document.elementFromPoint(x, y);
@@ -42,7 +43,7 @@
 		} catch {
 			return {why: "the browser does not understand this selector"};
 		}
-		seen = found.filter((e) => box(e) && getComputedStyle(e).visibility === "visible");
+		seen = showing(found);
 		e = seen[ask.do === "tab" ? ask.tab - 1 : 0];
 		if (!e) return {idle: true, why: found.length ? "the element is hidden" : "no element matches"};
 		if (off(e) && (ask.do !== "tabs" || e.localName === "select")) return {idle: true, why: "the element is disabled"};
@@ -114,21 +115,31 @@
 		return {};
 	}
 	case "pass": return (async () => {
-		// Through each element that reaches out of the window, one window after the other, and
-		// back. An element may grow under way.
-		const from = scrollY, frame = () => new Promise((done) => requestAnimationFrame(done));
-		let windows = 0;
-		for (const part of seen) {
-			const {top, bottom} = part.getBoundingClientRect();
-			if (top >= 0 && bottom <= innerHeight) continue;
-			for (let y = top + scrollY; y < part.getBoundingClientRect().bottom + scrollY; y += innerHeight) {
-				if (++windows > ask.most) break;
-				scrollTo({top: y, behavior: "instant"});
-				await Promise.race([frame().then(frame), new Promise((done) => setTimeout(done, 200))]);
+		// From the first of what matches to the end of the last, window by window with what lies
+		// between them, and back. It may grow under way, and there may be more of it then.
+		const span = () => {
+			let n = 0, top = Infinity, bottom = -Infinity;
+			for (const part of showing(matching(document))) {
+				const r = part.getBoundingClientRect();
+				n++;
+				top = Math.min(top, r.top + scrollY);
+				bottom = Math.max(bottom, r.bottom + scrollY);
 			}
+			return {top, bottom, size: `${n} in ${Math.round(bottom - top)}`};
+		};
+		const frame = () => new Promise((done) => requestAnimationFrame(done));
+		const from = scrollY, {top, bottom, size} = span();
+		if (ask.passed.includes(size) || top >= from && bottom <= from + innerHeight) return {};
+		let windows = 0;
+		for (let y = top; y < span().bottom; y = scrollY + innerHeight) {
+			if (++windows > ask.most) break;
+			const before = scrollY;
+			scrollTo({top: y, behavior: "instant"});
+			if (windows > 1 && scrollY <= before) break; // the page ends here
+			await Promise.race([frame().then(frame), new Promise((done) => setTimeout(done, 200))]);
 		}
 		scrollTo({top: from, behavior: "instant"});
-		return {moved: windows > 0, more: windows > ask.most};
+		return {moved: true, windows, size, more: windows > ask.most};
 	})();
 	case "scroll":
 	case "below": {

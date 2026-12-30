@@ -108,6 +108,24 @@ var pages = map[string]string{
 			for (const p of prices.querySelectorAll("p")) sight.observe(p);
 		};
 		onscrollend = () => at.textContent = "at " + scrollY;</script>`,
+	"/tabs/grows": `<style>p { min-height: 20px }</style><button id="tab">All</button><div id="prices"></div><script>
+		const more = {a: "b", b: "c"}, far = "<hr style='height:2000px'>";
+		const sight = new IntersectionObserver((seen) => {
+			for (const {target, isIntersecting} of seen) if (isIntersecting) {
+				sight.unobserve(target);
+				if (target.title === "a") target.after(part("b")); // at once, between two that are there
+				else fetch("/slow?" + target.title).then(() => { if (more[target.title]) target.after(part(more[target.title])); });
+				target.textContent = "seen";
+			}
+		});
+		const part = (title) => {
+			const all = document.createRange().createContextualFragment(far + "<p title=" + title + "></p>" + far);
+			sight.observe(all.querySelector("p"));
+			return all;
+		};
+		tab.onclick = () => { prices.replaceChildren(part("a"), part("z")); };</script>`,
+	"/tabs/turns": `<button id="tab">All</button><div id="out"><p>a</p><hr id="turn" style="height:2000px"></div><script>
+		setInterval(() => { turn.style.height = turn.style.height === "2000px" ? "3000px" : "2000px"; }, 300);</script>`,
 	"/tabs/two": `<main><div id="terms"><button>M</button><button>Y</button></div><p id="price">1</p><div id="langs"><button aria-label="Go"></button><button><img alt="C"></button><button><i></i></button></div><pre id="code">go</pre></main><script>
 		for (const e of terms.children) e.onclick = () => { price.textContent = e.textContent + "$1$&"; };
 		for (const [i, e] of [...langs.children].entries()) e.onclick = () => { code.textContent = "code " + i; };</script>`,
@@ -193,6 +211,7 @@ func TestActions(t *testing.T) {
 			`<section data-kept="Company"><h3>Company</h3><table><tbody id="prices"><tr><td>3 ask us</td></tr></tbody></table></section><script>`, "/tabs/within#all"},
 		"tabs whose parts come once they are seen": {"/tabs/sight", `{"click_each": "#terms button", "keep": "#prices"}`, `</div><section data-kept="M"><h3>M</h3><div id="prices"><b>is</b><p title="M1">M1</p><hr style="height:2000px"><b>is</b><p title="M2">M2</p><hr style="height:2000px"><b>is</b><p title="M3">M3</p><hr style="height:2000px"></div></section>` +
 			`<section data-kept="Y"><h3>Y</h3><div id="prices"><b>is</b><p title="Y1">Y1</p><hr style="height:2000px"><b>is</b><p title="Y2">Y2</p><hr style="height:2000px"><b>is</b><p title="Y3">Y3</p><hr style="height:2000px"></div></section><p id="at">at 0</p>`, ""},
+		"a tab that grows as it is seen":     {"/tabs/grows", `{"click_each": "#tab", "keep": "#prices p"}`, `<section data-kept="All"><h3>All</h3><p title="a">seen</p><p title="b">seen</p><p title="c">seen</p><p title="z">seen</p></section>`, ""},
 		"options as tabs":                    {"/tabs/list", `{"click_each": "#region", "keep": "#out"}`, `</select><section data-kept="Europe"><h3>Europe</h3><p id="out">Europe: 1</p></section><section data-kept="United States"><h3>United States</h3><p id="out">us: 2</p></section><i`, ""},
 		"tabs that are pages":                {"/tabs/pages", `{"click_each": "nav a", "keep": "main"}`, `</nav><section data-kept="Month"><h3>Month</h3><main>prices ?m</main></section><section data-kept="Year"><h3>Year</h3><main>prices ?y</main></section><aside>`, "/tabs/pages?y"},
 		"tabs twice":                         {"/tabs/two", `{"click_each": "#terms button", "keep": "#price"}, {"click_each": "#langs button", "keep": "#code"}`, `</div><section data-kept="M"><h3>M</h3><p id="price">M$1$&amp;</p></section><section data-kept="Y"><h3>Y</h3><p id="price">Y$1$&amp;</p></section><div id="langs"><button aria-label="Go"></button><button><img alt="C"></button><button><i></i></button></div><section data-kept="Go"><h3>Go</h3><pre id="code">code 0</pre></section><section data-kept="C"><h3>C</h3><pre id="code">code 1</pre></section><section data-kept="3"><h3>3</h3><pre id="code">code 2</pre></section></main>`, ""},
@@ -226,19 +245,20 @@ func TestActionsThatEndBeforeThePageDoes(t *testing.T) {
 	t.Parallel()
 	b, s := local(t, &address.Guard{Private: true}), workshop(t)
 	for name, test := range map[string]struct{ path, actions, want string }{
-		"clicks with more to come":            {"/more", `{"click": "#more", "times": 2}`, `actions.0, click "#more": the element was still there after the last click, so the page may hold more`},
-		"clicks, the last of which ends it":   {"/more", `{"click": "#more", "times": 3}`, ""},
-		"clicks that found the end":           {"/more", `{"click": "#more", "times": 50}`, ""},
-		"one click":                           {"/more", `{"click": "#more"}`, ""},
-		"a list that goes on below":           {"/endless", `{"wait": "1ms"}, {"scroll": 2}`, "actions.1, scroll 2: the page goes on below, so it may hold more"},
-		"a list to its end":                   {"/endless", `{"scroll": 100}`, ""},
-		"windows as many as the page has":     {"/tall", `{"scroll": 2}`, ""},
-		"an area that goes on":                {"/area", `{"scroll": 2, "in": "#side"}`, "actions.0, scroll 2: the page goes on below, so it may hold more"},
-		"a tab that is disabled":              {"/tabs", `{"click_each": "#terms button"}`, `actions.0, click_each "#terms button": "Weekly" is disabled and was left out`},
-		"more tabs than are kept":             {"/tabs/many", `{"click_each": "#all button", "keep": "#out"}`, `actions.0, click_each "#all button": the page has more tabs than the 50 that were kept`},
-		"a tab that goes on":                  {"/tabs/long", `{"click_each": "#tab", "keep": "#out"}`, `actions.0, click_each "#tab": "#out" goes on below the 100 windows of it that were passed after "All", so it may hold more`},
-		"tabs that change nothing":            {"/tabs/list", `{"click_each": "#region", "keep": "#fixed"}`, `actions.0, click_each "#region": "#fixed" was the same for each of them, so it may not be the part that they change`},
-		"the area in the middle that goes on": {"/area", `{"scroll": 1}`, "actions.0, scroll 1: the page goes on below, so it may hold more"},
+		"clicks with more to come":              {"/more", `{"click": "#more", "times": 2}`, `actions.0, click "#more": the element was still there after the last click, so the page may hold more`},
+		"clicks, the last of which ends it":     {"/more", `{"click": "#more", "times": 3}`, ""},
+		"clicks that found the end":             {"/more", `{"click": "#more", "times": 50}`, ""},
+		"one click":                             {"/more", `{"click": "#more"}`, ""},
+		"a list that goes on below":             {"/endless", `{"wait": "1ms"}, {"scroll": 2}`, "actions.1, scroll 2: the page goes on below, so it may hold more"},
+		"a list to its end":                     {"/endless", `{"scroll": 100}`, ""},
+		"windows as many as the page has":       {"/tall", `{"scroll": 2}`, ""},
+		"an area that goes on":                  {"/area", `{"scroll": 2, "in": "#side"}`, "actions.0, scroll 2: the page goes on below, so it may hold more"},
+		"a tab that is disabled":                {"/tabs", `{"click_each": "#terms button"}`, `actions.0, click_each "#terms button": "Weekly" is disabled and was left out`},
+		"more tabs than are kept":               {"/tabs/many", `{"click_each": "#all button", "keep": "#out"}`, `actions.0, click_each "#all button": the page has more tabs than the 50 that were kept`},
+		"a tab that goes on":                    {"/tabs/long", `{"click_each": "#tab", "keep": "#out"}`, `actions.0, click_each "#tab": "#out" goes on below the 100 windows of it that were passed after "All", so it may hold more`},
+		"a tab that changes its size by itself": {"/tabs/turns", `{"click_each": "#tab", "keep": "#out"}`, ""},
+		"tabs that change nothing":              {"/tabs/list", `{"click_each": "#region", "keep": "#fixed"}`, `actions.0, click_each "#region": "#fixed" was the same for each of them, so it may not be the part that they change`},
+		"the area in the middle that goes on":   {"/area", `{"scroll": 1}`, "actions.0, scroll 1: the page goes on below, so it may hold more"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

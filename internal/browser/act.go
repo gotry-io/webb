@@ -42,24 +42,27 @@ var keys = map[string]string{
 // An ask is what an action asks of the page, and an element what the page answers
 // (act.js).
 type ask struct {
-	Do       string `json:"do"`
-	Selector string `json:"selector"`
-	Text     string `json:"text"`
-	On       string `json:"on"`   // the origin that may have the text
-	Tab      int    `json:"tab"`  // which of the tabs, counted from 1, or 0 for the first element
-	Most     int    `json:"most"` // windows to pass through
+	Do       string   `json:"do"`
+	Selector string   `json:"selector"`
+	Text     string   `json:"text"`
+	On       string   `json:"on"`     // the origin that may have the text
+	Tab      int      `json:"tab"`    // which of the tabs, counted from 1, or 0 for the first element
+	Most     int      `json:"most"`   // windows to pass through
+	Passed   []string `json:"passed"` // the sizes at which that was done before
 }
 
 type element struct {
-	Why   string  `json:"why"`  // it cannot be used, empty when it can
-	Idle  bool    `json:"idle"` // there is nothing to use: it is missing, hidden or disabled
-	X     float64 `json:"x"`
-	Y     float64 `json:"y"`
-	Set   bool    `json:"set"`   // the text is in the field already, or the tab is chosen
-	Moved bool    `json:"moved"` // there was more to scroll to, or is
-	More  bool    `json:"more"`  // what was passed through goes on
-	Tabs  []tab   `json:"tabs"`
-	List  bool    `json:"list"` // they are the options of a <select>
+	Why     string  `json:"why"`  // it cannot be used, empty when it can
+	Idle    bool    `json:"idle"` // there is nothing to use: it is missing, hidden or disabled
+	X       float64 `json:"x"`
+	Y       float64 `json:"y"`
+	Set     bool    `json:"set"`   // the text is in the field already, or the tab is chosen
+	Moved   bool    `json:"moved"` // there was more to scroll to, or is
+	More    bool    `json:"more"`  // what was passed through goes on
+	Size    string  `json:"size"`  // of what was passed through, before that
+	Windows int     `json:"windows"`
+	Tabs    []tab   `json:"tabs"`
+	List    bool    `json:"list"` // they are the options of a <select>
 }
 
 // A tab is one of the elements that an action clicks in turn, or an option of a <select>.
@@ -309,14 +312,7 @@ func (p *page) keep(part, name string) (sight, error) {
 		}
 		if now.Gone == "" {
 			passed = true
-			way, err := p.ask(ask{Do: "pass", Selector: part, Most: mostSeen})
-			if err != nil || !way.Moved {
-				return now, err
-			}
-			if way.More {
-				p.short = append(p.short, fmt.Sprintf("%s: %q goes on below the %d windows of it that were passed after %q, so it may hold more", p.doing, part, mostSeen, failure.Said(name)))
-			}
-			if err := p.did(quiet); err != nil {
+			if moved, err := p.pass(part, name); err != nil || !moved {
 				return now, err
 			}
 			continue
@@ -327,6 +323,27 @@ func (p *page) keep(part, name string) (sight, error) {
 		if err := p.clock.Sleep(p.ctx, poll); err != nil {
 			return now, err
 		}
+	}
+}
+
+// pass goes through a part of the page when it reaches out of the window, and again when that
+// gave it a size it did not have before: what came late may hold more that has to be seen.
+func (p *page) pass(part, name string) (moved bool, err error) {
+	for q := (ask{Do: "pass", Selector: part, Most: mostSeen, Passed: []string{}}); ; {
+		way, err := p.ask(q)
+		if err != nil || !way.Moved {
+			return moved, err
+		}
+		moved = true
+		if err := p.did(quiet); err != nil {
+			return true, err
+		}
+		if way.More {
+			p.short = append(p.short, fmt.Sprintf("%s: %q goes on below the %d windows of it that were passed after %q, so it may hold more", p.doing, part, mostSeen, failure.Said(name)))
+			return true, nil
+		}
+		q.Most -= way.Windows
+		q.Passed = append(q.Passed, way.Size)
 	}
 }
 
