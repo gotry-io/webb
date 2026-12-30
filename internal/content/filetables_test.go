@@ -26,7 +26,7 @@ func TestTablesInAMarkdownFile(t *testing.T) {
 			"> | Model | Price |\n> |---|---|\n> | small | $1 |\n>\n> Text"},
 		"in an item": {"1. <table><tr><th>Model<th>Price<tr><td>small<td>$1</table>\n2. Next", "1. | Model | Price |\n   |---|---|\n   | small | $1 |\n\n2. Next"},
 		"with cells that span others": {"<table><tr><th>Kind</th><th>Size</th></tr><tr><td rowSpan={2}>image</td><td>1k</td></tr><tr><td>2k</td></tr><tr><td colSpan=\"2\">none</td></tr></table>",
-			"| Kind | Size |\n|---|---|\n| image | 1k |\n|  | 2k |\n| none |  |"},
+			"| Kind | Size |\n|---|---|\n| image | 1k |\n| image | 2k |\n| none |  |"},
 		"of one column":  {"<table><tr><td>One</td></tr><tr><td>Two</td></tr></table>", "One\n\nTwo"},
 		"one in another": {"<table><tr><td>One</td></tr><tr><td><table><tr><th>Model<th>Price<tr><td>small<td>$1</table></td></tr></table>", "One\n\n" + prices},
 

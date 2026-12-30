@@ -236,7 +236,9 @@ func ofHTML(ctx context.Context, body []byte, contentType, address string, s Sel
 	}
 	uncover(b, doc)
 	c.Elsewhere, c.Unfinished = linkFrames(doc, page)
-	c.Anchors = anchors(b, doc)
+	if c.Anchors = anchors(b, doc); b.Err() != nil {
+		return nil, b.Err()
+	}
 	roots, whole := s.of(ctx, doc, page, c.Metadata)
 	c.Whole = whole
 	if s.Main && len(s.Include) == 0 {

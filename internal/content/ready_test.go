@@ -74,7 +74,7 @@ func TestWhatATextHasOtherwise(t *testing.T) {
 			"| Plan | Price |\n|---|---|\n| Pro | $10 |"},
 		"a table whose cells span rows": {
 			`<table><tr><td rowspan="2">A</td><td></td><td>1</td></tr><tr><td></td><td>2</td></tr></table>`,
-			"|  |  |  |\n|---|---|---|\n| A |  | 1 |\n|  |  | 2 |"},
+			"|  |  |  |\n|---|---|---|\n| A |  | 1 |\n| A |  | 2 |"},
 		"a table with one column that holds something": {
 			`<table><tr><td></td><td>One</td></tr><tr><td></td><td>Two</td></tr></table>`, "One\n\nTwo"},
 	} {

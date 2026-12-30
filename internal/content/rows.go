@@ -33,34 +33,48 @@ func writeTable(ctx converter.Context, w converter.Writer, n *html.Node) convert
 	if !namesColumns(rows[0]) {
 		out = append(out, nil)
 	}
-	var taken []int // for how many rows more a cell above holds each column
+	// What a cell says holds for each row that it spans: for those still to come, by its columns.
+	type spanning struct {
+		rows int
+		said []byte
+	}
+	var above []spanning
 	for i, row := range rows {
 		if i > 0 && row.Parent != rows[i-1].Parent {
-			taken = nil
+			above = nil
 		}
 		var cells [][]byte
-		for _, c := range cellsOf(row) {
-			for len(cells) < len(taken) && taken[len(cells)] > 0 {
-				taken[len(cells)]--
-				cells = append(cells, nil)
+		// pass goes over the columns that cells above hold, up to a free one or over all.
+		pass := func(all bool) {
+			for len(cells) < len(above) && (all || above[len(cells)].rows > 0) {
+				var said []byte
+				if from := &above[len(cells)]; from.rows > 0 {
+					from.rows, said = from.rows-1, from.said
+				}
+				cells = append(cells, said)
 			}
+		}
+		for _, c := range cellsOf(row) {
+			pass(false)
 			said, more := inCell(ctx, c), span(c, "rowspan", maxSpanned)-1
 			for range span(c, "colspan", maxSpanned) {
-				if len(cells) == len(taken) {
-					taken = append(taken, 0)
+				if len(cells) == len(above) {
+					above = append(above, spanning{})
 				}
 				if i == 0 {
 					sides = append(sides, strings.ToLower(attribute(c, "align")))
 				}
-				taken[len(cells)] = max(taken[len(cells)]-1, more)
+				if from := &above[len(cells)]; from.rows-1 > more {
+					from.rows--
+				} else {
+					*from = spanning{more, said}
+				}
 				cells, said = append(cells, said), nil
 			}
 		}
-		for x := len(cells); x < len(taken); x++ {
-			taken[x] = max(taken[x]-1, 0)
-		}
-		for len(taken) > 0 && taken[len(taken)-1] == 0 {
-			taken = taken[:len(taken)-1]
+		pass(true)
+		for len(above) > 0 && above[len(above)-1].rows == 0 {
+			above = above[:len(above)-1]
 		}
 		out = append(out, cells)
 	}

@@ -438,8 +438,11 @@ A table is read by its rows and columns, by a person and by a program, so each v
 
 - **The first row is the head where it has the names of the columns:** in the `thead`, or when its cells are all `th`, but for the first one above the names of the rows. Where `th` begins each row, as in the data of a product, the first one is a row as any other. A program would take "Weight" and "2 kg" for the names of what stands below them. Markdown has no table without a head, and an empty one says that there is none.
 - **Rows stand in the order in which they are seen:** the head first, and the `tfoot` last, wherever the HTML has them. What the table is called (`caption`) stands above it.
-- **A cell over several rows or columns** has its text once, in the first of them. The others are empty, so that all that follows stands in its own column.
+- **A cell over several rows** has its text in each of them, as it holds for each. So a row says by itself which model its price is of, to whoever has a part of the table: a language model, or the reader of a [change](monitoring.md#the-difference). An empty cell there would look like one that says nothing.
+- **A cell over several columns** has its text once, in the first of them. The others are empty, so that all that follows stands in its own column.
 - **A cell is one line.** Its paragraphs and items are parted by `<br />`. A `|` in it is written `\|`, in code as well, since programs tell the cells apart before they look at anything else.
+
+[Docling](https://github.com/docling-project/docling/issues/3830) (2.113, July 2026) writes a cell into each row it spans by design, for programs that read a text in parts, and [pandas](https://pandas.pydata.org/docs/whatsnew/v0.24.0.html) copies it when it reads one. Of 888 pages 60 are longer by it, most of them by some percent. Two price lists whose cells hold paragraphs are two and three times as long.
 
 ### Images
 

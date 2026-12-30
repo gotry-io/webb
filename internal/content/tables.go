@@ -274,7 +274,7 @@ const (
 // holdSpans holds what a table's cells say they span to the table's own rows and
 // columns, and drops it altogether when that is still more than a table has: each cell
 // spanned is written. It reports whether there is a budget for the cells that make the
-// table's rows as wide as the widest.
+// table's rows as wide as the widest, and for what a cell says again in each row it spans.
 func holdSpans(b *Budget, table *html.Node) bool {
 	var rows [][]*html.Node
 	columns := 0
@@ -310,7 +310,29 @@ func holdSpans(b *Budget, table *html.Node) bool {
 			}
 		}
 	}
-	return b.Take(max(len(rows)*wide-cells, 0) * perCell)
+	again := 0
+	for _, row := range rows {
+		for _, c := range row {
+			if down := span(c, "rowspan", len(rows)); down > 1 {
+				again += (down - 1) * sizeOf(c)
+			}
+		}
+	}
+	return b.Take(max(len(rows)*wide-cells, 0)*perCell + again)
+}
+
+// sizeOf is how many bytes the texts and the attributes in an element have.
+func sizeOf(n *html.Node) int {
+	size := 0
+	for c := range n.Descendants() {
+		if c.Type == html.TextNode {
+			size += len(c.Data)
+		}
+		for _, a := range c.Attr {
+			size += len(a.Val)
+		}
+	}
+	return size
 }
 
 // span is how many rows or columns a cell says it spans, at least 1 and at most most.
