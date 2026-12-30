@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -31,12 +32,18 @@ func foreign(t *testing.T) string {
 		args = append(args, "--no-sandbox")
 	}
 	browser := exec.Command(installed(t), args...)
+	browser.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := browser.Start(); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		browser.Process.Kill()
+		// Its processes write into the profile, which is removed next, until each of them has ended.
+		group := -browser.Process.Pid
+		syscall.Kill(group, syscall.SIGKILL)
 		browser.Wait()
+		for began := time.Now(); syscall.Kill(group, 0) == nil && time.Since(began) < 5*time.Second; {
+			time.Sleep(10 * time.Millisecond)
+		}
 	})
 	for range 300 {
 		said, _ := os.ReadFile(filepath.Join(profile, "DevToolsActivePort"))
