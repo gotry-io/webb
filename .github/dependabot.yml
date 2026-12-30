@@ -21,4 +21,6 @@ updates:
     directory: /clients/typescript
     schedule: {interval: weekly}
     groups: {packages: {patterns: ["*"]}}
+    ignore: # the types are those of the oldest Node that the library runs in
+      - {dependency-name: "@types/node", update-types: ["version-update:semver-major"]}
     commit-message: {prefix: build}
