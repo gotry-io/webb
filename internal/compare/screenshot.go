@@ -245,10 +245,10 @@ func likenesses(was, is []Spoken, of *picture.Comparison, passed time.Duration) 
 		for i, s := range from {
 			out[i], _ = names.line(strings.Join(strings.Fields(s.Text), " "))
 		}
-		ownStamp(out, names)
 		return out
 	}
 	held, now := read(was), read(is)
+	ownStamps(names, held, now)
 	shapes := make([]string, len(now))
 	for k := range now {
 		shapes[k] = uncounted(now[k].said)

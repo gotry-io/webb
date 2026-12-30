@@ -704,6 +704,31 @@ func TestClocks(t *testing.T) {
 	w.tells(w.check(time.Hour, news("December 3, 2026", "2 days ago", "an hour ago")), "")
 }
 
+// A page can say twice when it was updated, below its text and at its foot, and the two can
+// change places. The things of a list have a time each, and a new one is told as it stands.
+func TestTwoTimesOfAnUpdate(t *testing.T) {
+	foot := func(text, first, second string) Content {
+		return page(text + "\n\nLast updated on " + first + "\n\nWas this page helpful?\n\nLast updated on " + second)
+	}
+	text := strings.Replace(pricing, "Simple prices", strings.Repeat("What a plan holds is the same in every country. ", 5)+"Simple prices", 1)
+	w := watching(t, foot(text, "December 29, 2026", "December 26, 2026"))
+	r := w.check(time.Hour, foot(text, "December 29, 2026", "December 29, 2026"))
+	w.tells(r, "")
+	if r.asideFor(Clock) != "  Last updated on December 29, 2026" {
+		t.Errorf("set aside: %q", r.asideFor(Clock))
+	}
+	w.tells(w.check(time.Hour, foot(text, "December 26, 2026", "December 30, 2026"), foot(text, "December 30, 2026", "December 26, 2026")), "")
+	dearer := strings.Replace(text, "$50", "$60", 1)
+	r = w.check(time.Hour, foot(dearer, "December 31, 2026", "December 30, 2026"))
+	w.tells(r, "Pricing > Team\n- $50 a month\n+ $60 a month\n  Unlimited people\n  Last updated on December 31, 2026")
+
+	list := func(second string) Content {
+		return page("# Models\n\n## Small\n\nFor short texts.\n\nUpdated December 2, 2026\n\n## Large\n\nFor long texts.\n\nUpdated " + second)
+	}
+	w = watching(t, list("December 1, 2026"))
+	w.tells(w.check(time.Hour, list("December 2, 2026")), "Models > Large\n  For long texts.\n- Updated December 1, 2026\n+ Updated December 2, 2026")
+}
+
 func value(v any) jsontext.Value {
 	out, err := json.Marshal(v)
 	if err != nil {

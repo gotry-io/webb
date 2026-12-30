@@ -298,27 +298,60 @@ func stamp(said string) (string, bool) {
 	return lower[:at[1]], len(told) > 1 || len(told) == 1 && fullDate.MatchString(told[0])
 }
 
-// ownStamp takes the time out of the line that says when the page was last updated. A
-// page has one such line; where several differ, they speak of what the page lists, and a
-// new time there is news.
-func ownStamp(lines []line, t table) {
-	var found []int
-	var begins string
-	for i, l := range lines {
-		words, ok := stamp(plain(l.text))
-		if !ok {
-			continue
-		}
-		if len(found) > 0 && plain(l.text) != plain(lines[found[0]].text) {
+// ownStamps takes the time out of the lines that say when the page was last updated, in all
+// of its texts or in none: a line has one key, whichever of them it is in.
+func ownStamps(t table, texts ...[]line) {
+	found := make([][]int, len(texts))
+	for i, lines := range texts {
+		var own bool
+		if found[i], own = stamps(lines); !own {
 			return
 		}
-		found, begins = append(found, i), words
 	}
-	for _, i := range found {
-		l := &lines[i]
-		l.said, l.moments = begins+"\x00", nil
-		l.key = t.number(tight(l.said))
+	for i, lines := range texts {
+		for _, at := range found[i] {
+			l := &lines[at]
+			begins, _ := stamp(plain(l.text))
+			l.said, l.moments = begins+"\x00", nil
+			l.key = t.number(tight(l.said))
+		}
 	}
+}
+
+// elsewhere is how much of a page's text, one part in so many, may stand apart from the rest
+// that stands together.
+const elsewhere = 10
+
+// stamps finds the lines that say when something was last updated, and says whether that is
+// the page. A page has one such line, or the same one again. Several that differ speak of what
+// the page lists, and a new time there is news. But two may be the page's own, one of the text
+// and one of what is around it: then the text stands together, above both, below both or
+// between them, while each of two things in a list has its own.
+func stamps(lines []line) (found []int, own bool) {
+	differ := false
+	for i, l := range lines {
+		if _, ok := stamp(plain(l.text)); ok {
+			found = append(found, i)
+			differ = differ || plain(l.text) != plain(lines[found[0]].text)
+		}
+	}
+	if !differ {
+		return found, true
+	}
+	if len(found) != 2 || depthOf(lines[found[0]]) > 0 || depthOf(lines[found[1]]) > 0 {
+		return found, false
+	}
+	all, most, part, at := 0, 0, 0, 0
+	for i, l := range lines {
+		if at < len(found) && i == found[at] {
+			part, at = 0, at+1
+			continue
+		}
+		n := letters(target.ReplaceAllString(l.said, "]"))
+		all, part = all+n, part+n
+		most = max(most, part)
+	}
+	return found, (all-most)*elsewhere <= all
 }
 
 // sameMoments says whether two lines of one key name the same moments, now read so much

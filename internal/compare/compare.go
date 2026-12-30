@@ -201,6 +201,8 @@ func (c *comparison) lines() {
 	var first, second []line
 	if c.second != nil {
 		second = names.lines(c.second.Markdown)
+	}
+	if ownStamps(names, held, now, second); c.second != nil {
 		if !slices.Equal(keys(now), keys(second)) {
 			first, said = now, agree(held, now, second)
 			now = said.lines

@@ -1,6 +1,7 @@
 package compare
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -142,12 +143,34 @@ func TestStamps(t *testing.T) {
 		}
 	}
 	names := table{}
-	one := names.lines("# Terms\n\nLast updated: December 1, 2026\n\nText")
-	if two := names.lines("# Terms\n\nLast updated: December 9, 2026\n\nText"); !slices.Equal(keys(one), keys(two)) {
+	one, two := names.lines("# Terms\n\nLast updated: December 1, 2026\n\nText"), names.lines("# Terms\n\nLast updated: December 9, 2026\n\nText")
+	if ownStamps(names, one, two); !slices.Equal(keys(one), keys(two)) {
 		t.Error("a page's own stamp makes a difference")
 	}
+	// The text of most pages stands together. What says when it was updated may stand beside it
+	// twice, by two programs that do not say the same.
+	text := strings.Repeat("\n\nWhat is agreed here holds for all who use the service, in every country.", 20)
+	for name, page := range map[string]string{
+		"both below the text":      "# Terms" + text + "\n\nLast updated on %s\n\nWas this page helpful?\n\nLast updated on %s\n\nNext: Privacy",
+		"both above it":            "# Terms\n\nUpdated: %s\n\nLast updated: %s" + text,
+		"the text between the two": "Feedback\n\n# Terms\n\nLast Updated: %s" + text + "\n\nLast updated: %s 11:50:05\n\nWas this page helpful to you?\n\n- [Privacy](https://example.com/privacy)",
+	} {
+		say := func(first, second string) []line { return names.lines(fmt.Sprintf(page, first, second)) }
+		for _, days := range [][2]string{{"December 9, 2026", "December 1, 2026"}, {"December 2, 2026", "December 9, 2026"}, {"December 9, 2026", "December 9, 2026"}} {
+			held, now := say("December 2, 2026", "December 1, 2026"), say(days[0], days[1])
+			if ownStamps(names, held, now); !slices.Equal(keys(held), keys(now)) {
+				t.Errorf("%s: %v makes a difference", name, days)
+			}
+		}
+	}
+	// What one text says of a stamp holds for the other: a line that both have is the same.
+	held, now := names.lines("Terms\n\nUpdated December 1, 2026"), names.lines("Terms\n\nUpdated December 1, 2026\n\nPrivacy\n\nUpdated December 2, 2026")
+	if ownStamps(names, held, now); held[1].key != now[1].key {
+		t.Error("the same line has two keys")
+	}
 	one = names.lines("Terms\n\nUpdated December 1, 2026\n\nPrivacy\n\nUpdated December 2, 2026")
-	if two := names.lines("Terms\n\nUpdated December 1, 2026\n\nPrivacy\n\nUpdated December 9, 2026"); slices.Equal(keys(one), keys(two)) {
+	two = names.lines("Terms\n\nUpdated December 1, 2026\n\nPrivacy\n\nUpdated December 9, 2026")
+	if ownStamps(names, one, two); slices.Equal(keys(one), keys(two)) {
 		t.Error("the stamp of one of the documents a page lists makes no difference")
 	}
 }

@@ -55,7 +55,6 @@ func (t table) lines(markdown string) []line {
 		out = append(out, l)
 		gap = false
 	}
-	ownStamp(out, t)
 	return out
 }
 
