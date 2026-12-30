@@ -1,6 +1,7 @@
 package document
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -51,6 +52,20 @@ func TestMarkdownAsAPage(t *testing.T) {
 			t.Errorf("%s: got\n%s, %v, want\n%s", c.name, got, err, c.want)
 		}
 	}
+}
+
+type mistaken struct{ context.Context }
+
+func (mistaken) Err() error { panic("a mistake") }
+
+func TestAMistakeIsNoEmptyMarkdown(t *testing.T) {
+	defer func() {
+		if got := recover(); got != "a mistake" {
+			t.Errorf("got %v, want the panic to go on", got)
+		}
+	}()
+	page, err := OfMarkdown(mistaken{t.Context()}, []byte("a [link](https://example.com)\n"))
+	t.Errorf("got the page %q, %v", page, err)
 }
 
 func FuzzMarkdown(f *testing.F) {

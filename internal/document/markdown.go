@@ -45,8 +45,12 @@ func OfMarkdown(ctx context.Context, source []byte) (page []byte, err error) {
 	}
 	defer func() {
 		// It is how the parser is told to stop.
-		if stop, ok := recover().(*failure.Error); ok {
+		switch stop := recover().(type) {
+		case nil:
+		case *failure.Error:
 			page, err = nil, stop
+		default:
+			panic(stop)
 		}
 	}()
 	w := &watch{ctx: ctx, cells: maxCells}
