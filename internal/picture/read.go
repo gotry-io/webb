@@ -51,7 +51,8 @@ func (p *Picture) row(y int) []byte {
 	at := y % band * size
 	for i := range p.open {
 		if p.open[i].n == n+1 {
-			return p.open[i].rows[at : at+size]
+			p.open[0], p.open[i] = p.open[i], p.open[0]
+			return p.open[0].rows[at : at+size]
 		}
 	}
 	p.open[0], p.open[1] = p.open[1], p.open[0]
