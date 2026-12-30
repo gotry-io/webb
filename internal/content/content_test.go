@@ -143,6 +143,16 @@ func TestLinks(t *testing.T) {
 			t.Errorf("%s: %+v, want one that says %q", page, c.Links, want)
 		}
 	}
+	// One without a word is a link of the page as well. A text has nothing to put it on.
+	c = of(t, `<main><h1>Title <a href="#t"><svg></svg></a></h1><p id="t">Text <a href="/a">A</a></p><ul><li><a href="/b" title="Not this" aria-label="Our
+		code"><svg><path/></svg></a><li><a href="/c" title="Films"><i></i></a><li><a href="/d"></a><li><a href="/e" aria-label="Of B">B</a></ul>
+		<a href="/a"></a><a href="#t"></a><a href="javascript:up()" aria-label="Up"></a><a href="" aria-label="Again"></a></main>`, selection(t, true, nil, nil))
+	if want := []Link{{"https://example.com/a", "A"}, {"https://example.com/b", "Our code"}, {"https://example.com/c", "Films"}, {"https://example.com/d", ""}, {"https://example.com/e", "B"}}; !slices.Equal(c.Links, want) {
+		t.Errorf("links without words: %+v, want %+v", c.Links, want)
+	}
+	if want := "# Title\n\nText [A](https://example.com/a)\n\n- [B](https://example.com/e)"; c.Markdown != want || strings.Contains(c.HTML, "Films") {
+		t.Errorf("links without words are in the text: %q, %s", c.Markdown, c.HTML)
+	}
 	c = of(t, `<head><base href="https://cdn.example/root/"></head><a href="x">X</a>`, selection(t, true, nil, nil))
 	if len(c.Links) != 1 || c.Links[0].URL != "https://cdn.example/root/x" {
 		t.Errorf("a page with a base: %v", c.Links)

@@ -4,6 +4,7 @@
 package content
 
 import (
+	"cmp"
 	"context"
 	"math"
 	"mime"
@@ -236,9 +237,10 @@ func ofHTML(ctx context.Context, body []byte, contentType, address string, s Sel
 	}
 	c.Empty = !slices.ContainsFunc(roots, ownContent)
 	unframe(roots)
+	var silent []*html.Node
 	for _, root := range roots {
 		nameDrawings(root, page)
-		tidy(b, root, page)
+		silent = append(silent, tidy(b, root, page)...)
 	}
 	if b.Goes(); b.Err() != nil {
 		return nil, b.Err()
@@ -252,6 +254,7 @@ func ofHTML(ctx context.Context, body []byte, contentType, address string, s Sel
 	if !s.NoLinks {
 		c.Links = anchors(b, roots...)
 	}
+	remove(silent)
 	if !s.NoHTML {
 		if c.HTML, err = render(b, roots); err != nil {
 			return nil, err
@@ -638,8 +641,8 @@ func anchors(b *Budget, roots ...*html.Node) []Link {
 	return out
 }
 
-// linkText is what a link says: its text, and without any what its pictures say in place of
-// themselves.
+// linkText is what a link says: its text, without any what its pictures say in place of
+// themselves, and without that what the page calls it.
 func linkText(n *html.Node) string {
 	if text := TextOf(n); text != "" {
 		return text
@@ -650,7 +653,7 @@ func linkText(n *html.Node) string {
 			said = append(said, strings.Fields(attribute(c, "alt"))...)
 		}
 	}
-	return strings.Join(said, " ")
+	return cmp.Or(strings.Join(said, " "), oneLine(attribute(n, "aria-label")), oneLine(attribute(n, "title")))
 }
 
 var symbols = regexp.MustCompile(`^[^\p{L}\p{N}]*$`)
@@ -672,10 +675,11 @@ func setApart(n *html.Node) {
 	}
 }
 
-// tidy takes out what stands in a page for its reader's convenience and says nothing:
-// links that hold nothing or lead nowhere else, and the attributes that only a browser
-// acts on. page is the page's address.
-func tidy(b *Budget, root *html.Node, page string) {
+// tidy takes out what stands in a page for its reader's convenience and says nothing: links
+// that lead nowhere else, and the attributes that only a browser acts on. page is the page's
+// address. It gives the links that lead elsewhere and hold nothing, such as an icon's: they are
+// links of the page, and no part of its text.
+func tidy(b *Budget, root *html.Node, page string) (silent []*html.Node) {
 	var out []*html.Node
 	passed := map[string]bool{} // the places that are before what is looked at, or around it
 	pass := func(n *html.Node) {
@@ -694,16 +698,18 @@ func tidy(b *Budget, root *html.Node, page string) {
 		pass(n)
 		if n.DataAtom == atom.A && attribute(n, "href") != "" {
 			if !b.Goes() {
-				return
+				return nil
 			}
-			to := attribute(n, "href")
-			sign := symbols.MatchString(TextOf(n)) && !hasImage(n)
+			to, empty := attribute(n, "href"), !shows(n)
+			sign := empty || symbols.MatchString(TextOf(n)) && !hasImage(n)
 			switch place := placeOf(n, page); {
-			case !shows(n),
-				sign && within(n, headings...) && strings.Contains(to, "#"),
+			case sign && within(n, headings...) && strings.Contains(to, "#"),
 				sign && passed[place],
 				sign && nowhere(to, page):
 				out = append(out, n)
+				continue
+			case empty:
+				silent = append(silent, n)
 				continue
 			case nowhere(to, page), passed[place] && stands(n, place):
 				n.Attr = slices.DeleteFunc(n.Attr, func(a html.Attribute) bool { return a.Key == "href" })
@@ -715,6 +721,7 @@ func tidy(b *Budget, root *html.Node, page string) {
 		strip(n)
 	}
 	remove(out)
+	return silent
 }
 
 // strip takes the attributes from an element that only a browser acts on, the scripts among
