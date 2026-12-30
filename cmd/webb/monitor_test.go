@@ -445,13 +445,15 @@ func TestChangesGoOnAfterACursor(t *testing.T) {
 		t.Errorf("%s", out)
 	}
 	for want, args := range map[string][]string{
-		"one of another data directory": {"--cursor", "00000000-5"},
-		"--last and --cursor":           {"--cursor", second.ID, "--last", "2"},
-		"--last takes a number":         {"--last", "0"},
+		"--last and --cursor":   {"--cursor", second.ID, "--last", "2"},
+		"--last takes a number": {"--last", "0"},
 	} {
 		if out, errs, status := webb(append([]string{"changes"}, args...)...); out != "" || !strings.Contains(errs, want) || status != mistaken {
 			t.Errorf("%v: %q %q %d", args, out, errs, status)
 		}
+	}
+	if out, errs, status := webb("changes", "--cursor", "00000000-5"); out != "" || !strings.HasPrefix(errs, "webb: unknown_cursor: ") || !strings.Contains(errs, "one of another data directory") || status != failed {
+		t.Errorf("a cursor of another data directory: %q %q %d", out, errs, status)
 	}
 }
 

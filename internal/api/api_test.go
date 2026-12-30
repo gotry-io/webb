@@ -328,7 +328,7 @@ func TestCrawl(t *testing.T) {
 	if status, body := ask(t, "POST", crawl+"/cancel", ""); status != 409 || why(body)["code"] != "ended" {
 		t.Errorf("cancelling a crawl that ended: %d %v", status, body)
 	}
-	if status, body := ask(t, "GET", crawl+"/pages?cursor=x", ""); status != 400 || why(body)["code"] != "invalid_request" {
+	if status, body := ask(t, "GET", crawl+"/pages?cursor=x", ""); status != 404 || why(body)["code"] != "unknown_cursor" {
 		t.Errorf("a wrong cursor: %d %v", status, body)
 	}
 	for _, path := range []string{"", "/pages"} {

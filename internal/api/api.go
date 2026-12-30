@@ -53,6 +53,7 @@ const (
 	unknownChange      failure.Code = "unknown_change"
 	unknownSession     failure.Code = "unknown_session"
 	unknownDestination failure.Code = "unknown_destination"
+	unknownCursor      failure.Code = "unknown_cursor"
 	ended              failure.Code = "ended"
 	paused             failure.Code = "paused"
 )
@@ -516,7 +517,7 @@ func cursor(r *http.Request) (int64, error) {
 	}
 	at, err := strconv.ParseInt(text, 10, 64)
 	if err != nil || at < 0 {
-		return 0, failure.New(failure.InvalidRequest, "cursor: %q is not one that webb gave", text)
+		return 0, missing{unknownCursor, fmt.Sprintf("cursor: %q is not one that webb gave; begin again without it", text)}
 	}
 	return at, nil
 }

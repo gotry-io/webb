@@ -303,6 +303,7 @@
           "400": {"$ref": "#/components/responses/InvalidRequest"},
           "401": {"$ref": "#/components/responses/Unauthorized"},
           "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/UnknownCursor"},
           "500": {"$ref": "#/components/responses/Internal"}
         }
       }
@@ -416,7 +417,7 @@
           "400": {"$ref": "#/components/responses/InvalidRequest"},
           "401": {"$ref": "#/components/responses/Unauthorized"},
           "403": {"$ref": "#/components/responses/Forbidden"},
-          "404": {"$ref": "#/components/responses/UnknownCrawl"},
+          "404": {"$ref": "#/components/responses/UnknownCrawlOrCursor"},
           "500": {"$ref": "#/components/responses/Internal"}
         }
       }
@@ -677,7 +678,7 @@
           "400": {"$ref": "#/components/responses/InvalidRequest"},
           "401": {"$ref": "#/components/responses/Unauthorized"},
           "403": {"$ref": "#/components/responses/Forbidden"},
-          "404": {"$ref": "#/components/responses/UnknownMonitor"},
+          "404": {"$ref": "#/components/responses/UnknownMonitorOrCursor"},
           "500": {"$ref": "#/components/responses/Internal"}
         }
       }
@@ -896,7 +897,7 @@
         "operationId": "listChanges",
         "tags": ["Changes"],
         "summary": "Take the changes",
-        "description": "The changes of all monitors or of one, the oldest first, up to 10 MB in one answer. `next_cursor` is always there: a program keeps it and asks again with it later, and gets every change once, in order. A cursor holds for the data directory it came from: one that leads to changes this server never had is refused. A change is kept for as long as its monitor's `keep_days` says.",
+        "description": "The changes of all monitors or of one, the oldest first, up to 10 MB in one answer. `next_cursor` is always there: a program keeps it and asks again with it later, and gets every change once, in order. A cursor holds for the data directory it came from: one that leads to changes this server never had is refused as `unknown_cursor`. A change is kept for as long as its monitor's `keep_days` says.",
         "parameters": [
           {
             "name": "monitor", "in": "query",
@@ -977,7 +978,7 @@
           "400": {"$ref": "#/components/responses/InvalidRequest"},
           "401": {"$ref": "#/components/responses/Unauthorized"},
           "403": {"$ref": "#/components/responses/Forbidden"},
-          "404": {"$ref": "#/components/responses/UnknownMonitor"},
+          "404": {"$ref": "#/components/responses/UnknownMonitorOrCursor"},
           "500": {"$ref": "#/components/responses/Internal"}
         }
       }
@@ -1538,6 +1539,41 @@
             "schema": {"$ref": "#/components/schemas/ErrorAnswer"},
             "examples": {
               "unknown_monitor": {"value": {"error": {"code": "unknown_monitor", "message": "there is no such monitor"}}}
+            }
+          }
+        }
+      },
+      "UnknownCursor": {
+        "description": "The cursor is none that this server gave",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/ErrorAnswer"},
+            "examples": {
+              "unknown_cursor": {"value": {"error": {"code": "unknown_cursor", "message": "cursor: \"5f0c93ae-1024\" leads to changes this server never had, as one of another data directory does; begin again without it"}}}
+            }
+          }
+        }
+      },
+      "UnknownCrawlOrCursor": {
+        "description": "There is no such crawl, or the cursor is none that this server gave",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/ErrorAnswer"},
+            "examples": {
+              "unknown_crawl": {"value": {"error": {"code": "unknown_crawl", "message": "there is no such crawl; one is kept for 24 hours after it ended"}}},
+              "unknown_cursor": {"value": {"error": {"code": "unknown_cursor", "message": "cursor: \"5f0c93ae-1024\" leads to changes this server never had, as one of another data directory does; begin again without it"}}}
+            }
+          }
+        }
+      },
+      "UnknownMonitorOrCursor": {
+        "description": "There is no such monitor, or the cursor is none that this server gave",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/ErrorAnswer"},
+            "examples": {
+              "unknown_monitor": {"value": {"error": {"code": "unknown_monitor", "message": "there is no such monitor"}}},
+              "unknown_cursor": {"value": {"error": {"code": "unknown_cursor", "message": "cursor: \"5f0c93ae-1024\" leads to changes this server never had, as one of another data directory does; begin again without it"}}}
             }
           }
         }
@@ -2975,9 +3011,9 @@
         "enum": [
           "invalid_request", "address_not_allowed", "network", "timeout", "busy", "rate_limited", "refused", "challenge", "not_found", "http_error",
           "too_large", "unsupported_type", "empty", "browser", "action", "session", "model", "robots", "internal",
-          "unauthorized", "forbidden", "unknown_route", "unknown_crawl", "unknown_monitor", "unknown_change", "unknown_session", "unknown_destination", "undelivered", "ended", "paused"
+          "unauthorized", "forbidden", "unknown_route", "unknown_crawl", "unknown_monitor", "unknown_change", "unknown_session", "unknown_destination", "unknown_cursor", "undelivered", "ended", "paused"
         ],
-        "description": "What went wrong, for programs. Of a page, alone or in a crawl:\n\n- `invalid_request`: The request asks for something webb cannot do\n- `address_not_allowed`: The address is one this process may not reach\n- `network`: No answer, or only part of one: the name, the connection or TLS failed, or [parts of the page did not come](https://github.com/gotry-io/webb/blob/main/docs/design/reading.md#when-a-page-is-ready) without which it holds nothing\n- `timeout`: The page took longer than allowed\n- `busy`: webb had too much else to do: the page did not get its turn in the browser, among the large ones or at its host in the time it had. It says nothing of the page\n- `rate_limited`: 429, or 503 with `Retry-After`; says when to come back\n- `refused`: 401, 403 or 451, a page known to be a denial, or one that asks for [consent](https://github.com/gotry-io/webb/blob/main/docs/design/consent.md#when-nothing-is-left) in the place of the page\n- `challenge`: A page that asks for proof of being human\n- `not_found`: 404 or 410\n- `http_error`: Any other status outside 2xx\n- `too_large`: The body, or what is made of it, is over the limit\n- `unsupported_type`: A type webb cannot turn into what was asked for\n- `empty`: The page was read and holds no content, or nothing of what was asked for\n- `browser`: Chromium is missing, or failed to load the page\n- `action`: One of the `actions` could not be done; says which, and [what was in the way](https://github.com/gotry-io/webb/blob/main/docs/design/actions.md#an-element-that-is-ready)\n- `session`: The page is not that of the [session](https://github.com/gotry-io/webb/blob/main/docs/design/sessions.md#a-session-that-ran-out)'s user: the login has run out, or is not for a host the page needs\n- `model`: The page was read, and the [language model](https://github.com/gotry-io/webb/blob/main/docs/design/language-models.md) said nothing usable about it, or has used what it may in a day; says when to ask again\n- `robots`: In a crawl: the site's `robots.txt` asks not to read it, or could not be read\n- `internal`: webb itself failed on this page, which is a mistake to [report](https://github.com/gotry-io/webb/blob/main/CONTRIBUTING.md)\n\nOf a request:\n\n- `unauthorized`: The token is missing or wrong\n- `forbidden`: The request came from another site's page, or by a name that is not the server's\n- `unknown_route`, `unknown_crawl`, `unknown_monitor`, `unknown_change`, `unknown_session`, `unknown_destination`: There is none\n- `undelivered`: The destination did not take the message\n- `ended`: The crawl to cancel has ended\n- `paused`: The monitor to check is paused\n- `busy`: The server has as much to do as it takes"
+        "description": "What went wrong, for programs. Of a page, alone or in a crawl:\n\n- `invalid_request`: The request asks for something webb cannot do\n- `address_not_allowed`: The address is one this process may not reach\n- `network`: No answer, or only part of one: the name, the connection or TLS failed, or [parts of the page did not come](https://github.com/gotry-io/webb/blob/main/docs/design/reading.md#when-a-page-is-ready) without which it holds nothing\n- `timeout`: The page took longer than allowed\n- `busy`: webb had too much else to do: the page did not get its turn in the browser, among the large ones or at its host in the time it had. It says nothing of the page\n- `rate_limited`: 429, or 503 with `Retry-After`; says when to come back\n- `refused`: 401, 403 or 451, a page known to be a denial, or one that asks for [consent](https://github.com/gotry-io/webb/blob/main/docs/design/consent.md#when-nothing-is-left) in the place of the page\n- `challenge`: A page that asks for proof of being human\n- `not_found`: 404 or 410\n- `http_error`: Any other status outside 2xx\n- `too_large`: The body, or what is made of it, is over the limit\n- `unsupported_type`: A type webb cannot turn into what was asked for\n- `empty`: The page was read and holds no content, or nothing of what was asked for\n- `browser`: Chromium is missing, or failed to load the page\n- `action`: One of the `actions` could not be done; says which, and [what was in the way](https://github.com/gotry-io/webb/blob/main/docs/design/actions.md#an-element-that-is-ready)\n- `session`: The page is not that of the [session](https://github.com/gotry-io/webb/blob/main/docs/design/sessions.md#a-session-that-ran-out)'s user: the login has run out, or is not for a host the page needs\n- `model`: The page was read, and the [language model](https://github.com/gotry-io/webb/blob/main/docs/design/language-models.md) said nothing usable about it, or has used what it may in a day; says when to ask again\n- `robots`: In a crawl: the site's `robots.txt` asks not to read it, or could not be read\n- `internal`: webb itself failed on this page, which is a mistake to [report](https://github.com/gotry-io/webb/blob/main/CONTRIBUTING.md)\n\nOf a request:\n\n- `unauthorized`: The token is missing or wrong\n- `forbidden`: The request came from another site's page, or by a name that is not the server's\n- `unknown_route`, `unknown_crawl`, `unknown_monitor`, `unknown_change`, `unknown_session`, `unknown_destination`, `unknown_cursor`: There is none\n- `undelivered`: The destination did not take the message\n- `ended`: The crawl to cancel has ended\n- `paused`: The monitor to check is paused\n- `busy`: The server has as much to do as it takes"
       }
     }
   }

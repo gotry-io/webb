@@ -710,7 +710,7 @@ func TestTheErrorsAreDescribed(t *testing.T) {
 	// What a failure is answered with is decided by the server's own code.
 	s := &Server{Log: slog.New(slog.DiscardHandler)}
 	answered := map[int][]string{http.StatusUnauthorized: {string(unauthorized)}, http.StatusForbidden: {string(forbidden)}}
-	fails := []error{crawls.ErrEnded, crawls.ErrTooMany, monitors.ErrPaused, errBusy, noCrawl(store.ErrNotFound), noMonitor(store.ErrNotFound), noSession(store.ErrNotFound), untaken(monitors.ErrNoDestination), untaken(&notify.Error{Reason: "why"}), missing{unknownChange, ""}, errors.New("a mistake")}
+	fails := []error{crawls.ErrEnded, crawls.ErrTooMany, monitors.ErrPaused, errBusy, noCrawl(store.ErrNotFound), noMonitor(store.ErrNotFound), noSession(store.ErrNotFound), untaken(monitors.ErrNoDestination), untaken(&notify.Error{Reason: "why"}), missing{unknownChange, ""}, missing{unknownCursor, ""}, errors.New("a mistake")}
 	for _, code := range constants(t, "../failure", "InvalidRequest") {
 		if code := failure.Code(code); code != failure.Robots { // It is a page's of a crawl only.
 			fails = append(fails, failure.New(code, ""))

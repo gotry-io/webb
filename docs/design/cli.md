@@ -167,7 +167,7 @@ webb changes --follow --json --cursor "$(cat last)" | while read -r change; do
 done
 ```
 
-An id of another data directory is refused, since nobody could say what was missed.
+An id of another data directory is refused as `unknown_cursor`, since nobody could say what was missed.
 
 While it follows, a server that does not answer is asked again until it does, and a line on standard error says so. One that did not answer at first is an error: the address may be wrong.
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"slices"
@@ -328,7 +329,7 @@ func (s *Server) place(ctx context.Context, cursor string) (int64, error) {
 	at, ours := s.Store.Number(cursor)
 	newest, err := s.Store.Newest(ctx)
 	if err == nil && (!ours || at > newest) {
-		err = failure.New(failure.InvalidRequest, "cursor: %q leads to changes this server never had, as one of another data directory does; begin again without it", cursor)
+		err = missing{unknownCursor, fmt.Sprintf("cursor: %q leads to changes this server never had, as one of another data directory does; begin again without it", cursor)}
 	}
 	return at, err
 }
@@ -375,17 +376,19 @@ func (s *Server) changes(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
+	last := 0
+	if q.Has("last") {
+		if last, err = strconv.Atoi(q.Get("last")); err != nil || last < 1 || q.Has("cursor") {
+			return failure.New(failure.InvalidRequest, "last: this is a number of changes to begin with, without a cursor")
+		}
+	}
 	var after int64
 	if text := q.Get("cursor"); text != "" {
 		if after, err = s.place(r.Context(), text); err != nil {
 			return err
 		}
 	}
-	if q.Has("last") {
-		last, err := strconv.Atoi(q.Get("last"))
-		if err != nil || last < 1 || q.Has("cursor") {
-			return failure.New(failure.InvalidRequest, "last: this is a number of changes to begin with, without a cursor")
-		}
+	if last > 0 {
 		if after, err = s.Store.Before(r.Context(), monitor, at, last); err != nil {
 			return err
 		}
