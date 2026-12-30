@@ -207,7 +207,7 @@ server {
 }
 ```
 
-Other machines then name the server with `WEBB_SERVER=https://webb.example.com`, and give its token in `WEBB_TOKEN`.
+Other machines then name the server with `WEBB_URL=https://webb.example.com`, and give its token in `WEBB_TOKEN`.
 
 ### What the server reads from its environment
 

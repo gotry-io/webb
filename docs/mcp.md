@@ -155,7 +155,7 @@ For an assistant, webb is logged in nowhere. What a page tells your assistant to
 - **The assistant does not show webb's tools.** Run `webb mcp` in a terminal. It should print one line and wait; Ctrl-C ends it. If it does, the path in the configuration is the likely reason.
 - **Every page is refused as `address_not_allowed`.** A VPN client on your machine gives names made-up addresses, so webb cannot tell a public one from your own machine. [What to do](install.md#behind-a-tunnel).
 - **Pages built by scripts come out empty.** webb found no browser. Install Chrome or Chromium, or name one with `--browser-path`.
-- **The tools for monitors are missing.** `webb mcp` was started without `--server` and without `WEBB_SERVER`.
+- **The tools for monitors are missing.** `webb mcp` was started without `--server` and without `WEBB_URL`.
 - **The client wants to log in, or speaks of OAuth or "Dynamic Client Registration".** The server did not get its token: webb has no other login. Give it as a header, `Authorization: Bearer` and the token.
 - **"without a token, the server answers to localhost only"** says a server that was asked by another name, such as `host.docker.internal`. Start it with a token of at least 16 characters in `WEBB_TOKEN`, and give it to the assistant.
 - **A later part of an answer is gone.** The server was started again, or nobody asked for the part within an hour. The assistant calls once more without `part`.

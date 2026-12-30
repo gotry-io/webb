@@ -33,7 +33,7 @@ func TestDestinations(t *testing.T) {
 		{[]string{"test", "on_call", "fax", "phone"}, "sent  phone\n", "webb: on_call: undelivered: 127.0.0.1 answered with status 403\nwebb: fax: unknown_destination: there is no such destination\n\"webb destination list\" gives those there are.\n", failed},
 	} {
 		var out, errs bytes.Buffer
-		if status := run(t.Context(), append([]string{"destination"}, c.args...), &out, &errs, []string{"WEBB_SERVER=" + at}); out.String() != c.out || errs.String() != c.errs || status != c.status {
+		if status := run(t.Context(), append([]string{"destination"}, c.args...), &out, &errs, []string{"WEBB_URL=" + at}); out.String() != c.out || errs.String() != c.errs || status != c.status {
 			t.Errorf("destination %v: %d\n%s\n%s", c.args, status, out.String(), errs.String())
 		}
 	}

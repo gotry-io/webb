@@ -252,7 +252,7 @@ What is held is held in memory, and gone when the server stops. A crawl that is 
 
 ## Monitors
 
-A [monitor](monitoring.md) outlives the assistant's session, so it lives on a server. An assistant that asks a server [by its address](#by-address) has the tools for its monitors. `webb mcp` talks to a server as `webb monitor` does, and has them when the user names one, with `--server` or `WEBB_SERVER`:
+A [monitor](monitoring.md) outlives the assistant's session, so it lives on a server. An assistant that asks a server [by its address](#by-address) has the tools for its monitors. `webb mcp` talks to a server as `webb monitor` does, and has them when the user names one, with `--server` or `WEBB_URL`:
 
 | Tool | Does | Options | Marked |
 |---|---|---|---|

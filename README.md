@@ -146,7 +146,7 @@ Whoever knows a topic of ntfy can read along, so take a name that nobody guesses
 | read what changed in a feed reader | [`/v1/changes.atom`](docs/recipes/watching.md#in-a-feed-reader) |
 | try it before it is written | `--dry-run` |
 
-A page that cannot be read is told of as that, never as a change. Monitors can be [kept in a file, in Git](docs/recipes/watching.md#monitors-in-a-file-kept-in-git), your watches in changedetection.io [become such a file](docs/recipes/watching.md#coming-from-changedetectionio), and a program can [follow the changes](docs/recipes/programs.md). For a server on another machine, `WEBB_SERVER` holds its `https` address and `WEBB_TOKEN` its token. [How monitoring works](docs/design/monitoring.md).
+A page that cannot be read is told of as that, never as a change. Monitors can be [kept in a file, in Git](docs/recipes/watching.md#monitors-in-a-file-kept-in-git), your watches in changedetection.io [become such a file](docs/recipes/watching.md#coming-from-changedetectionio), and a program can [follow the changes](docs/recipes/programs.md). For a server on another machine, `WEBB_URL` holds its `https` address and `WEBB_TOKEN` its token. [How monitoring works](docs/design/monitoring.md).
 
 ### Give it to an AI assistant
 

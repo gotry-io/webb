@@ -30,7 +30,7 @@ const patience = 30 * time.Second
 // server adds the option of which server is asked, and returns what makes its client once
 // it is parsed.
 func (c *call) server() func() (*client.Client, error) {
-	at := c.flags.String("server", cmp.Or(c.env("WEBB_SERVER"), client.Default), "ask the webb server at this `address`")
+	at := c.flags.String("server", cmp.Or(c.env("WEBB_URL"), client.Default), "ask the webb server at this `address`")
 	return func() (*client.Client, error) {
 		return client.New(client.Options{Server: *at, Token: c.env("WEBB_TOKEN"), Version: release()})
 	}
@@ -39,7 +39,7 @@ func (c *call) server() func() (*client.Client, error) {
 // advice says what may help after a server's failure.
 func (c *call) advice(err error) string {
 	if _, ok := errors.AsType[*client.Unreachable](err); ok {
-		return `Start one with "webb serve", or name yours with --server or WEBB_SERVER.`
+		return `Start one with "webb serve", or name yours with --server or WEBB_URL.`
 	}
 	switch {
 	case failure.Is(err, client.Unauthorized) && c.env("WEBB_TOKEN") == "":

@@ -19,7 +19,7 @@ func answerAssistant(ctx context.Context, c *call) error {
 	var hosts list
 	c.flags.Var(&hosts, "allow-host", "read the pages of this `host` wherever it is; may be repeated")
 	pages := c.flags.Int("browser-pages", 2, "open at most this `number` of pages at a time in the browser")
-	at := c.flags.String("server", c.env("WEBB_SERVER"), "also give it the monitors of the webb server at this `address`")
+	at := c.flags.String("server", c.env("WEBB_URL"), "also give it the monitors of the webb server at this `address`")
 	if _, err := c.parse(0, 0); err != nil {
 		return err
 	}

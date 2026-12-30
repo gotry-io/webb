@@ -42,7 +42,7 @@ func written(t *testing.T, name, text string) string {
 
 func TestImportFromChangedetection(t *testing.T) {
 	site := apitest.NewSite(t, "$20 a month")
-	environ := []string{"WEBB_SERVER=" + apitest.Server(t, apitest.Token, "WEBB_NOTIFY_NTFY=ntfy://ntfy.example/topic"), "WEBB_TOKEN=" + apitest.Token}
+	environ := []string{"WEBB_URL=" + apitest.Server(t, apitest.Token, "WEBB_NOTIFY_NTFY=ntfy://ntfy.example/topic"), "WEBB_TOKEN=" + apitest.Token}
 	webb := func(args ...string) (string, string, int) {
 		t.Helper()
 		var out, errs bytes.Buffer

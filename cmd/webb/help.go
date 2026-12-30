@@ -187,7 +187,7 @@ func (c *call) meant(name string) string {
 // variables are those of the environment that webb reads. What ends in an underscore begins
 // the names of several.
 var variables = []string{
-	"WEBB_TOKEN", "WEBB_FEED_TOKEN", "WEBB_SERVER", "WEBB_PROXY", "WEBB_BROWSER_PATH", "WEBB_BROWSER_URL",
+	"WEBB_TOKEN", "WEBB_FEED_TOKEN", "WEBB_URL", "WEBB_PROXY", "WEBB_BROWSER_PATH", "WEBB_BROWSER_URL",
 	"WEBB_MODEL_URL", "WEBB_MODEL", "WEBB_MODEL_KEY", "WEBB_MODEL_INPUT", "WEBB_PROXY_", "WEBB_BLOCK_", "WEBB_NOTIFY_",
 }
 

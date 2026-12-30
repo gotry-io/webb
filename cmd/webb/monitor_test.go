@@ -22,7 +22,7 @@ import (
 
 // watching runs a server, a page for it, and commands about its monitors.
 func watching(t *testing.T, text string) (*apitest.Site, func(args ...string) (out, errs string, status int)) {
-	environ := []string{"WEBB_SERVER=" + apitest.Server(t, apitest.Token), "WEBB_TOKEN=" + apitest.Token}
+	environ := []string{"WEBB_URL=" + apitest.Server(t, apitest.Token), "WEBB_TOKEN=" + apitest.Token}
 	return apitest.NewSite(t, text), func(args ...string) (string, string, int) {
 		t.Helper()
 		var o, e bytes.Buffer
@@ -528,7 +528,7 @@ func TestWithoutAServer(t *testing.T) {
 	const at = "http://127.0.0.1:1"
 	for _, args := range [][]string{{"monitor", "list"}, {"monitor", "check", "a", "b"}, {"changes", "--follow"}, {"monitor", "add", "a", "https://example.com/", "--schedule", "daily at 9:00"}} {
 		out, errs, status := webb(t, append(args, "--server", at)...)
-		if out != "" || strings.Count(errs, "no webb server answers at "+at) != 1 || !strings.HasSuffix(errs, "Start one with \"webb serve\", or name yours with --server or WEBB_SERVER.\n") || status != failed {
+		if out != "" || strings.Count(errs, "no webb server answers at "+at) != 1 || !strings.HasSuffix(errs, "Start one with \"webb serve\", or name yours with --server or WEBB_URL.\n") || status != failed {
 			t.Errorf("%v: %q, %q, %d", args, out, errs, status)
 		}
 	}

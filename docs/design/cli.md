@@ -236,7 +236,7 @@ YAML is read by [go.yaml.in/yaml](https://github.com/yaml/go-yaml) (MIT and Apac
 
 ### Which server
 
-`--server` or `WEBB_SERVER` names it, `http://127.0.0.1:9322` unless said otherwise. Its token is read from `WEBB_TOKEN` only.
+`--server` or `WEBB_URL` names it, `http://127.0.0.1:9322` unless said otherwise. Its token is read from `WEBB_TOKEN` only.
 
 - **A token goes to a server on the internet over `https` only,** since it is sent with each request and whoever reads it on its way has the server. That is the rule for [a language model's key](language-models.md#naming-a-model), with the same exceptions: this machine and private networks, by an address such as `10.0.0.5` or a name such as `webb` or `webb.internal`. Else the command ends before it asks, and says what helps: the `https` address, or a tunnel, such as `ssh -L 9322:127.0.0.1:9322 <host>` with `http://127.0.0.1:9322`.
 
@@ -265,7 +265,7 @@ The requests go through `internal/fetch`, as all do, to this server and to no ot
 
 ## For an assistant
 
-`webb mcp` is started by an AI assistant's program and answers it on standard input and output, until the input ends or it is told to stop ([mcp.md](mcp.md)). It reads the public internet only, unless `--allow-host` or `--allow-private` allow more, as the server does. With `--server` or `WEBB_SERVER` it also has the monitors of a server. An assistant that takes an address asks [the server](#the-server) itself.
+`webb mcp` is started by an AI assistant's program and answers it on standard input and output, until the input ends or it is told to stop ([mcp.md](mcp.md)). It reads the public internet only, unless `--allow-host` or `--allow-private` allow more, as the server does. With `--server` or `WEBB_URL` it also has the monitors of a server. An assistant that takes an address asks [the server](#the-server) itself.
 
 ## Exit status
 
@@ -337,7 +337,7 @@ webb scrape https://example.com/pricing --include .plans --ask "The plans, with 
 webb scrape https://example.com/pricing --ask "{\"schema\": $(cat plans.schema.json)}"
 ```
 
-`WEBB_TOKEN`, `WEBB_FEED_TOKEN`, `WEBB_SERVER`, `WEBB_PROXY`, `WEBB_BROWSER_PATH`, `WEBB_BROWSER_URL`, `WEBB_MODEL_URL`, `WEBB_MODEL`, `WEBB_MODEL_KEY` and `WEBB_MODEL_INPUT` can be set in the environment, `WEBB_PROXY_<NAME>` for each [proxy](reading.md#proxies) with a name, `WEBB_BLOCK_<NAME>` for the file of each [list of hosts](reading.md#keeping-hosts-out) to keep out of a page, and a server's [`WEBB_NOTIFY_<NAME>`](notifications.md#destinations). `NO_COLOR` keeps differences without color in a terminal. A variable that is probably one of these, mistyped, is said on standard error, and the command goes on: `webb: the environment has WEBB_TOKN; did you mean WEBB_TOKEN?`.
+`WEBB_TOKEN`, `WEBB_FEED_TOKEN`, `WEBB_URL`, `WEBB_PROXY`, `WEBB_BROWSER_PATH`, `WEBB_BROWSER_URL`, `WEBB_MODEL_URL`, `WEBB_MODEL`, `WEBB_MODEL_KEY` and `WEBB_MODEL_INPUT` can be set in the environment, `WEBB_PROXY_<NAME>` for each [proxy](reading.md#proxies) with a name, `WEBB_BLOCK_<NAME>` for the file of each [list of hosts](reading.md#keeping-hosts-out) to keep out of a page, and a server's [`WEBB_NOTIFY_<NAME>`](notifications.md#destinations). `NO_COLOR` keeps differences without color in a terminal. A variable that is probably one of these, mistyped, is said on standard error, and the command goes on: `webb: the environment has WEBB_TOKN; did you mean WEBB_TOKEN?`.
 
 ### Secrets
 
