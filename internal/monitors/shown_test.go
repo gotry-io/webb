@@ -164,7 +164,9 @@ func TestWhyThereIsNoPicture(t *testing.T) {
 	}
 }
 
-// A slow browser takes its time over a picture, as the clock has it.
+// A slow browser takes its time over a picture, as the clock has it. The page itself it shows
+// at once: while the clock moves on for the picture of one page, the request for another one is
+// taken for a silent one, which has Chromium asked too.
 type slow struct {
 	scrape.Browser
 	mu    sync.Mutex
@@ -173,10 +175,12 @@ type slow struct {
 }
 
 func (l *slow) Show(ctx context.Context, v scrape.View) (*scrape.Rendering, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.asked = append(l.asked, v.URL.Path)
-	l.takes()
+	if v.Image {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.asked = append(l.asked, v.URL.Path)
+		l.takes()
+	}
 	return l.Browser.Show(ctx, v)
 }
 
