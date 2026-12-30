@@ -220,6 +220,42 @@ func TestClosingWhileAPDFIsRead(t *testing.T) {
 	}
 }
 
+func TestCloseEndsThoseWaitingForATurn(t *testing.T) {
+	var r Reader
+	if _, err := r.Read(t.Context(), pdfOf("", "", say("R", 11, 72, 700, "small")), PDF, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	long := pdfOf("", "", strings.Repeat(say("R", 11, 72, 700, "long"), 400_000))
+	ended := make(chan error, pdfsAtOnce+2)
+	for range pdfsAtOnce + 2 {
+		go func() {
+			_, err := r.Read(t.Context(), long, PDF, Options{})
+			ended <- err
+		}()
+	}
+	for len(r.pdf.turns) < pdfsAtOnce {
+		time.Sleep(time.Millisecond)
+	}
+	r.Close()
+	limit := time.After(5 * time.Second)
+	for i := range pdfsAtOnce + 2 {
+		select {
+		case err := <-ended:
+			if err == nil {
+				t.Error("a document was read after Close")
+			}
+		case <-limit:
+			t.Fatalf("%d of %d documents were still being read after Close", pdfsAtOnce+2-i, pdfsAtOnce+2)
+		}
+	}
+	if len(r.pdf.turns) != 0 {
+		t.Error("whoever asks for a turn now waits for one that does not come")
+	}
+	if _, err := r.Read(t.Context(), long, PDF, Options{}); err == nil {
+		t.Error("PDFium was loaded again after Close")
+	}
+}
+
 func TestPDFsAtOnce(t *testing.T) {
 	var wait sync.WaitGroup
 	for i := range 3 * pdfsAtOnce {

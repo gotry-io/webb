@@ -67,11 +67,15 @@ type engine struct {
 	stop  context.CancelFunc
 	turns chan struct{} // holds one for each document that is being read
 	next  *room         // for the instance being made
+	ended bool          // by close, for good
 }
 
 func (e *engine) load() (pdfium.Pool, chan struct{}, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.ended {
+		return nil, nil, errors.New("PDFium has been closed")
+	}
 	if e.pool != nil {
 		return e.pool, e.turns, nil
 	}
@@ -109,11 +113,11 @@ func (e *engine) instance(ctx context.Context, pool pdfium.Pool, memory *room) (
 }
 
 // close ends the documents that are being read, and then PDFium: its memory is in use
-// until they have ended.
+// until they have ended. Whoever gets a turn after that is told that it is closed.
 func (e *engine) close() {
 	e.mu.Lock()
 	pool, stop, turns := e.pool, e.stop, e.turns
-	e.pool = nil
+	e.pool, e.ended = nil, true
 	e.mu.Unlock()
 	if pool == nil {
 		return
@@ -123,6 +127,9 @@ func (e *engine) close() {
 		turns <- struct{}{}
 	}
 	pool.Close()
+	for range pdfsAtOnce {
+		<-turns
+	}
 }
 
 // read turns a PDF into a page.
