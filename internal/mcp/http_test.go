@@ -350,21 +350,24 @@ func (r *slip) Read(ctx context.Context, at string, o scrape.Options) (*scrape.P
 	return r.Reader.Read(ctx, at, o)
 }
 
-func TestAPlaceIsGivenBackAfterAMistake(t *testing.T) {
-	s := server(here(), nil)
-	s.atOnce, s.Crawler.Reader = 1, &slip{Reader: s.Crawler.Reader}
-	h := httptest.NewUnstartedServer(s.Handler())
-	h.Config.ErrorLog = log.New(io.Discard, "", 0)
-	h.Start()
-	defer s.Close()
-	defer h.Close()
-	w, c := newWebsite(t), caller{t, h.URL}
-	text, headers := current("tools/call", `"name":"scrape","arguments":{"url":"`+w.URL+`/a"}`)
-	if _, body, err := c.post(t.Context(), text, append(headers, "Mcp-Name", "scrape")...); err == nil {
-		t.Fatalf("the mistake was not made: %s", body)
-	}
-	if text, wrong := c.call("scrape", object{"url": w.URL + "/a"}); wrong {
-		t.Errorf("a call after it: %s", text)
+// A mistake ends the call that meets it, and neither webb nor another call.
+func TestAMistakeEndsWithItsCall(t *testing.T) {
+	w := newWebsite(t)
+	for _, tool := range []string{"scrape", "crawl"} {
+		for way, ask := range map[string]func(*Server) func(string, object) (string, bool){
+			"over HTTP":           func(s *Server) func(string, object) (string, bool) { return byAddress(t, s).call },
+			"over standard input": func(s *Server) func(string, object) (string, bool) { return serve(t, s).call },
+		} {
+			s := server(here(), nil)
+			s.atOnce, s.Crawler.Reader, s.Crawls.Reader = 1, &slip{Reader: s.Crawler.Reader}, &slip{Reader: s.Crawls.Reader}
+			call := ask(s)
+			if text, _ := call(tool, object{"url": w.URL + "/a"}); !strings.Contains(text, "internal: webb failed") || !strings.Contains(text, "a mistake") {
+				t.Errorf("%s %s: %s", tool, way, text)
+			}
+			if text, wrong := call(tool, object{"url": w.URL + "/a"}); wrong || !strings.Contains(text, "title: Page A") {
+				t.Errorf("%s %s after it: %s", tool, way, text)
+			}
+		}
 	}
 }
 

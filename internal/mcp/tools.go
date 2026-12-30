@@ -406,7 +406,10 @@ func crawlSite(ctx context.Context, c *call) ([]block, error) {
 		r.open.Store(true)
 		c.busy.Go(func() {
 			defer stop()
-			p.err = c.Crawls.Crawl(crawling, start, o, nil, p)
+			p.err = func() (err error) {
+				defer broken(&err)
+				return c.Crawls.Crawl(crawling, start, o, nil, p)
+			}()
 			r.open.Store(false)
 			close(p.steps)
 		})

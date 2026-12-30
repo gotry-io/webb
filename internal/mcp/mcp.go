@@ -255,10 +255,23 @@ func refused(why string) map[string]any {
 	return map[string]any{"isError": true, "content": []block{{Type: "text", Text: why}}}
 }
 
+// made is what the tool gives. A mistake in webb ends with the call that meets it.
+func (c *call) made(ctx context.Context) (content []block, err error) {
+	defer broken(&err)
+	return c.tool.run(ctx, c)
+}
+
+// broken is deferred where a mistake is to be a failure.
+func broken(err *error) {
+	if p := recover(); p != nil {
+		*err = failure.New(failure.Internal, "webb failed on this call: %s", failure.Said(fmt.Sprint(p)))
+	}
+}
+
 // run runs a tool and returns its result. tell is told how far it is.
 func (s *Server) run(ctx context.Context, t tool, p params, tell func(string)) map[string]any {
 	c := &call{Server: s, tool: t, arguments: p.Arguments, tell: tell}
-	content, err := t.run(ctx, c)
+	content, err := c.made(ctx)
 	switch {
 	case err == nil:
 		return s.complete(map[string]any{"content": content})
