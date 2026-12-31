@@ -1,6 +1,7 @@
 package compare
 
 import (
+	"encoding/json/jsontext"
 	"fmt"
 	"math/rand/v2"
 	"strings"
@@ -86,4 +87,82 @@ func TestPricesAmongNoise(t *testing.T) {
 			t.Errorf("variants: %s; %d of %d prices were told at once, with %d other messages; want nine of ten, and at most %d", c.variants, atOnce, changes, others, c.others)
 		}
 	}
+}
+
+// What the server sent stands in for a page of which Chromium showed much less. What the page's
+// scripts add is not in it, which is no sign that this is gone.
+func TestWhatABareReadingLacks(t *testing.T) {
+	const menu, text = "Guides\nPrices\nHelp\n", "# Plans\nThe small plan costs $20\nAsk us\n"
+	bare := func(markdown string) Content { return Content{Markdown: markdown, Bare: true} }
+	const gone = "- Guides\n- Prices\n- Help"
+
+	w := watching(t, page(menu+text))
+	w.tells(w.check(time.Hour, bare(text)), "")
+	if w.read != 2 {
+		t.Errorf("read %d times, want no second time for what a bare reading lacks", w.read)
+	}
+	w.tells(w.check(time.Hour, page(text), bare(text)), "")
+	w.tells(w.check(time.Hour, page(menu+text)), "")
+	w.tells(w.check(time.Hour, bare(strings.Replace(text, "$20", "$25", 1))), "Plans\n- The small plan costs $20\n+ The small plan costs $25\n  Ask us")
+	w.tells(w.check(time.Hour, page(menu+strings.Replace(text, "$20", "$25", 1))), "")
+	w.tells(w.check(time.Hour, page(strings.Replace(text, "$20", "$25", 1))), gone)
+
+	w = watching(t, page(menu+text))
+	r := w.check(time.Hour, bare(text))
+	if got := r.asideFor(Waiting); got != gone {
+		t.Errorf("set aside as waiting: %q", got)
+	}
+	w.tells(w.check(12*time.Hour, bare(text)), "")
+	w.tells(w.check(12*time.Hour, bare(text)), gone)
+	w.tells(w.check(time.Hour, bare(strings.Replace(text, "Ask us\n", "", 1))), "Plans\n  The small plan costs $20\n- Ask us")
+
+	w = watching(t, bare(menu+text))
+	w.tells(w.check(time.Hour, bare(text)), gone)
+
+	// Beside what is another one, and where a word stands until the scripts have run.
+	w = watching(t, page("Ask us\nIt costs $20\n"+menu+"The end\n"))
+	w.tells(w.check(time.Hour, bare("Ask us\nIt costs $25\nThe end\n")), "  Ask us\n- It costs $20\n+ It costs $25\n  Guides\n  Prices")
+	w.tells(w.check(time.Hour, bare("Ask us\nIt costs $25\nLoading\nThe end\n")), "  Prices\n  Help\n+ Loading\n  The end")
+
+	w = watching(t, page(menu+text))
+	w.held.Awaited.Page = true
+	w.tells(w.check(time.Hour, bare(text)), "")
+	w.tells(w.check(time.Hour, page(text)), gone)
+}
+
+func TestValuesThatABareReadingLacks(t *testing.T) {
+	with := func(price string, isBare bool) Content {
+		return Content{Fields: Values{"price": jsontext.Value(price)}, Bare: isBare}
+	}
+	w := watching(t, with(`"$20"`, false))
+	w.held.Awaited.Fields = []string{"price"}
+	w.tells(w.check(time.Hour, with("null", true)), "")
+	w.tells(w.check(24*time.Hour, with("null", true)), "price: $20 → nothing")
+	w.tells(w.check(time.Hour, with(`"$25"`, false)), "price: nothing → $25")
+	w.tells(w.check(time.Hour, with("null", false)), "price: $25 → nothing")
+}
+
+// everyone waits for each entry that is gone.
+type everyone struct{}
+
+func (everyone) Look(held *Entry, _ time.Time, _ Entry, _ time.Time) Look {
+	return Look{Known: held != nil}
+}
+func (everyone) Misses(Entry, time.Time) bool { return true }
+
+func TestEntriesThatABareReadingLacks(t *testing.T) {
+	with := func(isBare bool, names ...string) Content {
+		c := Content{Bare: isBare, Entries: []Entry{}}
+		for _, name := range names {
+			c.Entries = append(c.Entries, Entry{Key: name, Fields: Values{"name": jsontext.Value(`"` + name + `"`)}})
+		}
+		return c
+	}
+	w := watching(t, with(false, "a", "b"))
+	w.held.Awaited.Entries = everyone{}
+	w.tells(w.check(time.Hour, with(true, "a")), "")
+	w.tells(w.check(time.Hour, with(false, "a", "b")), "")
+	w.tells(w.check(time.Hour, with(true, "a")), "")
+	w.tells(w.check(24*time.Hour, with(true, "a")), "- b")
+	w.tells(w.check(time.Hour, with(true)), "- a")
 }

@@ -817,7 +817,7 @@ func TestHostsThatAPageIsKeptFrom(t *testing.T) {
 		t.Errorf("%+v, %v", page, err)
 	}
 	b.page = "<p>Little.</p>"
-	if page, err = read(t, b, s.URL+"/part", func(o *Options) { o.Block = []string{"ads.example"} }); err != nil || !strings.Contains(page.Text(), "What a plan costs.") || len(page.Blocked) != 1 {
+	if page, err = read(t, b, s.URL+"/part", func(o *Options) { o.Block = []string{"ads.example"} }); err != nil || !strings.Contains(page.Text(), "What a plan costs.") || len(page.Blocked) != 1 || !page.Bare {
 		t.Errorf("where the plain reading holds more: %+v, %v", page, err)
 	}
 	for _, at := range []string{"/part", "/page"} {

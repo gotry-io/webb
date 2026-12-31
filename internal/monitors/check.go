@@ -328,7 +328,7 @@ func (c *check) took(r site.Result) error {
 	if result.Verdict != compare.Unsure {
 		return c.holds(p, r, result)
 	}
-	if p.Doubt, err = written(now); err != nil {
+	if p.Doubt, err = written(doubt{now, now.Bare}); err != nil {
 		return err
 	}
 	if p.Doubted, err = hang(p, now.Screenshot); err != nil {

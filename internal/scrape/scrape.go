@@ -119,6 +119,9 @@ type Page struct {
 	Sent string
 	// Unseen is whether that was known by Options.Sent, and Chromium not asked.
 	Unseen bool
+	// Bare is whether it is what the server sent, though Chromium was asked, which showed much
+	// less. What the page's scripts add may be missing.
+	Bare bool
 }
 
 // A View is a page asked of Chromium.
@@ -450,7 +453,7 @@ func (r *Reader) fuller(ctx context.Context, shows *showing, page *Page, plain h
 		shown.Sent = page.sent(plain)
 	}
 	if useful && plain.over(seen) {
-		page.Blocked = shown.Blocked
+		page.Blocked, page.Bare = shown.Blocked, true
 		return page, nil
 	}
 	return shown, nil

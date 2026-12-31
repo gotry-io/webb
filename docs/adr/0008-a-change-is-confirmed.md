@@ -11,6 +11,7 @@ Pages differ from one read to the next without having changed: a server under te
 
 - When a monitor finds a page different from what it holds, it reads the page once more. The change is what two of the three say: the two reads, and what is held. Where each read says something else, what is held stays.
 - What comes and goes waits, and is told once it has stayed for a day. That is what the page has twice stopped saying within 7 days, and a place in which two reads each had something of their own. That one read has it and the other says what is held is no sign yet: a site whose servers take over a change one by one looks the same. What a [condition](../design/monitoring.md#conditions) is about does not wait: its user has said that it matters.
+- What the page's scripts add is known by Chromium alone. Where a plain answer stands in for a page of which Chromium showed much less, what it lacks waits for a day in the same way, and does so for a condition too: the page may never have stopped saying it.
 - A line in which only whole numbers grow is told once a day after the third time within 7 days. Both reads agree on such a number, and it tells its reader the same each time.
 - Of an [entry of a list](../design/monitoring.md#entries-of-a-list) both reads have to say that what somebody waits for is so. The values may differ: a count that moves by the minute would never be told otherwise, and it is above 100 in both.
 - What only moved, and a clock that names the same moment, is no change ([monitoring.md](../design/monitoring.md#what-does-not-count)).

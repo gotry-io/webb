@@ -61,6 +61,8 @@ A page is compared with what it said when it was last told of, or read for the f
 
 A page is read the same way on every check. One with scripts or [frames of its own](reading.md#frames) is read [both ways](reading.md#two-ways-to-read), or what the scripts add would seem to go and to come back, and Chromium is left out only where [it would show the same](#without-chromium). When Chromium fails, the plain answer can still show that the page says the same. If it differs, the page is `failed`, unless Chromium had last shown just what the server sent: then the plain answer is the page, and what differs is told once it is [confirmed](../adr/0008-a-change-is-confirmed.md). Some sites answer every plain request and turn Chromium away for minutes or hours, and those are often pages whose scripts add nothing. For pages known to be whole without their scripts, `"browser": "never"` is faster.
 
+Where Chromium shows much less than the server sent, as it does of a page whose scripts were kept from their data, the plain answer is [the fuller one](reading.md#the-fuller-answer) and is what is compared. What the scripts add may be missing in it, so that it lacks a line, a value or an entry is no sign that this is gone. It waits, and is told once it has been missing for a day. What another text has taken the place of is told as ever. A page that was read like that when it was last told of is compared as it is.
+
 A page whose [main content](reading.md#main-content) was once taken to be all of it but its frame is read like that from then on, also when its `main` would count now. One that stands near the bound would seem to lose its menus and to get them back, and all of the page holds its `main`, so nothing is missed. The other way is a change: what holds most of the page has moved out of its `main`.
 
 ### Without Chromium
@@ -174,7 +176,7 @@ A message about nothing teaches its reader to ignore the next one, and a change 
 | `reason` | What differs |
 |---|---|
 | `unstable` | The two reads disagree about it: a number that never stands still, a test with variants, a block that did not load, a random choice. The page is taken to say what two of three say, the two reads and what is held |
-| `waiting` | What is new here comes and goes: within 7 days the page has twice stopped saying it, or two reads each had something of their own in this place. It is told once it has stayed for a day, and `since` says from when. What a [condition](#conditions) is about does not wait |
+| `waiting` | What is new here comes and goes: within 7 days the page has twice stopped saying it, or two reads each had something of their own in this place. It is told once it has stayed for a day, and `since` says from when. What a [condition](#conditions) is about does not wait. What is missing where [the plain answer stands in](#what-is-compared) for what Chromium shows always does |
 | `counter` | Only whole numbers grew in the line, such as the stars of a repository, and it was told of that three times within the last 7 days. From then on it is told once a day |
 | `address` | Only the address of a link or of a picture is another one, its words the same: the commit a file is linked at, or the time of the last build in the path of each picture. Told as a `counter` is |
 | `order` | A line stands elsewhere and says the same there: below the same headings, in the same table or list |

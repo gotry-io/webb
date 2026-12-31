@@ -31,6 +31,9 @@ type Content struct {
 	Screenshot *Screenshot `json:"screenshot,omitzero"`
 	// Proxy is the one of several that it was read through.
 	Proxy string `json:"proxy,omitzero"`
+	// Bare is whether this is a reading of what the server sent, of a page of which Chromium
+	// showed much less. What the page's scripts add may be missing in it.
+	Bare bool `json:"-"`
 }
 
 // Values are values by name, each as JSON.
@@ -44,8 +47,11 @@ type Held struct {
 	// Source is what the last reading said when the page was last told of, where that is not
 	// what is held: of two that differ, what is held is what they say together. The response
 	// that a monitor keeps is that reading's.
-	Source  *Content `json:"source,omitzero"`
-	Awaited Awaited  `json:"-"` // to be said before each comparison
+	Source *Content `json:"source,omitzero"`
+	// Served is whether a bare reading had all that is held, so that what the next one lacks
+	// is gone.
+	Served  bool    `json:"served,omitzero"`
+	Awaited Awaited `json:"-"` // to be said before each comparison
 }
 
 // Awaited is what somebody said to wait for. When it comes and goes, that is no noise, and
@@ -59,7 +65,7 @@ type Awaited struct {
 // Hold is what a monitor holds after its first reading of a page, or the first one with
 // other options.
 func Hold(c Content) Held {
-	h := Held{Content: c}
+	h := Held{Content: c, Served: c.Bare}
 	h.Memory.list(c.Entries, c.At)
 	return h
 }
@@ -141,6 +147,8 @@ type comparison struct {
 	first      Content
 	second     *Content
 	changed    bool
+	bare       bool     // what a reading lacks may be there all the same
+	lacks      bool     // something waits for that reason
 	markdown   string   // to hold if the page changed
 	clocks     []string // the fields in which only a clock differs
 	difference Difference
@@ -156,6 +164,7 @@ func newComparison(held Held, first Content, second *Content) *comparison {
 		now = second.At
 	}
 	c := &comparison{mind: held.Memory.at(now), held: held, first: first, second: second, markdown: first.Markdown, aside: map[Reason]*Aside{}}
+	c.bare = !held.Served && (first.Bare || second != nil && second.Bare)
 	c.lines()
 	if first.Fields != nil {
 		c.fields()
@@ -185,6 +194,10 @@ func (c *comparison) result() Result {
 		if c.second != nil {
 			r.Held.from(*c.second)
 		}
+		r.Held.Served = false
+	}
+	if c.first.Bare && (c.second == nil || c.second.Bare) && !c.lacks {
+		r.Held.Served = true
 	}
 	return r
 }
@@ -201,7 +214,11 @@ func (c *comparison) lines() {
 	if c.second != nil {
 		second = names.lines(c.second.Markdown)
 	}
-	if ownStamps(names, held, now, second); c.second != nil {
+	ownStamps(names, held, now, second)
+	if c.bare {
+		now, second = c.filled(held, now, second)
+	}
+	if c.second != nil {
 		if !slices.Equal(keys(now), keys(second)) {
 			first, said = now, agree(held, now, second)
 			now = said.lines
@@ -312,11 +329,12 @@ func (c *comparison) fields() {
 		if old == now {
 			continue
 		}
-		if c.knows(idOf(old)) && c.knows(idOf(now)) {
+		lacks := c.bare && now == "null"
+		if lacks || c.knows(idOf(old)) && c.knows(idOf(now)) {
 			id := digest(idOf(now), "came")
 			since := c.since(id)
-			if !c.stood(since) && !slices.Contains(c.held.Awaited.Fields, name) {
-				c.Waiting[id] = since
+			if !c.stood(since) && (lacks || !slices.Contains(c.held.Awaited.Fields, name)) {
+				c.Waiting[id], c.lacks = since, c.lacks || lacks
 				c.setAside(Waiting, fieldLine(Removed, name, old), fieldLine(Added, name, now)).since(since)
 				continue
 			}

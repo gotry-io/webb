@@ -266,6 +266,7 @@ type screen struct {
 	mu     sync.Mutex
 	adds   string
 	broken bool
+	less   int // how many more times it shows next to nothing of the page
 	shown  int
 }
 
@@ -285,6 +286,10 @@ func (s *screen) Show(ctx context.Context, v scrape.View) (*scrape.Rendering, er
 	sent, err := s.client.Get(ctx, fetch.Request{URL: v.URL})
 	if err != nil {
 		return nil, err
+	}
+	if s.less > 0 {
+		s.less--
+		sent.Body = []byte("<main>Loading</main>")
 	}
 	sent.Body = bytes.ReplaceAll(sent.Body, []byte("</main>"), []byte("<p>"+s.adds+"</p></main>"))
 	return &scrape.Rendering{Response: *sent}, nil
@@ -325,6 +330,54 @@ func TestPagesAreReadTheSameWayEachTime(t *testing.T) {
 	s.broken = true
 	b.comes("m")
 	b.want("the scripts add nothing", b.stands("m"), all("same"))
+}
+
+// What the server sent stands in for a page of which Chromium shows next to nothing. That it
+// lacks what the scripts add is no news, until it has lacked it for a day.
+func TestAPageOfWhichChromiumShowsLess(t *testing.T) {
+	page := "<p>" + strings.Repeat("What a plan costs. ", 60) + "</p><p>$%d</p><script src=/s.js></script>"
+	b := newBench(t, map[string]string{"/a": fmt.Sprintf(page, 20)})
+	s := &screen{client: b.crawler.Client, adds: "Guides"}
+	b.crawler.Reader = scrape.NewReader(s.client, s)
+	b.put("m", `{"urls": ["@/a"], "schedule": "every 1h"}`)
+	b.comes("m")
+
+	const always = 1000
+	s.less = always
+	b.want("Chromium shows less", b.comes("m"), "")
+	b.want("the page can be read", b.stands("m"), "/a same")
+	b.show(map[string]string{"/a": fmt.Sprintf(page, 25)})
+	b.want("something else changed", b.comes("m"), "changed /a")
+	c, err := b.store.Change(t.Context(), b.seen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(c.Difference); !strings.Contains(got, `"added":1,"removed":1`) || !strings.Contains(string(c.After), "Guides") || strings.Contains(string(c.After), "bare") {
+		t.Errorf("%s, and the page says %s, want the price alone", got, c.After)
+	}
+	s.less = 0
+	b.want("Chromium shows it all again", b.comes("m"), "")
+
+	s.less, s.adds = 1, ""
+	b.show(map[string]string{"/a": fmt.Sprintf(page, 30)})
+	b.want("it does so for the second read, which lacks the same", b.comes("m"), "changed /a")
+	if c, err = b.store.Change(t.Context(), b.seen); err != nil || !strings.Contains(string(c.After), "Guides") {
+		t.Errorf("%v, and the page says %s, want what one of the reads could not know of", err, c.After)
+	}
+	s.adds = "Guides"
+	b.want("the scripts add it again", b.comes("m"), "")
+
+	s.less = always
+	b.want("and less", b.comes("m"), "")
+	told := 0
+	for ; b.comes("m") == ""; told++ {
+		if told == 30 {
+			t.Fatal("it is never told")
+		}
+	}
+	if told < 21 || told > 24 {
+		t.Errorf("told after %d hours, want a day", told+1)
+	}
 }
 
 // The page of a site that turns Chromium away is known without it once both showed the same.

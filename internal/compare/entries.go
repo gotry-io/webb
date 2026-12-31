@@ -149,6 +149,11 @@ func (c *comparison) listed() {
 			case again[e.Key] != nil:
 				c.setAside(Unstable, Line{Op: Added, Text: e.name()})
 				c.listing = append(c.listing, e)
+			case c.bare && !c.stood(c.since(digest(e.ID(), "gone"))):
+				id := digest(e.ID(), "gone")
+				c.Waiting[id], c.lacks = c.since(id), true
+				c.setAside(Waiting, Line{Op: Removed, Text: e.name()}).since(c.Waiting[id])
+				c.listing = append(c.listing, e)
 			default:
 				told(&gone, e, Gone)
 			}
