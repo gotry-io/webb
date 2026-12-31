@@ -893,3 +893,65 @@ func TestEntriesForgetOnlyWhatIsNotListed(t *testing.T) {
 		}
 	}
 }
+
+// What a response gives in another way than before is done to what is held, which has more of
+// the page than that response where the two readings of a change differed.
+func TestWhatIsHeldBesideItsResponseIsRemade(t *testing.T) {
+	for _, c := range []struct{ name, before, held, after, want string }{
+		{"nothing is made otherwise", "a b c", "m n a b c", "a b c", "m n a b c"},
+		{"what is held is what it gives", "a b c", "a b c", "a B d", "a B d"},
+		{"another line", "a b c", "m n a b c", "a b C", "m n a b C"},
+		{"the line beside", "a b c", "m n a b c", "A b c", "m n A b c"},
+		{"it is left out", "a b c", "m n a b c", "b c", "m n b c"},
+		{"a line that is not held", "a b c", "a c", "a b C", "a C"},
+		{"it is not held and left out", "a b c", "a c", "a c", "a c"},
+		{"between others", "a b c", "a m b c", "A B c", "A B m c"},
+		{"more at the same place", "a b", "a m n b", "a n o b", "a m n o b"},
+		{"both have another one", "a 5 c", "a 3 c", "a V c", "a V c"},
+		{"and one of them two", "a 5 b c", "a 3 c", "a V b c", "a V b c"},
+		{"at the end", "a b", "a b m", "a b o", "a b m o"},
+		{"no text is made", "a b", "a m b", "", ""},
+		{"nothing was there", "", "m", "a", "m a"},
+	} {
+		lines := func(s string) string { return strings.ReplaceAll(s, " ", "\n") }
+		if got := remadeText(lines(c.before), lines(c.held), lines(c.after)); got != lines(c.want) {
+			t.Errorf("%s: %q, want %q", c.name, got, lines(c.want))
+		}
+	}
+
+	at := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
+	values := func(price, stock string) Values {
+		return Values{"price": jsontext.Value(price), "stock": jsontext.Value(stock)}
+	}
+	list := func(names ...string) (out []Entry) {
+		for _, name := range names {
+			out = append(out, Entry{Key: name, Fields: Values{"name": jsontext.Value(`"` + name + `"`)}})
+		}
+		return out
+	}
+	before := Content{At: at.Add(time.Minute), Fields: values("25", "3"), Entries: list("a", "b")}
+	held := Held{Content: Content{At: at, Fields: values("25", "4"), Entries: list("a", "b", "c")}}
+	if held.from(before); held.Source == nil {
+		t.Fatal("it is not known that the response says something else")
+	}
+	after := before
+	if got := held.Remade(after); !sameValues(got.Fields, held.Fields) || !sameList(got.Entries, held.Entries) || !got.At.Equal(at) || got.Source == nil {
+		t.Errorf("made in the same way: %+v, want what is held", got)
+	}
+	after.Fields, after.Entries = values(`"$25"`, "3"), list("A", "B")
+	got := held.Remade(after)
+	if !sameValues(got.Fields, values(`"$25"`, "4")) || !sameList(got.Entries, after.Entries) {
+		t.Errorf("made in another way: %+v", got)
+	}
+	if got := held.Remade(Content{Markdown: "a"}); got.Fields != nil || got.Entries != nil || got.Markdown != "a" {
+		t.Errorf("only the text is asked for now: %+v", got)
+	}
+	before.Fields, before.Entries = nil, []Entry{}
+	held.from(before)
+	if got := held.Remade(Content{}); got.Fields != nil || got.Entries != nil {
+		t.Errorf("nothing is asked for now: %+v", got)
+	}
+	if held.from(held.Content); held.Source != nil {
+		t.Errorf("the response is said to say something else: %+v", held.Source)
+	}
+}

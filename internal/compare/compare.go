@@ -40,8 +40,12 @@ type Values = map[string]jsontext.Value
 // which is what a reader is shown, and what comparing has learned about the page.
 type Held struct {
 	Content
-	Memory  Memory  `json:"memory,omitzero"`
-	Awaited Awaited `json:"-"` // to be said before each comparison
+	Memory Memory `json:"memory,omitzero"`
+	// Source is what the last reading said when the page was last told of, where that is not
+	// what is held: of two that differ, what is held is what they say together. The response
+	// that a monitor keeps is that reading's.
+	Source  *Content `json:"source,omitzero"`
+	Awaited Awaited  `json:"-"` // to be said before each comparison
 }
 
 // Awaited is what somebody said to wait for. When it comes and goes, that is no noise, and
@@ -67,15 +71,6 @@ func (r *Result) By(proxy, before string) {
 	if r.Difference != nil && proxy != before && proxy != "" && before != "" {
 		r.Difference.Proxy = &Proxies{before, proxy}
 	}
-}
-
-// Remade is what is held when something else is made of the response it came from. What was
-// learned about the page stays, and so does what it looked like, which no response shows.
-func (h Held) Remade(c Content) Held {
-	c.Screenshot, c.Proxy = h.Screenshot, h.Proxy
-	h.Content = c
-	h.Memory.list(c.Entries, c.At)
-	return h
 }
 
 // A Verdict is what a reading, or two, say about a page.
@@ -185,6 +180,10 @@ func (c *comparison) result() Result {
 		r.Held.At, r.Held.Markdown, r.Held.Entries = c.first.At, c.markdown, c.listing
 		for _, name := range c.clocks {
 			r.Held.Fields[name] = c.first.Fields[name]
+		}
+		r.Held.Source = nil
+		if c.second != nil {
+			r.Held.from(*c.second)
 		}
 	}
 	return r

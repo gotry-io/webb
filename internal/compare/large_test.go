@@ -56,6 +56,7 @@ func TestLargePages(t *testing.T) {
 		checked := Check(held, read(texts[1]))
 		middle := time.Now()
 		confirmed := Confirm(held, read(texts[1]), read(texts[2]))
+		confirmed.Held.Remade(read(texts[0]))
 		end := time.Now()
 		shown, err := json.Marshal(confirmed.Difference)
 		if err != nil {

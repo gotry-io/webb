@@ -1019,25 +1019,62 @@ func TestWhatIsHeldIsMadeAgain(t *testing.T) {
 	put("")
 	b.comes("m")
 	b.seen, _ = b.store.Newest(t.Context())
-	written := func(why, want string, change func(*store.Watched)) {
-		t.Helper()
-		pages, _, err := b.store.Watched(t.Context(), "m", 0, 1)
-		if err != nil {
-			t.Fatal(err)
-		}
-		p, err := b.store.WatchedPage(t.Context(), "m", pages[0].Key)
-		if err != nil {
-			t.Fatal(err)
-		}
-		p.Made, p.Held = "by a webb before this one", bytes.ReplaceAll(p.Held, []byte("# Plans"), []byte("**Plans**"))
-		change(p)
-		if err := b.store.Watch(t.Context(), "m", p); err != nil {
-			t.Fatal(err)
-		}
-		b.want(why, b.comes("m"), want)
+	b.updated("m", func(p *store.Watched) { p.Held = bytes.ReplaceAll(p.Held, []byte("# Plans"), []byte("**Plans**")) })
+	b.want("webb was updated", b.comes("m"), "")
+	b.updated("m", func(p *store.Watched) { p.Known = 0 })
+	b.want("the response is not there", b.comes("m"), "initial /a")
+}
+
+// updated has what is held of a monitor's one page be from a webb before this one.
+func (b *bench) updated(name string, change func(*store.Watched)) {
+	b.t.Helper()
+	pages, _, err := b.store.Watched(b.t.Context(), name, 0, 1)
+	if err != nil {
+		b.t.Fatal(err)
 	}
-	written("webb was updated", "", func(*store.Watched) {})
-	written("the response is not there", "initial /a", func(p *store.Watched) { p.Known = 0 })
+	p, err := b.store.WatchedPage(b.t.Context(), name, pages[0].Key)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	p.Made = "by a webb before this one"
+	change(p)
+	if err := b.store.Watch(b.t.Context(), name, p); err != nil {
+		b.t.Fatal(err)
+	}
+}
+
+// Of two readings that differ, what is held is what they say together, and the response that
+// is kept is the second's: what webb makes otherwise of that one is all that an update changes.
+func TestAnUpdateAfterReadingsThatDiffer(t *testing.T) {
+	const menu, price = "<p>Guides</p><p>Prices</p><p>Help</p>", `<h1>Plans</h1><p class="price">$%d</p>`
+	whole := func(dollars int) string { return menu + fmt.Sprintf(price, dollars) }
+	b := newBench(t, map[string]string{"/a": whole(20)})
+	put := func(options string) {
+		b.put("m", `{"urls": ["@/a"], "schedule": "every 1h", "page": {`+options+`}}`)
+	}
+	put("")
+	b.comes("m")
+	b.show(map[string]string{"/a": whole(25) + "|" + fmt.Sprintf(price, 25)})
+	b.want("the price", b.comes("m"), "changed /a")
+
+	b.show(map[string]string{"/a": whole(25)})
+	b.updated("m", func(*store.Watched) {})
+	b.want("webb was updated", b.comes("m"), "")
+	put(`"exclude": ["h1"]`)
+	b.want("other options", b.comes("m"), "")
+	put("")
+	b.want("and back", b.comes("m"), "")
+
+	b.updated("m", func(*store.Watched) {})
+	b.show(map[string]string{"/a": whole(30)})
+	b.want("what changed meanwhile is told", b.comes("m"), "changed /a")
+	c, err := b.store.Change(t.Context(), b.seen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(c.Difference); !strings.Contains(got, "$25") || !strings.Contains(got, "$30") || !strings.Contains(got, `"added":1,"removed":1`) {
+		t.Errorf("%s, want the price alone", got)
+	}
 }
 
 // To another request a site may answer something else: that is no change, and it is what the
