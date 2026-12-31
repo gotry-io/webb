@@ -226,7 +226,8 @@ func (c *comparison) lines() {
 	}
 	passed := c.first.At.Sub(c.held.At)
 	hunks, clocks := differences(held, now, passed)
-	for _, at := range clocks {
+	hunks, aged := ages(held, now, hunks, passed)
+	for _, at := range append(clocks, aged...) {
 		c.setAside(Clock, Line{Op: Kept, Text: now[at[1]].text})
 	}
 	if len(hunks) == 0 && first == nil {

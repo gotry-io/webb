@@ -416,6 +416,66 @@ func sameMoments(held, now line, passed time.Duration) bool {
 	return slices.EqualFunc(held.moments, now.moments, func(a, b moment) bool { return a.same(b, passed) }) || held.text == now.text
 }
 
+// fewestAges is how many things have to be older by the days that have passed. A single "7 days"
+// that is "14 days" a week later may be how long something takes.
+const fewestAges = 3
+
+// ages takes out of the stretches that differ the lines that say how old the things of a list
+// are, in days and with no word that says so, as in "13d", where they grew by as many days as
+// have passed. It gives their places in both texts.
+func ages(held, now []line, hunks []hunk, passed time.Duration) (rest []hunk, aged [][2]int) {
+	for _, h := range hunks {
+		was, is := inDays(held[h.a0:h.a1]), inDays(now[h.b0:h.b1])
+		if len(was) != len(is) {
+			continue
+		}
+		for n, age := range was {
+			grown := is[n].days - age.days
+			if grown > 0 && (grown-passed).Abs() < day {
+				aged = append(aged, [2]int{h.a0 + age.at, h.b0 + is[n].at})
+			}
+		}
+	}
+	if len(aged) < fewestAges {
+		return hunks, nil
+	}
+	add := func(h hunk) {
+		if h.a0 < h.a1 || h.b0 < h.b1 {
+			rest = append(rest, h)
+		}
+	}
+	next := aged
+	for _, h := range hunks {
+		for ; len(next) > 0 && next[0][0] < h.a1; next = next[1:] {
+			i, k := next[0][0], next[0][1]
+			add(hunk{h.a0, i, h.b0, k})
+			h.a0, h.b0 = i+1, k+1
+		}
+		add(h)
+	}
+	return rest, aged
+}
+
+// An age is a line that is a number of days and nothing else.
+type age struct {
+	at   int
+	days time.Duration
+}
+
+func inDays(lines []line) (out []age) {
+	for i, l := range lines {
+		from := strings.IndexFunc(l.said, unicode.IsDigit)
+		if from < 0 || len(l.said) > 40 || strings.ContainsFunc(l.said[:from], says) {
+			continue
+		}
+		lower := strings.ToLower(l.said)
+		if a, end, ok := amountAt(lower, from, false); ok && a.units == 1 && a.unit == day && !strings.ContainsFunc(lower[end:], says) {
+			out = append(out, age{i, a.distance})
+		}
+	}
+	return out
+}
+
 // sameTime says whether two values are texts that name the same moments, and say the same
 // of them in other words than before.
 func sameTime(held, now jsontext.Value, passed time.Duration) bool {

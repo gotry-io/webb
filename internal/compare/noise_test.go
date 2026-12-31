@@ -166,3 +166,43 @@ func TestEntriesThatABareReadingLacks(t *testing.T) {
 	w.tells(w.check(24*time.Hour, with(true, "a")), "- b")
 	w.tells(w.check(time.Hour, with(true)), "- a")
 }
+
+// A list that says how old each thing is, in days and no word more, grows old by itself.
+func TestAgesOfAList(t *testing.T) {
+	list := func(ages ...string) Content {
+		var b strings.Builder
+		for i, age := range ages {
+			fmt.Fprintf(&b, "- Model %d\n\n  %dK downloads\n\n  %s\n", i, 10+i, age)
+		}
+		return page(b.String())
+	}
+	for _, c := range []struct {
+		name     string
+		was, is  Content
+		after    time.Duration
+		lines    int // that are told, gone and new
+		asClocks string
+	}{
+		{"a day later", list("13d", "14d", "20d"), list("14d", "15d", "21d"), day, 0, "    14d\n    15d\n    21d"},
+		{"after midnight", list("13d", "14d", "20d"), list("14d", "15d", "21d"), time.Hour, 0, "    14d\n    15d\n    21d"},
+		{"five days later", list("1 day", "14 days", "20 days"), list("6 days", "19 days", "25 days"), 5 * day, 0, "    6 days\n    19 days\n    25 days"},
+		{"in Chinese", list("3天", "14天", "20天"), list("5天", "16天", "22天"), 2 * day, 0, "    5天\n    16天\n    22天"},
+		{"one is new again", list("13d", "14d", "20d", "30d"), list("14d", "15d", "21d", "1d"), day, 2, "    14d\n    15d\n    21d"},
+		{"another number beside it", list("13d", "14d", "20d"), page(strings.Replace(list("14d", "15d", "21d").Markdown, "10K", "90K", 1)), day, 2, "    14d\n    15d\n    21d"},
+		{"two are how long something takes", list("7 days", "14 days"), list("8 days", "15 days"), day, 4, ""},
+		{"more than have passed", list("7 days", "14 days", "30 days"), list("14 days", "21 days", "37 days"), day, 6, ""},
+		{"fewer than have passed", list("7 days", "14 days", "30 days"), list("8 days", "15 days", "31 days"), 3 * day, 6, ""},
+		{"fewer than before", list("7 days", "14 days", "30 days"), list("6 days", "13 days", "29 days"), day, 6, ""},
+		{"millions", list("7M", "14M", "30M"), list("8M", "15M", "31M"), time.Minute, 6, ""},
+	} {
+		w := watching(t, c.was)
+		r := w.check(c.after, c.is)
+		lines := 0
+		if r.Difference != nil {
+			lines = r.Difference.Added + r.Difference.Removed
+		}
+		if got := r.asideFor(Clock); lines != c.lines || got != c.asClocks {
+			t.Errorf("%s: told %d lines, want %d; by themselves changed\n%s\nwant\n%s\n%s", c.name, lines, c.lines, got, c.asClocks, textOf(r))
+		}
+	}
+}
