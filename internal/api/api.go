@@ -25,6 +25,7 @@ import (
 	"github.com/gotry-io/webb/internal/crawls"
 	"github.com/gotry-io/webb/internal/failure"
 	"github.com/gotry-io/webb/internal/meant"
+	"github.com/gotry-io/webb/internal/model"
 	"github.com/gotry-io/webb/internal/monitors"
 	"github.com/gotry-io/webb/internal/scrape"
 	"github.com/gotry-io/webb/internal/site"
@@ -377,7 +378,7 @@ func (s *Server) scrape(w http.ResponseWriter, r *http.Request) error {
 	// Whoever asks waits for the answer, and waiting for a turn is part of it.
 	within := q.Timeout
 	if q.Asks() {
-		within *= 2 // the model has as long as the page
+		within += model.AnswerTime
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), within)
 	defer cancel()

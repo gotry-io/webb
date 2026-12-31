@@ -228,6 +228,31 @@ func TestABusyBrowserIsAnsweredInTime(t *testing.T) {
 	}
 }
 
+// A timed model takes note of how long it is given for a page.
+type timed struct {
+	model.Fake
+	given time.Duration
+}
+
+func (m *timed) Page(ctx context.Context, title, text string, ask *model.Ask, summarize bool) (*model.Said, error) {
+	until, _ := ctx.Deadline()
+	m.given = time.Until(until)
+	return m.Fake.Page(ctx, title, text, ask, summarize)
+}
+
+// A page that may take a second is given up after one, and what a model is asked about it is
+// not.
+func TestALanguageModelHasItsOwnTime(t *testing.T) {
+	var m timed
+	s := server(t, "", func(c *site.Crawler) { c.Model = &m })
+	if status, body := ask(t, "POST", s.URL+"/v1/scrape", `{"url": "`+origin(t)+`", "timeout": "1s", "summary": true}`); status != 200 {
+		t.Fatalf("%d %v", status, body)
+	}
+	if m.given < model.AnswerTime {
+		t.Errorf("the model was given %v, want %v", m.given, model.AnswerTime)
+	}
+}
+
 func TestALanguageModel(t *testing.T) {
 	page := origin(t)
 	const wants = `"ask": "What is it?", "summary": true`
