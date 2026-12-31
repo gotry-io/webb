@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -225,6 +227,40 @@ func TestABusyBrowserIsAnsweredInTime(t *testing.T) {
 	status, body := ask(t, "POST", s.URL+"/v1/scrape", `{"url":"http://127.0.0.1/","browser":"always","timeout":"1s"}`)
 	if status != 429 || why(body)["code"] != "busy" {
 		t.Errorf("%d %v", status, body)
+	}
+}
+
+// Whoever asks for one page waits for its host's turn too, and hears within the page's time
+// what came of it, however many others wait for the same host.
+func TestWaitingForAHostIsPartOfAPagesTime(t *testing.T) {
+	const timeout = time.Second
+	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, "<h1>A page</h1>")
+	}))
+	defer host.Close()
+	client := fetch.New(fetch.Options{Version: "1", Guard: &address.Guard{Hosts: []string{"127.0.0.1"}}, Spacing: 2 * timeout / 5})
+	s := httptest.NewServer((&Server{Crawler: site.Crawler{Client: client, Reader: scrape.NewReader(client, nil)}, Log: slog.New(slog.DiscardHandler)}).Handler())
+	defer s.Close()
+	var all sync.WaitGroup
+	var read atomic.Int32
+	for range 8 {
+		all.Go(func() {
+			began := time.Now()
+			status, body := ask(t, "POST", s.URL+"/v1/scrape", `{"url":"`+host.URL+`","timeout":"`+timeout.String()+`"}`)
+			if status == 200 {
+				read.Add(1)
+			} else if code := why(body)["code"]; code != "busy" && code != "timeout" {
+				t.Errorf("%d %v", status, body)
+			}
+			if took := time.Since(began); took > 2*timeout {
+				t.Errorf("the answer came after %v, want it within %v", took, timeout)
+			}
+		})
+	}
+	all.Wait()
+	if n := read.Load(); n < 1 || n > 3 {
+		t.Errorf("%d pages were read, want those three whose turn came in time", n)
 	}
 }
 

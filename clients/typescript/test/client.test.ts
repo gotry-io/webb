@@ -4,9 +4,9 @@ import { readFileSync } from "node:fs";
 import { inspect } from "node:util";
 import { test } from "node:test";
 
-import { longest, PAGE_TIMEOUT, pauseBefore, READING, send } from "../src/client.ts";
+import { isWebb, longest, PAGE_TIMEOUT, pauseBefore, READING, send } from "../src/client.ts";
 import { Webb, WebbError } from "../src/index.ts";
-import { broken, failure, hurry, json, serve } from "./fake.ts";
+import { broken, failure, hurry, json, serve, serveAs } from "./fake.ts";
 
 const token = "a-token-of-a-test";
 const page = { url: "https://example.com", final_url: "https://example.com/", status: 200, read_at: "2026-12-01T08:00:00Z" };
@@ -312,10 +312,49 @@ test("a file is what it was, with its type", async (t) => {
   ]);
 });
 
+test("a lost answer is told from a webb that is gone", async (t) => {
+  hurry(t);
+  const well = json(200, { status: "ok" });
+  const gaveUp = (status: number): typeof broken => (response) => response.writeHead(status).end("<html>");
+  for (const [what, health, reply, code, message, webbStatus] of [
+    ["one answer breaks", well, broken, "answer_lost", "webb is at URL, but its answer did not come: socket hang up", undefined],
+    ["a tunnel to a server that is gone", broken, broken, "no_answer", "no webb server answers at URL: socket hang up", undefined],
+    ["a proxy that waited too short", well, gaveUp(504), "answer_lost", "webb is at URL, but its answer did not come: something else answered, with status 504", 504],
+    ["a proxy whose server is gone", gaveUp(502), gaveUp(502), "no_answer", "no webb server answers at URL: something else answered, with status 502", 502],
+    ["another server, that is well", json(200, { status: "up" }), gaveUp(404), "no_answer", "no webb server answers at URL: something else answered, with status 404", 404],
+  ] as const) {
+    const { url, asked, health: visits } = await serveAs(t, health, reply);
+    const error = await errorOf(new Webb({ url, token, retries: 2 }).scrape({ url: "example.com" }));
+    assert.deepEqual([error.code, error.message, error.webbStatus], [code, message.replace("URL", `${url}/`), webbStatus], what);
+    assert.equal((error.cause as NodeJS.ErrnoException | undefined)?.code, webbStatus ? undefined : "ECONNRESET", what);
+    assert.equal(asked.length, webbStatus === 404 ? 1 : 3, `${what}: how often it was asked`);
+    assert.equal(visits.length, 1, `${what}: webb's health is asked for once, at the end`);
+  }
+  const { url, health } = await serve(t, failure(422, "timeout"), failure(500, "internal"));
+  await errorOf(new Webb({ url }).scrape({ url: "example.com" }));
+  await errorOf(new Webb({ url }).scrape({ url: "example.com" }));
+  assert.equal(health.length, 0, "an answer of webb's says that it is there");
+});
+
+test("a server that says nothing of its health is not waited for", async (t) => {
+  const silent = await serveAs(t, () => {}, broken);
+  const drips = await serveAs(t, (response) => void setInterval(() => response.write(" "), 10).unref(), broken);
+  for (const { url } of [silent, drips]) assert.equal(await isWebb(new URL(`${url}/health`), {}, undefined, 100), false);
+
+  const reason = new Error("the program ends");
+  const controller = new AbortController();
+  const asking = new Webb({ url: silent.url }).startCrawl({ url: "example.com" }, { signal: controller.signal });
+  setTimeout(() => controller.abort(reason), 100);
+  await assert.rejects(asking, reason);
+  assert.equal(silent.health.length, 2);
+  assert.equal(getEventListeners(controller.signal, "abort").length, 0, "nothing holds on to the signal");
+});
+
 test("what answers in webb's place is no answer", async (t) => {
   const other = await serve(t, json(200, page));
-  const { url } = await serve(
+  const { url } = await serveAs(
     t,
+    (response) => response.writeHead(200, { "content-type": "text/html" }).end("<html>Please log in"),
     (response) => response.writeHead(200, { "content-type": "text/html" }).end("<html>Please log in"),
     (response) => response.writeHead(302, { location: other.url }).end(),
     (response) => response.writeHead(200).end("<html>Please log in"),
@@ -344,5 +383,5 @@ test("what is written by hand agrees with the API's description", () => {
   const ofMap = MapRequest.allOf.find((part: { properties?: { timeout?: object } }) => part.properties?.timeout);
   assert.equal(PageOptions.properties.timeout.default, PAGE_TIMEOUT);
   assert.equal(ofMap.properties.timeout.default, PAGE_TIMEOUT);
-  for (const own of ["no_answer", "not_from_webb"]) assert.ok(!FailureCode.enum.includes(own), `the API has the code ${own} too`);
+  for (const own of ["no_answer", "answer_lost", "not_from_webb"]) assert.ok(!FailureCode.enum.includes(own), `the API has the code ${own} too`);
 });

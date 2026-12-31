@@ -35,7 +35,7 @@ for await (const change of webb.listChanges({ cursor: kept, wait: "1m" })) {
 
 - **It asks again by itself** when webb is busy or does not answer, up to four times, and only what does nothing twice. `retries` says how often.
 - **`signal`** ends a request or a loop: `webb.getMonitor("pricing", { signal: AbortSignal.timeout(5000) })`.
-- **An error has a `code`,** the page's `status`, and `webbStatus`, that of webb's answer. `no_answer` says that nothing came from webb.
+- **An error has a `code`,** the page's `status`, and `webbStatus`, that of webb's answer. `no_answer` says that no webb server answers at the address, and `answer_lost` that one does, but its answer to this request did not come.
 - **`readWebhook(secret, headers, body)`** checks that a webhook comes from webb, and gives what it holds.
 
 [How it works, and why](https://github.com/gotry-io/webb/blob/main/docs/design/typescript.md)

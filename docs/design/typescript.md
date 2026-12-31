@@ -125,10 +125,15 @@ try {
 | `webbStatus` | The status of webb's answer |
 | `retryAfter` | The seconds after which webb is to be asked again, when it said so |
 
-The library has two codes of its own, and a test sees to it that the API has neither:
+The library has three codes of its own, and a test sees to it that the API has none of them:
 
-- `no_answer`: no answer of webb's came. There was no connection, it broke, the time was over, or something else answered, such as a proxy or a login page. `cause` is what Node said, and `webbStatus` is there when something did answer.
+- `no_answer`: no webb server answers at the address. There is no connection, or something else answers, such as a proxy or a login page.
+- `answer_lost`: webb is there, and its answer to this request did not come. The connection broke, the time was over, or a proxy on the way gave up. What was to be changed may have been.
 - `not_from_webb`: a [webhook](#webhooks) has no valid signature.
+
+In the first two, `cause` is what Node said, and `webbStatus` is there when something did answer.
+
+**Whether webb is there, webb says.** A connection does not: a tunnel, a proxy and the published port of a container take one for a server that is gone, and then it breaks as it does when one answer is lost. So once a request that had a connection is given up, the library asks for [`GET /health`](api.md#operations) over a new one, and says `answer_lost` when webb answers within 10 seconds. A program that stops when webb is away, and goes on with the next page when one is lost, goes by the code.
 
 `status` is the page's status, since that is its name in every answer of the API, in a crawl and in a change too. The libraries of others call the server's status so, and need no second one: their server is what was asked for.
 
@@ -179,6 +184,7 @@ Libraries for APIs like this one, from their packages, and what their users repo
 | Its first errors were texts [without a status](https://github.com/firecrawl/firecrawl/issues/725) | `code`, `status` and `webbStatus` |
 | It asks again after a 502 only. **OpenAI** (7.82) and **Anthropic** (1.25) ask again twice, after half a second and another one, after 408, 409, 429, 5xx and no connection. **Stripe** (23.4) sends each change with a key, by which its server knows a repeated one, and [does not ask again after a 429](https://github.com/stripe/stripe-node/issues/1885) | By what the request does. Keys would need the server to keep them, and only `startCrawl` would gain |
 | Anthropic's waits as long as `Retry-After` says, [for hours if need be](https://github.com/anthropics/anthropic-sdk-typescript/issues/1332); OpenAI's ignores more than a minute and asks too early | Over a minute, the program is told |
+| Those of OpenAI and Anthropic tell a time that was over from any other failure of the connection, and Stripe's has one error for both. None says whether the server is there | `answer_lost` and `no_answer` |
 | OpenAI's limit covered the head of an answer and not its body, and [a program hung for 37 minutes](https://github.com/openai/openai-node/issues/1825) | The limit covers both |
 | OpenAI's package takes [over 20 MB](https://github.com/openai/openai-node/issues/2897), for source maps, sources and a second form for `require` | One form, without maps. Node can `require` it too |
 | Those of OpenAI, Anthropic and Stripe have a list be awaited or gone through | The same |

@@ -3,7 +3,7 @@ import * as https from "node:https";
 import { BlockList, isIP } from "node:net";
 import timers from "node:timers/promises";
 
-import type { Failure } from "./api.ts";
+import type { Failure, Health } from "./api.ts";
 import { WebbError } from "./error.ts";
 
 /** Which server is asked, and how. */
@@ -43,6 +43,17 @@ interface Operation {
 
 type Query = Record<string, string | number | boolean | undefined>;
 
+/** What came of asking once. */
+interface Outcome {
+  value?: unknown;
+  /** What went wrong. Where webb's own answer did not come, this is what holds when webb is gone */
+  error?: WebbError;
+  /** What holds instead when webb is there */
+  lost?: WebbError | undefined;
+  /** Whether it may be asked for again */
+  again?: boolean;
+}
+
 interface Answer {
   status: number;
   headers: http.IncomingHttpHeaders;
@@ -57,6 +68,8 @@ const PATIENCE = 30 * SECOND;
 // What a page may take, as the API's description says, and a language model after it.
 export const PAGE_TIMEOUT = "1m";
 const MODEL = 5 * MINUTE;
+// For webb to say that it is there.
+const GREETING = 10 * SECOND;
 // For a destination to take a test message.
 const ATTEMPT = 2 * MINUTE;
 // An answer holds up to 10 MB and one item more.
@@ -91,10 +104,12 @@ export abstract class Client {
     const { signal, retries = this.#retries } = options;
     for (let asked = 0; ; asked++) {
       signal?.throwIfAborted();
-      const { value, error, again } = await this.#once(operation, signal);
+      const { value, error, lost, again } = await this.#once(operation, signal);
       if (!error) return value as A;
       const wait = pauseBefore(asked, error.retryAfter);
-      if (!again || !(asked < retries) || wait === undefined) throw error;
+      if (!again || !(asked < retries) || wait === undefined) {
+        throw lost && (await isWebb(this.#at("/health"), this.#headers(), signal)) ? lost : error;
+      }
       await timers.setTimeout(wait, undefined, { signal }).catch(() => signal?.throwIfAborted());
     }
   }
@@ -121,19 +136,23 @@ export abstract class Client {
     });
   }
 
-  /** Asks once, and says of what went wrong whether it may be asked for again. */
-  async #once(
-    operation: Operation,
-    signal: AbortSignal | undefined,
-  ): Promise<{ value?: unknown; error?: WebbError; again?: boolean }> {
-    const reads = operation.method === "GET" || READING.has(operation.name);
+  #at(path: string): URL {
     const url = new URL(this.#url);
-    url.pathname = url.pathname.replace(/\/$/, "") + operation.path;
+    url.pathname = url.pathname.replace(/\/$/, "") + path;
+    return url;
+  }
+
+  #headers(): http.OutgoingHttpHeaders {
+    return { accept: "*/*", ...(this.#token ? { authorization: `Bearer ${this.#token}` } : {}) };
+  }
+
+  async #once(operation: Operation, signal: AbortSignal | undefined): Promise<Outcome> {
+    const reads = operation.method === "GET" || READING.has(operation.name);
+    const url = this.#at(operation.path);
     for (const [name, value] of Object.entries(operation.query ?? {})) {
       if (value !== undefined && value !== null) url.searchParams.set(name, String(value));
     }
-    const headers: http.OutgoingHttpHeaders = { accept: "*/*" };
-    if (this.#token) headers["authorization"] = `Bearer ${this.#token}`;
+    const headers = this.#headers();
     const body = operation.body && JSON.stringify(operation.body);
     if (body !== undefined) headers["content-type"] = "application/json";
 
@@ -145,8 +164,10 @@ export abstract class Client {
     } catch (cause) {
       signal?.throwIfAborted();
       const { code, message } = cause as NodeJS.ErrnoException;
+      const { error, lost } = this.#noAnswer(message || code || String(cause), { cause });
       return {
-        error: this.#noAnswer(message || code || String(cause), { cause }),
+        error,
+        lost: connected ? lost : undefined,
         again: PASSING.has(code ?? "") && (reads || !connected),
       };
     }
@@ -155,22 +176,24 @@ export abstract class Client {
       try {
         return { value: read(answer, operation.as) };
       } catch (cause) {
-        return { error: this.#noAnswer(`what answers there is something else, with status ${status}`, { cause, webbStatus: status }) };
+        return this.#noAnswer(`something else answered, with status ${status}`, { cause, webbStatus: status });
       }
     }
     const retryAfter = seconds(answer.headers["retry-after"]);
     const more = { webbStatus: status, ...(retryAfter !== undefined && { retryAfter }) };
     const failure = failureIn(answer.body);
     return {
-      error: failure
-        ? new WebbError(failure, more)
-        : this.#noAnswer(`what answers there is something else, with status ${status}`, more),
+      ...(failure ? { error: new WebbError(failure, more) } : this.#noAnswer(`something else answered, with status ${status}`, more)),
       again: status === 429 || (reads && [500, 502, 503, 504].includes(status)),
     };
   }
 
-  #noAnswer(why: string, more: ConstructorParameters<typeof WebbError>[1]): WebbError {
-    return new WebbError({ code: "no_answer", message: `no webb server answers at ${this.#url.href}: ${why}` }, more);
+  #noAnswer(why: string, more: ConstructorParameters<typeof WebbError>[1]): { error: WebbError; lost: WebbError } {
+    const at = this.#url.href;
+    return {
+      error: new WebbError({ code: "no_answer", message: `no webb server answers at ${at}: ${why}` }, more),
+      lost: new WebbError({ code: "answer_lost", message: `webb is at ${at}, but its answer did not come: ${why}` }, more),
+    };
   }
 }
 
@@ -262,6 +285,21 @@ function read({ headers, body }: Answer, as: Operation["as"]): unknown {
       if (body.length > 0) throw new Error("an answer without content was expected");
   }
   return undefined;
+}
+
+/**
+ * Whether it is webb that says it is well. That a connection comes about does not tell: a tunnel or a proxy takes one
+ * for a server that is gone.
+ */
+export async function isWebb(health: URL, headers: http.OutgoingHttpHeaders, signal?: AbortSignal, within = GREETING): Promise<boolean> {
+  const ends = AbortSignal.any([AbortSignal.timeout(within), ...(signal ? [signal] : [])]);
+  try {
+    const answer = await send(health, { method: "GET", headers, signal: ends, agent: false }, undefined, within, () => {});
+    return answer.status === 200 && (read(answer, "json") as Partial<Health> | null)?.status === "ok";
+  } catch {
+    signal?.throwIfAborted();
+    return false;
+  }
 }
 
 /**

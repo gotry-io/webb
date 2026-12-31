@@ -10,10 +10,11 @@ export class WebbError extends Error implements Failure {
   }
 
   /**
-   * What went wrong, for programs: a code of the API, or one of the library's own. `no_answer` is when no answer of
-   * webb's came, and `not_from_webb` when a webhook has no valid signature.
+   * What went wrong, for programs: a code of the API, or one of the library's own. `no_answer` is when no webb server
+   * answers at the address, `answer_lost` when one does and its answer to this request did not come, and
+   * `not_from_webb` when a webhook has no valid signature.
    */
-  declare readonly code: FailureCode | "no_answer" | "not_from_webb";
+  declare readonly code: FailureCode | "no_answer" | "answer_lost" | "not_from_webb";
   /** The status of the page that could not be read, when it gave one */
   declare readonly status?: number;
   /** The time that the page's site asks to be left alone until */
