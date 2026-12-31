@@ -390,12 +390,51 @@ func TestAWaitThatOutlastsTheRequestEndsIt(t *testing.T) {
 		}
 
 		// The next turn after a single request is no crowd: whoever has less time than that
-		// is told so when it is over, and can see that it is.
-		ts.of("example.net").next = time.Now().Add(ts.spacing)
-		brief, end := context.WithTimeout(t.Context(), ts.spacing/2)
-		defer end()
-		if err := ts.wait(brief, "example.net"); !failure.Is(err, failure.Timeout) || !strings.Contains(err.Error(), "longer than allowed") || brief.Err() == nil {
-			t.Errorf("a turn that comes too late: %v, and the context says %v", err, brief.Err())
+		// is told so when it is over, and can see that it is. Who has asked before took longer
+		// than allowed, and who never got to it found webb busy.
+		for _, c := range []struct {
+			before string
+			want   failure.Code
+		}{{"", failure.Busy}, {"example.org", failure.Timeout}} {
+			w := NewWaited(ts.clock)
+			brief, end := context.WithTimeout(w.In(t.Context()), ts.spacing/2)
+			defer end()
+			if c.before != "" {
+				if err := ts.wait(brief, c.before); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ts.of("example.net").next = time.Now().Add(ts.spacing)
+			err := ts.wait(brief, "example.net")
+			if !failure.Is(err, c.want) || !strings.Contains(err.Error(), "the time was over before it was the turn to ask example.net") || brief.Err() == nil {
+				t.Errorf("a turn that comes too late, after %q was asked: %v, want %s, and the context says %v", c.before, err, c.want, brief.Err())
+			}
+			if w.Time() != ts.spacing/2 {
+				t.Errorf("it waited %v, want %v", w.Time(), ts.spacing/2)
+			}
+		}
+	})
+}
+
+// A page can stand in two lines at once, for a request and for Chromium, and waits no longer
+// for that.
+func TestHowLongAPageWaited(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := NewWaited(clock.System{})
+		first := w.Stands()
+		time.Sleep(time.Second)
+		second := w.Stands()
+		time.Sleep(time.Second)
+		first()
+		time.Sleep(time.Second)
+		if w.Time() != 3*time.Second {
+			t.Errorf("while it waits: %v, want 3s", w.Time())
+		}
+		second()
+		time.Sleep(time.Minute)
+		w.Stands()()
+		if w.Time() != 3*time.Second {
+			t.Errorf("afterwards: %v, want 3s", w.Time())
 		}
 	})
 }

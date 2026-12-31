@@ -224,6 +224,9 @@ func (c *Client) Close() {
 func (c *Client) Get(ctx context.Context, r Request) (*Response, error) {
 	ctx, cancel := c.bounded(ctx)
 	defer cancel()
+	if waitedIn(ctx) == nil {
+		ctx = NewWaited(c.clock).In(ctx) // one redirect after the other is one page
+	}
 	jar, err := cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List})
 	if err != nil {
 		return nil, err

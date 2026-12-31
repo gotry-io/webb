@@ -149,10 +149,13 @@ func (r *Reader) byWays(ctx context.Context, u *url.URL, o Options) (page *Page,
 		}
 		o.try.begin()
 		defer o.try.answers()
-		began := o.try.since
+		began, turns := o.try.since, o.hosts.Turns()
 		page, err = r.named(by, u, o)
 		left -= r.client.Clock().Now().Sub(began) - o.try.waited()
-		if err != nil && errors.Is(context.Cause(by), errSilent) {
+		switch silent := err != nil && errors.Is(context.Cause(by), errSilent); {
+		case silent && o.hosts.Turns() == turns: // by another way it may come sooner
+			return failure.New(failure.Timeout, "it was not the turn to ask %s in this way's share of the time", u.Hostname())
+		case silent:
 			return failure.New(failure.Timeout, "%s began no answer in its share of the time", u.Hostname())
 		}
 		return err

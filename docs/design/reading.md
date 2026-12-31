@@ -641,6 +641,8 @@ The parser and the Markdown converter know no limits of their own but for the de
 | `robots` | In a crawl: the site's `robots.txt` asks not to read it, or could not be read | only when it could not be read |
 | `internal` | webb itself failed on this page, which is a mistake to [report](../../CONTRIBUTING.md) | no |
 
+**Time in webb's own lines is told apart from the site's.** A page whose time is over before webb asked for it at all is `busy`: nobody knows yet how fast its site is. One that was asked for and then ran out of time is a `timeout`, and its message says how much of the time went by before that, from half a second on: `example.com took longer than allowed; 50s went by waiting for a turn to ask the site, and 3s for one in the browser`. So whoever reads many pages sees whether to ask less of one host at a time or to give the page longer. Firecrawl gives the wait of a page that was read as `concurrencyQueueDurationMs` (documentation of its version 2, December 2026).
+
 When a page lacks what was looked for and the address led to another one, the message names that: an offer that is gone often leads to a list. A failure's message can repeat what the site sent, such as the address a redirect names, on the same line and up to 500 characters of it. An AI assistant is given that part [apart from webb's words](mcp.md#failures). In a [warning](#warnings), `…` stands in its place.
 
 ### Warnings

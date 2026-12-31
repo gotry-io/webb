@@ -28,6 +28,7 @@ import (
 	"github.com/gotry-io/webb/internal/fetch"
 	"github.com/gotry-io/webb/internal/model"
 	"github.com/gotry-io/webb/internal/session"
+	"github.com/gotry-io/webb/internal/wire"
 )
 
 // A Document is a page as it was asked for. Its JSON is the API's.
@@ -248,13 +249,33 @@ func (r *Reader) Read(ctx context.Context, at string, o Options) (*Page, error) 
 	if err != nil {
 		return nil, err
 	}
-	page, err := r.byWays(ctx, u, o)
+	o.hosts, o.places = fetch.NewWaited(r.client.Clock()), fetch.NewWaited(r.client.Clock())
+	page, err := r.byWays(o.hosts.In(ctx), u, o)
 	if err != nil {
+		o.explain(err)
 		return nil, err
 	}
 	strange(u, page)
 	page.URL, page.ReadAt = at, r.client.Clock().Now().UTC().Truncate(time.Millisecond)
 	return page, nil
+}
+
+// explain has a failure of a page that took longer than allowed say how much of the time went
+// by in line, which is not the site's doing.
+func (o *Options) explain(err error) {
+	f := failure.Of(err)
+	if f == nil || f.Code != failure.Timeout {
+		return
+	}
+	host, browser := o.hosts.Time().Round(time.Second), o.places.Time().Round(time.Second)
+	switch {
+	case host > 0 && browser > 0:
+		f.Add("; %s went by waiting for a turn to ask the site, and %s for one in the browser", wire.Duration(host), wire.Duration(browser))
+	case host > 0:
+		f.Add("; %s went by waiting for a turn to ask the site", wire.Duration(host))
+	case browser > 0:
+		f.Add("; %s went by waiting for a turn in the browser", wire.Duration(browser))
+	}
 }
 
 // Remake makes a page of a response that was kept, as reading it with these options would
@@ -466,9 +487,10 @@ func (r *Reader) show(ctx context.Context, u *url.URL, o Options) (*Page, error)
 
 // look reads a page in Chromium when it is its turn. left is the time it has from then on.
 func (r *Reader) look(ctx context.Context, u *url.URL, o Options, left func() time.Duration) (*Page, held, error) {
-	waited := o.try.waits()
+	waited, leaves := o.try.waits(), o.places.Stands()
 	done, err := r.browser.Turn(ctx, o.Batch)
 	waited()
+	leaves()
 	if err != nil {
 		return nil, held{}, err
 	}

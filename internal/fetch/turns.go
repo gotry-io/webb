@@ -1,8 +1,8 @@
 package fetch
 
 import (
-	"cmp"
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -74,7 +74,8 @@ func (t *turns) of(host string) *turn {
 }
 
 // wait waits in line for the host's turn and takes it. A wait that would outlast the request
-// ends it at once. One that ends before its turn has none: the others move up.
+// ends it at once. One that ends before its turn has none: the others move up. Whoever asked
+// nobody by then found webb busy, and a page that did took longer than allowed.
 func (t *turns) wait(ctx context.Context, host string) error {
 	me := make(chan struct{}, 1)
 	t.mu.Lock()
@@ -92,6 +93,8 @@ func (t *turns) wait(ctx context.Context, host string) error {
 	h.line = append(h.line, me)
 	t.mu.Unlock()
 	defer t.leave(h, me)
+	waited := waitedIn(ctx)
+	defer waited.Stands()()
 
 	for {
 		t.mu.Lock()
@@ -99,6 +102,7 @@ func (t *turns) wait(ctx context.Context, host string) error {
 		if first && !free.After(now) && ctx.Err() == nil {
 			h.next = now.Add(t.spacing)
 			t.mu.Unlock()
+			waited.took()
 			return nil
 		}
 		t.mu.Unlock()
@@ -115,11 +119,19 @@ func (t *turns) wait(ctx context.Context, host string) error {
 				err = ctx.Err()
 			}
 		}
-		if err != nil {
-			return cmp.Or(ended(ctx, host), err)
+		switch {
+		case err == nil:
+		case !errors.Is(ctx.Err(), context.DeadlineExceeded):
+			return err
+		case waited.Turns() > 0:
+			return failure.New(failure.Timeout, tooLate, host)
+		default:
+			return failure.New(failure.Busy, tooLate, host)
 		}
 	}
 }
+
+const tooLate = "the time was over before it was the turn to ask %s"
 
 // left is how much time a request has, by the clock that contexts go by.
 func left(ctx context.Context) time.Duration {

@@ -138,6 +138,8 @@ type Options struct {
 	way        string         // of those in Proxy, the one that it is read through now
 	try        *try           // of several of those, nil for one
 	client     *fetch.Client  // whose way out that is
+	hosts      *fetch.Waited  // for its turns to ask a site
+	places     *fetch.Waited  // for its places in the browser
 	own        bool           // it is read under the browser's own name now
 	visit      *session.Visit // the session as the page uses it, nil when it uses none
 	selection  content.Selection
