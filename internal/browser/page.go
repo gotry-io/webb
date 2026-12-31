@@ -35,6 +35,8 @@ const (
 	quiet     = 500 * time.Millisecond // without a request, a page has settled
 	stuck     = 4 * time.Second        // a request that brought nothing for this long is not waited for
 	settling  = 10 * time.Second       // the longest a page is given to
+	arriving  = 30 * time.Second       // and one that shows next to nothing by then, while what can fill it comes
+	glance    = time.Second            // the longest its scripts have then to let webb see that
 	poll      = 100 * time.Millisecond
 	few       = 200 // letters, under which a page shows next to nothing
 	mostNamed = 5   // hosts that are named of those that did not bring their part
@@ -624,17 +626,21 @@ func (p *page) passed(e *devfetch.EventRequestPaused, mine bool) {
 // settle waits until the page's document is complete, no request that it is not ready without
 // was under way for a time, which is counted from the last action, and its scripts rest. A
 // request that brings nothing, as those do that a page keeps open to be told news, does not
-// hold it up. A page that shows next to nothing waits for every request that can add to it.
+// hold it up. A page that shows next to nothing waits for every request that can add to it, and
+// for longer while something comes that can bring its text.
 func (p *page) settle(still time.Duration) error {
+	most, looked := settling, false
 	for rest, bare, busy := false, false, false; ; {
 		if err := p.failed(); err != nil {
 			return err
 		}
 		p.mu.Lock()
 		now, complete := p.clock.Now(), p.coming == nil && !p.shown.complete.IsZero()
-		waits, quietAt := false, p.quietAt
+		waits, comes, quietAt := false, false, p.quietAt
 		for _, r := range p.underWay {
-			waits = waits || (bare || !r.aside) && now.Sub(r.heard) < stuck
+			if (bare || !r.aside) && now.Sub(r.heard) < stuck {
+				waits, comes = true, comes || r.host != ""
+			}
 		}
 		if bare && p.asideAt.After(quietAt) {
 			quietAt = p.asideAt
@@ -645,7 +651,16 @@ func (p *page) settle(still time.Duration) error {
 		}
 		quietFor := min(now.Sub(quietAt), since)
 		settled := complete && !waits && quietFor >= still
-		ready := settled && rest || complete && since >= settling
+		over := complete && since >= most
+		if over && comes && !looked {
+			p.mu.Unlock()
+			looked = true
+			if _, bare = p.idle(glance); bare {
+				most = arriving
+			}
+			continue
+		}
+		ready := settled && rest || over
 		if ready {
 			p.late, p.busy = nil, busy
 			for _, r := range p.underWay {
@@ -672,7 +687,7 @@ func (p *page) settle(still time.Duration) error {
 		}
 		// They may ask for something as they end, which is seen above.
 		was := bare
-		rest, bare = p.idle(settling - since)
+		rest, bare = p.idle(most - since)
 		if busy = !rest; bare && !was {
 			rest = false
 			continue

@@ -300,7 +300,7 @@ chromium --headless --remote-debugging-port=9222 --user-data-dir=/tmp/browser \
 	--webrtc-ip-handling-policy=disable_non_proxied_udp \
 	--force-webrtc-ip-handling-policy=disable_non_proxied_udp \
 	--disable-checker-imaging --disable-gpu-rasterization \
-	--disable-features=Translate,PreconnectToSearch,AimEnabled,AutofillServerCommunication,OptimizationHints,WebRtcHideLocalIpsWithMdns,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable
+	--disable-features=Translate,PreconnectToSearch,AimEnabled,AutofillServerCommunication,OptimizationHints,WebRtcHideLocalIpsWithMdns,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,BackgroundResourceFetch
 ```
 
 | Without | |
@@ -310,9 +310,10 @@ chromium --headless --remote-debugging-port=9222 --user-data-dir=/tmp/browser \
 | `host-resolver-rules` | A page can have it look up a name that webb never sees. The address to leave out is webb's own, as the browser reaches it |
 | the two for WebRTC, one for Chrome and one for a headless shell, and `WebRtcHideLocalIpsWithMdns` | A page can send UDP to any address the browser can reach, a private one among them, and ask the local network for a name |
 | `HttpsUpgrades`, `HttpsFirstBalancedModeAutoEnable` | Chrome asks for `https` in place of `http`, and a public site that does not speak it fails with `network` and `ERR_BLOCKED_BY_CLIENT` |
+| `BackgroundResourceFetch` | Chrome tells of a script only once all of it has come. One that takes over 4 seconds is then taken for one that brings nothing, and the page [for ready](design/reading.md#when-a-page-is-ready) without what the script builds |
 | `disable-checker-imaging` and `disable-gpu-rasterization` | A large image may be missing in a [screenshot](design/screenshots.md#a-picture-that-holds-still), and looks a little different in each, which a monitor of screenshots may take for a change |
 
-Google's `chrome-headless-shell` and Debian's `chromium-headless-shell`, which is in the image, ask nothing of Google and leave `http` as it is. They need `host-resolver-rules`, the option for WebRTC and those for images.
+Google's `chrome-headless-shell` and Debian's `chromium-headless-shell`, which is in the image, ask nothing of Google and leave `http` as it is. They need `host-resolver-rules`, `BackgroundResourceFetch` in `disable-features`, the option for WebRTC and those for images.
 
 Chrome on a machine with a mail program opens a letter there for any page that leads to a `mailto:` address, without asking. No option keeps it from that. webb starts its own Chrome with a profile that does: `{"policy": {"url_blocklist": ["mailto:*"]}}` in the file `Default/Preferences` of the `user-data-dir`, written before the first start. In a container there is no such program.
 

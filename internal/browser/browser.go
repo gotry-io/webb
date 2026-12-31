@@ -211,6 +211,9 @@ var unwanted = []string{
 	// An address is read as it was given. With these, https is asked for in place of http,
 	// and a public site that does not speak it is given up for a warning.
 	"HttpsUpgrades", "HttpsFirstBalancedModeAutoEnable",
+	// Takes a script in beside the page and tells of it once all of it is there. Until then a
+	// slow one could not be told from one that never comes.
+	"BackgroundResourceFetch",
 }
 
 // start starts or connects to the browser, for as long as ctx allows; b.mu is held.

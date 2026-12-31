@@ -116,6 +116,19 @@ func newSite(t *testing.T) *site {
 			w.WriteHeader(http.StatusServiceUnavailable)
 		case "/works.js":
 			fmt.Fprint(w, `for (const began = Date.now(); Date.now() < began + 11000;); root.textContent = "It is built"`)
+		case "/slow":
+			fmt.Fprint(w, `<div id="root"></div><script>import("/slow.js")</script>`)
+		case "/slow.js":
+			w.Header().Set("Content-Type", "text/javascript")
+			for range 50 { // for longer than a request is waited for that brings nothing
+				fmt.Fprintf(w, "/* %s */\n", strings.Repeat("a", 4<<10))
+				w.(http.Flusher).Flush()
+				select {
+				case <-time.After(100 * time.Millisecond):
+				case <-r.Context().Done():
+				}
+			}
+			fmt.Fprint(w, `root.textContent = "It is built"`)
 		case "/busy":
 			// As frameworks do it: in short pieces, one after another, for longer than a page is
 			// quiet before it is ready.
@@ -553,6 +566,20 @@ func TestAPartThatDoesNotCome(t *testing.T) {
 	o.Actions = []scrape.Action{{Click: "#buy"}}
 	if _, err := b.Show(t.Context(), view(t, s.URL+"/failing", o)); !failure.Is(err, failure.Network) || !strings.Contains(err.Error(), "#buy") || !strings.Contains(err.Error(), "status 503") {
 		t.Errorf("an element that a part was to bring: %v", err)
+	}
+}
+
+// The browser tells of a script as it comes, and not only once all of it is there: one that takes
+// its time is no request that brings nothing.
+func TestAScriptThatComesSlowly(t *testing.T) {
+	t.Parallel()
+	b, s := local(t, &address.Guard{Private: true}), newSite(t)
+	got, err := b.Show(t.Context(), view(t, s.URL+"/slow", scrape.Defaults()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body := string(got.Body); !strings.Contains(body, `<div id="root">It is built</div>`) || len(got.Lack.Late) > 0 {
+		t.Errorf("the page as shown: %s, without %v", body, got.Lack.Late)
 	}
 }
 

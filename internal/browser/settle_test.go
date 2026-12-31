@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"context"
 	"net/url"
 	"strconv"
 	"strings"
@@ -212,6 +213,61 @@ func TestScriptsHoldAPageUp(t *testing.T) {
 		}
 		if lack := p.lacks(); lack.Busy != (c.ready == settling) {
 			t.Errorf("%s: %+v", c.name, lack)
+		}
+	}
+}
+
+// whileAsleep is a clock on which something happens each time that somebody has slept.
+type whileAsleep struct {
+	*clock.Fake
+	happens func()
+}
+
+func (c whileAsleep) Sleep(ctx context.Context, d time.Duration) error {
+	err := c.Fake.Sleep(ctx, d)
+	c.happens()
+	return err
+}
+
+// A page that shows next to nothing is waited for longer than others while what can fill it
+// comes, and then until it is filled.
+func TestWhatComesSlowlyToAnEmptyPage(t *testing.T) {
+	t.Parallel()
+	const never = time.Hour
+	for _, c := range []struct {
+		name  string
+		host  string // that is asked for a script, empty for a style
+		bare  bool
+		over  time.Duration // since it was asked for, all this time bringing something
+		ready time.Duration
+	}{
+		{"a script for an empty page", "example.com", true, 15 * time.Second, 15*time.Second + quiet},
+		{"one that has no end", "example.com", true, never, arriving},
+		{"one for a page with text", "example.com", false, 15 * time.Second, settling},
+		{"a style for an empty page", "", true, 15 * time.Second, settling},
+	} {
+		at := whileAsleep{Fake: clock.NewFake(time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC))}
+		began := at.Now()
+		p := &page{ctx: t.Context(), heard: &atomic.Uint64{}, shown: &document{complete: began}, quietAt: began,
+			underWay: map[network.RequestID]request{"1": {heard: began, host: c.host}},
+			idle:     func(within time.Duration) (rest, bare bool) { return within > 0, within > 0 && c.bare },
+		}
+		at.happens = func() {
+			if at.Now().Sub(began) < c.over {
+				p.listen(&network.EventDataReceived{RequestID: "1"})
+			} else {
+				p.listen(&network.EventLoadingFinished{RequestID: "1"})
+			}
+		}
+		p.clock = at
+		if err := p.settle(quiet); err != nil {
+			t.Fatal(err)
+		}
+		if took := at.Now().Sub(began); took < c.ready || took > c.ready+2*poll {
+			t.Errorf("%s: ready after %v, not %v", c.name, took, c.ready)
+		}
+		if late := len(p.lacks().Late) > 0; late != (c.host != "" && c.ready != 15*time.Second+quiet) {
+			t.Errorf("%s: named as missing: %v", c.name, late)
 		}
 	}
 }
