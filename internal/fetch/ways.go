@@ -153,6 +153,9 @@ func (c *Client) By(name, keep string) (*Client, error) {
 	return by.with(inOne(by.many, keep)), nil
 }
 
+// Way is what the way out of the client's requests is called.
+func (c *Client) Way() string { return c.way }
+
 // with is a client like c with another proxy.
 func (c *Client) with(proxy *url.URL) *Client {
 	out := &Client{product: c.product, agent: c.agent, guard: c.guard, proxy: proxy, way: c.way, proxies: c.proxies, ways: c.ways, lists: c.lists, clock: c.clock, turns: c.turns, most: c.most}

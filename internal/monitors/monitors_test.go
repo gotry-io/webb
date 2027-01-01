@@ -268,6 +268,7 @@ type screen struct {
 	broken bool
 	less   int // how many more times it shows next to nothing of the page
 	shown  int
+	anew   []bool // whether each was to have all from the sites
 }
 
 func (s *screen) Turn(context.Context, bool) (func(), error) { return func() {}, nil }
@@ -280,6 +281,7 @@ func (s *screen) Show(ctx context.Context, v scrape.View) (*scrape.Rendering, er
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.anew = append(s.anew, v.Options.Anew)
 	if s.shown++; s.broken {
 		return nil, failure.New(failure.Browser, "the browser did not start")
 	}
@@ -330,6 +332,22 @@ func TestPagesAreReadTheSameWayEachTime(t *testing.T) {
 	s.broken = true
 	b.comes("m")
 	b.want("the scripts add nothing", b.stands("m"), all("same"))
+}
+
+// A change is confirmed by what the sites send then. A script that was kept of an earlier reading
+// could show the same mistake twice.
+func TestTheSecondReadingHasAllAnew(t *testing.T) {
+	page := "<p>" + strings.Repeat("What a plan costs. ", 60) + "</p><script src=/s.js></script>"
+	b := newBench(t, map[string]string{"/a": page})
+	s := &screen{client: b.crawler.Client, adds: "$20"}
+	b.crawler.Reader = scrape.NewReader(s.client, s)
+	b.put("m", `{"urls": ["@/a"], "schedule": "every 1h"}`)
+	b.comes("m")
+	s.adds = "$25"
+	b.want("the price changed", b.comes("m"), "changed /a")
+	if want := []bool{false, false, true}; !slices.Equal(s.anew, want) {
+		t.Errorf("the page was read anew: %v, want %v", s.anew, want)
+	}
 }
 
 // What the server sent stands in for a page of which Chromium shows next to nothing. That it

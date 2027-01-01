@@ -89,6 +89,7 @@ func serve(ctx context.Context, c *call) error {
 		return err
 	}
 	defer s.Close()
+	c.shelf = filepath.Join(*data, "scripts")
 	t, err := reach(&address.Guard{Private: *private, Hosts: hosts}, *pages)
 	if err != nil {
 		return err

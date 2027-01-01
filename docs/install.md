@@ -273,7 +273,7 @@ To go back to it, stop the server, and put the file as `webb.db` into its direct
 
 ```bash
 docker compose stop
-docker compose run --rm --no-TTY --entrypoint sh webb -c 'umask 077 && rm -f /data/* && cat > /data/webb.db' < webb-backup.db
+docker compose run --rm --no-TTY --entrypoint sh webb -c 'umask 077 && rm -rf /data/* && cat > /data/webb.db' < webb-backup.db
 docker compose start
 ```
 

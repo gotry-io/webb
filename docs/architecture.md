@@ -44,6 +44,7 @@ A server keeps everything in one SQLite database, `webb.db` in its data director
 - Crawls continue after a restart where they stopped.
 - A crawl is kept for 24 hours after it ended. A monitor's history is kept for as long as the monitor says and up to [a size](design/monitoring.md#history), and the originals a change refers to stay with it.
 - The space of what is deleted is given back to the disk.
+- Beside the database are [scripts and styles](design/reading.md#what-is-kept-of-a-page) of pages, as their sites allow. They are there to spare loading them again, and can be deleted at any time.
 - [Sessions](design/sessions.md#it-is-a-credential) are logins and are not encrypted, so a copy of the directory is one of them too.
 - The commands `scrape`, `crawl` and `map` store nothing, but for the file of a session they were given, in which they keep what the site renewed.
 
@@ -67,7 +68,7 @@ Reporting a problem: [SECURITY.md](../SECURITY.md).
 | Markdown | `github.com/JohannesKaufmann/html-to-markdown` goes through the page; blocks, links and signs are webb's own ([why](design/reading.md#who-writes-it)). For rules that look at Markdown, `github.com/yuin/goldmark` makes a page of it ([why](design/extraction.md#markdown)) |
 | Documents | PDFium in WebAssembly, `github.com/klippa-app/go-pdfium` with `github.com/tetratelabs/wazero`; `github.com/xuri/excelize` ([why](design/documents.md#why-pdfium)) |
 | Browser | Chromium over the DevTools protocol, `github.com/chromedp/chromedp` |
-| Storage | SQLite through `modernc.org/sqlite`; `github.com/klauspost/compress` for zstd, and for screenshots in memory |
+| Storage | SQLite through `modernc.org/sqlite`; `github.com/klauspost/compress` for zstd, in the files of scripts too, and for screenshots in memory |
 | Monitors in files | YAML through `go.yaml.in/yaml` ([why](design/cli.md#monitors-in-a-file)) |
 | Language models | Two small HTTP APIs over the standard library; `github.com/santhosh-tekuri/jsonschema` for their answers ([why](design/language-models.md#how-it-is-asked)) |
 | Website | A module of its own over the standard library, with goldmark for its Markdown ([why](design/website.md#why-a-program-of-our-own)) |
@@ -89,7 +90,7 @@ A dependency beyond this table needs a reason, a permissive license compatible w
 | `internal/wire` | Requests as JSON: read strictly, with durations as text |
 | `internal/address` | Which addresses may be reached, and the one form each is written in |
 | `internal/fetch` | Every HTTP request, and every other connection: spacing, redirects, limits, and telling a refusal from a page |
-| `internal/browser` | Chromium: finding or connecting to it, loading a page, acting on it, screenshots |
+| `internal/browser` | Chromium: finding or connecting to it, loading a page, acting on it, screenshots; the scripts kept for the next page |
 | `internal/content` | Turning a response into Markdown, HTML, links and metadata |
 | `internal/document` | Turning PDF and Office documents, e-books, CSV files, feeds and Markdown into HTML pages; the lists in feeds and sitemaps |
 | `internal/extract` | Values and lists of entries by rules, and what a page says of its product |

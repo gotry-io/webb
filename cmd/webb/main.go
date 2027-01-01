@@ -81,7 +81,8 @@ type call struct {
 	out, err io.Writer
 	environ  []string // as os.Environ gives it
 
-	ways func(*scrape.Options) error // takes the names of several proxies, nil where one is for all pages
+	ways  func(*scrape.Options) error // takes the names of several proxies, nil where one is for all pages
+	shelf string                      // the directory that the browser's pages leave their scripts in, empty for none
 }
 
 // env is a variable of the environment, empty when it is not set.

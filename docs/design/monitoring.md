@@ -73,7 +73,7 @@ Chromium takes nine tenths of what a server needs to watch pages with scripts, a
 |---|---|
 | a page that Chromium has not shown yet, or that said more in it | what the scripts add is part of the page |
 | one of which the server sends anything else than the last time, another script included | the scripts may add to it now |
-| each second reading | a change is what two whole readings say |
+| each second reading | a change is what two whole readings say. It is given nothing that was [kept of an earlier one](reading.md#what-is-kept-of-a-page) |
 | one reading in ten, and one a day of a page that is read less often | a script can begin to add something by itself, such as a notice it asks another server for |
 
 - **A change is not told later for it.** What the server sends is looked at each time, and anything new in it has the page read both ways at once.

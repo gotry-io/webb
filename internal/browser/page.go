@@ -72,6 +72,8 @@ type page struct {
 	kept   int       // of how many tabs
 	held   int       // its letters
 	gate   *fetch.Gate
+	shelf  *shelf                                       // what is kept for the pages to come, nil when nothing is
+	packs  chan struct{}                                // held while a script is put there, which the browser hands over once the page's scripts let it
 	apart  func(host string) bool                       // whether a host is none that a page lacks: it only measures, or is not to be asked
 	may    func() error                                 // waits until the site may be asked
 	idle   func(within time.Duration) (rest, bare bool) // waits for the page's scripts: whether they rest, and leave it next to nothing
@@ -94,6 +96,8 @@ type page struct {
 	lost     []loss                            // what did not come of what could have brought the page's text
 	late     []string                          // and the hosts of what was not there yet when the page was ready
 	busy     bool                              // its scripts were at work when it was taken as ready
+	arrivals map[network.RequestID]*arrival    // scripts on their way that may be kept
+	used     map[string]bool                   // the names of those it had from the shelf
 }
 
 // A request is one that the page or a frame of its own has sent.
@@ -119,7 +123,7 @@ type document struct {
 
 // page is a page that is to be shown in a tab, whose context end ends.
 func (b *Browser) page(tab context.Context, end context.CancelFunc, v scrape.View) *page {
-	p := &page{View: v, ctx: tab, end: end, heard: &b.heard, large: b.large, clock: b.o.Clock, client: b.o.Client, may: func() error { return nil },
+	p := &page{View: v, ctx: tab, end: end, heard: &b.heard, large: b.large, shelf: b.shelf, packs: make(chan struct{}, 1), arrivals: map[network.RequestID]*arrival{}, used: map[string]bool{}, clock: b.o.Clock, client: b.o.Client, may: func() error { return nil },
 		underWay: map[network.RequestID]request{}, asking: map[network.RequestID]cdp.FrameID{},
 		sites: map[string]bool{}, known: map[cdp.LoaderID]*document{}, frames: map[cdp.FrameID]bool{}, others: map[cdp.FrameID]bool{}}
 	p.shown, p.idle = &document{origin: p.origin()}, p.rests
@@ -304,6 +308,9 @@ func (p *page) prepare(is name) error {
 			patterns = append(patterns, &devfetch.RequestPattern{ResourceType: kind})
 		}
 	}
+	if p.shelves() {
+		patterns = append(patterns, shelved...)
+	}
 	if len(p.Options.Headers) > 0 {
 		patterns = append(patterns, &devfetch.RequestPattern{URLPattern: p.origin() + "/*"})
 	}
@@ -328,7 +335,11 @@ func (p *page) listen(ev any) {
 	switch e := ev.(type) {
 	case *devfetch.EventRequestPaused:
 		if e.ResponseStatusCode != 0 || e.ResponseErrorReason != "" {
-			go p.answered(e)
+			if e.ResourceType == network.ResourceTypeDocument {
+				go p.answered(e)
+			} else {
+				go p.confirmed(e)
+			}
 			return
 		}
 		go p.passed(e, len(p.Options.Headers) > 0 && p.mine(e))
@@ -394,7 +405,16 @@ func (p *page) listen(ev any) {
 			}
 		}
 		delete(p.frames, e.FrameID)
+	case *network.EventResponseReceivedExtraInfo:
+		if a := p.arrivals[e.RequestID]; a != nil {
+			for name := range e.Headers {
+				a.cookie = a.cookie || strings.EqualFold(name, "Set-Cookie")
+			}
+		}
 	case *network.EventResponseReceived:
+		if a := p.arrivals[e.RequestID]; a != nil {
+			a.response = e.Response
+		}
 		if d := p.known[e.LoaderID]; d != nil && e.Type == network.ResourceTypeDocument && e.FrameID == p.frame {
 			if d.response = e.Response; p.Answers != nil {
 				p.Answers()
@@ -408,13 +428,21 @@ func (p *page) listen(ev any) {
 			p.done(e.RequestID)
 		}
 	case *network.EventDataReceived:
+		if a := p.arrivals[e.RequestID]; a != nil {
+			a.came += e.DataLength
+		}
 		if r, ok := p.underWay[e.RequestID]; ok {
 			r.heard = p.clock.Now()
 			p.underWay[e.RequestID] = r
 		}
 	case *network.EventLoadingFinished:
 		p.done(e.RequestID)
+		if a := p.arrivals[e.RequestID]; a != nil {
+			delete(p.arrivals, e.RequestID)
+			go p.arrived(e.RequestID, a)
+		}
 	case *network.EventLoadingFailed:
+		delete(p.arrivals, e.RequestID)
 		switch d := p.known[cdp.LoaderID(e.RequestID)]; { // a document's request has its name
 		case d == nil:
 		case !e.Canceled && e.ErrorText != aborted:
@@ -604,6 +632,9 @@ func (p *page) passed(e *devfetch.EventRequestPaused, mine bool) {
 				return
 			}
 		}
+	}
+	if !mine && p.serves(e) {
+		return
 	}
 	on := devfetch.ContinueRequestParams{RequestID: e.RequestID, URL: p.without(e)}
 	if mine {

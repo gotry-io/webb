@@ -129,6 +129,7 @@ type Options struct {
 	Found bool   `json:"-"` // a crawl came upon the page, and its user did not name it
 	Whole bool   `json:"-"` // its main content is all but its frame, whatever it calls main
 	Batch bool   `json:"-"` // it is one of the pages of a crawl or of a monitor's check, and nobody waits for it alone
+	Anew  bool   `json:"-"` // Chromium has all of it from the sites, and nothing that was kept of an earlier reading
 	Lines bool   `json:"-"` // for a comparison: JSON is written in lines, a table in HTML that Markdown has in rows, and a PDF without where its pages begin
 	Files bool   `json:"-"` // a file that webb cannot read is described, for a comparison
 	Texts bool   `json:"-"` // each text of a screenshot is wanted with its place, to look for some

@@ -39,6 +39,7 @@ Done when everything the command line reads can be read over the API, and a craw
 - [x] A [feed](design/notifications.md#a-feed) of what changed
 - [x] A [message](design/crawling.md#its-end) when a crawl has ended
 - [x] [A copy](design/cli.md#a-copy-of-its-data) of the data directory while the server runs
+- [x] [Scripts and styles](design/reading.md#what-is-kept-of-a-page) of pages kept for the next ones, as their sites allow
 
 Done when a monitor of 100 pages runs for a week without a false alarm on pages that did not change.
 

@@ -34,6 +34,7 @@ type stub struct {
 	adds    string        // what its scripts write behind the address
 	blocked []string      // the hosts that the page was kept from
 	lack    Lack          // what was not there of the page
+	forgets int           // how often it was to forget the scripts that the page had from it
 	asks    chan struct{} // receives from a page that waits for a place
 	ahead   bool          // whether a tab was opened before the page was asked for
 	turns   int
@@ -80,7 +81,7 @@ func (s *stub) Show(ctx context.Context, v View) (*Rendering, error) {
 	if s.err != nil {
 		return nil, s.err
 	}
-	out := &Rendering{Response: fetch.Response{URL: v.URL.String() + s.adds, Status: 200, Type: "text/html; charset=utf-8", Body: []byte(s.page)}, Unfinished: s.short, Blocked: s.blocked, Lack: s.lack}
+	out := &Rendering{Response: fetch.Response{URL: v.URL.String() + s.adds, Status: 200, Type: "text/html; charset=utf-8", Body: []byte(s.page)}, Unfinished: s.short, Blocked: s.blocked, Lack: s.lack, Forget: func() { s.forgets++ }}
 	if v.Image {
 		out.Picture = &Picture{PNG: []byte("png"), Lacks: []string{"the screenshot is cut"}}
 	}
@@ -1189,4 +1190,22 @@ func TestWhatAPageLackedExplainsAFailure(t *testing.T) {
 		}
 	}
 	lost.Explain(nil)
+}
+
+// The scripts that a page was given from what is kept may be why it does not hold what was asked
+// for. The next reading has them from their sites.
+func TestScriptsOfAPageThatFailedAreForgotten(t *testing.T) {
+	s, o := origin(t), Defaults()
+	o.Browser = Always
+	for page, want := range map[string]int{"<h1>Prices</h1><p>10</p>": 0, shell: 1} {
+		b := &stub{page: page}
+		c := fetch.New(fetch.Options{Version: "1", Guard: &address.Guard{Private: true}, Spacing: time.Millisecond})
+		r := NewReader(c, b)
+		if err := o.Compile(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.Read(t.Context(), s.URL+"/page", o); (err != nil) != (want > 0) || b.forgets != want {
+			t.Errorf("%s: forgotten %d times, want %d, %v", page, b.forgets, want, err)
+		}
+	}
 }

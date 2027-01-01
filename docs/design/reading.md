@@ -173,8 +173,31 @@ webb scrape https://docs.example.com/install --headers "Accept: text/markdown"
 - A page that leads on by itself, by a script or a refresh, is read where it ends. When it ends nowhere, that is its failure and not a page: `address_not_allowed` for an address webb may not reach, `network` for one that cannot be opened or a page that is cut short, `browser` for `about:blank`, a mail (`mailto:`) in Chrome, or a page that a script made up under an address of its own (`blob:`). One that leaves for a download is read as it was.
 - A page that fails on the way is the failure it is at once, whatever was being done. One whose scripts take everything out of it has 3 seconds to put something in its place; then it is `empty`.
 - When the browser gives a page up, as it does when the machine is short of memory, the page fails with `browser` at once. A browser that has ended, or answers nothing when a page's time is over, is replaced: the next page is shown in a new one.
+- A server [keeps the scripts and styles](#what-is-kept-of-a-page) of pages for the next ones, as far as their sites allow.
 - Images, fonts and media are loaded only for a screenshot, for which the page is also made to [hold still](screenshots.md#a-picture-that-holds-still).
 - Two pages are open at a time, or as many as `--browser-pages` says. On a server others wait in two lines: the pages that somebody waits for (`POST /v1/scrape`, and an assistant's), and those of crawls and monitors. While both wait, every other place goes to each, so that neither waits for the whole of the other.
+
+### What is kept of a page
+
+Each page begins with nothing in Chromium, so a server that reads the same sites again and again would load the same scripts each time. Of 42 pages that a server watches, each of another site, scripts were 76 % and styles 6 % of all that came (January 2027). So a server keeps both in its data directory, in `scripts`, and gives them to the next page that asks for them. A command, which reads and ends, keeps nothing.
+
+What a site says of a script decides, by the rules for a browser's own cache ([RFC 9111](https://www.rfc-editor.org/rfc/rfc9111)):
+
+| The site says | The next page |
+|---|---|
+| It may be used for 30 days or more, or it never changes (`immutable`): a new one has another address | has it from webb, for 7 days at most |
+| Less, or nothing, and a mark of this version (`ETag`, `Last-Modified`) | has the site asked whether it is still the same. When it is, the site sends a line in place of the script |
+| Less, or nothing, and no mark; `no-store`; `private`; a cookie that comes with it; that it differs by something webb does not see (`Vary`) | loads it |
+
+- **A page is the same with it.** 30 days are where sites stop to speak of a script that may change. One that is allowed for a day is asked about each time, since a page that was changed meanwhile would be shown with the script of the day before.
+- **What was kept cannot make news.** The [second reading](monitoring.md#a-check) of a change, by which it is confirmed, has everything from the sites. And when a page does not hold what was asked for, the scripts that it was given are forgotten, so that the next reading has them anew.
+- **Each site has its own.** A script is given to pages of the same scheme and host as the one that it was loaded for, by the same way out, in the same languages and for the same kind of window. So no page finds out what another site's pages load.
+- **Not for what is a user's own:** nothing is kept or given in a page with a [session](sessions.md), with `insecure`, or for a request that goes with the user's `headers`.
+- **It is given as it came.** One whose text Chromium hands over with another number of bytes than came, as with a mark at its beginning or in another encoding, is not kept. A file that was damaged is known by its sum and forgotten.
+- **Up to 500 MB,** compressed. When there is more, what was not used for the longest time goes. A script over 16 MB is not kept. The files can be deleted at any time, and [a copy](cli.md#a-copy-of-its-data) of the data is without them.
+- **Data is not kept,** whatever a site allows: it is what a page is read for. A script that the page asks for as data and runs itself, as pages do that are put together from several applications, is one where its address ends in `.js` or `.css` and the site says that it is. What a worker or the frame of another site loads is not kept.
+
+How others do it (January 2027): Firecrawl's service for pages opens a context for each and keeps nothing of it. Playwright turns Chromium's own cache off as soon as requests are looked at, as webb does to leave images out, so a cache has to stand where that is done. Nothing about it is in the documentation of changedetection.io. A profile shared between pages would bring a cache by itself, and with it the cookies and the storage of one page to another.
 
 ### Keeping hosts out
 

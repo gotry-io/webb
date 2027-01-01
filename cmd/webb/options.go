@@ -186,7 +186,7 @@ func (c *call) reach() func(g *address.Guard, pages int) (*tools, error) {
 		}
 		var shows scrape.Browser
 		if *path != "" || *at != "" {
-			t.shown = browser.New(browser.Options{Path: *path, URL: *at, NoSandbox: *noSandbox, Pages: pages, Client: t.client, Notes: c.browserNotes()})
+			t.shown = browser.New(browser.Options{Path: *path, URL: *at, NoSandbox: *noSandbox, Pages: pages, Client: t.client, Notes: c.browserNotes(), Shelf: c.shelf})
 			shows = t.shown
 		}
 		t.reader = scrape.NewReader(t.client, shows)

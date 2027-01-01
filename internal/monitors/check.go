@@ -335,7 +335,7 @@ func (c *check) took(r site.Result) error {
 		return err
 	}
 	c.second[p.Key] = true
-	r.By = r.Way() // by which the first reading came
+	r.By, r.Anew = r.Way(), true // the way by which the first reading came
 	c.again = append(c.again, r.Target)
 	return c.store.Watch(c.ctx, c.monitor.Name, p)
 }

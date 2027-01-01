@@ -168,6 +168,10 @@ type Rendering struct {
 	// Unfinished are the actions that ended at their number where the page went on, each
 	// with what that means.
 	Unfinished []string
+
+	// Forget has the next reading ask the sites again for the scripts that this one was given
+	// from what is kept. It is called when the page does not hold what was asked for.
+	Forget func()
 }
 
 // A Picture is what a page looks like.
@@ -519,6 +523,9 @@ func (r *Reader) open(ctx context.Context, u *url.URL, o Options, within time.Du
 	}
 	page, h, err := r.document(ctx, u.String(), &shown.Response, shown, o)
 	shown.Lack.Explain(err)
+	if err != nil && shown.Forget != nil {
+		shown.Forget()
+	}
 	if page != nil {
 		if h.Shell && len(shown.Lack.parts()) > 0 {
 			page.warn(failure.WarnBrowser, "the page shows hardly any text, and parts of it did not come, which may hold more")

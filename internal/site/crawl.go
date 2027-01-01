@@ -22,6 +22,7 @@ type Target struct {
 	URL   string
 	Depth int
 	By    string // the way out that it is read by, empty for those of the options
+	Anew  bool   // it is read a second time, and nothing that was kept is to stand in for what the sites send
 }
 
 // A Result is what came of reading a target: its page, or why there is none.
@@ -414,6 +415,7 @@ func (r *crawl) run(ctx context.Context) error {
 				continue
 			}
 			o := t.by(r.Page)
+			o.Anew = t.Anew
 			o.Found = r.start != nil && t.URL != r.start.String()
 			var ask *url.URL // whose host has not been asked yet what may be read
 			if u, err := address.Parse(t.URL); err == nil && r.start != nil {

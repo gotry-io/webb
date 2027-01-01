@@ -40,6 +40,7 @@ type Options struct {
 	Pages     int    // how many pages are open at a time, 2 when 0
 	NoSandbox bool   // for a container whose own walls stand in for the sandbox
 	Notes     string // the file that keeps the browser's name for the next webb, none when empty
+	Shelf     string // the directory that keeps the scripts and styles of pages for the next ones, none when empty
 	Client    *fetch.Client
 	Clock     clock.Clock // the system's when nil
 }
@@ -58,6 +59,7 @@ type Browser struct {
 	pages *places
 	first chan struct{} // held by the page that takes the browser, and starts it when none runs
 	large chan struct{} // held while a large picture is taken
+	shelf *shelf        // nil when nothing is kept
 	heard atomic.Uint64 // how often it told of a page
 	most  time.Duration // for a start
 
@@ -78,11 +80,11 @@ func New(o Options) *Browser {
 	if o.Clock == nil {
 		o.Clock = clock.System{}
 	}
-	b := &Browser{o: o, pages: newPlaces(o.Pages), first: make(chan struct{}, 1), large: make(chan struct{}, 1), most: starting}
+	b := &Browser{o: o, pages: newPlaces(o.Pages), first: make(chan struct{}, 1), large: make(chan struct{}, 1), shelf: newShelf(o.Shelf, o.Clock), most: starting}
 	if o.Notes != "" {
 		o.Notes = filepath.Join(filepath.Dir(o.Notes), "own-"+filepath.Base(o.Notes))
 	}
-	b.own = &Browser{o: o, pages: b.pages, first: make(chan struct{}, 1), large: b.large, most: starting}
+	b.own = &Browser{o: o, pages: b.pages, first: make(chan struct{}, 1), large: b.large, shelf: b.shelf, most: starting}
 	return b
 }
 
@@ -551,9 +553,10 @@ func (b *Browser) show(ctx context.Context, v scrape.View) (out *scrape.Renderin
 	}
 	if err == nil {
 		out.Unnamed, out.Denied, out.Blocked = p.wanted(), gate.Denied(), gate.Out()
-		out.Lack = p.lacks()
+		out.Lack, out.Forget = p.lacks(), p.forget
 		return out, true, nil
 	}
+	p.forget()
 	p.lacks().Explain(err)
 	if unnamed := p.wanted(); failure.Of(err) != nil && len(unnamed) > 0 {
 		failure.Of(err).Add("; " + scrape.Unnamed(unnamed))
